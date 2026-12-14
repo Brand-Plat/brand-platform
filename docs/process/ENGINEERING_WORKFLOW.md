@@ -65,7 +65,7 @@ Req: INV-001, INV-002
 - Agent-authored pull requests are opened from a **machine identity** (a bot account or a GitHub App), never from the founder's account. Otherwise the founder cannot approve them, and GitHub does not let an author approve their own pull request (Verified: GitHub documentation).
 - The machine identity is the GitHub account `MakeMoneyOnly` (write access, not a code owner). Its commits use its GitHub no-reply address; no personal e-mail address is committed.
 - The reviewing agent receives the diff, the task row, the requirement text and the definition of done. It does not receive the author's reasoning. Its findings are written to the PR as one comment; the status check passes only when no blocking finding is open.
-- The founder merges. Nobody else has merge rights while the team is one person.
+- The founder merges. The agent account has write access, so the ruleset's required approval and the agent guard (which refuses `gh pr merge` and the merge API calls) keep it from merging.
 
 ## 5. Versions and changelog
 | Artifact | Identity | Where it comes from |
@@ -78,7 +78,7 @@ Req: INV-001, INV-002
 `CHANGELOG.md` is generated from the squash commit subjects between two release tags, grouped by type, with task IDs linked. It is never edited by hand. A user-visible change that needs words for customers goes through the notification or policy documents, not the changelog.
 
 ## 6. CODEOWNERS
-[`.github/CODEOWNERS`](../../.github/CODEOWNERS) lists only sensitive paths. With "require review from code owners" on and zero general approvals required, GitHub asks for an owner's approval only on files that match an entry (Verified: GitHub documentation on code owners). `tools/test_check_pr_scope.py` fails if it misses a money, authentication or security module.
+[`.github/CODEOWNERS`](../../.github/CODEOWNERS) lists the sensitive paths, whose changes need the founder's approval as code owner. Every other pull request needs one approval too (`required_approving_review_count: 1`), so nothing reaches `main` without the founder. The agent account has write access and could otherwise merge its own docs-only pull requests; the agent guard also refuses `gh pr merge`. `tools/test_check_pr_scope.py` fails if it misses a money, authentication or security module.
 
 ## 7. Branch protection and repository settings
 The ruleset for `main` is [`.github/rulesets/main.json`](../../.github/rulesets/main.json), applied when the public repository is created (`gh api repos/<owner>/<repo>/rulesets --input .github/rulesets/main.json`). It requires a pull request, code-owner review, the `gates` check (G-057) on an up-to-date branch, linear history, squash merges and signed commits on `main` (GitHub signs the squash commit; agents sign nothing locally), and it forbids force pushes and deletion. Nobody can bypass it, the founder included.
