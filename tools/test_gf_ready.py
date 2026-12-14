@@ -82,6 +82,20 @@ class Hooks(unittest.TestCase):
     def test_a_missing_tool_is_reported_not_raised(self):
         self.assertEqual(gf_ready.run(["no-such-tool-xyz"])[0], 127)
 
+    def test_a_failing_git_fails_the_checks_instead_of_passing_on_empty_output(self):
+        real = gf_ready.run
+        gf_ready.run = lambda cmd, root=gf_ready.ROOT: (127, "git is not installed") if cmd[0] == "git" else real(cmd, root)
+        try:
+            for check in (gf_ready.forbidden_references, gf_ready.content, gf_ready.harness_parity):
+                with self.assertRaises(gf_ready.ToolFailed, msg=check.__name__):
+                    check(gf_ready.ROOT)
+            self.assertEqual(gf_ready.main(["--references"]), 1)
+        finally:
+            gf_ready.run = real
+
+    def test_outside_a_repository_the_references_check_fails(self):
+        self.assertRaises(gf_ready.ToolFailed, gf_ready.forbidden_references, pathlib.Path(tempfile.mkdtemp()))
+
 
 class GatesAndJobs(unittest.TestCase):
     def test_a_ci_job_that_serves_no_gate_fails(self):
