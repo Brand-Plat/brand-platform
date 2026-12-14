@@ -63,6 +63,7 @@ Req: INV-001, INV-002
 | Dependency updates (Renovate) | Renovate | CI green. Runtime-dependency majors and anything in the strict zone also get `agent-review`; security updates for money, auth or crypto libraries get founder review. |
 
 - Agent-authored pull requests are opened from a **machine identity** (a bot account or a GitHub App), never from the founder's account. Otherwise the founder cannot approve them, and GitHub does not let an author approve their own pull request (Verified: GitHub documentation).
+- The machine identity is the GitHub account `MakeMoneyOnly` (write access, not a code owner). Its commits use its GitHub no-reply address; no personal e-mail address is committed.
 - The reviewing agent receives the diff, the task row, the requirement text and the definition of done. It does not receive the author's reasoning. Its findings are written to the PR as one comment; the status check passes only when no blocking finding is open.
 - The founder merges. Nobody else has merge rights while the team is one person.
 
@@ -108,7 +109,6 @@ The hook files are committed executable (`git update-index --chmod=+x .githooks/
 6. The release job tags and deploys to staging (ENVIRONMENTS.md); promotion to production is a separate, human-triggered step.
 
 ## 10. Open items
-- The machine identity for agent pull requests (`<BOT_IDENTITY>`) is needed before the ruleset is applied: GitHub does not let an author approve their own pull request, so agent pull requests opened from the founder's account could never get the code-owner approval the ruleset requires.
 - A merge queue is not used while there is one merger; revisit when a second human merges.
 - The `agent-review` check is a convention until a runner posts it; T0-018 specifies the posting step and T0-012 wires it. Until then the reviewer pastes the result into the PR and the founder confirms it before merging.
 

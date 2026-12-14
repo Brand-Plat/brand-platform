@@ -11,7 +11,7 @@ Local checks (each prints PASS or FAIL with the reason):
   2  every carried checker and test suite exits 0 (the SQL suite runs in CI against a disposable database)
   3  the next-task picker names exactly one task and the generated backlog files are current
   4  every existing quality gate names a CI job, and every CI job serves a gate
-  6  the agent guard tests pass; the three harness configs call the one guard
+  6  the agent guard tests pass; the three harness configs call the one guard; every git hook is executable
   7  every routed reading bundle fits the context budget
   9  public-repository content: no secrets in the tree or the history, only no-reply commit identities,
      no unexpected e-mail addresses, no binary files other than ALLOWED_BINARY
@@ -68,12 +68,26 @@ HARNESS = (".claude/settings.json", ".codex/hooks.json", ".agents/hooks.json")
 
 
 def run(cmd, root=ROOT):
-    r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return 127, f"{cmd[0]} is not installed"  # a missing tool fails the check; it never passes silently
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
+class ToolFailed(Exception):
+    """A command whose output a check depends on failed; the check must fail, never pass on empty output."""
+
+
+def git(root, *args):
+    code, out = run(["git", *args], root)
+    if code:
+        raise ToolFailed(f"git {' '.join(args)} exit {code}: {out.splitlines()[-1] if out else 'no output'}")
+    return out
+
+
 def tracked(root):
-    return [f for f in run(["git", "ls-files", "-z"], root)[1].split("\0") if f]
+    return [f for f in git(root, "ls-files", "-z").split("\0") if f]
 
 
 def allowed(path, kind):
@@ -111,7 +125,7 @@ def content(root):
         code, out = run(cmd, root)
         if code != 0:
             errs.append(f"gitleaks ({label}) exit {code}: {out.splitlines()[-1] if out else 'no output'}")
-    for line in run(["git", "log", "--format=%H %ae %ce"], root)[1].splitlines():
+    for line in git(root, "log", "--format=%H %ae %ce").splitlines():
         sha, *emails = line.split()
         for e in emails:
             if not NOREPLY.match(e):
@@ -133,6 +147,11 @@ def content(root):
 
 def harness_parity(root):
     errs = []
+    # git ignores a hook without the executable bit, so on Linux and macOS every hook would be skipped silently
+    for line in git(root, "ls-files", "-s", "--", ".githooks").splitlines():
+        mode, _, _, path = line.split(maxsplit=3)
+        if mode != "100755":
+            errs.append(f"{path}: mode {mode}; a git hook must be executable (git update-index --chmod=+x)")
     for h in HARNESS:
         p = root / h
         if not p.is_file() or "tools/agent-guard/hook.mjs" not in p.read_text(encoding="utf-8"):
@@ -194,6 +213,14 @@ def remote_checks(repo):
 
 
 def main(argv):
+    try:
+        return checks_and_report(argv)
+    except ToolFailed as e:
+        print(f"FAIL  {e}")
+        return 1
+
+
+def checks_and_report(argv):
     if "--references" in argv:
         errs = forbidden_references(ROOT)
         print("\n".join(errs) if errs else "references OK: no prototype path, old governance id, docs/context or retailer name")
