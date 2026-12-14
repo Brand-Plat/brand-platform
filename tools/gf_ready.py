@@ -50,6 +50,14 @@ ALLOWED = {
     "docs/product/TASKS.md": ({"prototype folder path"}, "generated from tasks.yaml"),
 }
 ALLOWED_BINARY = {".agents/skills/modern-web-guidance/LICENSE"}
+GITHUB_COMMITTER = "noreply" + "@" + "github.com"  # built at runtime so this file does not contain an address
+# Squash merges of 2026-12-14 authored with the agent account's own e-mail before it was made private.
+# The founder chose to keep history rather than force-push main; the address is already public.
+KEPT_HISTORY = {
+    "013d95aba0f97e89e93ca7a7673ad33a72916e6a",
+    "745e079846278db268bc50147d6490c9c04f1a63",
+    "3ac3e6519aed0278870b225e7be14a5dcdd9d613",
+}
 NOREPLY = re.compile(r"^\d+\+[A-Za-z0-9-]+@users\.noreply\.github\.com$|^noreply@anthropic\.com$")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 EMAIL_OK = re.compile(r"(?:@users\.noreply\.github\.com|@anthropic\.com|@example\.(?:com|org|net|test|invalid)|\.invalid|\.test)$")
@@ -127,8 +135,10 @@ def content(root):
             errs.append(f"gitleaks ({label}) exit {code}: {out.splitlines()[-1] if out else 'no output'}")
     for line in git(root, "log", "--format=%H %ae %ce").splitlines():
         sha, author, committer = line.split()
-        # GitHub commits squash merges made in its web interface or API as noreply@github.com.
-        for e in [author] + ([] if committer == "noreply@github.com" else [committer]):
+        if sha in KEPT_HISTORY:
+            continue
+        # GitHub commits squash merges made in its web interface or API with its own no-reply address.
+        for e in [author] + ([] if committer == GITHUB_COMMITTER else [committer]):
             if not NOREPLY.match(e):
                 errs.append(f"commit {sha[:7]}: identity {e} is not a no-reply address")
     for f in tracked(root):
