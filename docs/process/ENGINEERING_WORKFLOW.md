@@ -64,7 +64,7 @@ Req: INV-001, INV-002
 
 - Agent-authored pull requests are opened from a **machine identity** (a bot account or a GitHub App), never from the founder's account. Otherwise the founder cannot approve them, and GitHub does not let an author approve their own pull request (Verified: GitHub documentation).
 - The reviewing agent receives the diff, the task row, the requirement text and the definition of done. It does not receive the author's reasoning. Its findings are written to the PR as one comment; the status check passes only when no blocking finding is open.
-- The founder merges. Nobody else has merge rights while the team is one person.
+- The founder merges. The agent account has write access, so the ruleset's required approval and the agent guard (which refuses `gh pr merge` and the merge API calls) keep it from merging.
 
 ## 5. Versions and changelog
 | Artifact | Identity | Where it comes from |
