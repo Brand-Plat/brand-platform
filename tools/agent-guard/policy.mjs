@@ -1,3 +1,4 @@
+import { mergesPullRequest } from "./merge-rule.mjs";
 // The one guard policy for every agent harness (Claude Code, Codex, Antigravity). Pure functions only:
 // tools/agent-guard/hook.mjs turns each harness's event into a call here and the answer into that
 // harness's output. Hooks are a guardrail, not the boundary: required CI checks and the rulesets on main
@@ -65,29 +66,6 @@ export function decideCommand(rawCommand) {
     if (decision) return { ...decision, reason: `The command writes ${target}. ${decision.reason}` };
   }
   return null;
-}
-
-/**
- * Does a shell segment run a pull-request merge? Only the program a segment starts counts, so a commit
- * message that mentions a merge command is fine. Quote characters are dropped (not their content), so
- * `gh pr 'merge'` is still a merge.
- */
-export function mergesPullRequest(rawCommand) {
-  for (const segment of stripHeredocs(rawCommand).split(/\|\||&&|[|;\n]/)) {
-    const words = segment.replace(/["']/g, "").trim().split(/\s+/).filter(Boolean);
-    while (words.length && (/^\w+=/.test(words[0]) || words[0] === "&")) words.shift();
-    const program = (words[0] || "").replace(/^.*[\\/]/, "").replace(/\.exe$/i, "").toLowerCase();
-    const rest = words.slice(1).join(" ");
-    const put = /(?:^|\s)(?:-X\s*|--method[\s=]+|--request[\s=]+)PUT\b/i.test(rest);
-    const mergePath = /\/pulls\/[^/\s]+\/merge\b/.test(rest);
-    if (program === "gh") {
-      if (/(?:^|\s)pr\s+merge\b/.test(rest)) return true;
-      if (/(?:^|\s)api\b/.test(rest) && ((mergePath && put) || /mergePullRequest|enablePullRequestAutoMerge/.test(rest))) return true;
-    }
-    if ((program === "curl" || program === "invoke-restmethod" || program === "invoke-webrequest" || program === "irm" || program === "iwr") && mergePath && put) return true;
-    if ((program === "invoke-restmethod" || program === "irm") && mergePath && /-Method\s+Put\b/i.test(rest)) return true;
-  }
-  return false;
 }
 
 // Commands that write the files named in their arguments. A guardrail, not a parser: `python -c` and
