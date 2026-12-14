@@ -1,0 +1,145 @@
+# External code review with OpenCodeReview (github.com/alibaba/open-code-review, Apache-2.0).
+#
+# Advisory only. It is not a required check and does not replace the agent review or the founder's
+# approval (docs/process/ENGINEERING_WORKFLOW.md section 4).
+#
+# Two jobs, so no third-party code ever holds a write token (docs/security/SUPPLY_CHAIN.md):
+#   review  runs the pinned OCR CLI with a read-only token and the model key, and saves the findings
+#   post    is our own few lines with pull-requests: write and no key; it posts one summary comment
+# The workflow uses pull_request, never pull_request_target, and skips pull requests from forks,
+# so code from outside the repository never runs next to the key.
+#
+# Set up (founder): secrets OCR_LLM_URL and OCR_LLM_AUTH_TOKEN, variables OCR_LLM_MODEL and
+# OCR_LLM_USE_ANTHROPIC ('false' for an OpenAI-compatible endpoint). Until they exist the review
+# job says so and stops.
+name: External review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: ocr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  # Newest release at least three days old, the age gate of SUPPLY_CHAIN.md. Raise it by hand, by pull request.
+  OCR_VERSION: 1.14.11
+
+jobs:
+  review:
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      ran: ${{ steps.run.outputs.ran }}
+    steps:
+      - name: Check the model settings
+        id: settings
+        env:
+          OCR_LLM_URL: ${{ secrets.OCR_LLM_URL }}
+          OCR_LLM_TOKEN: ${{ secrets.OCR_LLM_AUTH_TOKEN }}
+          OCR_LLM_MODEL: ${{ vars.OCR_LLM_MODEL }}
+        run: |
+          if [ -z "$OCR_LLM_URL" ] || [ -z "$OCR_LLM_TOKEN" ] || [ -z "$OCR_LLM_MODEL" ]; then
+            echo "::notice::External review is not configured yet (OCR_LLM_URL, OCR_LLM_AUTH_TOKEN, OCR_LLM_MODEL, OCR_LLM_USE_ANTHROPIC)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.settings.outputs.ready == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - if: steps.settings.outputs.ready == 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Review the pull request
+        id: run
+        if: steps.settings.outputs.ready == 'true'
+        env:
+          OCR_NO_UPDATE: "1"
+          OCR_LLM_URL: ${{ secrets.OCR_LLM_URL }}
+          OCR_LLM_TOKEN: ${{ secrets.OCR_LLM_AUTH_TOKEN }}
+          OCR_LLM_MODEL: ${{ vars.OCR_LLM_MODEL }}
+          OCR_USE_ANTHROPIC: ${{ vars.OCR_LLM_USE_ANTHROPIC }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          npm install -g --ignore-scripts "@alibaba-group/open-code-review@${OCR_VERSION}"
+          ocr version
+          git fetch --no-tags origin "$BASE_REF"
+          base="$(git merge-base "origin/$BASE_REF" "$HEAD_SHA")"
+          mkdir -p ocr-out
+          set +e
+          ocr review --from "$base" --to "$HEAD_SHA" --audience agent --format json > ocr-out/result.json 2> ocr-out/stderr.log
+          code=$?
+          set -e
+          echo "$code" > ocr-out/exit-code
+          echo "ran=true" >> "$GITHUB_OUTPUT"
+          echo "ocr review exited with $code"
+      - if: steps.run.outputs.ran == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ocr-review
+          path: ocr-out/
+          retention-days: 14
+
+  post:
+    needs: review
+    if: needs.review.outputs.ran == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ocr-review
+          path: ocr-out
+      - name: Post or update the summary comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MODEL: ${{ vars.OCR_LLM_MODEL }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          out = pathlib.Path("ocr-out")
+          code = (out / "exit-code").read_text().strip()
+          try:
+              result = json.loads((out / "result.json").read_text(encoding="utf-8"))
+          except (OSError, ValueError):
+              result = {}
+          # model text is data: neutralise @mentions so a finding cannot notify anyone
+          safe = lambda s: str(s or "").replace("@", "@​").strip()
+          comments = result.get("comments") or []
+          lines = ["<!-- ocr-review -->", "## External review (OpenCodeReview)", "",
+                   f"Advisory. Model `{safe(os.environ.get('MODEL'))}`, head `{os.environ['HEAD_SHA'][:7]}`, exit code {code}.", ""]
+          if code != "0" and not comments:
+              lines.append("The review did not finish; the `ocr-review` artifact of this run has the log.")
+          elif not comments:
+              lines.append("No findings.")
+          for c in comments:
+              start, end = c.get("start_line") or 0, c.get("end_line") or 0
+              where = f"{c.get('path', '?')}:{start}" + (f"-{end}" if end and end != start else "")
+              lines += [f"### `{safe(where)}` ({safe(c.get('severity')) or 'unrated'})", "", safe(c.get("content"))[:4000], ""]
+          for w in result.get("warnings") or []:
+              lines.append(f"> {safe(w if isinstance(w, str) else json.dumps(w))[:500]}")
+          pathlib.Path("body.md").write_text("\n".join(lines)[:60000], encoding="utf-8")
+          PY
+          id="$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- ocr-review -->"))) | .id' | head -n 1)"
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@body.md > /dev/null
+          else
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@body.md > /dev/null
+          fi

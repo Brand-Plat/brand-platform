@@ -69,7 +69,7 @@ A finding is handled by the rules in SECURITY_TESTING.md section 6 (severity, ti
 ## 7. Build environment
 - Builds run on the onshore runner as an unprivileged user in a fresh container; the runner has no credential for staging or production and no network path to them except the registry push credential and the mirror.
 - The runner's network allowlist is the mirror, the registry and the Git mirror; an install that needs another host fails and is investigated, not allowed.
-- Third-party GitHub Actions run only on the offshore side with a read-only token; the onshore release job uses scripts committed in `infra/` and tools installed from pinned, checksum-verified downloads.
+- Third-party GitHub Actions run only on the offshore side with a read-only token. The external review (`.github/workflows/ocr-review.yml`) follows the same rule: the pinned OpenCodeReview CLI runs with a read-only token, and our own step, holding no model key, posts its findings; the onshore release job uses scripts committed in `infra/` and tools installed from pinned, checksum-verified downloads.
 - Base images are minimal, pinned by digest and rebuilt weekly from the mirror.
 - A cache poisoned by a pull request is not used by the release job: the release build starts from an empty cache.
 
