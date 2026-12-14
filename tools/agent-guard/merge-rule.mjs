@@ -167,7 +167,18 @@ function mergesIn(words, depth, ctx) {
   return false;
 }
 
-const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[^\n]*\n([\s\S]*?)\n\s*\2(?=\n|$)/g;
+const HEREDOC = /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n([\s\S]*?)\n\s*\2(?=\n|$)/g;
+
+/** The $( ) and backtick substitutions in text, which bash runs inside an unquoted heredoc body. */
+function substitutions(text) {
+  const found = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "\\") { i++; continue; }
+    if (text[i] === "$" && text[i + 1] === "(") { const close = matching(text, i + 1); found.push(text.slice(i + 2, close)); i = close; }
+    else if (text[i] === "`") { const close = text.indexOf("`", i + 1); const stop = close === -1 ? text.length : close; found.push(text.slice(i + 1, stop)); i = stop; }
+  }
+  return found;
+}
 
 /**
  * True when the command, as a shell would run it, merges a pull request. A shell that reads commands from
@@ -176,8 +187,11 @@ const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[^\n]*\n([\s\S]*?)\n\s*\2(?=\n|$)/g;
  */
 export function mergesPullRequest(command, depth = 0) {
   // Heredoc bodies come out first, so a backtick inside one (a code fence) cannot move its terminator.
-  const bodies = [...command.matchAll(HEREDOC)].map((m) => m[3]);
-  const stripped = command.replace(HEREDOC, "<<$2");
+  const heredocs = [...command.matchAll(HEREDOC)];
+  const bodies = heredocs.map((m) => m[4]);
+  // An unquoted delimiter means bash runs the body's substitutions, whatever program reads the body.
+  if (depth < 4 && heredocs.some((m) => !m[1] && substitutions(m[4]).some((t) => mergesPullRequest(t, depth + 1)))) return true;
+  const stripped = command.replace(HEREDOC, "<<$2$3");
   const variants = [stripped];
   if (stripped.includes("`")) variants.push(stripped.replace(/`\r?\n/g, " ").replace(/`(.)/g, "$1"));
   for (const variant of variants) {
