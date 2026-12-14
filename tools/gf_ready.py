@@ -198,6 +198,8 @@ def remote_checks(repo):
     pr = next((r.get("parameters", {}) for r in rules if r.get("type") == "pull_request"), {}) if isinstance(rules, list) else {}
     if not pr.get("require_code_owner_review"):
         errs.append("main: code-owner review is not required")
+    if (pr.get("required_approving_review_count") or 0) < 1:
+        errs.append("main: no approval is required, so the agent account could merge its own pull requests")
     info = api(f"repos/{repo}")
     sa = info.get("security_and_analysis") or {}
     for k in ("secret_scanning", "secret_scanning_push_protection"):
