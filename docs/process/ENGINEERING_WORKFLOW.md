@@ -77,7 +77,7 @@ Req: INV-001, INV-002
 `CHANGELOG.md` is generated from the squash commit subjects between two release tags, grouped by type, with task IDs linked. It is never edited by hand. A user-visible change that needs words for customers goes through the notification or policy documents, not the changelog.
 
 ## 6. CODEOWNERS
-[`.github/CODEOWNERS`](../../.github/CODEOWNERS) lists only sensitive paths. With "require review from code owners" on and zero general approvals required, GitHub asks for an owner's approval only on files that match an entry (Verified: GitHub documentation on code owners). `tools/test_check_pr_scope.py` fails if it misses a money, authentication or security module.
+[`.github/CODEOWNERS`](../../.github/CODEOWNERS) lists the sensitive paths, whose changes need the founder's approval as code owner. Every other pull request needs one approval too (`required_approving_review_count: 1`), so nothing reaches `main` without the founder. The agent account has write access and could otherwise merge its own docs-only pull requests; the agent guard also refuses `gh pr merge`. `tools/test_check_pr_scope.py` fails if it misses a money, authentication or security module.
 
 ## 7. Branch protection and repository settings
 The ruleset for `main` is [`.github/rulesets/main.json`](../../.github/rulesets/main.json), applied when the public repository is created (`gh api repos/<owner>/<repo>/rulesets --input .github/rulesets/main.json`). It requires a pull request, code-owner review, the `gates` check (G-057) on an up-to-date branch, linear history, squash merges and signed commits on `main` (GitHub signs the squash commit; agents sign nothing locally), and it forbids force pushes and deletion. Nobody can bypass it, the founder included.

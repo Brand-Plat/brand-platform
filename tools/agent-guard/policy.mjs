@@ -46,6 +46,10 @@ export function decideCommand(rawCommand) {
   if (/\bgit\b[^|;&\n]*\bpush\b[^|;&\n]*(\s--force(?!-with-lease)\b|\s-[a-zA-Z]*f[a-zA-Z]*(\s|$)|\s\+\S)/.test(bare)) {
     return deny("Force-push rewrites shared history. Use a new commit, or ask the repository owner.");
   }
+  // The founder merges (docs/process/ENGINEERING_WORKFLOW.md section 4); an agent never merges its own work.
+  if (/\bgh\b[^|;&\n]*\bpr\s+merge\b/.test(bare) || /\bgh\b[^|;&\n]*\bapi\b[^|;&\n]*\/pulls\/\d+\/merge\b/.test(command)) {
+    return deny("The founder merges pull requests; an agent does not. Leave it ready for review.");
+  }
   if (/\bgit\b[^|;&\n]*\bpush\b[^|;&\n]*--force-with-lease/.test(bare)) return ask("--force-with-lease rewrites remote history.");
   if (/\bgit\b[^|;&\n]*\breset\b[^|;&\n]*--hard/.test(bare)) return ask("git reset --hard discards uncommitted work.");
   if (/\bgit\b[^|;&\n]*\bclean\b[^|;&\n]*\s-[a-zA-Z]*f/.test(bare)) return ask("git clean -f deletes untracked files.");
