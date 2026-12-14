@@ -64,6 +64,7 @@ Req: INV-001, INV-002
 
 - Agent-authored pull requests are opened from a **machine identity** (a bot account or a GitHub App), never from the founder's account. Otherwise the founder cannot approve them, and GitHub does not let an author approve their own pull request (Verified: GitHub documentation).
 - **External review:** [`.github/workflows/ocr-review.yml`](../../.github/workflows/ocr-review.yml) runs OpenCodeReview on every pull request from this repository and posts one advisory summary comment. It uses a model the founder configures (secrets `OCR_LLM_URL`, `OCR_LLM_AUTH_TOKEN`; variables `OCR_LLM_MODEL`, `OCR_LLM_USE_ANTHROPIC`); a provider other than the builder's gives the independent view. It is not a required check and does not replace the agent review or the founder's approval. Pull requests from forks are skipped, so outside code never runs next to the key.
+- The machine identity is the GitHub account `MakeMoneyOnly` (write access, not a code owner). Its commits use its GitHub no-reply address; no personal e-mail address is committed.
 - The reviewing agent receives the diff, the task row, the requirement text and the definition of done. It does not receive the author's reasoning. Its findings are written to the PR as one comment; the status check passes only when no blocking finding is open.
 - The founder merges. Nobody else has merge rights while the team is one person.
 
@@ -109,7 +110,6 @@ The hook files are committed executable (`git update-index --chmod=+x .githooks/
 6. The release job tags and deploys to staging (ENVIRONMENTS.md); promotion to production is a separate, human-triggered step.
 
 ## 10. Open items
-- The machine identity for agent pull requests (`<BOT_IDENTITY>`) is needed before the ruleset is applied: GitHub does not let an author approve their own pull request, so agent pull requests opened from the founder's account could never get the code-owner approval the ruleset requires.
 - A merge queue is not used while there is one merger; revisit when a second human merges.
 - The `agent-review` check is a convention until a runner posts it; T0-018 specifies the posting step and T0-012 wires it. Until then the reviewer pastes the result into the PR and the founder confirms it before merging.
 
