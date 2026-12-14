@@ -71,6 +71,18 @@ class Content(unittest.TestCase):
         self.assertIn("gitleaks (history)", errs)
 
 
+class Hooks(unittest.TestCase):
+    def test_a_hook_without_the_executable_bit_fails(self):
+        root = repo({".githooks/pre-commit": "#!/bin/sh\nexit 0\n"})
+        subprocess.run(["git", "update-index", "--chmod=-x", ".githooks/pre-commit"], cwd=root, check=True)
+        self.assertIn(".githooks/pre-commit: mode 100644; a git hook must be executable", "\n".join(gf_ready.harness_parity(root)))
+        subprocess.run(["git", "update-index", "--chmod=+x", ".githooks/pre-commit"], cwd=root, check=True)
+        self.assertNotIn(".githooks/pre-commit", "\n".join(gf_ready.harness_parity(root)))
+
+    def test_a_missing_tool_is_reported_not_raised(self):
+        self.assertEqual(gf_ready.run(["no-such-tool-xyz"])[0], 127)
+
+
 class GatesAndJobs(unittest.TestCase):
     def test_a_ci_job_that_serves_no_gate_fails(self):
         ci = textwrap.dedent("""\
