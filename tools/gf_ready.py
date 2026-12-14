@@ -126,8 +126,9 @@ def content(root):
         if code != 0:
             errs.append(f"gitleaks ({label}) exit {code}: {out.splitlines()[-1] if out else 'no output'}")
     for line in git(root, "log", "--format=%H %ae %ce").splitlines():
-        sha, *emails = line.split()
-        for e in emails:
+        sha, author, committer = line.split()
+        # GitHub commits squash merges made in its web interface or API as noreply@github.com.
+        for e in [author] + ([] if committer == "noreply@github.com" else [committer]):
             if not NOREPLY.match(e):
                 errs.append(f"commit {sha[:7]}: identity {e} is not a no-reply address")
     for f in tracked(root):

@@ -66,6 +66,20 @@ describe("command guard", () => {
     ["gh api graphql -F query=@m.graphql", "deny"],
     ["{ gh pr merge 3; }", "deny"],
     ["if true; then gh pr merge 3; fi", "deny"],
+    // review of the follow-up
+    ["git commit -F - <<EOF\n`gh pr merge 3`\nEOF", "deny"],
+    ["cat <<EOF\n$(gh pr merge 3)\nEOF", "deny"],
+    ["cat <<EOF | bash\ngh pr merge 3\nEOF", "deny"],
+    ["git commit -F - <<'EOF'\nfix: `gh pr merge 3` is refused\nEOF", "allow"],
+    ["git commit -F - <<EOF\nfix: gh pr merge 3 is refused\nEOF", "allow"],
+    // fourth review round
+    ["sudo -E gh pr merge 3", "deny"],
+    ["sudo -S gh pr merge 3", "deny"],
+    ["xargs -r gh pr merge", "deny"],
+    ["xargs -t gh pr merge", "deny"],
+    ["sudo -u me -E gh pr merge 3", "deny"],
+    ["git branch --merged | xargs -r git branch -d", "allow"],
+    ["gh pr create --title x --body \"$(cat <<'EOF'\n## Summary\n\n```\ngh pr merge 3\n```\nEOF\n)\"", "allow"],
     // third review round
     ["gh api -X=PUT repos/o/r/pulls/3/merge", "deny"],
     ["P=repos/o/r/pulls/3/merge; gh api -X PUT $P", "deny"],
