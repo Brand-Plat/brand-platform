@@ -48,7 +48,9 @@ export function decideCommand(rawCommand) {
     return deny("Force-push rewrites shared history. Use a new commit, or ask the repository owner.");
   }
   // The founder merges (docs/process/ENGINEERING_WORKFLOW.md section 4); an agent never merges its own work.
-  if (mergesPullRequest(command)) {
+  let merges = true; // the rule fails closed if it cannot read the command
+  try { merges = mergesPullRequest(rawCommand); } catch { /* refuse */ }
+  if (merges) {
     return deny("The founder merges pull requests; an agent does not. Leave it ready for review.");
   }
   if (/\bgit\b[^|;&\n]*\bpush\b[^|;&\n]*--force-with-lease/.test(bare)) return ask("--force-with-lease rewrites remote history.");
