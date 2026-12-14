@@ -1,0 +1,32 @@
+# Agent operating manual
+
+What the checks cannot do for you. Everything a tool enforces is in [quality-gates.yaml](../testing/quality-gates.yaml); this page names the tool and does not repeat its rules.
+
+## Roles
+Each role is a separate session with fresh context. The founder runs them from T3 Code, which starts Claude Code, Codex and Antigravity threads side by side and chooses the model for each thread.
+
+| Role | Does | Never |
+|---|---|---|
+| Founder | Decides, approves code-owner paths, merges (squash) | — |
+| Builder | One task on one branch: tests first, then the smallest change (AGENTS.md) | Reviews its own work; merges |
+| Reviewer | Reviews the diff against the task, the spec and [DEFINITION_OF_DONE.md](../testing/DEFINITION_OF_DONE.md); does not see the builder's reasoning | Edits the code under review |
+
+Any harness may build or review. For money, authentication and security code, the reviewer runs on a different provider than the builder (below).
+
+## Session: start, recover, hand off
+1. **Start.** Run `python3 -I tools/tasks/next.py`, or take the task the founder names. Follow the read order in [context-routing-manifest.yaml](context-routing-manifest.yaml).
+2. **Claim.** Work on a branch named `type/t0-041-slug` and open a draft pull request from the template at once; the task ID in the branch and the `Task:` line claim it (G-002).
+3. **Hand off.** Before a session ends, update the draft pull request's "What and why" with what is done, what is next and any open question. That text, the branch and the task row are the only memory a later session gets.
+4. **Recover.** A new session resumes from the branch and the draft pull request, never from a summary or recollection. If they disagree with the task row, the task row wins and the session stops to ask.
+
+## Money, authentication and security
+For the modules in `SENSITIVE` in [`tools/check_pr_scope.py`](../../tools/check_pr_scope.py) (G-065):
+- **Two pull requests.** The tests and the SPEC.md or TESTS.md changes merge first; the pull request that changes the code may not touch them. The implementation cannot move the goalposts it is checked against.
+- **A different provider reviews.** The body says `Built-by:` and `Reviewed-by:` (`anthropic`, `openai`, `google` or `human`), and the two differ. The founder also reviews, because CODEOWNERS covers these paths.
+
+## Enforcement
+Hooks are a guardrail; the vendors say so themselves. The boundary is on the server.
+1. **Agent guard** (G-061): one policy, [`tools/agent-guard/`](../../tools/agent-guard/policy.mjs), wired into `.claude/settings.json`, `.codex/hooks.json` and `.agents/hooks.json`. It fails closed: an event it cannot read is refused. Codex runs a project hook only after the founder trusts it in `/hooks`, again after every change to it.
+2. **Git hooks** in `.githooks/`, for every contributor and harness (ENGINEERING_WORKFLOW.md section 8).
+3. **CI and the ruleset on `main`** ([`.github/rulesets/main.json`](../../.github/rulesets/main.json)): the `gates` check, code-owner review, no force push. Nothing that passes locally merges without them.
+4. **T3 Code thread settings.** Builder threads run Supervised or with auto-accepted edits, each on its own worktree and branch; never Full access, and never on the main checkout.

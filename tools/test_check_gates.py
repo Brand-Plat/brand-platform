@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Tests for tools/check_gates.py. Run: python3 -I tools/test_check_gates.py"""
+import copy
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+
+SPEC = importlib.util.spec_from_file_location("check_gates", Path(__file__).resolve().parent / "check_gates.py")
+cg = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(cg)
+
+TASKS = """schema: 1
+tasks:
+- {id: T0-010, kind: task, stage: "0", title: x, status: planned, depends: []}
+- {id: T0-012, kind: task, stage: "0", title: x, status: planned, depends: []}
+"""
+INFRA = "# Test infrastructure\n\n## 1. Command contracts\n| Command | Purpose |\n|---|---|\n| `pnpm test:arch` | Module rules |\n\n## 2. Next\n"
+GATE = {
+    "id": "G-001", "gate": "Format", "tool": "Biome", "command": "pnpm exec biome ci", "when": ["pr"], "blocking": "yes",
+    "owner": "T0-010", "status": "planned", "proof": "fixture fails", "source": "docs/adr/0035.md",
+}
+ARCH = {**GATE, "id": "G-002", "gate": "Boundaries", "tool": "dependency-cruiser", "command": "pnpm test:arch", "owner": "T0-012"}
+
+
+class CheckGates(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "docs/product").mkdir(parents=True)
+        (self.root / "docs/product/tasks.yaml").write_text(TASKS, encoding="utf-8")
+        (self.root / "docs/testing").mkdir(parents=True)
+        (self.root / "docs/testing/TEST_INFRASTRUCTURE.md").write_text(INFRA, encoding="utf-8")
+        (self.root / "tools").mkdir()
+        (self.root / "tools/real.py").write_text("print()\n", encoding="utf-8")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def errors(self, *gates):
+        return cg.check_gates([copy.deepcopy(g) for g in gates], self.root)
+
+    def test_valid_catalogue_passes(self):
+        self.assertEqual(self.errors(GATE, ARCH), [])
+
+    def test_missing_and_unknown_fields(self):
+        broken = {k: v for k, v in GATE.items() if k != "proof"}
+        broken["surprise"] = 1
+        found = self.errors(broken)
+        self.assertTrue(any("missing proof" in e for e in found))
+        self.assertTrue(any("unknown field surprise" in e for e in found))
+
+    def test_bad_id_and_duplicate_id(self):
+        self.assertTrue(any("id must look like" in e for e in self.errors({**GATE, "id": "gate-1"})))
+        self.assertTrue(any("duplicate id" in e for e in self.errors(GATE, {**GATE})))
+
+    def test_invalid_when_status_and_blocking(self):
+        self.assertTrue(any("when must be" in e for e in self.errors({**GATE, "when": ["sometimes"]})))
+        self.assertTrue(any("when must be" in e for e in self.errors({**GATE, "when": []})))
+        self.assertTrue(any("status must be" in e for e in self.errors({**GATE, "status": "done"})))
+        self.assertTrue(any("blocking must be" in e for e in self.errors({**GATE, "blocking": True})))
+
+    def test_advisory_gate_needs_a_note(self):
+        self.assertTrue(any("needs a note" in e for e in self.errors({**GATE, "blocking": "no"})))
+        self.assertEqual(self.errors({**GATE, "blocking": "no", "note": "baseline first"}), [])
+
+    def test_owner_must_be_a_task_that_exists(self):
+        self.assertTrue(any("not a task id" in e for e in self.errors({**GATE, "owner": "Alice"})))
+        self.assertTrue(any("not a task in docs/product/tasks.yaml" in e for e in self.errors({**GATE, "owner": "T0-999"})))
+
+    def test_existing_gate_must_name_a_real_file(self):
+        good = {**GATE, "status": "exists", "command": "python3 -I tools/real.py"}
+        self.assertEqual(self.errors(good), [])
+        self.assertTrue(any("tools/missing.py does not exist" in e for e in self.errors({**good, "command": "python3 -I tools/missing.py"})))
+        self.assertTrue(any("names no file" in e for e in self.errors({**good, "command": "pnpm test"})))
+
+    def test_replaced_by_must_name_a_gate(self):
+        self.assertEqual(self.errors({**GATE, "replacedBy": "G-002"}, ARCH), [])
+        self.assertTrue(any("replacedBy G-777" in e for e in self.errors({**GATE, "replacedBy": "G-777"})))
+
+    def test_every_infrastructure_command_must_be_catalogued(self):
+        self.assertEqual(cg.check_infra([copy.deepcopy(ARCH)], self.root), [])
+        missing = cg.check_infra([copy.deepcopy(GATE)], self.root)
+        self.assertEqual(missing, [f"{cg.INFRA}: command `pnpm test:arch` is not in the gate catalogue"])
+
+    def test_render_is_stable_and_escapes_pipes(self):
+        gate = {**GATE, "gate": "A | B"}
+        text = cg.render([gate])
+        self.assertIn("A \\| B", text)
+        self.assertEqual(text, cg.render([gate]))
+        self.assertIn("1 gates; 1 block; 0 exist today and 1 are planned.", text)
+
+    def ci(self, *gates):
+        (self.root / ".github/workflows").mkdir(parents=True, exist_ok=True)
+        (self.root / ".github/workflows/ci.yml").write_text(
+            "jobs:\n  docs:\n    steps:\n      - run: python3 -I tools/real.py\n"
+            "  orphan:\n    steps:\n      - run: python3 -I tools/real.py\n"
+            "  gates:\n    needs: [docs]\n    steps:\n      - run: echo\n", encoding="utf-8")
+        return cg.check_ci([copy.deepcopy(g) for g in gates], self.root)
+
+    def test_existing_pull_request_gate_must_run_in_a_required_job(self):
+        real = {**GATE, "status": "exists", "command": "python3 -I tools/real.py"}
+        self.assertEqual(self.ci({**real, "ci_job": "docs"}), [])
+        self.assertEqual(self.ci(real), ["G-001: exists and runs on pull requests, so it needs ci_job (a job in .github/workflows/ci.yml)"])
+        self.assertEqual(self.ci({**real, "ci_job": "nope"}), ["G-001: ci_job nope is not a job in .github/workflows/ci.yml"])
+        self.assertEqual(self.ci({**real, "ci_job": "orphan"}), ["G-001: ci_job orphan is not required by the gates job"])
+        self.assertEqual(self.ci({**real, "ci_job": "docs", "command": "python3 -I tools/other.py"}), ["G-001: ci_job docs does not run tools/other.py"])
+
+    def test_planned_gate_names_no_job_and_hook_gates_need_none(self):
+        self.assertEqual(self.ci({**GATE, "ci_job": "docs"}), ["G-001: a planned gate does not run in CI yet, so it names no ci_job"])
+        self.assertEqual(self.ci({**GATE, "status": "exists", "when": ["hook"], "command": "python3 -I tools/real.py"}), [])
+
+    def test_the_real_catalogue_is_valid_and_current(self):
+        gates = cg.load(cg.ROOT)
+        self.assertEqual(cg.check_gates(gates, cg.ROOT), [])
+        self.assertEqual(cg.check_ci(gates, cg.ROOT), [])
+        self.assertEqual(cg.check_infra(gates, cg.ROOT), [])
+        self.assertEqual((cg.ROOT / cg.OUTPUT).read_text(encoding="utf-8"), cg.render(gates))
+
+    def test_yaml_loader_rejects_a_catalogue_without_gates(self):
+        (self.root / "docs/testing/quality-gates.yaml").write_text(yaml.safe_dump({"other": []}), encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            cg.load(self.root)
+
+
+if __name__ == "__main__":
+    unittest.main()

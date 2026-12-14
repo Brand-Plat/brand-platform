@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+// Entry point for every harness's hooks: node tools/agent-guard/hook.mjs <harness> <event>
+//   harness: claude | codex | antigravity
+//   event:   pre   (before a shell command or file edit)  |  stop  (before the agent finishes)
+// Configured in .claude/settings.json, .codex/hooks.json and .agents/hooks.json.
+//
+// Fails closed. Codex and Antigravity let an action through when a hook crashes, exits non-zero or
+// prints bad JSON, and Claude Code does the same for any exit code but 2. So every error before a tool
+// runs becomes an explicit, well-formed denial, printed with exit code 0.
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { decideCommand, decidePath, patchTargets, strictest } from "./policy.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+/** Turns a harness event into what is about to happen: { command } or { paths }. Throws if it cannot. */
+export function action(harness, event) {
+  if (harness === "claude") {
+    const input = event.tool_input ?? {};
+    if (event.tool_name === "Bash" || event.tool_name === "PowerShell") return { command: required(input.command, "command") };
+    return { paths: [required(input.file_path ?? input.notebook_path, "file_path")] };
+  }
+  if (harness === "codex") {
+    const command = required(event.tool_input?.command, "tool_input.command");
+    // Codex sends file edits as one apply_patch envelope; every file it names is checked.
+    return event.tool_name === "apply_patch" ? { paths: patchTargets(command) } : { command };
+  }
+  if (harness === "antigravity") {
+    const call = event.toolCall ?? {};
+    if (call.name === "run_command") return { command: required(call.args?.CommandLine, "toolCall.args.CommandLine") };
+    return { paths: [required(call.args?.Path, "toolCall.args.Path")] };
+  }
+  throw new Error(`unknown harness "${harness}"`);
+}
+
+function required(value, name) {
+  if (typeof value !== "string" || value === "") throw new Error(`the event has no ${name}`);
+  return value;
+}
+
+/** Path relative to the repository root, or null when it is outside the repository. */
+export function relativeToRoot(file, cwd = ROOT, root = ROOT) {
+  const relative = path.relative(root, path.resolve(cwd, file)).replaceAll("\\", "/");
+  return relative.startsWith("..") || path.isAbsolute(relative) ? null : relative;
+}
+
+export function decide(harness, event) {
+  const what = action(harness, event);
+  const cwd = event.cwd || ROOT;
+  if (what.command !== undefined) return decideCommand(what.command);
+  return strictest(what.paths.map((p) => relativeToRoot(p, cwd)).filter((p) => p !== null).map(decidePath));
+}
+
+/** The harness's output for a decision before a tool runs: { stdout, exitCode }. */
+export function preOutput(harness, decision) {
+  if (harness === "antigravity") {
+    // force_ask ignores cached "always allow" grants, so a protected file is asked about every time.
+    const verdict = !decision ? "allow" : decision.decision === "ask" ? "force_ask" : "deny";
+    return { stdout: JSON.stringify(decision ? { decision: verdict, reason: decision.reason } : { decision: verdict }), exitCode: 0 };
+  }
+  if (!decision) return { stdout: "", exitCode: 0 };
+  let { decision: verdict, reason } = decision;
+  if (harness === "codex" && verdict === "ask") {
+    // Codex hooks cannot ask; a change that needs a human is refused with that instruction.
+    verdict = "deny";
+    reason = `Needs a human: ${reason} Stop and ask the founder to make or approve this change.`;
+  }
+  const hookSpecificOutput = { hookEventName: "PreToolUse", permissionDecision: verdict, permissionDecisionReason: reason };
+  return { stdout: JSON.stringify({ hookSpecificOutput }), exitCode: 0 };
+}
+
+/** True once the test-quality gate's own dependency (the TypeScript compiler) is installed. */
+export function testQualityGateCanRun(root = ROOT) {
+  return existsSync(path.join(root, "node_modules", "typescript", "package.json"));
+}
+
+/** The harness's output when the agent may not finish yet: { stdout, stderr, exitCode }. */
+export function stopOutput(harness, reason) {
+  if (!reason) return { stdout: harness === "antigravity" ? "{}" : "", stderr: "", exitCode: 0 };
+  if (harness === "antigravity") return { stdout: JSON.stringify({ decision: "continue", reason }), stderr: "", exitCode: 0 };
+  if (harness === "codex") return { stdout: "", stderr: reason, exitCode: 2 };
+  return { stdout: JSON.stringify({ decision: "block", reason }), stderr: "", exitCode: 0 };
+}
+
+function stopReason(event) {
+  if (event.stop_hook_active) return null;
+  // The gate needs the TypeScript compiler, which T0-010 installs. Until then G-058 is planned, not
+  // failing: blocking here would push every agent towards installing a dependency without approval.
+  if (!testQualityGateCanRun()) return null;
+  const result = spawnSync(process.execPath, ["tools/check-test-quality.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 60_000 });
+  if (result.status === 0) return null;
+  return `The test-quality gate (G-058) fails. Fix it before finishing:\n${result.stdout}${result.stderr}`.slice(0, 4000);
+}
+
+export function run(harness, kind, stdin) {
+  if (kind === "stop") {
+    let event = {};
+    try {
+      event = JSON.parse(stdin || "{}");
+    } catch {
+      // A stop event that cannot be read does not trap the agent in a loop; the pre-commit hook and CI
+      // still run the same gate.
+    }
+    return stopOutput(harness, stopReason(event));
+  }
+  try {
+    if (kind !== "pre") throw new Error(`unknown hook event "${kind}"`);
+    return preOutput(harness, decide(harness, JSON.parse(stdin)));
+  } catch (error) {
+    const reason = `The agent guard could not check this action (${error.message}), so it is refused. Tell a human: the hook configuration may be out of date.`;
+    return preOutput(harness === "codex" || harness === "antigravity" ? harness : "claude", { decision: "deny", reason });
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  let stdin = "";
+  try {
+    stdin = readFileSync(0, "utf8");
+  } catch {
+    // no input: run() refuses a pre-tool event it cannot read
+  }
+  const out = run(process.argv[2], process.argv[3], stdin);
+  if (out.stdout) process.stdout.write(out.stdout);
+  if (out.stderr) process.stderr.write(out.stderr);
+  process.exitCode = out.exitCode;
+}

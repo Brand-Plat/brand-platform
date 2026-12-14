@@ -1,0 +1,187 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    # edited: the pull request body carries Built-by and Reviewed-by (tools/check_pr_scope.py)
+    types: [opened, synchronize, reopened, edited]
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The application jobs (install, typecheck, lint, unit and end-to-end tests, build, budgets, audit) arrive with
+  # the workspace in T0-010 and T0-012. Until then this workflow runs only what exists (quality-gates.yaml,
+  # ci_job), and tools/check_gates.py fails if a gate marked "exists" is not run here.
+  tools-gate:
+    name: Repository tools and agent guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Hygiene, tsconfig, naming and skill-mirror checks
+        run: |
+          node tools/check-hygiene.mjs
+          node tools/check-tsconfig.mjs
+          node tools/lint-names.mjs
+          node tools/sync-agent-skills.mjs --check
+
+      - name: Agent guard, git hooks, money formulas and tool tests
+        run: >-
+          node --test
+          tests/agent-guard/guard.test.mjs
+          tests/money/money.test.mjs
+          tests/hooks/hooks.test.mjs
+          tests/hygiene/check-hygiene.test.mjs
+          tests/naming/lint-names.test.mjs
+          tests/agent-skills/sync.test.mjs
+          tests/tsconfig/check-tsconfig.test.mjs
+
+  docs-gate:
+    name: Documentation gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Create frozen Python documentation environment
+        run: |
+          python3 -m venv .tmp-docs-venv
+          .tmp-docs-venv/bin/python -m pip install --disable-pip-version-check -r tools/requirements.txt
+
+      - name: Run documentation, stage, trace, link, catalogue, and metadata checks
+        run: |
+          .tmp-docs-venv/bin/python -I tools/check_docs.py
+          .tmp-docs-venv/bin/python -I tools/check_contracts.py
+          .tmp-docs-venv/bin/python -I tools/check_events.py
+          .tmp-docs-venv/bin/python -I tools/check_roles.py
+          .tmp-docs-venv/bin/python -I tools/check_gates.py
+          .tmp-docs-venv/bin/python -I tools/check_rules.py
+          .tmp-docs-venv/bin/python -I tools/check_naming.py
+          .tmp-docs-venv/bin/python -I tools/icm_walk_test.py --strict-budget
+          .tmp-docs-venv/bin/python -I tools/tasks/check.py
+
+      - name: Run documentation gate unit and negative-fixture tests
+        run: |
+          .tmp-docs-venv/bin/python -I tools/test_check_docs.py
+          .tmp-docs-venv/bin/python -I tools/test_check_gates.py
+          .tmp-docs-venv/bin/python -I tools/test_icm_walk_test.py
+          .tmp-docs-venv/bin/python -I tools/gf_ready.py --references
+          .tmp-docs-venv/bin/python -I tools/test_gf_ready.py
+          .tmp-docs-venv/bin/python -I tools/test_check_adr_immutable.py
+          .tmp-docs-venv/bin/python -I tools/tasks/test_tasks.py
+          .tmp-docs-venv/bin/python -I tools/test_check_rules.py
+          .tmp-docs-venv/bin/python -I tools/test_check_commit.py
+          .tmp-docs-venv/bin/python -I tools/test_naming.py
+          .tmp-docs-venv/bin/python -I tools/test_check_pr_scope.py
+
+      - name: Verify isolated trace seed and generated freshness
+        run: |
+          .tmp-docs-venv/bin/python -I tools/trace_seed.py
+          git diff --exit-code docs/product/TRACEABILITY.md docs/testing/QUALITY_GATES.md
+
+  sql-gate:
+    name: Database integrity
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run database integrity tests
+        env:
+          PGPASSWORD: ci-only-password
+        run: bash tests/sql/run.sh -h 127.0.0.1 -p 5432 -U postgres
+
+  pr-checks:
+    name: Pull request format and scope
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check pull request title, body and branch name
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_BRANCH: ${{ github.head_ref }}
+        run: |
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+          python3 -I tools/check_commit.py --pr-title "$PR_TITLE" --pr-body "$RUNNER_TEMP/pr-body.md" --branch "$PR_BRANCH"
+
+      - name: Money, authentication and security scope
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+          python3 -I tools/check_pr_scope.py --base "origin/$BASE_REF" --pr-body "$RUNNER_TEMP/pr-body.md"
+
+      - name: Accepted ADRs are unchanged
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          python3 -I tools/check_adr_immutable.py --base "origin/$BASE_REF"
+
+  gates:
+    name: gates
+    needs: [tools-gate, docs-gate, sql-gate, pr-checks]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require all upstream gates to succeed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          # pr-checks runs only for pull requests; on other events it is skipped, and only then may it be.
+          echo "$NEEDS" | python3 -c '
+          import json, os, sys
+          needs = json.load(sys.stdin)
+          bad = {k: v["result"] for k, v in needs.items()
+                 if v["result"] != "success" and not (k == "pr-checks" and v["result"] == "skipped" and os.environ["EVENT"] != "pull_request")}
+          print("Upstream gate failed:", bad) if bad else print("All required gates passed")
+          sys.exit(1 if bad else 0)'

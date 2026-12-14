@@ -1,0 +1,11 @@
+#!/bin/sh
+# pre-push hook: typecheck and tests once the monorepo scaffold exists (T0-010).
+set -eu
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+if [ -f pnpm-workspace.yaml ]; then
+  command -v pnpm >/dev/null 2>&1 || { echo "pre-push: pnpm is not installed" >&2; exit 1; }
+  pnpm typecheck && pnpm test
+else
+  echo "pre-push: no pnpm workspace yet (T0-010); typecheck and tests are not run" >&2
+fi

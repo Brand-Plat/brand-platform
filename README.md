@@ -1,0 +1,38 @@
+# <BRAND> platform
+
+First-party fashion and lifestyle e-commerce for Addis Ababa, Ethiopia. ETB only, English-only interface, prepaid orders, admin-curated creator looks, own stock.
+
+**Status:** Stage 0 (walking skeleton). A Next.js storefront and commerce seam exist; the target server, shared-package, database, worker, and mobile skeleton remains planned. See [`docs/process/current-status.md`](docs/process/current-status.md) for the verified boundary and next executable task.
+
+## Where to start
+- Full two-level documentation index: [docs/README.md](docs/README.md) (covers current, generated, planned, project-record, and historical boundaries).
+- Humans and agents: [AGENTS.md](AGENTS.md) (and [CLAUDE.md](CLAUDE.md) for delegation), then [docs/STAGES.md](docs/STAGES.md) for the current stage (`CURRENT_STAGE: 0`).
+- Current state and next task: [docs/process/current-status.md](docs/process/current-status.md).
+- Backlog: [docs/product/tasks.yaml](docs/product/tasks.yaml) (generated index: [docs/product/TASKS.md](docs/product/TASKS.md); next task: `python3 -I tools/tasks/next.py`).
+- Architecture and country rules: [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md), [docs/ethiopia/README.md](docs/ethiopia/README.md), and [docs/adr/README.md](docs/adr/README.md).
+
+## Prerequisites (targets)
+Node.js current LTS, pnpm, Docker with Compose, a local PostgreSQL and Redis via `infra/compose`. Exact versions are pinned in `.tool-versions` (Stage 0 task T0-010).
+
+## Quick start (target; created by T0-010 and T0-014)
+```
+pnpm install
+cp .env.example .env     # fill placeholders; never commit .env
+docker compose -f infra/compose/dev.yml up -d
+pnpm db:migrate && pnpm db:codegen
+pnpm dev
+```
+
+## Documentation and conformance checks
+```bash
+python3 -m pip install -r tools/requirements.txt
+python3 -I tools/check_docs.py
+node --test tests/money/money.test.mjs
+```
+The optional PostgreSQL integrity suite requires `psql` and a disposable local database; see [tests/README.md](tests/README.md). For documentation and contract utilities, see [tools/README.md](tools/README.md).
+
+## Rules in one paragraph
+Money is integer santim, time is UTC, personal data stays in Ethiopia, there is no cash on delivery, and nothing for a later stage is built early. Every change links to a requirement and a task, starts with tests, and passes `docs/testing/DEFINITION_OF_DONE.md`.
+
+## Placeholders
+`<BRAND>`, `<DOMAIN>`, app identifiers and the legal entity name are placeholders. See `docs/PLACEHOLDERS.md`. A CI check blocks release builds that still contain them.

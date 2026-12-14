@@ -1,0 +1,111 @@
+# Test infrastructure specification
+
+Status: mixed specification and current-state record. Some tooling described below already exists; planned items name their owning task. Treat each command's availability and passing state as repository evidence, not as an assumption from this document. Directory names under `tests/fixtures/` and the test-support package remain proposals that the named task fixes and records in docs/architecture/TECH_STACK.md; behaviour and failure conditions are not. Until that task is done, no agent may report the command as passing. Test categories and CI gates are in [TESTING_GUIDE.md](TESTING_GUIDE.md); completion rules are in [DEFINITION_OF_DONE.md](DEFINITION_OF_DONE.md). Tests are written before implementation and every test title starts with its requirement id (`REV-001: ...`) so the trace check can find it.
+
+## Contents
+- [1. Command contracts](#1-command-contracts)
+- [2. Shared harness](#2-shared-harness-a-test-support-package-whose-name-and-location-t0-010-fixes-each-later-task-extends-it)
+- [3. Fixture catalogue](#3-fixture-catalogue)
+- [4. Traceability directions that `check:trace` verifies](#4-traceability-directions-that-checktrace-verifies)
+- [5. CI job graph](#5-ci-job-graph)
+- [6. Test plans per later-stage requirement](#6-test-plans-per-later-stage-requirement)
+- [7. Documentation gate reproduction, merge-level CI enforcement, and network exceptions](#7-documentation-gate-reproduction-merge-level-ci-enforcement-and-network-exceptions)
+
+## 1. Command contracts
+Each command is run from the repository root, writes nothing outside its stated outputs, prints a one-line summary last, and exits 0 only on success. A command that cannot run (missing tool, missing service) exits non-zero with a message; it never skips silently.
+
+| Command | Purpose | Reads | Writes | Fails when | Built by |
+|---|---|---|---|---|---|
+| `pnpm test:arch` | Module and layer rules | source under `apps/*` and `packages/*`, `docs/modules/*/AGENTS.md` (allowed facades) | none | domain code imports a framework, database or another module's internals; an upward import; a frontend imports server code; a module not listed in docs/architecture/ARCHITECTURE.md exists | T0-011 |
+| `pnpm test:contract` | API and adapter contracts | generated OpenAPI, `docs/api/contracts/*.md` field tables, recorded provider responses | none | an operation in the OpenAPI file has no row in docs/api/API_SURFACE.md or the reverse; a field name, type, required flag or enum differs from the contract table; a generated client does not compile; an adapter response fixture no longer matches the provider schema | T0-012, T0-022 |
+| `pnpm db:migrate` | Apply migrations (dbmate) | SQL migration files in `packages/db` | the target database and the migration ledger | an applied migration file was edited (checksum differs from docs/architecture/migration-ledger.md); a migration has no up marker | T0-023 |
+| `pnpm db:lint` | Migration safety (Squawk and `tools/lint-migrations`) | new or changed migrations | none | an unsafe operation without an inline ignore carrying a reason; a contract migration without its expand step recorded | T0-023 |
+| `pnpm db:codegen` | Typed query layer (kysely-codegen) | a migrated database | generated types in `packages/db` | generated output differs from the committed output after a clean migrate (the CI job fails on a diff) | T0-023 |
+| `pnpm generate:openapi` | OpenAPI 3.1 from Zod | Zod schemas in `packages/contracts` | the committed OpenAPI 3.1 document in `packages/contracts` | the document is invalid; Spectral reports an error; a breaking change against the previous committed document without the media-type version and ADR described in docs/api/API_GUIDELINES.md | T0-022 |
+| `pnpm generate:errors` | Error constants and enums | `docs/api/error-catalogue.yaml` | generated constants and enums in `packages/errors` | a duplicate code; a changed meaning (status or kind differs from the catalogue at the merge base); a `kind: pending` code emitted as a problem type | T0-021 |
+| `pnpm check:stages` | Stage-tag lint | module specs, task files, `docs/architecture/DATA_SCHEMA.md`, feature flags, screens | none | a requirement, task, table, flag or screen has no stage tag or an invalid one; a stage C to E table is created by a migration while the current stage is earlier | T0-004 |
+| `pnpm check:trace` | Traceability | `docs/modules/*/SPEC.md`, `docs/product/tasks.yaml`, `docs/api/contracts/*.md`, `docs/api/API_SURFACE.md`, tests | `docs/product/TRACEABILITY.md` | an orphan for the current stage or earlier in any direction listed in section 4 | T0-003 |
+
+Until T0-003, T0-004 and T0-022 exist, `python3 -I tools/trace_seed.py`, `python3 -I tools/check_docs.py` and `python3 -I tools/check_contracts.py` and `python3 -I tools/check_events.py` and `python3 -I tools/check_naming.py` stand in for the documentation half of these checks; `python3 -I tools/check_gates.py` keeps this document's commands in step with the gate catalogue.
+
+## 2. Shared harness (a test-support package whose name and location T0-010 fixes; each later task extends it)
+| Piece | Rule |
+|---|---|
+| PostgreSQL | Testcontainers starts one PostgreSQL per test run at the version pinned in `.squawk.toml`. Migrations run once into a template database; each test file clones the template. Tests never share a database across files and never use mocks for SQL. |
+| Redis | One Redis per run; keys are prefixed per test file; flushed after the file. BullMQ queues are named per file. |
+| Clock | All domain code takes a `Clock`. Tests use a fake clock set in Africa/Addis_Ababa with UTC storage; no test reads the wall clock. Local-time boundaries (order cutoff, quiet hours, scheduled publish) have fixtures at 00:00, 15:00 and DST-free midnight edges. |
+| Ids | A deterministic UUIDv7 generator seeded per test; production code receives it by injection (ADR-0015). |
+| Outbox and workers | A helper drains the outbox and runs queued jobs to completion inside a test, so an assertion never races a worker. |
+| Auth | Helpers create a customer session, a LIMITED session, a staff session with an explicit permission set, a warehouse device session and a provider-signed webhook. A test names the permissions it holds; there is no "admin" shortcut. |
+| Provider fakes | SMS gateway, payment provider, fiscal provider and delivery partner each have a fake that can succeed, fail, time out, duplicate and reorder deliveries. Recorded sandbox responses live in `tests/fixtures/providers/<provider>/` and carry the date they were recorded. |
+| Data builders | One builder per aggregate (customer, product with variants and offers, order, return, creator and look) producing synthetic data only. Phone numbers come from a reserved test range and never match a real subscriber format used in production data. |
+| Money | All amounts are integer santim; helpers refuse floats. Known-answer vectors are in `tests/money/` and are never regenerated from code. |
+| Personal data | Tests assert that logs, error details and URLs contain none of the planted phone, name or address strings (the scrubber test in T0-024 is the model). |
+| Snapshots | Snapshot tests are not used for business results; a business result is asserted field by field. |
+
+## 3. Fixture catalogue
+| Path | Used by | Contents |
+|---|---|---|
+| `tests/fixtures/arch/violations/` | `test:arch` | One minimal file per forbidden pattern (domain imports Fastify, cross-module deep import, upward import, frontend imports server). Each must fail; the matching `ok/` folder must pass. |
+| `tests/fixtures/stages/` | `check:stages` | A requirement row with no tag, an invalid tag, a task with a tag later than its requirement, a table created before its stage. |
+| `tests/fixtures/trace/` | `check:trace` | A requirement with no task, a task naming an unknown requirement, a route with no requirement, a test with an unknown requirement id, an orphan in each direction. |
+| `tests/fixtures/migrations/` | `db:lint` | Unsafe examples (non-concurrent index, column add with default on a large table without the expand step, destructive drop without an ignore reason) and safe counterparts. |
+| `tests/fixtures/openapi/` | `generate:openapi`, `test:contract` | Pairs of documents: compatible change, removed field, renamed field, new enum value consumers must tolerate, changed type. |
+| `tests/fixtures/errors/` | `generate:errors` | Duplicate code, status change, kind change, pending code used as a problem. |
+| `tests/fixtures/providers/` | contract and replay tests | Recorded sandbox responses and webhook payloads, including duplicate, late and out-of-order deliveries. |
+| `tests/fixtures/csv/` | catalogue import (CAT-008), look import (CRT-015) | Valid file, file with one bad row, empty file, wrong encoding, oversized file. |
+| `tests/search-judged/` | search (SRC-009, SRC-010) | The judged query set with expected top results; its score may not regress. |
+| `tests/conformance/` | oracle tests | Behaviour cases labelled `universal`, `reference-quirk` or `ethiopia-override` (TESTING_GUIDE.md). |
+
+## 4. Traceability directions that `check:trace` verifies
+1. Every requirement of the current stage or earlier has at least one task in `docs/product/tasks.yaml`.
+2. Every requirement of the current stage or earlier has at least one test whose title starts with its id.
+3. Every test title that starts with a requirement id names a defined id.
+4. Every operation in `docs/api/API_SURFACE.md` has a requirement id (infrastructure routes say "none (infrastructure contract)" in their contract file) and every route in `docs/api/contracts/` appears in the surface.
+5. Every table named in `docs/architecture/DATA_SCHEMA.md` belongs to a module whose AGENTS.md lists it.
+6. Every event in `docs/architecture/EVENTS.md` has a producer module that lists it under "Publishes".
+7. Every screen in `docs/ux/` cites requirement ids that exist.
+
+## 5. CI job graph
+Jobs run in this order; a failure stops later jobs for the pull request.
+1. `typecheck`, `lint`, `format:check`
+2. `test:arch`, `check:stages`, `check:trace`, `generate:errors` (diff must be empty), `python3 -I tools/check_docs.py`
+3. `db:migrate` on an empty database, `db:lint`, `db:codegen` (diff must be empty)
+4. `generate:openapi` (diff must be empty), Spectral, `test:contract`
+5. unit and property tests, then integration tests against Testcontainers
+6. replay and failure-injection tests for changed money, stock, payment or webhook code
+7. secret scan, dependency and licence scan, bundle and page-weight budgets (today's `pnpm check:budgets` does not measure images: every optimised and ztat image is replaced with a 1x1 picture, `T0-058`)
+
+Every automated check, with its tool, trigger, blocking status and owner task, is listed in [QUALITY_GATES.md](QUALITY_GATES.md) (generated from `quality-gates.yaml`); the job `gates` in that table is the one required status check. Test tools and coverage floors are decided in ADR-0036.
+
+Load, end-to-end, accessibility, security and restore-drill runs follow TESTING_GUIDE.md and run on schedule or before a stage gate, not on every pull request.
+
+## 6. Test plans per later-stage requirement
+Stage C to E requirements are tested from the "Stage C to E test plan" table in each module's TESTS.md. These need infrastructure beyond Stage 0 and are built with the task that introduces them:
+
+| Need | Used by | Built by |
+|---|---|---|
+| Consent fixtures (granted, withdrawn, never asked) in the data builders | REV, SAV, SOC, FIT, RCM, IDN-011 to IDN-013, CNT-010, SRC-011 | TC-006 |
+| Recommendation conformance suite for `RecommendationSource` | RCM-001 to RCM-004 | TC-005 |
+| Dual-run harness comparing two `SearchIndex` implementations on the judged set | SRC-010 | TC-007 |
+| CDC replay and daily count reconciliation between PostgreSQL and the columnar store | ANL-008 | TC-008 |
+| Forecast backtest fixtures (history with stock-out days) | PUR-012 to PUR-014 | TE-001 |
+| Corrupted-archive fixture | ANL-009 | TE-002 |
+| Two-location stock fixtures and offline scan replay | INV-012, INV-013, WHS-011, WHS-012 | TE-003 |
+| Replication-lag and dual-write failure injection | CFG-006 to CFG-008 | TE-006 |
+
+## 7. Documentation gate reproduction, merge-level CI enforcement, and network exceptions
+The `docs-gate` job in `.github/workflows/ci.yml` runs on `pull_request`, `merge_group`, and `push` to `main` (alongside `release-gate`), executing all documentation, stage, trace, link, catalogue, metadata, and generated-freshness checks in a frozen Python virtual environment created from `tools/requirements.txt` (every package pinned with `==`). Both `Release gate` and `Documentation gate` are required status checks for branch protection and merge-queue enforcement on `main`.
+
+### Local reproduction (Windows vs Linux/CI)
+1. **Create the frozen virtual environment** (once per machine or when `tools/requirements.txt` changes):
+   - **Windows (PowerShell):** `python -m venv .tmp-docs-venv` then `.tmp-docs-venv/Scripts/python.exe -m pip install -r tools/requirements.txt`
+   - **Linux / macOS / CI:** `python3 -m venv .tmp-docs-venv` then `.tmp-docs-venv/bin/python -m pip install -r tools/requirements.txt`
+2. **Run the complete documentation gate in isolated mode (`-I`):**
+   - **Windows:** use `.tmp-docs-venv/Scripts/python.exe -I <script>` (on Windows, `python3 -I` excludes user-site packages).
+   - **Linux / macOS / CI:** use `.tmp-docs-venv/bin/python -I <script>` (or `python3 -I <script>` when `tools/requirements.txt` is installed in that interpreter).
+   - Scripts executed in order:
+     the documentation checks listed in `.github/workflows/ci.yml` (job `docs`), then `tools/trace_seed.py` followed by `git diff --exit-code` on the generated files to verify they are fresh.
+
+### CI-only network exceptions
+All documentation gate validators (`check_docs.py` through `trace_seed.py`) run **offline** against repository files and make zero network calls. Outbound network access in `.github/workflows/ci.yml` is restricted to **CI-only network exceptions** for toolchain/dependency installation and advisory audit steps (`actions/checkout`, `actions/setup-python`, `pip install -r tools/requirements.txt`, `pnpm/action-setup`, `actions/setup-node`, `pnpm install --frozen-lockfile`, and `pnpm audit --prod --json`). Once `.tmp-docs-venv` is populated, local reproduction requires no network access.

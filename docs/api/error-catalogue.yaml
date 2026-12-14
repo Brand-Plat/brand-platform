@@ -1,0 +1,75 @@
+# Stable error catalogue. Never change the meaning of a shipped code. Stage = first stage in which the code can occur.
+version: 1
+# kind: error (default) = 4xx/5xx application/problem+json. kind: pending = HTTP 202, normal JSON body {"stateCode": "<CODE>", ...}; not an error, never logged as one.
+codes:
+  - { code: AUTH_OTP_EXPIRED, status: 401, retryable: true, clientAction: "Offer resend after timer", stage: "0" }
+  - { code: AUTH_OTP_INVALID, status: 401, retryable: true, clientAction: "Show inline error", stage: "0" }
+  - { code: AUTH_OTP_RATE_LIMITED, status: 429, retryable: true, clientAction: "Show wait time", stage: "0" }
+  - { code: AUTH_TOKEN_REVOKED, status: 401, retryable: false, clientAction: "Return to login", stage: "0" }
+  - { code: AUTH_DEVICE_VERIFICATION_REQUIRED, status: 403, retryable: true, clientAction: "Start device verification", stage: "0" }
+  - { code: AUTH_PHONE_ALREADY_REGISTERED, status: 409, retryable: false, clientAction: "Offer sign in", stage: "0" }
+  - { code: AUTH_FORBIDDEN, status: 403, retryable: false, clientAction: "Show no-access message", stage: "0" }
+  - { code: VALIDATION_FAILED, status: 422, retryable: false, clientAction: "Highlight fields from errors[]", stage: "0" }
+  - { code: VALIDATION_INVALID_PHONE_ET, status: 422, retryable: false, clientAction: "Highlight phone field", stage: "0" }
+  - { code: VALIDATION_LANDMARK_REQUIRED, status: 422, retryable: false, clientAction: "Ask for a landmark", stage: "A" }
+  - { code: CATALOGUE_OFFER_NOT_FOUND, status: 404, retryable: false, clientAction: "Remove the line or show not found", stage: "0" }
+  - { code: CATALOGUE_OFFER_UNAVAILABLE, status: 409, retryable: false, clientAction: "Show the line as unavailable; offer other sizes of the same colour", stage: "0" }
+  - { code: CART_PRICE_CHANGED, status: 409, retryable: true, clientAction: "Refresh cart and show banner", stage: "0" }
+  - { code: CART_PROMO_EXPIRED, status: 409, retryable: true, clientAction: "Refresh cart and show banner", stage: "A" }
+  - { code: CART_EMPTY, status: 409, retryable: false, clientAction: "Return to shop", stage: "0" }
+  - { code: STOCK_INSUFFICIENT, status: 409, retryable: true, clientAction: "Refresh cart; offer other sizes", stage: "0" }
+  - { code: STOCK_LOCK_TIMEOUT, status: 409, retryable: true, clientAction: "Retry shortly", stage: "0" }
+  - { code: PROMO_CODE_INVALID, status: 422, retryable: false, clientAction: "Inline error", stage: "A" }
+  - { code: PROMO_CODE_LIMIT_REACHED, status: 409, retryable: false, clientAction: "Inline error", stage: "A" }
+  - { code: CHECKOUT_REVIEW_REQUIRED, status: 409, retryable: true, clientAction: "Show order review step", stage: "0" }
+  - { code: CHECKOUT_DELIVERY_UNAVAILABLE, status: 422, retryable: false, clientAction: "Choose another address", stage: "A" }
+  - { code: DELIVERY_PIN_OUT_OF_ZONE, status: 422, retryable: false, clientAction: "Keep on map and adjust pin", stage: "A" }
+  - { code: DELIVERY_PIN_OUTSIDE_ETHIOPIA, status: 422, retryable: false, clientAction: "Adjust pin", stage: "A" }
+  - { code: DELIVERY_CODE_INVALID, status: 422, retryable: true, clientAction: "Re-enter code", stage: "A" }
+  - { code: PAYMENT_INSUFFICIENT_FUNDS, status: 402, retryable: true, clientAction: "Retry or choose another method", stage: "0" }
+  - { code: PAYMENT_WALLET_LIMIT_EXCEEDED, status: 402, retryable: true, clientAction: "Explain limit; offer bank transfer or split", stage: "A" }
+  - { code: PAYMENT_CANCELLED_BY_USER, status: 402, retryable: true, clientAction: "Retry or choose another method", stage: "0" }
+  - { code: PAYMENT_PENDING_CONFIRMATION, kind: pending, status: 202, retryable: true, clientAction: "Show waiting state; poll", stage: "0" }
+  - { code: PAYMENT_UNKNOWN_STATE, kind: pending, status: 202, retryable: true, clientAction: "Show resolving message; do not retry payment", stage: "0" }
+  - { code: PAYMENT_GATEWAY_TIMEOUT, status: 504, retryable: true, clientAction: "Retry or choose another method", stage: "0" }
+  - { code: PAYMENT_PROVIDER_UNAVAILABLE, status: 502, retryable: true, clientAction: "Choose another method", stage: "0" }
+  - { code: PAYMENT_AMOUNT_MISMATCH, status: 409, retryable: false, clientAction: "Contact support message", stage: "0" }
+  - { code: PAYMENT_REFERENCE_REUSED, status: 409, retryable: false, clientAction: "Contact support message", stage: "0" }
+  - { code: ORDER_NOT_FOUND, status: 404, retryable: false, clientAction: "Show not found", stage: "0" }
+  - { code: ORDER_CANNOT_CANCEL, status: 409, retryable: false, clientAction: "Explain; offer return", stage: "0" }
+  - { code: STATE_INVALID_TRANSITION, status: 409, retryable: false, clientAction: "Internal; show generic", stage: "0" }
+  - { code: ORDER_INVALID_TRANSITION, status: 409, retryable: false, clientAction: "Internal; show generic", stage: "0" }
+  - { code: RETURN_WINDOW_CLOSED, status: 422, retryable: false, clientAction: "Explain policy", stage: "A" }
+  - { code: RETURN_NOT_ELIGIBLE, status: 422, retryable: false, clientAction: "Explain reason", stage: "A" }
+  - { code: REFUND_EXCEEDS_CAPTURED, status: 422, retryable: false, clientAction: "Internal", stage: "0" }
+  - { code: REFUND_PENDING_APPROVAL, kind: pending, status: 202, retryable: false, clientAction: "Show pending", stage: "0" }
+  - { code: STORED_VALUE_INSUFFICIENT, status: 402, retryable: false, clientAction: "Show balance", stage: "B" }
+  - { code: STORED_VALUE_CODE_INVALID, status: 422, retryable: true, clientAction: "Re-enter code", stage: "B" }
+  - { code: STORED_VALUE_LOCKED, status: 429, retryable: true, clientAction: "Show wait time", stage: "B" }
+  - { code: FISCAL_REGISTRATION_PENDING, kind: pending, status: 202, retryable: true, clientAction: "Show invoice pending", stage: "0" }
+  - { code: FISCAL_REGISTRATION_REJECTED, status: 502, retryable: false, clientAction: "Staff only", stage: "A" }
+  - { code: PRIVACY_REQUEST_ON_HOLD, status: 409, retryable: false, clientAction: "Explain hold", stage: "A" }
+  - { code: APPROVAL_REQUIRED, kind: pending, status: 202, retryable: false, clientAction: "Show pending approval", stage: "0" }
+  - { code: APPROVAL_SELF_NOT_ALLOWED, status: 403, retryable: false, clientAction: "Show message", stage: "0" }
+  - { code: RISK_REVIEW_REQUIRED, kind: pending, status: 202, retryable: false, clientAction: "Show order under review", stage: "A" }
+  - { code: RISK_STEP_UP_REQUIRED, status: 403, retryable: true, clientAction: "Start step-up", stage: "A" }
+  - { code: RATE_LIMIT_EXCEEDED, status: 429, retryable: true, clientAction: "Back off and retry", stage: "0" }
+  - { code: APP_VERSION_UNSUPPORTED, status: 426, retryable: false, clientAction: "Show update screen", stage: "0" }
+  - { code: IDEMPOTENCY_KEY_REUSED, status: 409, retryable: false, clientAction: "Internal", stage: "0" }
+  - { code: IDEMPOTENCY_KEY_REQUIRED, status: 400, retryable: false, clientAction: "Internal", stage: "0" }
+  - { code: CONTENT_NOT_PUBLISHED, status: 404, retryable: false, clientAction: "Show not found", stage: "A" }
+  - { code: CREATOR_NOT_FOUND, status: 404, retryable: false, clientAction: "Show not found", stage: "A" }
+  - { code: SYSTEM_INTERNAL_ERROR, status: 500, retryable: true, clientAction: "Show fallback with traceId", stage: "0" }
+  - { code: SYSTEM_MAINTENANCE, status: 503, retryable: true, clientAction: "Show maintenance screen", stage: "0" }
+  - { code: MEDIA_RESOLUTION_TOO_LOW, status: 422, retryable: false, clientAction: "Ask for a larger photo", stage: "A" }
+  - { code: MEDIA_TYPE_UNSUPPORTED, status: 422, retryable: false, clientAction: "Ask for JPEG, PNG, WebP or HEIC", stage: "A" }
+  - { code: MEDIA_PROVENANCE_REQUIRED, status: 422, retryable: false, clientAction: "Record capture source and original", stage: "A" }
+  - { code: QC_BATCH_NOT_ACCEPTED, status: 409, retryable: false, clientAction: "Complete receiving and QC first", stage: "A" }
+  - { code: LOOK_NO_PURCHASABLE_ITEM, status: 422, retryable: false, clientAction: "Add an available item", stage: "A" }
+  - { code: LOOK_LICENCE_INVALID, status: 422, retryable: false, clientAction: "Attach a valid licence", stage: "A" }
+  - { code: WAREHOUSE_SCAN_UNKNOWN_ITEM, status: 422, retryable: false, clientAction: "Show wrong-item message", stage: "A" }
+  - { code: ANALYTICS_EVENT_REJECTED, status: 422, retryable: false, clientAction: "Drop the event silently on the client", stage: "A" }
+  - { code: RESOURCE_NOT_FOUND, status: 404, retryable: false, clientAction: "Show not found; refresh the list", stage: "A" }
+  - { code: CONFLICT_DUPLICATE, status: 409, retryable: false, clientAction: "Show that it already exists", stage: "A" }
+  - { code: RISK_DRY_RUN_REQUIRED, status: 409, retryable: false, clientAction: "Run a dry run for this version first", stage: "A" }
+  - { code: REVIEW_NOT_ELIGIBLE, status: 422, retryable: false, clientAction: "Explain that only delivered items can be reviewed or rated for fit", stage: "C" }

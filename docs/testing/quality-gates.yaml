@@ -1,0 +1,707 @@
+# Quality-gate catalogue: the single list of every automated check, when it runs and whether it blocks.
+# docs/testing/QUALITY_GATES.md is generated from this file: python3 -I tools/check_gates.py --write
+# Fields:
+#   id        G-NNN, never reused
+#   gate      what the gate protects, in plain words
+#   tool      the program that decides
+#   command   the exact command; status "exists" means it runs from the repository root today
+#   when      one or more of: hook, pr, merge, nightly, weekly, monthly, release, deploy, stageGate
+#   blocking  yes = a failure stops the merge, release or stage gate; no = reported only (note says why)
+#   owner     the task that makes the gate run where "when" says (builds it if it does not exist)
+#   status    exists | planned
+#   proof     the failing fixture or acceptance check that shows the gate can fail
+#   source    the document that requires the gate
+#   replacedBy (optional) the gate that replaces this one when its task lands
+gates:
+  # ---- commit and pull-request hygiene
+  - id: G-001
+    gate: Commit message format, Task and Req trailers
+    tool: tools/check_commit.py
+    command: python3 -I tools/check_commit.py --message FILE
+    when: [hook]
+    blocking: "yes"
+    owner: T0-018
+    status: exists
+    proof: tools/test_check_commit.py (bad subject, missing Task, unknown Task, missing Req for module code)
+    source: docs/process/ENGINEERING_WORKFLOW.md
+  - id: G-002
+    gate: Pull request title, body trailers and branch name
+    tool: tools/check_commit.py
+    command: python3 -I tools/check_commit.py --pr-title TITLE --pr-body FILE --branch NAME
+    when: [pr]
+    blocking: "yes"
+    owner: T0-018
+    status: exists
+    ci_job: pr-checks
+    proof: tools/test_check_commit.py (bad title, trailer missing from body, branch not matching the task)
+    source: docs/process/ENGINEERING_WORKFLOW.md
+  - id: G-003
+    gate: Independent agent review recorded as a status check
+    tool: reviewer agent session posting the agent-review check
+    command: status check agent-review
+    when: [pr]
+    blocking: "yes"
+    owner: T0-018
+    status: planned
+    proof: a pull request without the check cannot merge (branch protection applied and tested in T0-018)
+    source: docs/process/ENGINEERING_WORKFLOW.md
+  - id: G-004
+    gate: Sensitive paths need founder review
+    tool: GitHub code owners with branch protection
+    command: CODEOWNERS plus the setting require review from code owners
+    when: [pr]
+    blocking: "yes"
+    owner: T0-018
+    status: planned
+    proof: a test pull request touching packages/fiscal cannot merge without the founder's approval
+    source: docs/process/ENGINEERING_WORKFLOW.md
+  - id: G-005
+    gate: Hygiene - task-ID TODOs, commented-out code, suppressions, undeclared imports, dependency register, exotic dependency sources, runtime-version drift
+    tool: tools/check-hygiene.mjs
+    command: node tools/check-hygiene.mjs
+    when: [hook, pr]
+    blocking: "yes"
+    owner: T0-018
+    status: exists
+    ci_job: tools-gate
+    proof: tests/hygiene/check-hygiene.test.mjs
+    source: docs/adr/0039-code-quality-gates-for-agent-written-code.md
+  - id: G-006
+    gate: TypeScript flag set cannot be weakened
+    tool: tools/check-tsconfig.mjs
+    command: node tools/check-tsconfig.mjs
+    when: [pr]
+    blocking: "yes"
+    owner: T0-010
+    status: exists
+    ci_job: tools-gate
+    proof: tests/tsconfig/check-tsconfig.test.mjs
+    source: docs/adr/0039-code-quality-gates-for-agent-written-code.md
+  # ---- format, lint, types
+  - id: G-007
+    gate: Format, lint, import order and identifier and file naming on staged files
+    tool: Biome
+    command: pnpm exec biome check --staged
+    when: [hook]
+    blocking: "yes"
+    owner: T0-010
+    status: planned
+    proof: fixtures with a PascalCase file name, a userID identifier and a snake_case property each fail (T0-010 acceptance)
+    source: docs/adr/0035-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
+  - id: G-008
+    gate: Format, lint, naming and complexity limits over the repository
+    tool: Biome
+    command: pnpm exec biome ci
+    when: [pr]
+    blocking: "yes"
+    owner: T0-010
+    status: planned
+    proof: fixtures above plus a function over the cognitive-complexity limit (T0-010 acceptance)
+    source: docs/adr/0035-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
+  - id: G-009
+    gate: Type checking with the strict flag set
+    tool: tsc
+    command: pnpm typecheck
+    when: [hook, pr]
+    blocking: "yes"
+    owner: T0-010
+    status: planned
+    proof: a fixture with an implicit any and an unchecked index access fails
+    source: docs/adr/0003-typescript-strict-node-js-lts-pnpm-workspaces-turborepo.md
+  - id: G-010
+    gate: Type-aware rules on money and state code (floating and misused promises, unnecessary conditions, unsafe any)
+    tool: typescript-eslint strictTypeChecked
+    command: pnpm lint:strict
+    when: [pr]
+    blocking: "yes"
+    owner: T0-010
+    status: planned
+    proof: fixtures with a floating promise, a misused promise and an any cast inside the zone fail; the same code outside the zone is not linted
+    source: docs/adr/0035-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
+  - id: G-011
+    gate: Identifier and file-name rules on JavaScript sources
+    tool: tools/lint-names.mjs
+    command: node tools/lint-names.mjs
+    when: [pr]
+    blocking: "yes"
+    owner: T0-010
+    status: exists
+    ci_job: tools-gate
+    proof: tests/naming/lint-names.test.mjs
+    source: docs/architecture/NAMING_CONVENTIONS.md
+  - id: G-012
+    gate: Naming in contracts, events, documents and environment files
+    tool: tools/check_naming.py
+    command: python3 -I tools/check_naming.py
+    when: [pr]
+    blocking: "yes"
+    owner: T0-012
+    status: exists
+    ci_job: docs-gate
+    proof: tools/test_naming.py
+    source: docs/adr/0034-naming-conventions-camelcase-json-snake-case-database.md
+  - id: G-013
+    gate: Unused files, exports and dependencies; unlisted dependencies
+    tool: Knip
+    command: pnpm knip
+    when: [pr]
+    blocking: "yes"
+    owner: T0-010
+    status: planned
+    proof: fixtures with an unused export, an unused file and an unlisted import fail
+    source: docs/adr/0039-code-quality-gates-for-agent-written-code.md
+  - id: G-014
+    gate: Duplicated code over the repository threshold
+    tool: jscpd
+    command: pnpm jscpd
+    when: [pr]
+    blocking: "yes"
+    owner: T0-010
+    status: planned
+    proof: a fixture with a copied block over the minimum size fails
+    source: docs/adr/0039-code-quality-gates-for-agent-written-code.md
+  # ---- architecture, contracts, data
+  - id: G-015
+    gate: Module and layer boundaries
+    tool: dependency-cruiser
+    command: pnpm test:arch
+    when: [pr]
+    blocking: "yes"
+    owner: T0-011
+    status: planned
+    proof: tests/fixtures/arch/violations
+    source: docs/testing/TEST_INFRASTRUCTURE.md
+  - id: G-016
+    gate: Stage tags present and not later than the current stage
+    tool: pnpm check:stages
+    command: pnpm check:stages
+    when: [pr]
+    blocking: "yes"
+    owner: T0-004
+    status: planned
+    proof: tests/fixtures/stages
+    source: docs/testing/TEST_INFRASTRUCTURE.md
+  - id: G-017
+    gate: Requirement, task, API, table, event and test traceability
+    tool: pnpm check:trace
+    command: pnpm check:trace
+    when: [pr]
+    blocking: "yes"
+    owner: T0-003
+    status: planned
+    proof: tests/fixtures/trace
+    source: docs/testing/TEST_INFRASTRUCTURE.md
+  - id: G-018
+    gate: Error catalogue generation and meaning changes
+    tool: pnpm generate:errors
+    command: pnpm generate:errors
+    when: [pr]
+    blocking: "yes"
+    owner: T0-021
+    status: planned
+    proof: tests/fixtures/errors
+    source: docs/testing/TEST_INFRASTRUCTURE.md
+  - id: G-019
+    gate: OpenAPI generation, diff and breaking changes
+    tool: pnpm generate:openapi
+    command: pnpm generate:openapi
+    when: [pr]
+    blocking: "yes"
+    owner: T0-022
+    status: planned
+    proof: tests/fixtures/openapi
+    source: docs/testing/TEST_INFRASTRUCTURE.md
+  - id: G-020
+    gate: OpenAPI style and naming rules
+    tool: Spectral
+    command: pnpm exec spectral lint --ruleset tools/lint/spectral.naming.yaml
+    when: [pr]
+    blocking: "yes"
+    owner: T0-022
+    status: planned
+    proof: an OpenAPI fixture with a snake_case property fails
+    source: docs/adr/0034-naming-conventions-camelcase-json-snake-case-database.md
+  - id: G-021
+    gate: API operations match the written contracts
+    tool: pnpm test:contract
+    command: pnpm test:contract
+    when: [pr]
+    blocking: "yes"
+    owner: T0-022
+    status: planned
+    proof: tests/fixtures/openapi
+    source: docs/testing/TEST_INFRASTRUCTURE.md
+  - id: G-022
+    gate: Contract documents are consistent (until generated OpenAPI exists)
+    tool: tools/check_contracts.py
+    command: python3 -I tools/check_contracts.py
+    when: [pr]
+    blocking: "yes"
+    owner: T0-012
+    status: exists
+    ci_job: docs-gate
+    proof: runs against docs/api/contracts; fails on a renamed field
+    source: docs/testing/TEST_INFRASTRUCTURE.md
+    replacedBy: G-021
+  - id: G-023
+    gate: Event catalogue is consistent
+    tool: tools/check_events.py
+    command: python3 -I tools/check_events.py
+    when: [pr]
+    blocking: "yes"
+    owner: T0-012
+    status: exists
+    ci_job: docs-gate
+    proof: runs against docs/architecture/EVENTS.md and EVENT_SCHEMAS.md
+    source: docs/testing/TEST_INFRASTRUCTURE.md
+  - id: G-024
+    gate: Roles and permissions are consistent
+    tool: tools/check_roles.py
+    command: python3 -I tools/check_roles.py
+    when: [pr]
+    blocking: "yes"
+    owner: T0-012
+    status: exists
+    ci_job: docs-gate
+    proof: runs against docs/architecture/ROLE_PERMISSION_MATRIX.md
+    source: docs/architecture/ROLE_PERMISSION_MATRIX.md
+  - id: G-025
+    gate: Documentation consistency (links, IDs, ADR index, counts)
+    tool: tools/check_docs.py
+    command: python3 -I tools/check_docs.py
+    when: [pr]
+    blocking: "yes"
+    owner: T0-012
+    status: exists
+    ci_job: docs-gate
+    proof: tools/test_check_docs.py
+    source: docs/testing/TEST_INFRASTRUCTURE.md
+  - id: G-026
+    gate: Gate catalogue is consistent with the task files and the test-infrastructure commands
+    tool: tools/check_gates.py
+    command: python3 -I tools/check_gates.py
+    when: [pr]
+    blocking: "yes"
+    owner: T0-026
+    status: exists
+    ci_job: docs-gate
+    proof: tools/test_check_gates.py
+    source: docs/testing/QUALITY_GATES.md
+  - id: G-027
+    gate: Migrations apply to an empty database; unsafe operations and naming
+    tool: dbmate with Squawk and tools/lint-migrations
+    command: pnpm db:migrate && pnpm db:lint
+    when: [pr]
+    blocking: "yes"
+    owner: T0-023
+    status: planned
+    proof: tests/fixtures/migrations
+    source: docs/architecture/MIGRATIONS.md
+  - id: G-028
+    gate: Generated database types match the migrations
+    tool: kysely-codegen
+    command: pnpm db:codegen
+    when: [pr]
+    blocking: "yes"
+    owner: T0-023
+    status: planned
+    proof: a migration without regenerated types leaves a diff and fails
+    source: docs/testing/TEST_INFRASTRUCTURE.md
+  - id: G-029
+    gate: Database integrity (journal balance, append-only, refund bound, partitions, naming)
+    tool: tests/sql/run.sh
+    command: tests/sql/run.sh
+    when: [pr]
+    blocking: "yes"
+    owner: T0-023
+    status: exists
+    ci_job: sql-gate
+    proof: tests/sql/stage0_integrity.test.sql
+    source: docs/architecture/MIGRATIONS.md
+  # ---- tests
+  - id: G-030
+    gate: Unit, property and known-answer tests
+    tool: Vitest and fast-check
+    command: pnpm test
+    when: [hook, pr]
+    blocking: "yes"
+    owner: T0-027
+    status: planned
+    proof: a deliberately wrong money allocation fails a property test
+    source: docs/adr/0036-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
+  - id: G-031
+    gate: Money known-answer vectors
+    tool: node --test
+    command: node --test tests/money/money.test.mjs
+    when: [pr]
+    blocking: "yes"
+    owner: T0-020
+    status: exists
+    ci_job: tools-gate
+    proof: tests/money/money.test.mjs
+    source: docs/testing/TESTING_GUIDE.md
+  - id: G-032
+    gate: Integration tests against real PostgreSQL and Redis
+    tool: Vitest with Testcontainers
+    command: pnpm test:int
+    when: [pr]
+    blocking: "yes"
+    owner: T0-027
+    status: planned
+    proof: a repository test that violates a database constraint fails
+    source: docs/testing/TEST_INFRASTRUCTURE.md
+  - id: G-033
+    gate: Replay and failure-injection tests for changed money, stock, payment or webhook code
+    tool: Vitest with provider fakes
+    command: pnpm test:replay
+    when: [pr]
+    blocking: "yes"
+    owner: T0-043
+    status: planned
+    proof: duplicate, late and out-of-order webhook fixtures
+    source: docs/testing/TEST_INFRASTRUCTURE.md
+  - id: G-034
+    gate: Coverage floors by area
+    tool: "@vitest/coverage-v8"
+    command: pnpm test:coverage
+    when: [pr]
+    blocking: "yes"
+    owner: T0-027
+    status: planned
+    proof: removing a test from the strict zone drops coverage below the floor and fails
+    source: docs/adr/0036-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
+  - id: G-035
+    gate: Mutation score on domain packages (weekly, advisory)
+    tool: StrykerJS
+    command: pnpm test:mutation (to be rebuilt for the domain packages)
+    when: [weekly]
+    blocking: "no"
+    owner: T0-027
+    status: planned
+    proof: not yet run in this repository. The earlier storefront baselines were left behind with the prototype
+    source: docs/adr/0036-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
+    note: becomes blocking after the first clean weekly run
+  - id: G-036
+    gate: Web end-to-end journeys with accessibility checks
+    tool: Playwright with axe
+    command: pnpm test:e2e
+    when: [nightly, stageGate]
+    blocking: "yes"
+    owner: T0-050
+    status: planned
+    proof: a page with a missing form label fails the axe check
+    source: docs/testing/TESTING_GUIDE.md
+  - id: G-037
+    gate: Mobile end-to-end flows
+    tool: Maestro
+    command: maestro test tests/e2e-mobile
+    when: [stageGate]
+    blocking: "yes"
+    owner: S-009
+    status: planned
+    proof: decided with the build service in S-009; Stage B
+    source: docs/adr/0036-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
+  - id: G-038
+    gate: Load at three times stage peak
+    tool: k6
+    command: pnpm test:load
+    when: [stageGate]
+    blocking: "yes"
+    owner: T0-050
+    status: planned
+    proof: thresholds in the k6 script fail the run
+    source: docs/testing/TESTING_GUIDE.md
+  - id: G-039
+    gate: Restore drill into an isolated environment
+    tool: runbook with application smoke tests
+    command: runbook docs/ops/runbooks restore drill
+    when: [monthly, stageGate]
+    blocking: "yes"
+    owner: T0-050
+    status: planned
+    proof: a restore that does not start the application fails the drill
+    source: docs/architecture/RELIABILITY_AND_DR.md
+  # ---- frontend budgets and release
+  - id: G-040
+    gate: Storefront performance budgets - interaction within 200 ms at 4x CPU, hydration and image budgets on the home page, product page and bag (docs/testing/TESTING_GUIDE.md, "Storefront performance")
+    tool: build output check
+    command: pnpm check:budgets
+    when: [pr]
+    blocking: "yes"
+    owner: T0-059
+    status: planned
+    proof: a fixture page over the budget fails
+    source: docs/testing/TEST_INFRASTRUCTURE.md
+  - id: G-041
+    gate: Placeholder strings must not reach a release build
+    tool: build output scan
+    command: pnpm check:placeholders
+    when: [release]
+    blocking: "yes"
+    owner: T0-016
+    status: planned
+    proof: a build containing the brand placeholder fails in release mode
+    source: docs/PLACEHOLDERS.md
+  - id: G-042
+    gate: Environment guards and example file completeness
+    tool: configuration module tests
+    command: pnpm test --filter config
+    when: [pr]
+    blocking: "yes"
+    owner: T0-015
+    status: planned
+    proof: production boot with a mock provider mode fails; an undeclared variable in the example file fails
+    source: docs/architecture/ENVIRONMENTS.md
+  # ---- security and supply chain
+  - id: G-043
+    gate: Secrets in staged changes
+    tool: gitleaks
+    command: gitleaks git --pre-commit --staged --redact
+    when: [hook]
+    blocking: "yes"
+    owner: T0-025
+    status: planned
+    proof: a fixture file with a planted token is rejected
+    source: docs/security/SUPPLY_CHAIN.md
+  - id: G-044
+    gate: Secrets in the pull request and in full history
+    tool: gitleaks
+    command: gitleaks git --redact
+    when: [pr, nightly, release]
+    blocking: "yes"
+    owner: T0-025
+    status: planned
+    proof: a planted token in a pull request fails
+    source: docs/security/SUPPLY_CHAIN.md
+  - id: G-045
+    gate: Known vulnerabilities in the lockfile
+    tool: OSV-Scanner with an offline database
+    command: osv-scanner scan source --lockfile pnpm-lock.yaml --offline
+    when: [pr, nightly, release]
+    blocking: "yes"
+    owner: T0-019
+    status: planned
+    proof: a fixture lockfile with a known vulnerable version fails
+    source: docs/security/SUPPLY_CHAIN.md
+  - id: G-046
+    gate: Dependency licences against the allow-list
+    tool: pnpm licenses with an allow-list script
+    command: pnpm check:licences
+    when: [pr, release]
+    blocking: "yes"
+    owner: T0-019
+    status: planned
+    proof: a fixture dependency with a disallowed licence fails
+    source: docs/security/SUPPLY_CHAIN.md
+  - id: G-047
+    gate: Registry signatures of installed packages
+    tool: pnpm audit signatures
+    command: pnpm audit signatures
+    when: [nightly]
+    blocking: "no"
+    owner: T0-019
+    status: planned
+    proof: needs a pnpm line that supports the command (Q-016)
+    source: docs/security/SUPPLY_CHAIN.md
+    note: advisory until Q-016 is decided
+  - id: G-048
+    gate: SBOM generated, image signed, attestation attached
+    tool: Syft and cosign
+    command: release job
+    when: [release]
+    blocking: "yes"
+    owner: T0-019
+    status: planned
+    proof: an image without a signature is refused by the deploy agent (T0-050)
+    source: docs/security/SUPPLY_CHAIN.md
+  - id: G-049
+    gate: Deploy agent verifies image signature and SBOM attestation before start
+    tool: cosign verify in the deploy agent
+    command: deploy agent
+    when: [deploy]
+    blocking: "yes"
+    owner: T0-050
+    status: planned
+    proof: an unsigned image does not start in staging
+    source: docs/security/SUPPLY_CHAIN.md
+  - id: G-050
+    gate: Security rules over source
+    tool: Semgrep Community Edition
+    command: semgrep scan --config tools/semgrep --metrics=off
+    when: [pr]
+    blocking: "yes"
+    owner: T0-025
+    status: planned
+    proof: tests/fixtures/semgrep (one failing and one passing file per rule)
+    source: docs/security/SECURITY_TESTING.md
+  - id: G-051
+    gate: Security headers and content security policy on preview and staging
+    tool: header test
+    command: pnpm test:headers
+    when: [pr, deploy]
+    blocking: "yes"
+    owner: T0-025
+    status: planned
+    proof: a response missing a required header fails
+    source: docs/security/SECURITY_TESTING.md
+  - id: G-052
+    gate: Authorisation matrix over every route and role
+    tool: Vitest generated from OpenAPI
+    command: pnpm test:authz
+    when: [pr]
+    blocking: "yes"
+    owner: T0-035
+    status: planned
+    proof: a route missing from the expected-access table fails
+    source: docs/security/SECURITY_TESTING.md
+  - id: G-053
+    gate: API scan of staging
+    tool: OWASP ZAP
+    command: zap-api-scan.py against staging
+    when: [nightly, stageGate]
+    blocking: "yes"
+    owner: T0-025
+    status: planned
+    proof: Critical or High finding fails the run (SECURITY_TESTING.md section 8)
+    source: docs/security/SECURITY_TESTING.md
+  - id: G-054
+    gate: OWASP ASVS checklist has no gap without a task
+    tool: review of docs/security/ASVS_CHECKLIST.md
+    command: review at the stage gate
+    when: [stageGate]
+    blocking: "yes"
+    owner: T0-051
+    status: planned
+    proof: a gap row with no task fails the review
+    source: docs/security/SECURITY_TESTING.md
+  - id: G-055
+    gate: Threat model reviewed by a second reviewer
+    tool: review of docs/security/THREAT_MODEL.md
+    command: review at the stage gate
+    when: [stageGate]
+    blocking: "yes"
+    owner: T0-051
+    status: planned
+    proof: a design row with no test fails the review
+    source: docs/security/THREAT_MODEL.md
+  - id: G-056
+    gate: External penetration test with findings fixed or accepted
+    tool: external tester
+    command: report stored with the release record
+    when: [stageGate]
+    blocking: "yes"
+    owner: T0-051
+    status: planned
+    proof: an open Critical or High finding blocks the stage gate
+    source: docs/security/SECURITY_TESTING.md
+  # ---- aggregate
+  - id: G-057
+    gate: Aggregate pull request job that the branch protection requires
+    tool: CI workflow
+    command: .github/workflows/ci.yml (job gates)
+    when: [pr]
+    blocking: "yes"
+    owner: T0-012
+    status: exists
+    ci_job: gates
+    proof: a deliberately bad pull request is blocked by each gate that runs on pr (T0-012 acceptance)
+    source: docs/testing/TEST_INFRASTRUCTURE.md
+  # ---- test quality and agent rules
+  - id: G-058
+    gate: Test quality ratchet - assertion-free, snapshot, tautological, any-cast, focused and unexplained skipped tests fail; interaction assertions, mocks of our own modules, uncontrolled time and branching in test bodies may not increase
+    tool: tools/check-test-quality.mjs
+    command: node tools/check-test-quality.mjs
+    when: [hook, pr]
+    blocking: "yes"
+    owner: T0-027
+    status: planned
+    proof: needs the typescript package, which arrives with the workspace (T0-010); not run in this repository yet
+    source: docs/testing/test-quality-rules.md
+  - id: G-059
+    gate: Rule register and agent skills are consistent - every rule names its source, its enforcing gate or review checklist and its skills; every skill has a valid header and a project binding
+    tool: tools/check_rules.py
+    command: python3 -I tools/check_rules.py
+    when: [pr]
+    blocking: "yes"
+    owner: T0-026
+    status: exists
+    ci_job: docs-gate
+    proof: tools/test_check_rules.py (unknown gate, unknown test-quality check, missing skill, rule with no enforcement, skill without a project binding)
+    source: docs/process/rule-register.md
+  - id: G-060
+    gate: Agent skill mirror - .agents/skills matches .claude/skills for every project skill, so agents that read either location get the same rules
+    tool: tools/sync-agent-skills.mjs
+    command: node tools/sync-agent-skills.mjs --check
+    when: [hook, pr]
+    blocking: "yes"
+    owner: T0-027
+    status: exists
+    ci_job: tools-gate
+    proof: tests/agent-skills/sync.test.mjs (missing, changed, stale and line-ending cases, and symlinked third-party skills left alone)
+    source: docs/process/rule-register.md
+  - id: G-061
+    gate: Agent guard - for Claude Code, Codex and Antigravity alike, commands that bypass the gates and edits or shell writes to generated or protected files are refused, a hook that cannot read its event refuses instead of letting the action through, and a failing test-quality gate stops the agent finishing
+    tool: tools/agent-guard/hook.mjs
+    command: node --test tests/agent-guard/guard.test.mjs
+    when: [pr]
+    blocking: "yes"
+    owner: T0-027
+    status: exists
+    ci_job: tools-gate
+    proof: tests/agent-guard/guard.test.mjs (one trigger and one near-miss per rule; each harness's event shape and output through the real command line; unreadable and incomplete events are denied)
+    source: docs/process/AGENT_OPERATING_MANUAL.md
+  - id: G-062
+    gate: Read order and routing bundles - every path in context-routing-manifest.yaml exists, no bundle loads an absent folder, and every read-whole bundle (each module measured) fits the 8000-token context budget
+    tool: tools/icm_walk_test.py
+    command: python3 -I tools/icm_walk_test.py --strict-budget
+    when: [pr]
+    blocking: "yes"
+    owner: T0-012
+    status: exists
+    ci_job: docs-gate
+    proof: tools/test_icm_walk_test.py (a missing path, a missing lookup document and an over-budget module that is not the first of its type all fail; the live repository passes strictly)
+    source: docs/process/context-routing-manifest.yaml
+  - id: G-063
+    gate: Accepted ADRs are immutable - the Context, Decision and Consequences sections of an accepted ADR never change; a change of mind is a superseding ADR
+    tool: tools/check_adr_immutable.py
+    command: python3 -I tools/check_adr_immutable.py --base origin/main
+    when: [pr]
+    blocking: "yes"
+    owner: T0-012
+    status: exists
+    ci_job: pr-checks
+    proof: tools/test_check_adr_immutable.py (a changed Decision fails; a header-only change and a Proposed ADR pass; a deleted accepted ADR fails)
+    source: docs/guides/updating-an-adr.md
+  - id: G-064
+    gate: Backlog - docs/product/tasks.yaml matches its schema, ids are unique, dependencies exist and form no cycle, no task is done while a dependency is not, and the generated task index and current status are fresh
+    tool: tools/tasks/check.py
+    command: python3 -I tools/tasks/check.py
+    when: [pr]
+    blocking: "yes"
+    owner: T0-012
+    status: exists
+    ci_job: docs-gate
+    proof: tools/tasks/test_tasks.py (one failing case per rule; stale index reported; the selector's tie-break)
+    source: docs/product/tasks.yaml
+  - id: G-065
+    gate: Money, authentication and security pull requests - the tests and spec merge before the code that they check, and a different provider reviews the change than the one that built it
+    tool: tools/check_pr_scope.py
+    command: python3 -I tools/check_pr_scope.py --base origin/main --pr-body FILE
+    when: [pr]
+    blocking: "yes"
+    owner: T0-012
+    status: exists
+    ci_job: pr-checks
+    proof: tools/test_check_pr_scope.py (code with its own tests or spec fails; missing, unknown and same-provider declarations fail; CODEOWNERS covers every sensitive path)
+    source: docs/process/AGENT_OPERATING_MANUAL.md
+  - id: G-066
+    gate: Public-repository references - no tracked prototype folder, and no tracked file names a prototype path, an old governance id, the archived context folder or the real retailer's name outside the reasons listed in the tool
+    tool: tools/gf_ready.py
+    command: python3 -I tools/gf_ready.py --references
+    when: [pr]
+    blocking: "yes"
+    owner: T0-012
+    status: exists
+    ci_job: docs-gate
+    proof: tools/test_gf_ready.py (each kind fails outside its allowance; an allowance covers only its own kind; the live tree passes)
+    source: docs/process/authority.md

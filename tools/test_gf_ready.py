@@ -1,0 +1,94 @@
+"""Tests for tools/gf_ready.py. Each check is shown failing on a planted case and passing on a clean one.
+Run: python -I tools/test_gf_ready.py"""
+
+import pathlib, shutil, subprocess, sys, tempfile, textwrap, unittest
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import gf_ready  # noqa: E402
+
+NOREPLY = "1+bot@users.noreply.github.com"
+# built at run time so this file itself holds no real-looking address (check 9 scans it)
+PERSONAL = "me" + "@" + "gmail.com"
+OTHER = "someone" + "@" + "gmail.com"
+
+
+def repo(files, email=NOREPLY):
+    root = pathlib.Path(tempfile.mkdtemp())
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
+    git = ["git", "-c", f"user.email={email}", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "config", "core.hooksPath", "/dev/null"], cwd=root, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+    subprocess.run(git + ["commit", "-q", "-m", "init", "--no-verify"], cwd=root, check=True)
+    return root
+
+
+class ForbiddenReferences(unittest.TestCase):
+    def test_each_kind_fails_outside_the_allow_list(self):
+        root = repo({
+            "docs/a.md": "See src/app/page.tsx and plans/x.md.\nOwned by DA-024.\nLike Zalando does.\nRead docs/context/LOG.md.\n",
+            "src/legacy.ts": "x",
+        })
+        errs = "\n".join(gf_ready.forbidden_references(root))
+        for want in ("src/legacy.ts: prototype folder is tracked", "docs/a.md:1: prototype folder path",
+                     "docs/a.md:2: old governance id", "docs/a.md:3: real retailer name", "docs/a.md:4: archived docs/context"):
+            self.assertIn(want, errs)
+
+    def test_allowed_paths_and_monorepo_paths_pass(self):
+        root = repo({
+            "docs/adr/0001-x.md": "Under DA-007, modules live in src/modules.\n",
+            "docs/api/API_GUIDELINES.md": "Base: Zalando's published guidelines.\n",
+            "docs/b.md": "Code lives in apps/server/src/ and packages/x/src/.\n",
+        })
+        self.assertEqual(gf_ready.forbidden_references(root), [])
+
+    def test_the_retailer_allowance_does_not_cover_other_kinds(self):
+        root = repo({"docs/api/API_GUIDELINES.md": "Owned by DA-005.\n"})
+        self.assertEqual(gf_ready.forbidden_references(root), ["docs/api/API_GUIDELINES.md:1: old governance id"])
+
+
+class Content(unittest.TestCase):
+    def test_personal_identity_email_and_binary_fail(self):
+        root = repo({"docs/a.md": f"Write to {OTHER}\n", "img/photo.jpg": b"\xff\xd8\x00\x00"}, email=PERSONAL)
+        errs = "\n".join(e for e in gf_ready.content(root) if not e.startswith("gitleaks"))
+        self.assertIn(f"identity {PERSONAL} is not a no-reply address", errs)
+        self.assertIn(f"docs/a.md: e-mail address {OTHER}", errs)
+        self.assertIn("img/photo.jpg: binary file", errs)
+
+    def test_example_and_noreply_addresses_pass(self):
+        root = repo({"docs/a.md": "Use test@example.test or t@example.invalid.\nCo-Authored-By: x <noreply@anthropic.com>\n"})
+        self.assertEqual([e for e in gf_ready.content(root) if not e.startswith("gitleaks")], [])
+
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks is not installed")
+    def test_a_planted_secret_fails_in_the_tree_and_the_history(self):
+        key = "ghp_" + "Ab3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dF3hJ5"
+        root = repo({"config.txt": f"token = {key}\n"})
+        errs = "\n".join(gf_ready.content(root))
+        self.assertIn("gitleaks (tree)", errs)
+        self.assertIn("gitleaks (history)", errs)
+
+
+class GatesAndJobs(unittest.TestCase):
+    def test_a_ci_job_that_serves_no_gate_fails(self):
+        ci = textwrap.dedent("""\
+            jobs:
+              docs-gate: {runs-on: x}
+              stray: {runs-on: x}
+              gates: {runs-on: x}
+            """)
+        gates = "gates:\n  - {id: G-001, ci_job: docs-gate}\n"
+        root = repo({".github/workflows/ci.yml": ci, "docs/testing/quality-gates.yaml": gates})
+        self.assertEqual(gf_ready.ci_jobs_serve_gates(root), [".github/workflows/ci.yml: job stray serves no gate in quality-gates.yaml"])
+
+
+class LiveRepository(unittest.TestCase):
+    def test_live_tree_has_no_forbidden_reference_and_every_job_serves_a_gate(self):
+        self.assertEqual(gf_ready.forbidden_references(gf_ready.ROOT), [])
+        self.assertEqual(gf_ready.ci_jobs_serve_gates(gf_ready.ROOT), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

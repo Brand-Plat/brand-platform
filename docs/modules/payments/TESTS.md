@@ -1,0 +1,35 @@
+# Payments — tests that must pass
+
+Written before implementation. Categories follow ../../testing/TESTING_GUIDE.md.
+
+| Type | What |
+|---|---|
+| replay | Duplicate, out-of-order and late webhooks; webhook before commit visible |
+| property | One confirmed attempt per intent; refund bounds; provider reference uniqueness |
+| contract | Provider adapters against recorded sandbox responses |
+| failure | Verify timeout; provider outage; worker crash after commit |
+| integration | Reconciliation fixtures |
+
+## Per-requirement tests
+Every requirement ID in SPEC.md has at least one test named `PAY-NNN` in its title so the traceability check can find it.
+
+| Requirement | Type | Test title |
+|---|---|---|
+| PAY-001 | unit | `PAY-001: provider with webhookSigned false routes verification through lookup only` |
+| PAY-002 | integration | `PAY-002: database rejects second open payment intent for same order` |
+| PAY-003 | replay | `PAY-003: duplicate provider webhook event is processed once asynchronously` |
+| PAY-004 | security | `PAY-004: verified payment amount mismatch flags intent and blocks order approval` |
+| PAY-005 | failure | `PAY-005: verify outage puts intent in UNKNOWN with scheduled backoff and capped hold` |
+| PAY-006 | integration | `PAY-006: late payment success with exhausted stock auto-refunds and cancels order` |
+| PAY-007 | integration | `PAY-007: database constraint prevents refunds summing above captured amount` |
+| PAY-008 | contract | `PAY-008: Chapa sandbox adapter passes verification and refund failure matrix` |
+| PAY-009 | integration | `PAY-009: staff matching valid bank transfer succeeds payment intent` |
+| PAY-010 | integration | `PAY-010: daily reconciliation opens owned exception for captured payment without order` |
+| PAY-011 | integration | `PAY-011: short refund reserve queues refund and raises alert` |
+| PAY-012 | failure | `PAY-012: unhealthy payment provider is hidden from checkout with notice` |
+
+## Invariants (property or database level)
+- Never approve on webhook alone
+- Screenshots are never evidence
+- Webhook handler does only verification and enqueue
+- No raw provider payload with personal data is stored

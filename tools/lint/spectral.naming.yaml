@@ -1,0 +1,44 @@
+# Spectral ruleset for the generated OpenAPI 3.1 file (ADR-0034).
+# Usage: spectral lint openapi/openapi.json --ruleset tools/lint/spectral.naming.yaml
+extends: [[spectral:oas, recommended]]
+rules:
+  naming-path-kebab-case:
+    description: Paths are kebab-case plural nouns; path parameters are camelCase; an optional ":resolve" suffix is allowed on bulk lookups.
+    severity: error
+    given: "$.paths[*]~"
+    then:
+      function: pattern
+      functionOptions:
+        match: '^(/[a-z0-9]+(-[a-z0-9]+)*(:resolve)?|/\{[a-z][a-zA-Z0-9]*\})+$'
+  naming-property-camel-case:
+    description: JSON property names are camelCase.
+    severity: error
+    given: "$..properties[*]~"
+    then:
+      function: pattern
+      functionOptions:
+        match: '^[a-z][a-z0-9]*([A-Z][a-z0-9]+)*$'
+  naming-parameter-camel-case:
+    description: Query and path parameter names are camelCase; header names are exempt.
+    severity: error
+    given: "$..parameters[?(@.in=='query' || @.in=='path')].name"
+    then:
+      function: pattern
+      functionOptions:
+        match: '^[a-z][a-z0-9]*([A-Z][a-z0-9]+)*$'
+  naming-enum-upper-snake:
+    description: String enum values are UPPER_SNAKE_CASE.
+    severity: error
+    given: "$..[?(@.type=='string')].enum[*]"
+    then:
+      function: pattern
+      functionOptions:
+        match: '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'
+  naming-operation-id-camel-case:
+    description: operationId values are camelCase verbs.
+    severity: error
+    given: "$.paths[*][*].operationId"
+    then:
+      function: pattern
+      functionOptions:
+        match: '^[a-z][a-zA-Z0-9]*$'

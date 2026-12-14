@@ -1,0 +1,172 @@
+// Tests for tools/check-hygiene.mjs. Run: node --test tests/hygiene/check-hygiene.test.mjs
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { checkComments, extractComments, run } from '../../tools/check-hygiene.mjs';
+
+const TASKS = '| ID | Task |\n|---|---|\n| T0-041 | Inventory |\n| T0-019 | Supply |\n';
+const REGISTER_HEAD = '# Register\n<!-- register:start -->\n| Package | Tier | Licence | Maintainers | Why | Task | Status |\n|---|---|---|---|---|---|---|\n';
+const REGISTER_TAIL = '<!-- register:end -->\n';
+
+function repo(files) {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'hygiene-'));
+  const all = { 'docs/product/TASKS.md': TASKS, ...files };
+  for (const [rel, content] of Object.entries(all)) {
+    mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    writeFileSync(path.join(root, rel), content);
+  }
+  return root;
+}
+
+function rules(root, options) {
+  const { problems } = run(root, options ?? { staged: false, files: [] });
+  return problems.map((p) => `${p.rule}`);
+}
+
+function commentRules(source, ext = 'js', ids = new Set(['T0-041'])) {
+  return checkComments('x.ts', extractComments(source, ext), ids).map((p) => p.rule);
+}
+
+test('unfinished-work markers need an existing task id', () => {
+  assert.deepEqual(commentRules('// TODO(T0-041): handle expiry\n'), []);
+  assert.deepEqual(commentRules('// TODO handle expiry\n'), ['todo-without-task']);
+  assert.deepEqual(commentRules('// FIXME: broken\n'), ['todo-without-task']);
+  assert.deepEqual(commentRules('/* HACK(T0-999): later */\n'), ['todo-without-task']);
+  assert.deepEqual(commentRules('# XXX later\n', 'hash'), ['todo-without-task']);
+  assert.deepEqual(commentRules('-- TODO(T0-041): index\n', 'sql'), []);
+});
+
+test('a marker inside a string literal is not a comment', () => {
+  assert.deepEqual(commentRules('const label = "TODO later";\nconst url = "http://x.test/";\n'), []);
+});
+
+test('commented-out code is rejected, prose is not', () => {
+  assert.deepEqual(commentRules('// const total = add(a, b);\n'), ['commented-out-code']);
+  assert.deepEqual(commentRules('// return result;\n'), ['commented-out-code']);
+  assert.deepEqual(commentRules('// await queue.add(job)\n'), ['commented-out-code']);
+  assert.deepEqual(commentRules('//   }\n'), ['commented-out-code']);
+  assert.deepEqual(commentRules('// The total is the sum of the lines, rounded once.\n'), []);
+  assert.deepEqual(commentRules('// Reservations expire after the configured ttl (see ADR-0008).\n'), []);
+  assert.deepEqual(commentRules('/**\n * @example\n * const x = add(1, 2);\n */\n'), []);
+});
+
+test('suppression comments need reasons and blanket ones are banned', () => {
+  assert.deepEqual(commentRules('// @ts-ignore\n'), ['suppression']);
+  assert.deepEqual(commentRules('// @ts-nocheck\n'), ['suppression']);
+  assert.deepEqual(commentRules('// @ts-expect-error\n'), ['suppression']);
+  assert.deepEqual(commentRules('// @ts-expect-error: provider type is wrong upstream\n'), []);
+  assert.deepEqual(commentRules('/* eslint-disable */\n'), ['suppression', 'suppression']);
+  assert.deepEqual(commentRules('// eslint-disable-next-line no-console\n'), ['suppression']);
+  assert.deepEqual(commentRules('// eslint-disable-next-line no-console -- logger bootstrap before DI\n'), []);
+  assert.deepEqual(commentRules('// biome-ignore lint/suspicious/noExplicitAny: webhook payload is validated next line\n'), []);
+  assert.deepEqual(commentRules('// biome-ignore lint/suspicious/noExplicitAny\n'), ['suppression']);
+});
+
+test('comments in a clean file pass the whole run', () => {
+  const root = repo({ 'tools/a.mjs': '// Adds two numbers.\nexport const add = (a, b) => a + b;\n' });
+  try { assert.deepEqual(rules(root), []); } finally { rmSync(root, { recursive: true }); }
+});
+
+test('a task that is not in the task files fails', () => {
+  const root = repo({ 'tools/a.mjs': '// TODO(T0-777): later\n' });
+  try { assert.deepEqual(rules(root), ['todo-without-task']); } finally { rmSync(root, { recursive: true }); }
+});
+
+test('fixtures directories are not scanned', () => {
+  const root = repo({ 'tests/fixtures/bad.ts': '// TODO nothing\n' });
+  try { assert.deepEqual(rules(root), []); } finally { rmSync(root, { recursive: true }); }
+});
+
+test('staged mode checks only the named files', () => {
+  const root = repo({ 'tools/bad.mjs': '// TODO later\n', 'tools/good.mjs': '// fine\n' });
+  try {
+    assert.deepEqual(rules(root, { staged: false, files: ['tools/good.mjs'] }), []);
+    assert.deepEqual(rules(root, { staged: false, files: ['tools/bad.mjs'] }), ['todo-without-task']);
+  } finally { rmSync(root, { recursive: true }); }
+});
+
+const manifest = (extra = {}) => JSON.stringify({ name: '@app/server', version: '0.0.0', dependencies: { zod: '4.1.0' }, devDependencies: { vitest: '5.1.1' }, ...extra }, null, 2);
+const register = (rows) => REGISTER_HEAD + rows + REGISTER_TAIL;
+const row = (name, status = 'approved') => `| ${name} | 1 | MIT | 3, 2026-11-01 | not trivial | T0-019 | ${status} |\n`;
+
+test('an import that no manifest declares fails', () => {
+  const root = repo({
+    'apps/server/package.json': manifest(),
+    'apps/server/src/a.ts': "import { z } from 'zod';\nimport left from 'left-pad';\nimport fs from 'node:fs';\nimport b from './b';\n",
+    'docs/architecture/DEPENDENCY_REGISTER.md': register(row('zod')),
+  });
+  try {
+    const { problems } = run(root);
+    assert.deepEqual(problems.map((p) => `${p.rule}:${p.message.split(' ')[0]}`), ['undeclared-import:left-pad']);
+  } finally { rmSync(root, { recursive: true }); }
+});
+
+test('production source may not import a devDependency, tests may', () => {
+  const root = repo({
+    'apps/server/package.json': manifest(),
+    'apps/server/src/a.ts': "import { describe } from 'vitest';\nimport type { Foo } from 'vitest';\n",
+    'apps/server/src/a.test.ts': "import { describe } from 'vitest';\n",
+    'docs/architecture/DEPENDENCY_REGISTER.md': register(row('zod')),
+  });
+  try {
+    const { problems } = run(root);
+    assert.deepEqual(problems.map((p) => `${p.rule}@${p.file}:${p.line}`), ['dev-dependency-in-src@apps/server/src/a.ts:1']);
+  } finally { rmSync(root, { recursive: true }); }
+});
+
+test('versions must be exact and from the registry', () => {
+  const root = repo({
+    'packages/db/package.json': JSON.stringify({ name: '@pkg/db', dependencies: { kysely: '^0.28.0', pg: '8.13.1', evil: 'github:someone/evil', other: 'https://x.test/a.tgz', local: 'workspace:*' } }),
+    'docs/architecture/DEPENDENCY_REGISTER.md': register(row('kysely') + row('pg') + row('evil') + row('other')),
+  });
+  try {
+    const found = rules(root).sort();
+    assert.deepEqual(found, ['exact-version', 'exotic-source', 'exotic-source']);
+  } finally { rmSync(root, { recursive: true }); }
+});
+
+test('the dependency register must match the manifests', () => {
+  const root = repo({
+    'apps/server/package.json': manifest({ dependencies: { zod: '4.1.0', pg: '8.13.1' } }),
+    'docs/architecture/DEPENDENCY_REGISTER.md': register(row('zod') + row('ghost')),
+  });
+  try {
+    const { problems } = run(root);
+    assert.deepEqual(problems.map((p) => `${p.rule}:${p.message.split(' ')[0]}`).sort(), ['register-missing:pg', 'register-stale:ghost']);
+  } finally { rmSync(root, { recursive: true }); }
+});
+
+test('a package marked review may not be used in packages or the server', () => {
+  const root = repo({
+    'apps/server/package.json': manifest(),
+    'docs/architecture/DEPENDENCY_REGISTER.md': register(row('zod', 'review')),
+  });
+  try { assert.deepEqual(rules(root), ['register-review']); } finally { rmSync(root, { recursive: true }); }
+});
+
+test('a missing register fails when a runtime dependency exists', () => {
+  const root = repo({ 'apps/server/package.json': manifest() });
+  try { assert.deepEqual(rules(root), ['register-missing']); } finally { rmSync(root, { recursive: true }); }
+});
+
+test('runtime pins must agree', () => {
+  const ok = repo({
+    '.mise.toml': '[tools]\nnode = "24"\n"npm:pnpm" = "11.1.0"\n',
+    'package.json': JSON.stringify({ name: 'root', engines: { node: '>=24' }, packageManager: 'pnpm@11.1.0' }),
+    '.github/workflows/ci.yml': 'jobs:\n  a:\n    steps:\n      - uses: pnpm/action-setup@v4\n        with:\n          version: 11.1.0\n      - uses: actions/setup-node@v4\n        with:\n          node-version: 24\n',
+  });
+  const drift = repo({
+    '.mise.toml': '[tools]\nnode = "22"\n',
+    '.github/workflows/ci.yml': 'jobs:\n  a:\n    steps:\n      - uses: actions/setup-node@v4\n        with:\n          node-version: 24\n',
+    'infra/Dockerfile': 'FROM node:26-slim\n',
+  });
+  try {
+    assert.deepEqual(rules(ok), []);
+    const { problems } = run(drift);
+    assert.deepEqual(problems.map((p) => p.rule), ['runtime-pin-drift']);
+    assert.match(problems[0].message, /22 in \.mise\.toml/);
+    assert.match(problems[0].message, /26 in infra\/Dockerfile/);
+  } finally { rmSync(ok, { recursive: true }); rmSync(drift, { recursive: true }); }
+});

@@ -1,0 +1,119 @@
+# Engineering workflow
+
+Stage: `[0]`. Applies to humans and agents. Owner of the rules: founder. Built by T0-018 (tooling) and T0-012 (CI); until they exist, this document is the procedure and the checks in section 9 are run by hand.
+
+Evidence labels used here and in the other foundation documents: **Decided** (owner decision or an accepted ADR), **Verified** (tool documentation read on 2026-12-04; not executed in this repository), **Proposed** (this document; the named task confirms or changes it).
+
+## Contents
+
+- [1. The one rule: no ID, no change](#1-the-one-rule-no-id-no-change)
+- [2. Branches and merging (Decided: trunk-based; Proposed: details)](#2-branches-and-merging-decided-trunk-based-proposed-details)
+- [3. Commit and pull request format (Decided: Conventional Commits, already in `.gitmessage`)](#3-commit-and-pull-request-format-decided-conventional-commits-already-in-gitmessage)
+- [4. Who writes, who reviews (Decided in TESTING_GUIDE.md and SECURITY_COMPLIANCE.md section 11; Proposed: mechanics)](#4-who-writes-who-reviews-decided-in-testing_guidemd-and-security_compliancemd-section-11-proposed-mechanics)
+- [5. Versions and changelog](#5-versions-and-changelog)
+- [6. CODEOWNERS](#6-codeowners)
+- [7. Branch protection and repository settings](#7-branch-protection-and-repository-settings)
+- [8. Local hooks (Proposed; scripts in `.githooks/`, enabled by `git config core.hooksPath .githooks`)](#8-local-hooks-proposed-scripts-in-githooks-enabled-by-git-config-corehookspath-githooks)
+- [9. Procedure for one task](#9-procedure-for-one-task)
+- [10. Open items](#10-open-items)
+- [11. ADR and RFC proposal review and acceptance](#11-adr-and-rfc-proposal-review-and-acceptance)
+
+## 1. The one rule: no ID, no change
+Every change names a task ID from `docs/product/tasks.yaml` (AGENTS.md, "How work is done"). Code under `apps/server/src/modules/` also names the requirement IDs it implements. The ID is checked in three places so a mistake is caught early and cannot be merged:
+
+| Where | What is checked | Tool |
+|---|---|---|
+| `commit-msg` git hook | Subject format; `Task:` trailer; `Req:` trailer when module code is staged | `tools/check_commit.py --message` |
+| Pull request (CI) | PR title format; `Task:` and `Req:` trailers in the PR body; branch name; every task ID exists in the task files | `tools/check_commit.py --pr-title --pr-body --branch` |
+| Source (CI and `pre-commit`) | A `TODO`, `FIXME`, `HACK` or `XXX` comment carries a task ID that exists | `tools/check-hygiene.mjs` |
+
+A task ID is valid when it is an `id` in `docs/product/tasks.yaml` (pattern and schema: `tools/tasks/load.py`). There are no exemptions. Standing tasks cover recurring work: dependency updates belong to T0-019, repository tooling and CI upkeep to T0-018 and T0-012, a documentation fix to the task of the document it fixes.
+
+## 2. Branches and merging (Decided: trunk-based; Proposed: details)
+- One long-lived branch: `main`. It is always releasable to staging.
+- Work branches are short-lived and named `<type>/<task-id-lowercase>-<slug>`, for example `feat/t0-041-reservation-ttl`. `<type>` is a Conventional Commits type (section 3). A branch lives at most three working days; a longer task is split.
+- **Squash merge only.** One pull request becomes one commit on `main`; merge commits and rebase merges are disabled in repository settings. The squash commit message is the PR title plus the PR body, so the trailers must be in the PR body.
+- Linear history on `main`. No force pushes, no deletion, no direct pushes (section 7).
+- Feature work that cannot ship complete is hidden behind a feature flag (T0-036), never a long branch.
+- The storefront move (T0-017) is the one exception that needs three commits in a row; it uses a branch with a merge queue disabled and a "rebase and merge" override recorded in the PR. Commits 2 and 3 go into `.git-blame-ignore-revs`.
+
+## 3. Commit and pull request format (Decided: Conventional Commits, already in `.gitmessage`)
+```
+<type>(<scope>): <subject>
+
+<body: why, not what; wrap at 100 columns>
+
+Task: T0-041
+Req: INV-001, INV-002
+```
+- `type`: `feat fix perf refactor style docs test build ci chore revert`.
+- `scope`: a module (`inventory`), a package (`domain-et`, `db`, `contracts`), an app (`server`, `storefront`, `mobile`) or `repo`, `docs`, `deps`. Lowercase kebab-case.
+- `subject`: imperative, lowercase first letter, no trailing period, at most 72 characters in total on the first line.
+- `Task:` one task ID. `Req:` one or more requirement IDs, comma separated, required when the change touches `apps/server/src/modules/`.
+- Breaking a shipped contract is not a commit type: it needs an ADR and a new API version (ADR-0016), and the commit says `Breaking:` in its body.
+- A pull request carries the same title, trailers and the definition-of-done checklist (`.github/pull_request_template.md`). It also pastes the verification commands from the task and their output.
+- Agents add the attribution trailer the harness gives them; the checker ignores trailers it does not know.
+
+## 4. Who writes, who reviews (Decided in TESTING_GUIDE.md and SECURITY_COMPLIANCE.md section 11; Proposed: mechanics)
+| Change | Author | Required review |
+|---|---|---|
+| Any change | Agent or founder | An **independent agent review** by a different agent session that did not write the change, run against the spec and the definition of done. The result is recorded as the required status check `agent-review` (section 7). |
+| Payment, ledger, stored value, permissions, authentication, privacy, migrations, fiscal | Agent or founder | The above plus **founder review** (a human). Enforced by CODEOWNERS on those paths (section 6). |
+| Documentation only | Agent or founder | `agent-review` only. |
+| Dependency updates (Renovate) | Renovate | CI green. Runtime-dependency majors and anything in the strict zone also get `agent-review`; security updates for money, auth or crypto libraries get founder review. |
+
+- Agent-authored pull requests are opened from a **machine identity** (a bot account or a GitHub App), never from the founder's account. Otherwise the founder cannot approve them, and GitHub does not let an author approve their own pull request (Verified: GitHub documentation).
+- The reviewing agent receives the diff, the task row, the requirement text and the definition of done. It does not receive the author's reasoning. Its findings are written to the PR as one comment; the status check passes only when no blocking finding is open.
+- The founder merges. Nobody else has merge rights while the team is one person.
+
+## 5. Versions and changelog
+| Artifact | Identity | Where it comes from |
+|---|---|---|
+| Server and web (Proposed) | `YYYY.MM.DD.N` calendar release plus the short git SHA, for example `2026.12.04.1+3f9c2ab`. `N` counts releases that day. | Git tag `release/<id>` created by the release job; the image tag is the same id. |
+| Mobile (Decided: ADR-0023; Proposed: numbering) | Semantic version `MAJOR.MINOR.PATCH` in the app config; build numbers are incremented by the build service. Minor or major only when native code, permissions or the minimum API version change. | Store release. The server's app-version gate (T0-036) holds the minimum supported version. |
+| Packages inside the monorepo | Not versioned or published; they are workspace packages (`workspace:*`). | `pnpm-workspace.yaml` |
+| API | No URL versioning (ADR-0016). Breaking changes go through a media-type version and an ADR. | `packages/contracts` |
+
+`CHANGELOG.md` is generated from the squash commit subjects between two release tags, grouped by type, with task IDs linked. It is never edited by hand. A user-visible change that needs words for customers goes through the notification or policy documents, not the changelog.
+
+## 6. CODEOWNERS
+[`.github/CODEOWNERS`](../../.github/CODEOWNERS) lists only sensitive paths. With "require review from code owners" on and zero general approvals required, GitHub asks for an owner's approval only on files that match an entry (Verified: GitHub documentation on code owners). `tools/test_check_pr_scope.py` fails if it misses a money, authentication or security module.
+
+## 7. Branch protection and repository settings
+The ruleset for `main` is [`.github/rulesets/main.json`](../../.github/rulesets/main.json), applied when the public repository is created (`gh api repos/<owner>/<repo>/rulesets --input .github/rulesets/main.json`). It requires a pull request, code-owner review, the `gates` check (G-057) on an up-to-date branch, linear history, squash merges and signed commits on `main` (GitHub signs the squash commit; agents sign nothing locally), and it forbids force pushes and deletion. Nobody can bypass it, the founder included.
+
+`agent-review` (G-003) becomes a required check once a runner posts it; requiring it before then would block every merge.
+
+Repository settings outside the ruleset: secret scanning and push protection on, as a second layer behind gitleaks; Actions token read-only by default; third-party actions pinned by digest (SUPPLY_CHAIN.md); no `pull_request_target` workflow that checks out pull-request code.
+
+The offshore remote is the place where review happens; the onshore mirror is read-only for humans except during a break-glass hotfix (HOSTING_AND_DEPLOYMENT.md). A hotfix built from the mirror is reconciled into `main` by a pull request within one working day, with the same checks.
+
+## 8. Local hooks (Proposed; scripts in `.githooks/`, enabled by `git config core.hooksPath .githooks`)
+Plain scripts, no hook framework, so the hooks run before any dependency is installed and nothing can be silently skipped.
+
+| Hook | Runs | Fails when |
+|---|---|---|
+| `commit-msg` | `tools/check_commit.py --message "$1" --staged-paths` | format, trailers or unknown task ID |
+| `pre-commit` | `tools/check-hygiene.mjs --staged`; `gitleaks git --pre-commit --staged --redact`; `biome check --staged` once T0-010 exists | a hygiene finding, a secret, a Biome error. A missing tool is an error, never a skip. |
+| `pre-push` | `pnpm typecheck` and `pnpm test` for changed packages once T0-010 exists | a failure |
+
+The hook files are committed executable (`git update-index --chmod=+x .githooks/*`), because Linux and macOS checkouts refuse to run a hook without the executable bit. `--no-verify` is not a workflow. CI repeats every hook check, so skipping a hook only moves the failure to the pull request. Hooks installed by `pnpm install` run a `prepare` script that sets `core.hooksPath` (T0-010).
+
+## 9. Procedure for one task
+1. Read the task row, requirement IDs and module `SPEC.md`; write acceptance tests first (AGENTS.md).
+2. Branch `type/t0-xxx-slug` from an up-to-date `main`.
+3. Implement the smallest change; run the verification commands from the task.
+4. Open the pull request from the template; paste verification output; request `agent-review`.
+5. Fix findings; push; the founder reviews sensitive paths and merges (squash).
+6. The release job tags and deploys to staging (ENVIRONMENTS.md); promotion to production is a separate, human-triggered step.
+
+## 10. Open items
+- The machine identity for agent pull requests (`<BOT_IDENTITY>`) is needed before the ruleset is applied: GitHub does not let an author approve their own pull request, so agent pull requests opened from the founder's account could never get the code-owner approval the ruleset requires.
+- A merge queue is not used while there is one merger; revisit when a second human merges.
+- The `agent-review` check is a convention until a runner posts it; T0-018 specifies the posting step and T0-012 wires it. Until then the reviewer pastes the result into the PR and the founder confirms it before merging.
+
+## 11. ADR and RFC proposal review and acceptance
+Architecture decisions and RFCs follow the lifecycle and metadata rules in [`docs/adr/README.md`](../adr/README.md) and `adr_rfc_governance_policy` in [`docs/process/authority.md`](authority.md):
+1. Propose a new decision as a sequentially numbered ADR (`docs/adr/NNNN-<slug>.md`) with `Status: Proposed`, `Stage:`, `Date:`, `Owner:`, `Supersedes:`, `Superseded by: None`, `RFC/Issue:`, and `## Revisit trigger`. Existing ADR numbers are never renumbered.
+2. Submit the proposal in a PR with `agent-review`; decisions affecting contracts, privacy, compliance, payments, ledger, permissions, authentication, or migrations require founder review (`docs/adr/` is in CODEOWNERS).
+3. Record the outcome as `Accepted`, `Rejected`, or `Withdrawn`. Accepted ADRs never change semantic meaning in place; later changes require a new superseding ADR that records `Supersedes: ADR-XXXX` and updates the prior ADR header to `Status: Superseded` and `Superseded by: ADR-YYYY`.

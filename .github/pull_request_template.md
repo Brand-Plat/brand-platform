@@ -1,0 +1,27 @@
+<!-- Title: <type>(<scope>): <subject>, at most 72 characters. See docs/process/ENGINEERING_WORKFLOW.md. -->
+
+## What and why
+
+## Verification
+Commands from the task and their output:
+
+```
+```
+
+## Definition of done
+- [ ] Task ID and requirement IDs below; stage tag is current or earlier
+- [ ] Acceptance tests written first and passing; property tests for any invariant touched
+- [ ] No floating-point money, no local-time storage, no personal data in logs, events, errors, fixtures or URLs
+- [ ] `pnpm test:arch` passes; contracts and OpenAPI regenerated; new error codes catalogued
+- [ ] Migration rules followed (header, phase, Squawk, ledger); no applied migration edited
+- [ ] Loading, empty, error, offline and pending-payment states handled (UI work)
+- [ ] Docs updated and links resolve
+- [ ] No dead code, no commented-out code, no TODO without a task ID, no unused or unlisted dependency
+- [ ] Independent review completed; for money, authentication or security code a different provider reviewed (docs/process/AGENT_OPERATING_MANUAL.md)
+
+<!-- Money, authentication or security code (tools/check_pr_scope.py): anthropic, openai, google or human -->
+Built-by: 
+Reviewed-by: 
+
+Task: T0-000
+Req: 

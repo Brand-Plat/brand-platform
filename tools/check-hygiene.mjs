@@ -1,0 +1,386 @@
+#!/usr/bin/env node
+// Repository hygiene gate (ADR-0039, docs/process/ENGINEERING_WORKFLOW.md). No dependencies.
+//
+//   node tools/check-hygiene.mjs [--root DIR] [--staged] [--files a.ts b.ts]
+//
+// Rules, each reported as `path:line: rule: message`; exit status 1 when any rule fails.
+//   todo-without-task      an unfinished-work marker must carry a task id in brackets and the task must exist
+//   commented-out-code     a comment line that parses as a statement (heuristic)
+//   suppression            blanket type-check and lint suppressions are banned; the others need a written reason
+//                          of at least ten characters
+//   undeclared-import      a package imported from apps/ or packages/ source is not declared by the nearest package.json
+//   dev-dependency-in-src  production source imports a devDependency
+//   exact-version          a dependency under apps/ or packages/ is not an exact version, workspace: or catalog:
+//   exotic-source          a dependency comes from a git, http, file or link source
+//   register-missing       a runtime dependency has no row in docs/architecture/DEPENDENCY_REGISTER.md
+//   register-stale         a register row names a package nobody declares
+//   register-review        a package still marked `review` is declared in packages/ or apps/server
+//   runtime-pin-drift      Node.js major or pnpm version differs between the pin files
+import { builtinModules } from 'node:module';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const TASK_ID = /\b(?:T[0-9A-E]|S|X|DA)-\d{3}\b/;
+const TAGS = ['TODO', 'FIXME', 'HACK', 'XXX'];
+const JS_EXT = new Set(['.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.tsx', '.jsx']);
+const SYNTAX = {
+  js: { line: '//', block: ['/*', '*/'], quotes: ['"', "'", '`'] },
+  css: { line: null, block: ['/*', '*/'], quotes: ['"', "'"] },
+  hash: { line: '#', block: null, quotes: ['"', "'"] },
+  sql: { line: '--', block: ['/*', '*/'], quotes: ["'"] },
+};
+const EXT_SYNTAX = {
+  '.css': 'css', '.py': 'hash', '.sh': 'hash', '.yml': 'hash', '.yaml': 'hash', '.sql': 'sql',
+};
+for (const ext of JS_EXT) EXT_SYNTAX[ext] = 'js';
+const SCAN_DIRS = ['apps', 'packages', 'infra', 'tools', 'tests', 'src', '.github', '.githooks'];
+const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', 'fixtures', '__pycache__', 'graphify-out']);
+const DIRECTIVE = /^(?:@ts-|eslint-|biome-|prettier-|istanbul|c8\b|jscpd|region|endregion|#region|#endregion|vitest-)/;
+const PRODUCTION_FILE = /\/src\//;
+const TEST_OR_CONFIG = /(?:\.(?:test|spec|int\.test)\.[cm]?[jt]sx?$|\/tests?\/|\/e2e\/|\.config\.[cm]?[jt]s$|\/vitest\.|\/stories\/)/;
+
+export function extractComments(text, syntaxName) {
+  const syntax = SYNTAX[syntaxName];
+  const comments = [];
+  let i = 0;
+  let line = 1;
+  const n = text.length;
+  while (i < n) {
+    const ch = text[i];
+    if (ch === '\n') { line += 1; i += 1; continue; }
+    if (syntax.block && text.startsWith(syntax.block[0], i)) {
+      const end = text.indexOf(syntax.block[1], i + 2);
+      const stop = end === -1 ? n : end;
+      const body = text.slice(i + 2, stop);
+      const parts = body.split('\n');
+      comments.push({ kind: 'block', startLine: line, lines: parts.map((t, k) => ({ line: line + k, text: t })) });
+      line += parts.length - 1;
+      i = end === -1 ? n : end + 2;
+      continue;
+    }
+    if (syntax.line && text.startsWith(syntax.line, i) && !(syntaxName === 'hash' && i === 0 && text.startsWith('#!'))) {
+      let end = text.indexOf('\n', i);
+      if (end === -1) end = n;
+      comments.push({ kind: 'line', startLine: line, lines: [{ line, text: text.slice(i + syntax.line.length, end) }] });
+      i = end;
+      continue;
+    }
+    if (syntax.quotes.includes(ch)) {
+      const multiline = ch === '`';
+      i += 1;
+      while (i < n) {
+        const c = text[i];
+        if (c === '\\') { i += 2; continue; }
+        if (c === '\n') { line += 1; if (!multiline) break; }
+        if (c === ch) { i += 1; break; }
+        i += 1;
+      }
+      continue;
+    }
+    i += 1;
+  }
+  return comments;
+}
+
+function codeLike(raw) {
+  const t = raw.replace(/^\s*\*?\s?/, '').trim();
+  if (!t || DIRECTIVE.test(t)) return false;
+  if (/^(?:const|let|var|function|class|import|export|return|await|throw|if|for|while|switch|try|catch|else|do)\b.*[;{}()]\s*$/.test(t)) return true;
+  if (/^[\w$.]+(?:\[[^\]]*\])?\([^)]*\)\s*;?$/.test(t)) return true;
+  if (/^[\w$.]+\s*=\s*[^=].*;\s*$/.test(t)) return true;
+  if (/^[})\]];?,?$/.test(t)) return true;
+  return false;
+}
+
+export function checkComments(file, comments, taskIds) {
+  const problems = [];
+  const add = (line, rule, message) => problems.push({ file, line, rule, message });
+  for (const comment of comments) {
+    const inExample = comment.lines.some((l) => /@example\b/.test(l.text));
+    for (const { line, text } of comment.lines) {
+      for (const tag of TAGS) {
+        const match = new RegExp(`\\b${tag}\\b(?:\\(([^)]*)\\))?`).exec(text);
+        if (!match) continue;
+        const id = match[1];
+        if (!id || !new RegExp(`^${TASK_ID.source}$`).test(id.trim())) {
+          add(line, 'todo-without-task', `${tag} needs a task id: write ${tag}(T0-041): reason`);
+        } else if (taskIds.size > 0 && !taskIds.has(id.trim())) {
+          add(line, 'todo-without-task', `${tag}(${id}) names a task that is not in the task files`);
+        }
+      }
+      if (/@ts-ignore\b/.test(text)) add(line, 'suppression', '@ts-ignore is banned; use @ts-expect-error with a reason');
+      if (/@ts-nocheck\b/.test(text)) add(line, 'suppression', '@ts-nocheck is banned');
+      const expect = /@ts-expect-error\b(.*)$/.exec(text);
+      if (expect && expect[1].replace(/^[\s:-]+/, '').trim().length < 10) {
+        add(line, 'suppression', '@ts-expect-error needs a reason of at least ten characters');
+      }
+      const disable = /eslint-disable(?:-next-line|-line)?\b(.*)$/.exec(text);
+      if (disable) {
+        const rest = disable[1].replace(/\*\/\s*$/, '');
+        const [rules, ...reasonParts] = rest.split(/\s--\s/);
+        if (!rules.trim()) add(line, 'suppression', 'blanket eslint-disable is banned; name the rule');
+        if (reasonParts.join(' ').trim().length < 10) add(line, 'suppression', 'eslint-disable needs `-- reason` of at least ten characters');
+      }
+      const biome = /biome-ignore(?:-all|-start|-end)?\b([^:]*):?(.*)$/.exec(text);
+      if (biome && biome[2].trim().length < 10 && !/biome-ignore-end/.test(text)) {
+        add(line, 'suppression', 'biome-ignore needs an explanation after the colon of at least ten characters');
+      }
+      if (!inExample && codeLike(text)) add(line, 'commented-out-code', 'comment looks like code; delete it (git keeps history)');
+    }
+  }
+  return problems;
+}
+
+function readJson(file) {
+  return JSON.parse(readFileSync(file, 'utf8'));
+}
+
+function walk(root, dir, out) {
+  let entries;
+  try { entries = readdirSync(path.join(root, dir), { withFileTypes: true }); } catch { return; }
+  for (const entry of entries) {
+    const rel = path.posix.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (SKIP_DIRS.has(entry.name) || (entry.name.startsWith('.') && !['.github', '.githooks'].includes(entry.name))) continue;
+      walk(root, rel, out);
+    } else if (entry.isFile()) out.push(rel);
+  }
+}
+
+function listFiles(root, options) {
+  if (options.files.length > 0) return options.files;
+  if (options.staged) {
+    const out = execFileSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACMR'], { cwd: root, encoding: 'utf8' });
+    return out.split('\n').filter(Boolean);
+  }
+  const out = [];
+  for (const dir of SCAN_DIRS) walk(root, dir, out);
+  return out;
+}
+
+function loadTaskIds(root) {
+  // docs/product/TASKS.md is generated from docs/product/tasks.yaml (tools/tasks/render.py) and checked fresh
+  // by tools/tasks/check.py, so reading the index reads the backlog without a YAML parser.
+  const ids = new Set();
+  const row = /^\|\s*((?:T[0-9A-E]|S|X)-\d{3})\s*\|/gm;
+  const file = path.join(root, 'docs/product/TASKS.md');
+  if (existsSync(file)) for (const m of readFileSync(file, 'utf8').matchAll(row)) ids.add(m[1]);
+  return ids;
+}
+
+function importSpecifiers(text) {
+  const found = [];
+  const patterns = [
+    /\bimport\s+(type\s+)?(?:[\w*${}\s,]+?\s+from\s+)?['"]([^'"]+)['"]/g,
+    /\bexport\s+(type\s+)?(?:[\w*${}\s,]+?\s+)from\s+['"]([^'"]+)['"]/g,
+    /\brequire\(\s*['"]([^'"]+)['"]\s*\)/g,
+    /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g,
+  ];
+  patterns.forEach((re, index) => {
+    for (const m of text.matchAll(re)) {
+      const spec = index < 2 ? m[2] : m[1];
+      const typeOnly = index < 2 && Boolean(m[1]);
+      const line = text.slice(0, m.index).split('\n').length;
+      found.push({ spec, typeOnly, line });
+    }
+  });
+  return found;
+}
+
+function packageName(spec) {
+  const parts = spec.split('/');
+  return spec.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
+}
+
+function nearestManifest(root, rel) {
+  let dir = path.posix.dirname(rel);
+  while (dir && dir !== '.') {
+    const file = path.join(root, dir, 'package.json');
+    if (existsSync(file)) return { dir, manifest: readJson(file) };
+    dir = path.posix.dirname(dir);
+  }
+  return null;
+}
+
+function checkImports(root, rel, text, problems) {
+  if (!/^(?:apps|packages)\//.test(rel) || !JS_EXT.has(path.extname(rel))) return;
+  const nearest = nearestManifest(root, rel);
+  if (!nearest) return;
+  const { manifest } = nearest;
+  const runtime = new Set([...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.peerDependencies ?? {}), ...Object.keys(manifest.optionalDependencies ?? {})]);
+  const dev = new Set(Object.keys(manifest.devDependencies ?? {}));
+  const builtins = new Set([...builtinModules, ...builtinModules.map((b) => `node:${b}`)]);
+  const productionFile = PRODUCTION_FILE.test(`/${rel}`) && !TEST_OR_CONFIG.test(`/${rel}`);
+  for (const { spec, typeOnly, line } of importSpecifiers(text)) {
+    if (spec.startsWith('.') || spec.startsWith('#') || spec.startsWith('@/') || spec.startsWith('~/') || spec.startsWith('/')) continue;
+    if (builtins.has(spec) || builtins.has(spec.split('/')[0]) || spec.startsWith('node:')) continue;
+    const name = packageName(spec);
+    if (name === manifest.name) continue;
+    const isRuntime = runtime.has(name);
+    const isDev = dev.has(name);
+    if (!isRuntime && !isDev) {
+      problems.push({ file: rel, line, rule: 'undeclared-import', message: `${name} is imported but not declared in ${nearest.dir}/package.json` });
+    } else if (!isRuntime && isDev && productionFile && !typeOnly && !name.startsWith('@types/')) {
+      problems.push({ file: rel, line, rule: 'dev-dependency-in-src', message: `${name} is a devDependency but production source imports it` });
+    }
+  }
+}
+
+function manifestPaths(root) {
+  const out = [];
+  for (const top of ['apps', 'packages']) {
+    const dir = path.join(root, top);
+    if (!existsSync(dir)) continue;
+    for (const name of readdirSync(dir)) {
+      const file = path.join(top, name, 'package.json');
+      if (existsSync(path.join(root, file)) && statSync(path.join(root, top, name)).isDirectory()) out.push(file.split(path.sep).join('/'));
+    }
+  }
+  return out;
+}
+
+function parseRegister(root) {
+  const file = path.join(root, 'docs/architecture/DEPENDENCY_REGISTER.md');
+  if (!existsSync(file)) return null;
+  const text = readFileSync(file, 'utf8');
+  const block = /<!-- register:start -->([\s\S]*?)<!-- register:end -->/.exec(text);
+  const rows = new Map();
+  if (!block) return rows;
+  for (const line of block[1].split('\n')) {
+    if (!line.startsWith('|') || /^\|\s*(?:Package|-)/.test(line)) continue;
+    const cells = line.split('|').slice(1, -1).map((c) => c.trim());
+    const name = cells[0]?.replace(/`/g, '');
+    if (name) rows.set(name, cells[cells.length - 1] ?? '');
+  }
+  return rows;
+}
+
+const EXACT = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+const EXOTIC = /^(?:git(?:\+\w+)?:|github:|gitlab:|bitbucket:|https?:|file:|link:)|^[\w.-]+\/[\w.-]+(?:#.*)?$/;
+
+function checkManifests(root, problems) {
+  const declared = new Set();
+  const register = parseRegister(root);
+  for (const rel of manifestPaths(root)) {
+    const manifest = readJson(path.join(root, rel));
+    for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+      for (const [name, version] of Object.entries(manifest[field] ?? {})) {
+        const spec = String(version);
+        const workspace = spec.startsWith('workspace:') || spec.startsWith('catalog:');
+        if (!workspace && EXOTIC.test(spec)) {
+          problems.push({ file: rel, line: 1, rule: 'exotic-source', message: `${name}@${spec} does not come from the registry` });
+        } else if (!workspace && !EXACT.test(spec)) {
+          problems.push({ file: rel, line: 1, rule: 'exact-version', message: `${name}@${spec} must be an exact version` });
+        }
+        if (field !== 'devDependencies' && !spec.startsWith('workspace:')) {
+          declared.add(name);
+          if (register === null) {
+            problems.push({ file: rel, line: 1, rule: 'register-missing', message: `${name} has no register: docs/architecture/DEPENDENCY_REGISTER.md is missing` });
+          } else if (!register.has(name)) {
+            problems.push({ file: rel, line: 1, rule: 'register-missing', message: `${name} has no row in docs/architecture/DEPENDENCY_REGISTER.md` });
+          } else if (register.get(name) === 'review' && (rel.startsWith('packages/') || rel.startsWith('apps/server/'))) {
+            problems.push({ file: rel, line: 1, rule: 'register-review', message: `${name} is still marked review in the register` });
+          }
+        }
+      }
+    }
+  }
+  if (register) {
+    for (const name of register.keys()) {
+      if (!declared.has(name)) problems.push({ file: 'docs/architecture/DEPENDENCY_REGISTER.md', line: 1, rule: 'register-stale', message: `${name} is in the register but no package declares it` });
+    }
+  }
+}
+
+function checkPins(root, problems) {
+  const nodeMajors = new Map();
+  const pnpmVersions = new Map();
+  const note = (map, key, source) => { if (!map.has(key)) map.set(key, []); map.get(key).push(source); };
+  const read = (rel) => (existsSync(path.join(root, rel)) ? readFileSync(path.join(root, rel), 'utf8') : null);
+  const mise = read('.mise.toml');
+  if (mise) {
+    const node = /^\s*node\s*=\s*"?(\d+)/m.exec(mise);
+    if (node) note(nodeMajors, node[1], '.mise.toml');
+    const pnpm = /pnpm"?\s*=\s*"(\d+\.\d+\.\d+)"/.exec(mise);
+    if (pnpm) note(pnpmVersions, pnpm[1], '.mise.toml');
+  }
+  const toolVersions = read('.tool-versions');
+  if (toolVersions) {
+    const node = /^nodejs\s+(\d+)/m.exec(toolVersions);
+    if (node) note(nodeMajors, node[1], '.tool-versions');
+    const pnpm = /^pnpm\s+(\d+\.\d+\.\d+)/m.exec(toolVersions);
+    if (pnpm) note(pnpmVersions, pnpm[1], '.tool-versions');
+  }
+  const nvmrc = read('.nvmrc');
+  if (nvmrc) { const m = /(\d+)/.exec(nvmrc); if (m) note(nodeMajors, m[1], '.nvmrc'); }
+  const rootManifest = read('package.json');
+  if (rootManifest) {
+    const json = JSON.parse(rootManifest);
+    const engine = /(\d+)/.exec(json.engines?.node ?? '');
+    if (engine) note(nodeMajors, engine[1], 'package.json engines.node');
+    const pm = /^pnpm@(\d+\.\d+\.\d+)/.exec(json.packageManager ?? '');
+    if (pm) note(pnpmVersions, pm[1], 'package.json packageManager');
+  }
+  const workflowDir = path.join(root, '.github/workflows');
+  if (existsSync(workflowDir)) {
+    for (const name of readdirSync(workflowDir)) {
+      if (!/\.ya?ml$/.test(name)) continue;
+      const text = readFileSync(path.join(workflowDir, name), 'utf8');
+      for (const m of text.matchAll(/node-version:\s*["']?(\d+)/g)) note(nodeMajors, m[1], `.github/workflows/${name}`);
+      for (const m of text.matchAll(/pnpm\/action-setup[\s\S]{0,200}?version:\s*["']?(\d+\.\d+\.\d+)/g)) note(pnpmVersions, m[1], `.github/workflows/${name}`);
+    }
+  }
+  const dockerfiles = [];
+  walk(root, 'infra', dockerfiles);
+  walk(root, 'apps', dockerfiles);
+  for (const rel of dockerfiles.filter((f) => /(^|\/)Dockerfile[^/]*$/.test(f))) {
+    for (const m of readFileSync(path.join(root, rel), 'utf8').matchAll(/^FROM\s+node:(\d+)/gm)) note(nodeMajors, m[1], rel);
+  }
+  for (const [label, map] of [['Node.js major', nodeMajors], ['pnpm version', pnpmVersions]]) {
+    if (map.size > 1) {
+      const detail = [...map.entries()].map(([v, sources]) => `${v} in ${sources.join(', ')}`).join('; ');
+      problems.push({ file: '.', line: 1, rule: 'runtime-pin-drift', message: `${label} differs between pin files: ${detail}` });
+    }
+  }
+}
+
+export function run(root, options = { staged: false, files: [] }) {
+  const problems = [];
+  const taskIds = loadTaskIds(root);
+  const files = listFiles(root, options);
+  let scanned = 0;
+  for (const rel of files) {
+    const ext = path.extname(rel);
+    const syntax = EXT_SYNTAX[ext];
+    const full = path.join(root, rel);
+    if (!syntax || !existsSync(full) || rel.split('/').some((p) => SKIP_DIRS.has(p))) continue;
+    const text = readFileSync(full, 'utf8');
+    scanned += 1;
+    problems.push(...checkComments(rel, extractComments(text, syntax), taskIds));
+    checkImports(root, rel, text, problems);
+  }
+  checkManifests(root, problems);
+  checkPins(root, problems);
+  return { problems, scanned };
+}
+
+function main(argv) {
+  const options = { staged: false, files: [] };
+  let root = path.resolve(HERE, '..');
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === '--staged') options.staged = true;
+    else if (argv[i] === '--root') { root = path.resolve(argv[i + 1]); i += 1; }
+    else if (argv[i] === '--files') { options.files = argv.slice(i + 1); break; }
+    else { console.error(`unknown argument ${argv[i]}`); return 2; }
+  }
+  const { problems, scanned } = run(root, options);
+  for (const p of problems) console.log(`${p.file}:${p.line}: ${p.rule}: ${p.message}`);
+  if (problems.length > 0) { console.log(`${problems.length} hygiene problem(s) in ${scanned} file(s)`); return 1; }
+  console.log(`hygiene OK (${scanned} files)`);
+  return 0;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(main(process.argv.slice(2)));

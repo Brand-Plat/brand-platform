@@ -1,0 +1,16 @@
+{
+  "agent-guard": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "run_command|write_file|edit_file",
+        "hooks": [
+          { "type": "command", "command": "node \"$(git rev-parse --show-toplevel)/tools/agent-guard/hook.mjs\" antigravity pre", "timeout": 10 }
+        ]
+      }
+    ],
+    "Stop": [
+      { "type": "command", "command": "node \"$(git rev-parse --show-toplevel)/tools/agent-guard/hook.mjs\" antigravity stop", "timeout": 90 }
+    ]
+  }
+}

@@ -1,0 +1,41 @@
+# Code owners. Only sensitive paths are listed (docs/process/ENGINEERING_WORKFLOW.md section 6): the rules every agent
+# runs under, and the money, authentication and security code. The ruleset on main requires code-owner review
+# (.github/rulesets/main.json); tools/test_check_pr_scope.py checks this file covers tools/check_pr_scope.py SENSITIVE.
+/packages/db/migrations/                @Inactionisaslowdeath
+/packages/fiscal/                       @Inactionisaslowdeath
+/packages/domain-et/                    @Inactionisaslowdeath
+/apps/server/src/modules/ledger/        @Inactionisaslowdeath
+/apps/server/src/modules/payments/      @Inactionisaslowdeath
+/apps/server/src/modules/stored-value/  @Inactionisaslowdeath
+/apps/server/src/modules/checkout/      @Inactionisaslowdeath
+/apps/server/src/modules/orders/        @Inactionisaslowdeath
+/apps/server/src/modules/permissions/   @Inactionisaslowdeath
+/apps/server/src/modules/identity/      @Inactionisaslowdeath
+/apps/server/src/modules/privacy/       @Inactionisaslowdeath
+/apps/server/src/modules/invoicing/     @Inactionisaslowdeath
+/apps/server/src/modules/returns/       @Inactionisaslowdeath
+/docs/architecture/sql/                 @Inactionisaslowdeath
+/docs/security/                         @Inactionisaslowdeath
+/docs/adr/                              @Inactionisaslowdeath
+/docs/api/error-catalogue.yaml          @Inactionisaslowdeath
+/.github/                               @Inactionisaslowdeath
+/.githooks/                             @Inactionisaslowdeath
+/tools/                                 @Inactionisaslowdeath
+/infra/                                 @Inactionisaslowdeath
+/renovate.json                          @Inactionisaslowdeath
+/AGENTS.md                              @Inactionisaslowdeath
+/.claude/settings.json                  @Inactionisaslowdeath
+/.codex/                                @Inactionisaslowdeath
+/.agents/hooks.json                     @Inactionisaslowdeath
+/tests/agent-guard/                     @Inactionisaslowdeath
+/apps/server/src/modules/attribution/   @Inactionisaslowdeath
+/docs/modules/identity/                 @Inactionisaslowdeath
+/docs/modules/permissions/              @Inactionisaslowdeath
+/docs/modules/payments/                 @Inactionisaslowdeath
+/docs/modules/ledger/                   @Inactionisaslowdeath
+/docs/modules/invoicing/                @Inactionisaslowdeath
+/docs/modules/stored-value/             @Inactionisaslowdeath
+/docs/modules/checkout/                 @Inactionisaslowdeath
+/docs/modules/orders/                   @Inactionisaslowdeath
+/docs/modules/returns/                  @Inactionisaslowdeath
+/docs/modules/attribution/              @Inactionisaslowdeath

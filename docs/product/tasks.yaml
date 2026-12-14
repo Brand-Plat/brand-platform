@@ -1,0 +1,2178 @@
+# The only backlog. Edit this file; docs/product/TASKS.md and docs/process/current-status.md are generated
+# from it (python3 -I tools/tasks/render.py). Schema and rules: tools/tasks/load.py.
+schema: 1
+tasks:
+- id: T0-001
+  kind: task
+  stage: '0'
+  title: Baseline audit of the imported storefront
+  status: planned
+  depends:
+  - T0-017
+  description: '**Baseline audit of the storefront imported by T0-017.** Produce `docs/baseline/UI_INVENTORY.md` (every route, screen, component, with status), `MOCK_DATA_SHAPES.md` (data shapes the UI assumes), `SCREEN_API_MATRIX.md` (screen → needed API operations, events, data), `GAP_REGISTER.md` (missing states: loading, empty, error, offline, pending payment; missing screens; accessibility and performance issues)'
+  acceptance: Every route in the storefront appears; every mock shape is documented; every gap has an ID
+  verification: Reviewer checks route list against the router and a build output
+  requirements:
+  - docs/process/PLANNING_METHOD.md
+- id: T0-002
+  kind: task
+  stage: '0'
+  title: Reconcile baseline with requirements
+  status: planned
+  depends:
+  - T0-001
+  - T0-003
+  description: 'Reconcile baseline with requirements: draft API contracts from UI shapes, then reconcile with requirements (requirements win); create UI tasks for differences'
+  acceptance: Each screen maps to requirement IDs and API operations or is flagged as orphan
+  verification: '`pnpm check:trace` reports zero unexplained orphans for stage 0'
+  requirements:
+  - docs/process/PLANNING_METHOD.md
+- id: T0-003
+  kind: task
+  stage: '0'
+  title: Traceability tooling `tools/trace`
+  status: planned
+  depends: []
+  description: 'Traceability tooling `tools/trace`: requirement ↔ screen ↔ API ↔ tables ↔ events ↔ tests ↔ tasks; orphan report'
+  acceptance: Report lists orphans in each direction
+  verification: Sample orphan fixtures fail the check
+- id: T0-004
+  kind: task
+  stage: '0'
+  title: Stage-tag lint `pnpm check:stages`
+  status: planned
+  depends: []
+  acceptance: Untagged requirement, task, table or flag fails
+  verification: Fixtures
+- id: T0-010
+  kind: task
+  stage: '0'
+  title: Monorepo scaffold
+  status: planned
+  depends: []
+  description: 'Monorepo scaffold: pnpm, Turborepo, tsconfig strict, Biome format and lint with git hooks (ADR-0035), `.tool-versions`; naming rules from ADR-0034 in Biome (`tools/lint/biome.naming.json`) plus `node tools/lint-names.mjs`; strict ESLint zone from `tools/lint/eslint.strict.mjs` with its globs fixed'
+  acceptance: '`pnpm install && pnpm typecheck && pnpm lint` succeed on empty packages; fixtures with a PascalCase file name, a `userID` identifier and a snake_case property each fail lint; fixtures with a floating promise, a misused promise and an `any` cast inside the strict zone fail ESLint; the same code outside the zone is not linted by ESLint'
+  verification: CI run
+- id: T0-011
+  kind: task
+  stage: '0'
+  title: Architecture tests (`pnpm test:arch`)
+  status: planned
+  depends:
+  - T0-010
+  description: 'Architecture tests (`pnpm test:arch`): domain purity, cross-module isolation, no upward imports, frontend boundaries'
+  acceptance: Violation fixtures fail
+  verification: Tests
+- id: T0-012
+  kind: task
+  stage: '0'
+  title: CI pipeline
+  status: planned
+  depends:
+  - T0-010
+  description: 'CI pipeline for the workspace: typecheck, lint, tests, architecture tests, contract tests, stage and trace checks, Squawk, OpenAPI lint (including `tools/lint/spectral.naming.yaml`), naming gates (`tools/check_naming.py`, `tools/lint-names.mjs`, `tests/sql/naming.test.sql`). Every gate that exists gets a job the `gates` job waits for, and its ci_job in quality-gates.yaml. Secret, dependency and licence scanning are T0-025 and T0-019; mutation testing is T0-074'
+  acceptance: A deliberately bad pull request is blocked by each gate this task adds; `python3 -I tools/check_gates.py` passes with every existing pull-request gate naming its CI job
+  verification: Sample PRs
+- id: T0-074
+  kind: task
+  stage: '0'
+  title: Mutation testing
+  status: planned
+  depends:
+  - T0-012
+  - T0-027
+  description: 'Mutation testing: choose the tool for the TypeScript workspace (licence and maintainer checked per SUPPLY_CHAIN.md), record the choice, and run it weekly on the domain packages with a score ratchet that only rises'
+  acceptance: The weekly job runs and reports a score; a planted surviving mutant lowers the score and fails the ratchet
+  verification: Weekly CI run recorded in docs/testing/VERIFICATION_LOG.md
+  requirements:
+  - docs/testing/test-quality-rules.md#the-ratchet
+- id: T0-013
+  kind: task
+  stage: '0'
+  title: Onshore CI plan
+  status: planned
+  depends:
+  - X-008
+  - T0-068
+  description: 'Onshore CI plan: runner, container registry, npm mirror, Git mirror, break-glass hotfix procedure (write plan; implement after hosting choice)'
+  acceptance: Plan reviewed
+  verification: Document
+  requirements:
+  - docs/architecture/HOSTING_AND_DEPLOYMENT.md#delivery-pipeline-0-design-a-built
+- id: T0-014
+  kind: task
+  stage: '0'
+  title: Local dev stack `infra/compose/dev.yml`
+  status: planned
+  depends:
+  - T0-010
+  description: 'Local dev stack `infra/compose/dev.yml`: PostgreSQL, Redis, OpenBao (dev mode), object-store emulator, GlitchTip optional'
+  acceptance: '`docker compose up` gives a working stack'
+  verification: Smoke script
+  requirements:
+  - docs/architecture/ENVIRONMENTS.md#1-the-five-environments
+- id: T0-015
+  kind: task
+  stage: '0'
+  title: Config module
+  status: planned
+  depends:
+  - T0-010
+  description: 'Config module: Zod-validated environment, `.env.example` completeness check'
+  acceptance: Boot fails on missing or invalid values; example file covers every variable
+  verification: Tests
+- id: T0-016
+  kind: task
+  stage: '0'
+  title: Placeholder check for release builds
+  status: planned
+  depends:
+  - T0-010
+  acceptance: Build with `<BRAND>` present fails release mode
+  verification: CI
+- id: T0-017
+  kind: task
+  stage: '0'
+  title: Import the new storefront into `apps/storefront` in three separate commits, none mixed with feature work
+  status: planned
+  depends:
+  - T0-010
+  - T0-012
+  description: 'Import the new storefront, built outside this repository, into `apps/storefront` in three separate commits, none mixed with feature work: (1) copy it in with no content change, after it passes the public-repository content check (no third-party images or brand names, no secrets, no personal data, licences checked), build green; (2) move its formatting and linting to Biome (ADR-0035) and apply formatting only; (3) rename files and folders to the naming conventions with `git mv` and an import-rewriting codemod, component names unchanged. List commits 2 and 3 in `.git-blame-ignore-revs`'
+  acceptance: Typecheck, lint, tests and the storefront build pass after each commit; `node tools/lint-names.mjs` passes on `apps/storefront`; no formatter or linter other than Biome remains; the content check is recorded in docs/testing/VERIFICATION_LOG.md
+  verification: CI run per commit
+  requirements:
+  - docs/architecture/NAMING_CONVENTIONS.md
+- id: T0-018
+  kind: task
+  stage: '0'
+  title: Engineering workflow tooling
+  status: planned
+  depends:
+  - T0-010
+  description: 'Engineering workflow tooling: install `.githooks/` (commit-msg, pre-commit, pre-push) through a `prepare` script that sets `core.hooksPath`; wire `tools/check_commit.py` and `tools/check-hygiene.mjs` into hooks and CI; apply `.github/rulesets/main.json` and the repository settings in ENGINEERING_WORKFLOW.md section 7 once `<BOT_IDENTITY>` exists, and record the result; define how the `agent-review` check is posted; release id and generated `CHANGELOG.md`'
+  acceptance: A commit with no `Task:` trailer, an unknown task ID, a bad subject, or module code without `Req:` is rejected by the hook and by CI; a `TODO` without a task ID fails; a test pull request that touches `packages/fiscal` cannot merge without the founder's approval; a pull request without `agent-review` cannot merge; squash-only and linear history are on
+  verification: Fixture commits and a test pull request recorded in VERIFICATION_LOG.md
+- id: T0-019
+  kind: task
+  stage: '0'
+  title: Supply-chain checks in CI (ADR-0037)
+  status: planned
+  depends:
+  - T0-010
+  - T0-012
+  - T0-068
+  - T0-073
+  description: 'Supply-chain checks in CI (ADR-0037): pnpm settings (`minimumReleaseAge`, `trustPolicy`, `blockExoticSubdeps`, `strictDepBuilds` and the build allow-list); self-hosted Renovate workflow and `renovate.json`; OSV-Scanner with an offline database; licence check (`tools/licences.allow.json` and a script over `pnpm licenses list --json`); `docs/architecture/DEPENDENCY_REGISTER.md` rows for every runtime dependency. SBOM and signing are T0-075'
+  acceptance: 'Fixtures fail: a dependency from a git URL, a package under the age gate, a disallowed licence, a known vulnerable version, an undeclared import, a runtime dependency with no register row; Renovate opens a pull request with a `Task: T0-019` trailer'
+  verification: CI run and VERIFICATION_LOG.md
+- id: T0-075
+  kind: task
+  stage: '0'
+  title: SBOM and image signing (ADR-0037)
+  status: planned
+  depends:
+  - T0-019
+  - S-008
+  - T0-014
+  - T0-029
+  description: 'SBOM and image signing (ADR-0037): Syft SBOM for every image, cosign signing with a key held in OpenBao, and signature verification in the release and deploy steps'
+  acceptance: An unsigned image, or one signed with another key, is refused at deploy; every released image has an SBOM
+  verification: CI run and VERIFICATION_LOG.md
+  requirements:
+  - docs/adr/0037-software-supply-chain-pinning-age-gate-renovate-osv-syft-cosign.md
+- id: T0-025
+  kind: task
+  stage: '0'
+  title: Security-testing pipeline (ADR-0038)
+  status: planned
+  depends:
+  - T0-012
+  - T0-068
+  - T0-073
+  description: 'Security tests in CI (ADR-0038): gitleaks in hook, pull request, nightly and release; Semgrep rules in `tools/semgrep/` with failing and passing fixtures; security-header and CSP test (report-only first, then enforcing); rate-limit classes and their configuration keys added to CONFIG_CATALOGUE.md; `docs/security/ACCEPTED_RISKS.md` when the first record is needed. The staging scan is T0-077'
+  acceptance: A planted token is blocked at commit and in a pull request; each Semgrep rule fixture fails as designed; a response without a required header fails the header test
+  verification: CI run and VERIFICATION_LOG.md
+- id: T0-077
+  kind: task
+  stage: '0'
+  title: OWASP ZAP API scan against staging (ADR-0038)
+  status: planned
+  depends:
+  - T0-025
+  - T0-029
+  description: OWASP ZAP API scan against staging with synthetic accounts, nightly and before release, with its findings triaged per SECURITY_TESTING.md
+  acceptance: The ZAP scan runs on staging with synthetic accounts; its report holds no personal data; a planted missing-header endpoint is reported
+  verification: Nightly CI run and VERIFICATION_LOG.md
+  requirements:
+  - docs/security/SECURITY_TESTING.md#4-dynamic-scanning-dast
+- id: T0-026
+  kind: task
+  stage: '0'
+  title: 'Gate catalogue in CI: run `python3 -I tools/check_gates.py` as a pull-request gate'
+  status: planned
+  depends:
+  - T0-012
+  description: 'Gate catalogue in CI: run `python3 -I tools/check_gates.py` as a pull-request gate; keep `docs/testing/quality-gates.yaml` and the generated `QUALITY_GATES.md` in step with every new check'
+  acceptance: A new gate without a task owner, a planned gate marked as existing, or a stale generated table fails the check
+  verification: '`python3 -I tools/test_check_gates.py`'
+- id: T0-027
+  kind: task
+  stage: '0'
+  title: Test stack (ADR-0036)
+  status: planned
+  depends:
+  - T0-010
+  description: 'Test stack (ADR-0036): Vitest projects for every package and app, `unplugin-swc` for the server, fast-check settings (pull request and nightly), Testcontainers harness, `tools/test/coverage-thresholds.mjs`, StrykerJS on the strict-zone domain code (confirm it works with the Vitest major in use), Playwright with axe skeleton'
+  acceptance: Removing a test from the strict zone drops coverage below its floor and fails; a deliberately wrong money allocation fails a property test; Stryker reports a surviving mutant for a fixture function
+  verification: CI run
+- id: T0-028
+  kind: task
+  stage: '0'
+  title: Provider mock framework and SMS mock
+  status: planned
+  depends:
+  - T0-014
+  - T0-030
+  description: 'Provider mock framework for local, preview and staging-test use: scenario control endpoint, localhost-only, refuses to start in staging or production; SMS gateway mock with a readable outbox. The payment mock is T0-078'
+  acceptance: Each SMS scenario in ENVIRONMENTS.md section 6 is reproducible; the mock refuses `APP_ENV=production`
+  verification: Tests
+  requirements:
+  - docs/architecture/ENVIRONMENTS.md#6-local-provider-mocks-t0-028
+- id: T0-078
+  kind: task
+  stage: '0'
+  title: Payment provider mock
+  status: planned
+  depends:
+  - T0-028
+  - S-003
+  description: 'Payment provider mock on the T0-028 framework, shaped from the S-003 sandbox recordings: initiation, signed webhooks, verify, refund, and the duplicate, late and unknown cases'
+  acceptance: Each payment scenario in ENVIRONMENTS.md section 6 is reproducible; a signed webhook arrives at the server and verifies
+  verification: Tests
+  requirements:
+  - docs/architecture/ENVIRONMENTS.md#6-local-provider-mocks-t0-028
+- id: T0-029
+  kind: task
+  stage: '0'
+  title: Environment definitions as code
+  status: planned
+  depends:
+  - T0-015
+  - T0-013
+  - S-002
+  - T0-068
+  description: 'Environment definitions as code: `APP_ENV` and provider-mode guards, per-environment configuration, OpenBao path and policy files, seed commands (`reference`, `demo`, `load`) that refuse production for `demo` and `load`, staging deploy and production promotion jobs that promote one signed digest'
+  acceptance: Production boot with a mock or sandbox provider mode fails; a non-production boot with a live mode fails; `demo` seed refuses production; promotion deploys the same digest that ran in staging
+  verification: Tests and a staging rehearsal
+  requirements:
+  - docs/architecture/ENVIRONMENTS.md#2-runtime-configuration
+  - docs/architecture/ENVIRONMENTS.md#3-secrets-in-openbao-decided-adr-0011-proposed-path-layout
+  - docs/architecture/ENVIRONMENTS.md#4-seed-data
+  - docs/architecture/ENVIRONMENTS.md#5-promotion-pull-request-to-production
+- id: T0-037
+  kind: task
+  stage: '0'
+  title: Visual regression tests for the storefront
+  status: retired
+  depends:
+  - T0-027
+  depends_note: 'Retired 2026-12-14 (founder): Visual tests of pages matched to a real retailer; the new storefront has its own design.'
+  description: 'Visual regression tests for the storefront: Playwright screenshot comparisons of the reference-matched pages and components at mobile and desktop widths, with committed baselines rendered on one pinned platform. Replaces the class-name layout assertions accepted as a temporary exception in TESTING_GUIDE.md'
+  acceptance: A one-pixel-class change to a covered layout (spacing, size, colour) fails the check; every file that asserts layout classes today has its page or component covered; the class assertions are then deleted
+  verification: '`pnpm test:visual` fails on a planted layout change and passes on a clean tree; CI run'
+- id: T0-038
+  kind: task
+  stage: '0'
+  title: Per-response CSP nonce for the storefront
+  status: planned
+  depends:
+  - T0-025
+  - T0-017
+  depends_note: Written against the earlier prototype; names such as createCspNonce and the report endpoints may differ in the imported storefront. Re-check in T0-001.
+  description: 'Per-response CSP nonce for the storefront: create a nonce for each response with `createCspNonce`, pass it to the policy builder and to every inline and framework script, and settle how it works with prerendered pages'
+  acceptance: Each response carries a fresh nonce in `script-src` and on its scripts; no page needs `'unsafe-inline'` for scripts; a script without the nonce is blocked
+  verification: Header test on two requests; browser test with a planted inline script
+  requirements:
+  - docs/security/SECURITY_TESTING.md#5-security-headers-and-content-security-policy
+- id: T0-039
+  kind: task
+  stage: '0'
+  title: Move saved boards from the device to the server (archived prototype ADR 0045, earlier repository)
+  status: retired
+  depends:
+  - T0-034
+  depends_note: 'Retired 2026-12-14 (founder): Saved boards are Stage C (TC-002, TE-007); this moved the prototype''s device boards.'
+  description: 'Move saved boards from the device to the server (archived prototype ADR 0045, earlier repository): import the device-local snapshot (`toPersonalBoardDemoSnapshot`) once, then read and write boards through the server'
+  acceptance: A board made on the device appears in the account after sign-in; importing twice changes nothing; a damaged snapshot is refused without losing server boards
+  verification: Tests
+- id: T0-053
+  kind: task
+  stage: '0'
+  title: Newsletter sign-up for more than one instance
+  status: retired
+  depends:
+  - T0-023
+  - T0-025
+  depends_note: 'Retired 2026-12-14 (founder): Prototype newsletter; no requirement exists. Add one first if a newsletter is wanted.'
+  description: 'Newsletter sign-up for more than one instance: a shared rate limiter and a durable consent-evidence store, plugged in through `setNewsletterRateLimiter` and `setNewsletterConsentEvidenceRecorder`'
+  acceptance: Limits hold across two instances; consent evidence survives a restart; production refuses to start without both
+  verification: Tests with two instances
+- id: T0-054
+  kind: task
+  stage: '0'
+  title: Board pages fetch their products by id instead of scanning the catalogue
+  status: retired
+  depends:
+  - T0-027
+  depends_note: 'Retired 2026-12-14 (founder): Board pages are Stage C; this fixed the prototype''s board pages.'
+  description: 'Board pages fetch their products by id instead of scanning the catalogue: `/your-boards` and `/myprofile` ask the catalogue source for the products a board holds or recommends, and `listAllEditorialBoardCandidates` with its ten-page bound is removed (archived prototype ADR 0045, earlier repository). The bound already hides 35 of the 1,035 mock products from every board. Boards chosen by category or from all products, and the recommendations on `/your-boards`, need a catalogue query that returns their ids; saved boards on the device hold slugs and variant ids'
+  acceptance: A saved product past the first 1,000 appears on its board; a board page requests only the products it shows; no board code pages through the whole catalogue
+  verification: Tests with a catalogue of more than 1,000 products
+- id: T0-055
+  kind: task
+  stage: '0'
+  title: Find and fix the flaky Chromium smoke error
+  status: retired
+  depends:
+  - T0-027
+  depends_note: 'Retired 2026-12-14 (founder): A test flake at a commit of the earlier repository.'
+  description: 'Find and fix the flaky Chromium smoke error: the test "home, editorial links, product detail, add-to-bag, bag, and checkout preview" (`tests/e2e/smoke.spec.ts`) failed once with the uncaught page error `Cannot read properties of null (reading ''parentNode'')` and passed on retry. The cause is unknown'
+  acceptance: The cause is named and reproduced; the fix removes it without a retry, a skip or a filtered page error
+  verification: A test that fails on the cause before the fix; repeated runs of the smoke spec pass
+- id: T0-056
+  kind: task
+  stage: '0'
+  title: High priority
+  status: planned
+  depends:
+  - T0-027
+  - T0-017
+  depends_note: Written against the earlier prototype (its routes and helpers). Re-check the routes and helpers against the imported storefront in T0-001 before starting.
+  description: '**High priority:** reduce the work needed to hydrate the home page, because many shoppers will use mid-range phones. A tap before hydration ends waits for React. Measurements, method and diagnostic script: [T0-056 measurements](#t0-056-measurements). Header and body hydrate together; empty `Suspense` boundaries were tried and reverted (01a8c75) because they shifted the layout or removed navigation links from the server HTML'
+  acceptance: A tap made right after load on `/women-home` is handled within 200 ms under 4x CPU throttling; no new layout shift and no navigation link missing from the server HTML; the hydration baseline in `tools/perf-budget.mjs` is lowered and its 1148 ms limit tightened
+  verification: '`pnpm check:budgets` with `PERF_CPU_THROTTLE=4`; an early-tap measurement; page compared with scripts off'
+  requirements:
+  - docs/testing/TESTING_GUIDE.md#storefront-performance-0
+- id: T0-057
+  kind: task
+  stage: '0'
+  title: Run the live contract verification in CI. The `Live contract verification` job is skipped on every run because the repository variable `LIVE_CONTRACT_BASE_URL` is not set, so `createHttpCatalogSource` has never been checked against a real catalogue API in CI, and `gates` does not require the job
+  status: retired
+  depends:
+  - T0-029
+  - T0-040
+  depends_note: 'Retired 2026-12-14 (founder): A CI job of the earlier repository.'
+  description: 'Run the live contract verification in CI. The `Live contract verification` job is skipped on every run because the repository variable `LIVE_CONTRACT_BASE_URL` is not set, so `createHttpCatalogSource` has never been checked against a real catalogue API in CI, and `gates` does not require the job. A manual run with the variable unset would also pass while checking nothing: the live tests skip themselves and only the two URL-guard tests run'
+  acceptance: The variable points at a non-production catalogue API; the job runs on every pull request and on `main`, fails instead of passing when the URL is missing, and is required by `gates`
+  verification: A CI run showing the live tests executed, not skipped; a run with a wrong URL fails; `pnpm test:live-contract`
+- id: T0-058
+  kind: task
+  stage: '0'
+  title: High priority
+  status: planned
+  depends:
+  - T0-027
+  - T0-017
+  depends_note: Written against the earlier prototype (its routes and helpers). Re-check the routes and helpers against the imported storefront in T0-001 before starting.
+  description: '**High priority:** measure images in the performance budgets. `attachPageErrorGuard` (`tests/e2e/helpers.ts`) answers every `/_next/image` request and both ztat image hosts with a 1x1 picture, in the budget and end-to-end runs. A very large image, a wrong `sizes` value or a missing source therefore passes the transfer-size and LCP budgets. Until this is done the budget documents say images are not measured'
+  acceptance: The budget run loads real optimised images; a deliberately oversized image fails the transfer or LCP budget; a missing image source fails the run; the "images are not measured" notes are removed
+  verification: '`pnpm check:budgets` with the two planted faults'
+  requirements:
+  - docs/testing/TESTING_GUIDE.md#storefront-performance-0
+- id: T0-059
+  kind: task
+  stage: '0'
+  title: Performance budgets beyond the home page
+  status: planned
+  depends:
+  - T0-027
+  - T0-017
+  depends_note: Written against the earlier prototype (its routes and helpers). Re-check the routes and helpers against the imported storefront in T0-001 before starting.
+  description: 'Performance budgets beyond the home page: hydration time is checked only on `/women-home`, so the product detail and bag pages could take many seconds to hydrate and pass, and the interaction budget clicks an empty point of `body` rather than a real control'
+  acceptance: A hydration-time baseline for product detail and bag; the interaction budget uses a real control on each page (for example add to bag); a planted slow handler on that control fails
+  verification: '`pnpm check:budgets`'
+  requirements:
+  - docs/testing/TESTING_GUIDE.md#storefront-performance-0
+- id: T0-060
+  kind: task
+  stage: '0'
+  title: Rate limits for the report endpoints
+  status: planned
+  depends:
+  - T0-025
+  - T0-017
+  depends_note: Written against the earlier prototype; names such as createCspNonce and the report endpoints may differ in the imported storefront. Re-check in T0-001.
+  description: 'Rate limits for the report endpoints: `/api/security/csp-report` and the client error report endpoint, whose token is issued to any caller, accept unlimited requests and forward them to the observability provider'
+  acceptance: Requests over the limit are refused and not forwarded; the limit holds per client; normal reports still arrive
+  verification: Tests
+  requirements:
+  - docs/security/SECURITY_TESTING.md#6-rate-limits-and-waf
+- id: T0-061
+  kind: task
+  stage: '0'
+  title: Stop a hand-raised test-quality baseline
+  status: planned
+  depends:
+  - T0-027
+  description: 'Stop a hand-raised test-quality baseline: `tools/test-quality-baseline.json` is compared only with the working tree, so editing the number upward passes CI'
+  acceptance: CI fails when a pull request raises any count over the base branch's copy, except in the change that adds a rule
+  verification: A pull request with a raised count fails
+  requirements:
+  - docs/testing/test-quality-rules.md#the-ratchet
+- id: T0-062
+  kind: task
+  stage: '0'
+  title: The command guard refuses read-only git configuration reads
+  status: done
+  depends: []
+  description: 'The command guard refuses read-only git configuration reads: the command guard (now `tools/agent-guard/policy.mjs`) denied `git config --get core.hooksPath` as if it changed the setting'
+  acceptance: Reading the setting is allowed; setting, unsetting and `-c core.hooksPath=` are still refused
+  verification: '`node --test tests/agent-guard/guard.test.mjs`'
+- id: T0-063
+  kind: task
+  stage: '0'
+  title: Bring gate `G-040` up to date
+  status: retired
+  depends:
+  - T0-012
+  - T0-027
+  depends_note: 'Retired 2026-12-14 (founder): Gate metadata for a CI job of the earlier repository.'
+  description: 'Bring gate `G-040` up to date: `docs/testing/quality-gates.yaml` lists `pnpm check:budgets` as `planned`, but CI runs it on every pull request'
+  acceptance: '`G-040` states what the command checks, its real status and its proof; `QUALITY_GATES.md` regenerated'
+  verification: '`python3 -I tools/check_gates.py`'
+- id: T0-051
+  kind: task
+  stage: '0'
+  title: Threat-model review and ASVS checklist (ADR-0038)
+  status: planned
+  depends:
+  - T0-025
+  description: 'Threat-model review and ASVS checklist (ADR-0038): second reviewer walks `docs/security/THREAT_MODEL.md`; write `docs/security/ASVS_CHECKLIST.md` for ASVS 5.0.0 level 2 and level 3 areas; every gap gets a task or an accepted-risk record'
+  acceptance: No `designed` threat row without a named test; no ASVS requirement without `met`, `not applicable` or `gap` with a task
+  verification: Review recorded in VERIFICATION_LOG.md before the Stage A gate
+- id: T0-052
+  kind: task
+  stage: '0'
+  title: Documentation governance housekeeping (old prototype)
+  status: retired
+  depends:
+  - T0-003
+  - T0-018
+  depends_note: 'Retired 2026-12-14 (founder): Documentation housekeeping for the earlier repository''s programme.'
+  description: 'Documentation governance housekeeping for the old prototype: restore and classify the four codebase-audit project records, reconcile source-of-truth, generated register and navigation with their restored status, and correct stale documentation counts, labels and cross-references'
+  acceptance: Restored records remain historical and never become current authority; every governed path has one class; no broken navigation or stale generated output remains; immutable archives and candidate-bound evidence are preserved
+  verification: '`python3 -I tools/check_docs.py`; source-of-truth, register, stage, trace, naming and generated-freshness checks pass'
+- id: T0-020
+  kind: task
+  stage: '0'
+  title: '`packages/domain-et`'
+  status: planned
+  depends: []
+  depends_note: Only the final rounding rule needs X-010 (accountant); until then the Q-004 default (half-up) applies.
+  description: '`packages/domain-et`: santim money (add, subtract, allocate, VAT decomposition with the agreed rounding rule), `+251` phone normalisation, Ethiopia bounds, Ethiopian calendar helpers, East Africa Time conversion, explicit-slot helpers. Until the accountant answers (T0-076), VAT decomposition uses the documented provisional rule (half-up, MONEY_AND_ROUNDING.md)'
+  acceptance: Known-answer vectors pass; property tests for allocation and decomposition; browser-safe
+  verification: Vitest
+- id: T0-076
+  kind: task
+  stage: '0'
+  title: Apply the accountant's rounding rule to `packages/domain-et`
+  status: planned
+  depends:
+  - T0-020
+  - X-010
+  depends_note: Starts when the accountant (X-010) has answered the rounding question in the T0-066 brief. Stage 0 runs on the provisional rule.
+  description: 'Apply the accountant''s answer on VAT rounding: update MONEY_AND_ROUNDING.md, the rule in `packages/domain-et` and its known-answer vectors; mark the rule confirmed with its source'
+  acceptance: The vectors match the accountant's worked examples; the rule is marked confirmed with the source
+  verification: Vitest and docs/testing/VERIFICATION_LOG.md
+  requirements:
+  - docs/ethiopia/MONEY_AND_ROUNDING.md
+- id: T0-021
+  kind: task
+  stage: '0'
+  title: '`packages/errors`'
+  status: planned
+  depends: []
+  description: '`packages/errors`: catalogue YAML → generated constants and TypeScript enums; problem-details builder'
+  acceptance: Duplicate or changed-meaning codes fail CI
+  verification: Tests
+- id: T0-022
+  kind: task
+  stage: '0'
+  title: '`packages/contracts`'
+  status: planned
+  depends:
+  - S-001
+  description: '`packages/contracts`: scaffold, shared primitives, OpenAPI generation, client generation (**spike S-001 result decides bridge**); every schema property, query and path parameter is camelCase (ADR-0034)'
+  acceptance: '`pnpm generate:openapi` writes valid OpenAPI 3.1 that passes the Spectral naming ruleset; clients compile'
+  verification: CI
+- id: T0-023
+  kind: task
+  stage: '0'
+  title: '`packages/db`'
+  status: planned
+  depends:
+  - S-005
+  - T0-064
+  - T0-065
+  description: '`packages/db`: dbmate setup, Squawk config, `tools/lint-migrations`, `tools/check-migrations`, migration ledger, kysely-codegen with `--camel-case` and a Kysely instance using `CamelCasePlugin({ maintainNestedObjectKeys: true })`; `lint-migrations` also enforces snake_case identifiers; base schemas (`market`, `idempotency_keys`, `outbox`, `inbox`, `audit_log`, `feature_flags`, `config_values`)'
+  acceptance: Bad migrations fixtures fail; types regenerate
+  verification: CI
+- id: T0-024
+  kind: task
+  stage: '0'
+  title: '`packages/telemetry`'
+  status: planned
+  depends: []
+  description: '`packages/telemetry`: structured logger with PII scrubber, OpenTelemetry setup'
+  acceptance: Scrubber test removes planted phone, name, address, IP
+  verification: Tests
+  requirements:
+  - docs/architecture/OBSERVABILITY.md#logging-rules
+  - docs/security/SECURITY_COMPLIANCE.md#6-logging-analytics-error-reports
+- id: T0-030
+  kind: task
+  stage: '0'
+  title: '`apps/server` NestJS + Fastify bootstrap with HTTP and worker entrypoints'
+  status: planned
+  depends:
+  - S-001
+  - T0-011
+  - T0-015
+  - T0-021
+  - T0-022
+  - T0-024
+  description: '`apps/server` NestJS + Fastify bootstrap with HTTP and worker entrypoints; module layout and facades'
+  acceptance: Both entrypoints boot; health endpoints
+  verification: Tests
+  requirements:
+  - docs/architecture/ARCHITECTURE.md#modules-names-are-final-tags-show-first-stage
+  - docs/architecture/ARCHITECTURE.md#seams-interfaces-that-must-exist-from-the-stage-shown
+- id: T0-031
+  kind: task
+  stage: '0'
+  title: Global validation filter → 422 problem+json with `traceId`
+  status: planned
+  depends:
+  - T0-021
+  - T0-022
+  - T0-030
+  description: Global validation filter → 422 problem+json with `traceId`; SQLSTATE mapping; 500 masking
+  acceptance: Error contract tests
+  verification: Tests
+  requirements:
+  - docs/api/API_GUIDELINES.md#problem-details-shape
+- id: T0-032
+  kind: task
+  stage: '0'
+  title: Idempotency middleware (header, store, replay response)
+  status: planned
+  depends:
+  - T0-023
+  - T0-030
+  acceptance: Same key returns same result; conflicting payload rejected
+  verification: Replay tests
+  requirements:
+  - docs/architecture/CONSISTENCY_AND_SAGAS.md#9-idempotency-store
+  - CHK-005
+- id: T0-033
+  kind: task
+  stage: '0'
+  title: Outbox relay → BullMQ; inbox dedupe
+  status: planned
+  depends:
+  - S-006
+  - T0-023
+  - T0-030
+  - T0-065
+  description: Outbox relay → BullMQ; inbox dedupe; worker bootstrap; DB-backed reservation sweeper
+  acceptance: 'Kill Redis mid-flow: no event lost, no stock leaked'
+  verification: Failure-injection test
+  requirements:
+  - docs/architecture/ARCHITECTURE.md#consistency-and-events-all
+  - docs/architecture/CONSISTENCY_AND_SAGAS.md#3-reservation-expiry-sweeper-0
+  - INV-003
+- id: T0-034
+  kind: task
+  stage: '0'
+  title: Auth skeleton
+  status: planned
+  depends:
+  - T0-015
+  - T0-030
+  - T0-023
+  - S-008
+  - T0-065
+  - T0-071
+  description: 'Auth skeleton: phone OTP with stub SMS, sessions, device binding stub, OTP rate limits; staff sign-in with password and authenticator code (IDN-014)'
+  acceptance: Rate limits enforced; recycled-number and new-device flows covered
+  verification: Tests
+  requirements:
+  - IDN-001..005
+  - IDN-014
+- id: T0-035
+  kind: task
+  stage: '0'
+  title: Permissions skeleton
+  status: planned
+  depends:
+  - T0-023
+  - T0-030
+  - T0-072
+  description: 'Permissions skeleton: roles and permissions as data, approvals (maker-checker) table, audit log'
+  acceptance: Maker cannot approve own action
+  verification: Tests
+  requirements:
+  - PRM-001..004
+- id: T0-036
+  kind: task
+  stage: '0'
+  title: Feature flags, remote config, app-version gate
+  status: planned
+  depends:
+  - T0-023
+  - T0-030
+  acceptance: Old version receives upgrade-required problem
+  verification: Tests
+  requirements:
+  - CFG-001..003
+- id: T0-040
+  kind: task
+  stage: '0'
+  title: Catalogue minimal
+  status: planned
+  depends:
+  - T0-030
+  - T0-023
+  - T0-031
+  description: 'Catalogue model: model, colour and size entities, the colour status machine, audience and age group, ONE_SIZE rows, and size rows that are retired, never deleted. Public reads are T0-080; prices are T0-079'
+  ui_status: not started
+  acceptance: The entities, status machine and size rules hold in domain and database tests
+  requirements:
+  - CAT-001
+  - CAT-003
+  - CAT-004
+  - CAT-013
+  - CAT-014
+  verification: Vitest and the SQL suite
+- id: T0-079
+  kind: task
+  stage: '0'
+  title: Pricing minimal
+  status: planned
+  depends:
+  - T0-040
+  description: 'Pricing minimal: VAT-inclusive whole-birr prices per colour with validity periods, the price at an instant through the pricing facade, immutable price history'
+  acceptance: The pricing facade returns the current price for a colour at an instant; overlapping validity periods are refused
+  requirements:
+  - PRC-001..004
+- id: T0-080
+  kind: task
+  stage: '0'
+  title: Catalogue public reads
+  status: planned
+  depends:
+  - T0-040
+  - T0-079
+  description: 'Catalogue public reads: the product detail and variant reads with one shared offer shape, tier ids on every reference, and the catalogue facade with its two bulk resolve endpoints'
+  acceptance: The product page reads model, colours, sizes and the current price from the API
+  requirements:
+  - CAT-002
+  - CAT-012
+  - CAT-015
+  - CAT-016
+- id: T0-041
+  kind: task
+  stage: '0'
+  title: Inventory ledger and reservation with TTL; conditional update
+  status: planned
+  depends:
+  - T0-033
+  - T0-064
+  description: Inventory ledger and reservation with TTL; conditional update; sweeper
+  ui_status: not started
+  acceptance: Concurrent last-unit test never oversells
+  requirements:
+  - INV-001..004
+- id: T0-042
+  kind: task
+  stage: '0'
+  title: Cart and checkout transaction with idempotency
+  status: planned
+  depends:
+  - T0-080
+  - T0-041
+  - T0-032
+  - T0-034
+  - T0-064
+  - T0-065
+  - T0-069
+  - T0-079
+  description: Cart and checkout transaction with idempotency; price recheck
+  ui_status: not started
+  acceptance: Duplicate submit yields one order
+  requirements:
+  - CHK-001..005
+- id: T0-043
+  kind: task
+  stage: '0'
+  title: Payments
+  status: planned
+  depends:
+  - S-003
+  - T0-042
+  - T0-064
+  - T0-078
+  description: 'Payments: `PaymentProvider` interface; Chapa sandbox adapter; verify twice; `unknown` state'
+  ui_status: not started
+  acceptance: Late, duplicate, out-of-order webhooks handled
+  requirements:
+  - PAY-001..006
+  - PAY-008
+  size_note: 'PAY-001 to PAY-006 and PAY-008 are the smallest safe payment path for one provider: verifying twice, the UNKNOWN state and the late-success path cannot ship separately without a window where money is taken and not handled'
+- id: T0-044
+  kind: task
+  stage: '0'
+  title: Orders state machine with derived status
+  status: planned
+  depends:
+  - T0-043
+  - T0-064
+  ui_status: not started
+  acceptance: Illegal transitions rejected
+  requirements:
+  - ORD-001..005
+- id: T0-045
+  kind: task
+  stage: '0'
+  title: Ledger
+  status: planned
+  depends:
+  - T0-020
+  - T0-044
+  - T0-064
+  - T0-066
+  description: 'Ledger: accounts, posting rules (payment captured, delivered, refund), invariant jobs'
+  acceptance: Property tests on balance and idempotent posting
+  requirements:
+  - LED-001..005
+- id: T0-046
+  kind: task
+  stage: '0'
+  title: Fiscal stub with gap-free numbering and credit note
+  status: planned
+  depends:
+  - T0-045
+  - T0-064
+  - T0-066
+  - T0-067
+  acceptance: Concurrency numbering test
+  requirements:
+  - FIS-001..005
+- id: T0-047
+  kind: task
+  stage: '0'
+  title: Delivery adapter stub and delivery code
+  status: planned
+  depends:
+  - T0-044
+  ui_status: not started
+  acceptance: Code confirms delivery
+  requirements:
+  - DEL-001..002
+- id: T0-048
+  kind: task
+  stage: '0'
+  title: Refund path with approval and ledger reversal and credit note
+  status: planned
+  depends:
+  - T0-045
+  - T0-046
+  - T0-035
+  - T0-064
+  - T0-072
+  ui_status: not started
+  acceptance: Refund never exceeds captured
+  requirements:
+  - PAY-007
+  - LED-003 (refund posting)
+  - FIS-004 (credit note)
+- id: T0-049
+  kind: task
+  stage: '0'
+  title: Wire storefront screens of this slice to the real API; fill missing states
+  status: planned
+  depends:
+  - T0-001
+  - T0-069
+  ui_status: needs states
+  acceptance: E2E passes with states
+  requirements:
+  - docs/STAGES.md#stage-definitions
+  - CAT-002
+  - CAT-015
+  - CHK-001..004
+- id: T0-050
+  kind: task
+  stage: '0'
+  title: End-to-end test, failure-injection run, restore drill, deploy and rollback proven
+  status: planned
+  depends:
+  - T0-080
+  - T0-041
+  - T0-042
+  - T0-043
+  - T0-044
+  - T0-045
+  - T0-046
+  - T0-047
+  - T0-048
+  - T0-049
+  - T0-012
+  - T0-014
+  - T0-027
+  - T0-029
+  - T0-034
+  - T0-019
+  - T0-025
+  - T0-068
+  - T0-069
+  - T0-075
+  - T0-077
+  - T0-079
+  acceptance: Gate for Stage A
+  requirements:
+  - docs/STAGES.md#stage-definitions
+  - docs/architecture/CONSISTENCY_AND_SAGAS.md#10-failure-matrix-to-test-s-003-s-006-t0-050
+  - docs/architecture/RELIABILITY_AND_DR.md#drills
+  verification: Each Stage 0 exit gate in docs/STAGES.md has a dated result with the command or CI run that proves it in docs/testing/VERIFICATION_LOG.md
+- id: S-001
+  kind: spike
+  stage: '0'
+  title: NestJS + Fastify + nestjs-zod v5 + Zod v4 → OpenAPI 3.1 → client
+  status: planned
+  depends:
+  - T0-070
+  acceptance: '`pnpm generate:openapi` runs without boot errors; nested schemas (order with delivery pin and money) appear as named component schemas; generated TypeScript clients type the 2xx response and the 422/409 problem union; global filter emits problem+json with trace id; Swagger UI optional in dev only'
+- id: S-002
+  kind: spike
+  stage: '0'
+  title: Telecloud
+  status: planned
+  depends: []
+  description: 'Telecloud: managed PostgreSQL and OBS'
+  acceptance: 'PostgreSQL: version current or one behind, PITR >= 7 days restore to a new instance, automatic HA, read replica, extensions (trigram, unaccent, pgcrypto; PostGIS if used), private access, metrics, exportable backups, SLA, birr price. OBS: S3 client compatibility including checksums, bucket policies, object lock (WORM), lifecycle rules, price'
+- id: S-003
+  kind: spike
+  stage: '0'
+  title: Chapa sandbox
+  status: planned
+  depends: []
+  acceptance: Document actual pending, late-success, refund and webhook-signing behaviour; refund draws on balance
+- id: S-004
+  kind: spike
+  stage: '0'
+  title: Maps pilot
+  status: planned
+  depends: []
+  acceptance: '50 real Addis addresses: Google display vs Gebeta tiles vs Gebeta search; billing and terms checks for both; decision recorded'
+- id: S-005
+  kind: spike
+  stage: '0'
+  title: Squawk + dbmate
+  status: planned
+  depends: []
+  acceptance: Up/down markers and `transaction:false` handled as documented; `tools/lint-migrations` adjusted
+- id: S-006
+  kind: spike
+  stage: '0'
+  title: Redis + BullMQ
+  status: planned
+  depends: []
+  acceptance: Persistence and failover behaviour; Valkey vs Redis licence; outbox relay recovery
+- id: S-007
+  kind: spike
+  stage: '0'
+  title: Caddy
+  status: planned
+  depends: []
+  acceptance: 'Renewal safeguards: DNS-01 or backup certificate; alerts'
+- id: S-008
+  kind: spike
+  stage: '0'
+  title: OpenBao
+  status: planned
+  depends: []
+  acceptance: Unseal procedure; transit envelope encryption; per-customer key crypto-shred proof of concept
+- id: S-009
+  kind: spike
+  stage: '0'
+  title: Expo + pnpm monorepo
+  status: planned
+  depends: []
+  acceptance: Build and run on a real low-end Android phone; content-free push proof of concept
+- id: X-001
+  kind: external
+  stage: A
+  title: Legal entity, bank account
+  status: planned
+  depends: []
+  needed_by: Stage A
+- id: X-002
+  kind: external
+  stage: A
+  title: Trade licence, e-commerce operator registration
+  status: planned
+  depends: []
+  needed_by: Stage A
+- id: X-003
+  kind: external
+  stage: A
+  title: Payment aggregator merchant onboarding
+  status: planned
+  depends: []
+  needed_by: Stage A (second provider B)
+  description: Payment aggregator merchant onboarding; direct Telebirr remote-merchant application
+- id: X-004
+  kind: external
+  stage: A
+  title: SMS gateway contracts and sender ID registration
+  status: planned
+  depends: []
+  needed_by: Stage A
+- id: X-005
+  kind: external
+  stage: A
+  title: Delivery partner shortlist
+  status: planned
+  depends: []
+  needed_by: Stage A
+  description: 'Delivery partner shortlist: API or scan capability, rates, SLAs, claims'
+- id: X-006
+  kind: external
+  stage: A
+  title: E-invoicing
+  status: planned
+  depends: []
+  needed_by: Stage A
+  description: 'E-invoicing: provider or direct route, accreditation, start dates, B2C fields'
+- id: X-007
+  kind: external
+  stage: A
+  title: Counsel
+  status: planned
+  depends: []
+  needed_by: Stage A (stored value B)
+  description: 'Counsel: local-content rule, stored-value rules, data transfer questions (encrypted backups, device tokens, transient processing), creator advertising and tax, adult-only access'
+- id: X-008
+  kind: external
+  stage: '0'
+  title: Hosting quotes (Telecloud, Wingu, Raxio)
+  status: planned
+  depends: []
+  needed_by: Stage 0 end
+  description: 'Hosting quotes (Telecloud, Wingu, Raxio): DDoS, power, uplink redundancy, hardware lead times'
+- id: X-009
+  kind: external
+  stage: '0'
+  title: Brand, domain, app identifiers
+  status: planned
+  depends: []
+  needed_by: Before store accounts
+- id: X-010
+  kind: external
+  stage: '0'
+  title: Accountant
+  status: planned
+  depends: []
+  needed_by: Stage 0 (before T0-020 finalises)
+  description: 'Accountant: VAT rules, rounding, chart of accounts, fiscal year, retention'
+- id: X-011
+  kind: external
+  stage: A
+  title: Communications Authority registration plan
+  status: planned
+  depends: []
+  needed_by: Stage A
+- id: X-012
+  kind: external
+  stage: '0'
+  title: Google Maps billing check, Gebeta terms and hosting location
+  status: planned
+  depends: []
+  needed_by: S-004
+- id: X-013
+  kind: external
+  stage: A
+  title: Warehouse equipment list
+  status: planned
+  depends: []
+  needed_by: Stage A
+  description: 'Warehouse equipment list: scanners, printers, UPS, shelving'
+- id: X-014
+  kind: external
+  stage: A
+  title: Stock budget and first buy plan
+  status: planned
+  depends:
+  - X-007
+  needed_by: Stage A exit (business readiness)
+  description: 'Stock budget and first buy plan: assortment, quantities per size, reorder rules. The first purchase order waits for counsel''s local-content opinion (X-007). Budget figures stay outside this public repository. Owner: founder'
+- id: X-015
+  kind: external
+  stage: A
+  title: Import partner and freight
+  status: planned
+  depends: []
+  needed_by: Stage A exit (business readiness)
+  description: 'Import partner and freight: who buys abroad, how goods travel, lead times and costs per shipment. Owner: founder'
+- id: X-016
+  kind: external
+  stage: A
+  title: Customs broker
+  status: planned
+  depends: []
+  needed_by: Stage A exit (business readiness)
+  description: 'Customs broker: duty rates and clearance, which purchasing/SPEC.md marks TO CONFIRM with a broker. Owner: founder'
+- id: X-017
+  kind: external
+  stage: A
+  title: Warehouse premises
+  status: planned
+  depends: []
+  needed_by: Stage A exit (business readiness)
+  description: 'Warehouse premises in Addis Ababa: space, security, power and the network link the warehouse app needs. Owner: founder'
+- id: X-018
+  kind: external
+  stage: A
+  title: Staffing for launch
+  status: planned
+  depends: []
+  needed_by: Stage A exit (business readiness)
+  description: 'Staffing for launch: who picks, packs, inspects, photographs and answers customers, and the second person the maker-checker rules expect (T0-072). Owner: founder'
+- id: X-019
+  kind: external
+  stage: A
+  title: First creators and the creator contract
+  status: planned
+  depends: []
+  needed_by: Stage A exit (business readiness)
+  description: 'First creators and the creator contract template: recruitment, content licence, disclosure and how creators are paid at Stage A. Owner: founder, with counsel (X-007)'
+- id: X-020
+  kind: external
+  stage: A
+  title: Photo capture station
+  status: planned
+  depends: []
+  needed_by: Stage A exit (business readiness)
+  description: 'Photo capture station: the setup that produces the required shots (IMAGE_REQUIRED_SHOTS) and verified measurements for every colour. Owner: founder'
+- id: X-021
+  kind: external
+  stage: A
+  title: Customer-support channels and languages
+  status: planned
+  depends: []
+  needed_by: Stage A exit (business readiness)
+  description: 'Customer-support channels and languages: which channels (phone, Telegram, email), hours, and whether support is offered in English and Amharic (the interface stays English-only). Owner: founder'
+- id: TA-001
+  kind: task
+  stage: A
+  title: Catalogue admin and bulk import
+  status: planned
+  depends:
+  - T0-080
+  requirements:
+  - CAT-005..010
+  ui_status: not started
+  acceptance: Staff create a model with colours and sizes by form and by CSV dry run and apply; row errors listed
+  verification: '`pnpm test -- catalogue`; import fixture with 3 bad rows reports exactly 3'
+- id: TA-002
+  kind: task
+  stage: A
+  title: Media upload, provenance and approval
+  status: planned
+  depends:
+  - TA-001
+  requirements:
+  - MED-001..009
+  ui_status: not started
+  acceptance: Upload, derive sizes, approve; edited assets need a different approver
+  verification: '`pnpm test -- media`; derived-size job idempotency test'
+- id: TA-003
+  kind: task
+  stage: A
+  title: Purchase log, parcels and landed cost
+  status: planned
+  depends:
+  - TA-001
+  requirements:
+  - PUR-001..010
+  ui_status: not started
+  acceptance: Record a purchase and parcel with costs; finalising conserves cost exactly
+  verification: '`pnpm test -- purchasing`; property test on allocation'
+- id: TA-004
+  kind: task
+  stage: A
+  title: Receiving and QC with activation gate
+  status: planned
+  depends:
+  - TA-003
+  - TA-002
+  requirements:
+  - QC-001..010
+  ui_status: not started
+  acceptance: Receive, inspect, accept; activation blocked until gate conditions are met
+  verification: '`pnpm test -- receiving-qc`; end-to-end flow 1 in docs/ux/BACKOFFICE_SCREENS.md'
+- id: TA-005
+  kind: task
+  stage: A
+  title: Inventory depth
+  status: planned
+  depends:
+  - TA-004
+  requirements:
+  - INV-005..011
+  description: 'Inventory depth: quality buckets, adjustments, counts, loans, alerts'
+  ui_status: not started
+  acceptance: Buckets move only by decisions; adjustments need approval above threshold
+  verification: '`pnpm test -- inventory`; nightly reconciliation raises an exception on a manual edit'
+- id: TA-006
+  kind: task
+  stage: A
+  title: Warehouse app foundation
+  status: planned
+  depends:
+  - T0-030
+  - X-013
+  requirements:
+  - WHS-001
+  - WHS-004
+  - WHS-005
+  - WHS-009
+  description: 'Warehouse app foundation: offline queue and sync'
+  ui_status: not started
+  acceptance: Scans queue offline, replay safely, conflicts become exceptions
+  verification: e2e with network cut; replay test
+- id: TA-007
+  kind: task
+  stage: A
+  title: Warehouse pick, pack, handover
+  status: planned
+  depends:
+  - TA-006
+  - TA-005
+  - X-013
+  requirements:
+  - WHS-002
+  - WHS-003
+  - WHS-006..008
+  ui_status: not started
+  acceptance: Order to handover with scans; line moves to SHIPPED only after handover
+  verification: e2e flow 2
+- id: TA-008
+  kind: task
+  stage: A
+  title: Search on PostgreSQL behind SearchIndex
+  status: planned
+  depends:
+  - TA-001
+  requirements:
+  - SRC-001..009
+  acceptance: Conformance suite passes; judged query set does not regress
+  verification: '`pnpm test:contract -- search`; p95 within budget on seeded 20k colours'
+- id: TA-009
+  kind: task
+  stage: A
+  title: Storefront wiring
+  status: planned
+  depends:
+  - TA-008
+  - TA-001
+  requirements:
+  - CAT-005..010
+  - SRC-004..007
+  - PRC-005..007
+  description: 'Storefront wiring: catalogue, search, product pages'
+  ui_status: not started
+  acceptance: Storefront renders from the API instead of mocks; all states present
+  verification: UI inventory (T0-001) shows no mock data left on these routes
+- id: TA-010
+  kind: task
+  stage: A
+  title: Cart and checkout depth
+  status: planned
+  depends:
+  - T0-042
+  - S-004
+  - X-012
+  requirements:
+  - CHK-006..010
+  ui_status: not started
+  acceptance: New-account cap, address and map pin, delivery quote, promotion revalidation
+  verification: '`pnpm test -- checkout`; failure injection: price change during checkout'
+- id: TA-011
+  kind: task
+  stage: A
+  title: Promotions and codes
+  status: planned
+  depends:
+  - TA-010
+  requirements:
+  - PRO-001..008
+  acceptance: Codes and automatic promotions apply exactly with allocation vectors
+  verification: money vectors test plus `pnpm test -- promotions`
+- id: TA-012
+  kind: task
+  stage: A
+  title: Payments depth
+  status: planned
+  depends:
+  - T0-043
+  - X-003
+  requirements:
+  - PAY-009..012
+  description: 'Payments depth: second flow hardening, reconciliation basics'
+  acceptance: Daily reconciliation report; late-success handling proven
+  verification: 'failure-injection suite: duplicate and late webhooks'
+- id: TA-013
+  kind: task
+  stage: A
+  title: Notifications
+  status: planned
+  depends:
+  - T0-034
+  - X-004
+  requirements:
+  - NTF-001..009
+  description: 'Notifications: SMS gateway adapter and templates'
+  acceptance: Order and delivery messages sent once; failover works
+  verification: adapter conformance against gateway sandboxes
+- id: TA-014
+  kind: task
+  stage: A
+  title: Delivery partner adapter and delivery code
+  status: planned
+  depends:
+  - X-005
+  requirements:
+  - DEL-003..007
+  acceptance: After a delivery partner is chosen, handover, status updates, failed attempts, and code confirmation work
+  verification: adapter contract tests; replayed partner events
+- id: TA-015
+  kind: task
+  stage: A
+  title: Orders depth
+  status: planned
+  depends:
+  - TA-007
+  requirements:
+  - ORD-006..010
+  description: 'Orders depth: cancellation, partial shipment, SLA'
+  acceptance: Partial shipments and cancellations keep stock and money consistent
+  verification: property tests on state machines
+- id: TA-016
+  kind: task
+  stage: A
+  title: Returns and refunds (basic)
+  status: planned
+  depends:
+  - TA-007
+  requirements:
+  - RET-001..006
+  - PAY-009
+  ui_status: not started
+  acceptance: Return to refund with inspection grade and stock disposition
+  verification: e2e flow 3
+- id: TA-017
+  kind: task
+  stage: A
+  title: Ledger depth
+  status: planned
+  depends:
+  - TA-003
+  requirements:
+  - LED-006..008
+  description: 'Ledger depth: COGS, periods, exports'
+  acceptance: Cost of goods posts from landed cost at allocation; periods close
+  verification: trial balance zero per currency in tests
+- id: TA-018
+  kind: task
+  stage: A
+  title: Fiscal invoicing (real adapter)
+  status: planned
+  depends:
+  - X-006
+  requirements:
+  - FIS-006..008
+  acceptance: Registered invoices before dispatch if configured; queue and credit notes
+  verification: adapter conformance; queue outage test
+- id: TA-019
+  kind: task
+  stage: A
+  title: Content editor and policy pages
+  status: planned
+  depends:
+  - TA-002
+  requirements:
+  - CNT-001..009
+  ui_status: not started
+  acceptance: Pages publish on schedule; preview expires
+  verification: '`pnpm test -- content`'
+- id: TA-020
+  kind: task
+  stage: A
+  title: Creators, looks and licences
+  status: planned
+  depends:
+  - TA-002
+  - TA-019
+  requirements:
+  - CRT-001..010
+  ui_status: not started
+  acceptance: Look publish rules enforced; auto-hide on stock-out
+  verification: '`pnpm test -- creators`; stock.changed integration test'
+- id: TA-021
+  kind: task
+  stage: A
+  title: Attribution touches and order attribution
+  status: planned
+  depends:
+  - TA-020
+  requirements:
+  - ATT-001..006
+  acceptance: Precedence decided once and stored; codes exclusive
+  verification: table-driven precedence tests; replay test
+- id: TA-022
+  kind: task
+  stage: A
+  title: Support module
+  status: planned
+  depends:
+  - T0-034
+  requirements:
+  - SUP-001..009
+  ui_status: not started
+  acceptance: Cases, audited reveal and view-as, SLA clock with holidays
+  verification: audit rows exist for each reveal
+- id: TA-023
+  kind: task
+  stage: A
+  title: Risk rules and review queue
+  status: planned
+  depends:
+  - TA-010
+  requirements:
+  - RSK-001..008
+  ui_status: not started
+  acceptance: Decisions explainable and append-only; held orders do not allocate
+  verification: replay of stored decisions reproduces outcomes
+- id: TA-024
+  kind: task
+  stage: A
+  title: Analytics events
+  status: planned
+  depends:
+  - T0-030
+  requirements:
+  - ANL-001..007
+  acceptance: Allow-listed events only; partitions created and dropped
+  verification: schema rejection property test
+- id: TA-025
+  kind: task
+  stage: A
+  title: Privacy requests and legal holds
+  status: planned
+  depends:
+  - T0-034
+  - S-008
+  requirements:
+  - IDN-006..009
+  ui_status: not started
+  acceptance: Export and erasure with holds respected; erasure destroys the key
+  verification: 'crypto-shred test: ciphertext unreadable after key destruction'
+- id: TA-026
+  kind: task
+  stage: A
+  title: Config and permissions depth
+  status: planned
+  depends:
+  - T0-036
+  - T0-035
+  requirements:
+  - CFG-004..005
+  - PRM-005..007
+  description: 'Config and permissions depth: remote config, version gate, scoped roles'
+  ui_status: not started
+  acceptance: Version gate and scoped roles behave per spec
+  verification: '`pnpm test -- config permissions`'
+- id: TA-027
+  kind: task
+  stage: A
+  title: Back-office app shell and screens
+  status: planned
+  depends:
+  - T0-010
+  requirements:
+  - BO-001..037 (docs/ux)
+  ui_status: not started
+  acceptance: Each screen opens with its permission and handles all states
+  verification: screen checklist per docs/ux/BACKOFFICE_SCREENS.md
+- id: TA-028
+  kind: task
+  stage: A
+  title: Load test, failure injection and restore drill
+  status: planned
+  depends:
+  - TA-001
+  - TA-002
+  - TA-003
+  - TA-004
+  - TA-005
+  - TA-006
+  - TA-007
+  - TA-008
+  - TA-009
+  - TA-010
+  - TA-011
+  - TA-012
+  - TA-013
+  - TA-014
+  - TA-015
+  - TA-016
+  - TA-017
+  - TA-018
+  - TA-019
+  - TA-020
+  - TA-021
+  - TA-022
+  - TA-023
+  - TA-024
+  - TA-025
+  - TA-026
+  - TA-027
+  acceptance: 3x Year-1 peak load, provider outage, replica loss, PITR drill pass
+  verification: reports filed in docs/testing/VERIFICATION_LOG.md
+- id: TA-029
+  kind: task
+  stage: A
+  title: Security gate
+  status: planned
+  depends:
+  - TA-001
+  - TA-002
+  - TA-003
+  - TA-004
+  - TA-005
+  - TA-006
+  - TA-007
+  - TA-008
+  - TA-009
+  - TA-010
+  - TA-011
+  - TA-012
+  - TA-013
+  - TA-014
+  - TA-015
+  - TA-016
+  - TA-017
+  - TA-018
+  - TA-019
+  - TA-020
+  - TA-021
+  - TA-022
+  - TA-023
+  - TA-024
+  - TA-025
+  - TA-026
+  - TA-027
+  - TA-028
+  description: 'Security gate: threat model, pen test, dependency licences'
+  acceptance: No critical findings open; secrets and key custody drill done
+  verification: checklist in docs/security/SECURITY_COMPLIANCE.md
+- id: TB-001
+  kind: task
+  stage: B
+  title: Stored value
+  status: planned
+  depends:
+  - TA-001
+  - TA-002
+  - TA-003
+  - TA-004
+  - TA-005
+  - TA-006
+  - TA-007
+  - TA-008
+  - TA-009
+  - TA-010
+  - TA-011
+  - TA-012
+  - TA-013
+  - TA-014
+  - TA-015
+  - TA-016
+  - TA-017
+  - TA-018
+  - TA-019
+  - TA-020
+  - TA-021
+  - TA-022
+  - TA-023
+  - TA-024
+  - TA-025
+  - TA-026
+  - TA-027
+  - TA-028
+  - TA-029
+  requirements:
+  - SVL-001..010
+  description: 'Stored value: gift cards and store credit'
+  ui_status: not started
+  acceptance: Cards issue after payment; redemption exact; limits and lockouts
+  verification: property tests on balance
+- id: TB-002
+  kind: task
+  stage: B
+  title: Commissions, statements and payouts
+  status: planned
+  depends:
+  - TA-021
+  requirements:
+  - ATT-007..011
+  ui_status: not started
+  acceptance: Accrue, hold, reverse, statement, payout batch with maker-checker
+  verification: ledger postings tests; reversal inside hold
+- id: TB-003
+  kind: task
+  stage: B
+  title: Creator login with verification
+  status: planned
+  depends:
+  - TB-018
+  requirements:
+  - CRT-011
+  ui_status: not started
+  acceptance: Payouts blocked without verification; looks unaffected
+  verification: seam contract test
+- id: TB-004
+  kind: task
+  stage: B
+  title: Second payment provider and routing
+  status: planned
+  depends:
+  - TA-012
+  requirements:
+  - PAY-013
+  - PAY-014
+  acceptance: Routing flag switches providers; provider outage runbook exercised
+  verification: outage drill
+- id: TB-005
+  kind: task
+  stage: B
+  title: Reconciliation engine and provider settlements
+  status: planned
+  depends:
+  - TB-004
+  requirements:
+  - LED-009
+  - LED-010
+  acceptance: Settlements matched to ledger; differences become items
+  verification: synthetic settlement files
+- id: TB-006
+  kind: task
+  stage: B
+  title: Promotions depth
+  status: planned
+  depends:
+  - TA-011
+  requirements:
+  - PRO-009
+  - PRO-010
+  acceptance: Segments, budgets, bundles, compare-at display rules
+  verification: unit and property tests
+- id: TB-007
+  kind: task
+  stage: B
+  title: Returns depth and exchanges
+  status: planned
+  depends:
+  - TA-016
+  requirements:
+  - RET-007
+  - CHK-011
+  ui_status: not started
+  acceptance: Exchange is a return plus new order
+  verification: e2e
+- id: TB-008
+  kind: task
+  stage: B
+  title: Orders depth
+  status: planned
+  depends:
+  - TA-015
+  requirements:
+  - ORD-011
+  acceptance: Back-order and similar B rules as specified
+  verification: state machine tests
+- id: TB-009
+  kind: task
+  stage: B
+  title: Delivery depth
+  status: planned
+  depends:
+  - TA-014
+  requirements:
+  - DEL-008
+  acceptance: Second partner or zones as specified
+  verification: adapter tests
+- id: TB-010
+  kind: task
+  stage: B
+  title: Catalogue depth
+  status: planned
+  depends:
+  - TA-001
+  - TA-009
+  requirements:
+  - CAT-011
+  acceptance: As specified
+  verification: tests per spec
+- id: TB-011
+  kind: task
+  stage: B
+  title: Warehouse wave and batch picking
+  status: planned
+  depends:
+  - TA-007
+  requirements:
+  - WHS-010
+  ui_status: not started
+  acceptance: Wave picking groups by zone
+  verification: scenario test
+- id: TB-012
+  kind: task
+  stage: B
+  title: Purchasing suggestions
+  status: planned
+  depends:
+  - TA-003
+  requirements:
+  - PUR-011
+  acceptance: Reorder suggestions from sell-through
+  verification: unit tests
+- id: TB-013
+  kind: task
+  stage: B
+  title: Notifications
+  status: planned
+  depends:
+  - TB-015
+  requirements:
+  - NTF-010
+  - NTF-011
+  description: 'Notifications: push and email channels'
+  ui_status: not started
+  acceptance: Tokens managed; email DNS checks pass before enabling
+  verification: provider sandbox tests
+- id: TB-014
+  kind: task
+  stage: B
+  title: Receiving
+  status: planned
+  depends:
+  - TA-004
+  requirements:
+  - QC-011
+  description: 'Receiving: supplier scorecards'
+  ui_status: not started
+  acceptance: Defect rates by seller
+  verification: report test
+- id: TB-015
+  kind: task
+  stage: B
+  title: Mobile apps (React Native, Expo)
+  status: planned
+  depends:
+  - T0-022
+  - T0-034
+  - S-009
+  requirements:
+  - CFG-009
+  ui_status: not started
+  acceptance: Android and iOS ship together as one functional release (ADR-0040); app version gate works
+  verification: docs/architecture/MOBILE.md checklist
+- id: TB-016
+  kind: task
+  stage: B
+  title: High availability
+  status: planned
+  depends: []
+  description: 'High availability: Patroni quorum or chosen HA; second-site DR'
+  acceptance: Only after the triggers in `docs/architecture/HOSTING_AND_DEPLOYMENT.md` are met (volume above about 300 orders a day, the first outage automation would have prevented, no 24/7 reachability, or second-site DR work starting), automated failover completes under 60 s and second-site restore meets its target
+  verification: drill reports
+- id: TB-017
+  kind: task
+  stage: B
+  title: Content and support depth
+  status: planned
+  depends:
+  - TA-022
+  requirements:
+  - SUP-010
+  ui_status: not started
+  acceptance: Satisfaction rating without personal data
+  verification: unit tests
+- id: TB-018
+  kind: task
+  stage: B
+  title: Identity, media and risk B items
+  status: planned
+  depends:
+  - T0-034
+  - TA-002
+  - TA-023
+  requirements:
+  - IDN-010
+  - MED-010
+  - RSK-009
+  ui_status: not started
+  acceptance: Provider risk signals consumed; orphan media sweep reports; identity item per spec
+  verification: unit and integration tests
+- id: TB-019
+  kind: task
+  stage: B
+  title: Fiscal and ledger changes from accountant decisions
+  status: planned
+  depends:
+  - X-010
+  acceptance: TO CONFIRM items resolved and encoded
+  verification: tests updated with confirmed values
+- id: TB-020
+  kind: task
+  stage: B
+  title: Gift-card staff management
+  status: planned
+  depends:
+  - TB-001
+  requirements:
+  - SVL-011
+  ui_status: not started
+  acceptance: Lookup, ledger view, void and adjust with a second approver; no full codes shown
+  verification: maker-checker tests; contract test for masked codes
+- id: TC-001
+  kind: task
+  stage: C
+  title: Reviews and moderation
+  status: planned
+  depends:
+  - TA-016
+  - TA-002
+  - TA-013
+  requirements:
+  - REV-001..006
+  ui_status: not started
+  acceptance: Verified purchasers review; moderators publish or reject; aggregates and erasure behave as specified
+  verification: '`pnpm test -- reviews`; contract tests for `docs/api/contracts/stage-c.md` review routes'
+- id: TC-002
+  kind: task
+  stage: C
+  title: Saved items and boards
+  status: planned
+  depends:
+  - TA-009
+  requirements:
+  - SAV-001..003
+  - SAV-005
+  - CAT-017
+  ui_status: not started
+  acceptance: Save, list with live availability, merge on sign-in, boards; retired variants stay listed as unavailable
+  verification: '`pnpm test -- saved-items`; catalogue facade contract test'
+- id: TC-003
+  kind: task
+  stage: C
+  title: Follows and creator feed
+  status: planned
+  depends:
+  - TA-020
+  - TC-006
+  requirements:
+  - SOC-001..003
+  ui_status: not started
+  acceptance: Follow, unfollow and a feed that omits hidden looks; creators see counts only
+  verification: '`pnpm test -- social`'
+- id: TC-004
+  kind: task
+  stage: C
+  title: Fit feedback, fit flags and size suggestion
+  status: planned
+  depends:
+  - TA-016
+  - TC-001
+  requirements:
+  - FIT-001..003
+  - RET-008
+  ui_status: not started
+  acceptance: Feedback after delivery; flags only above the sample minimum; no suggestion when data is thin
+  verification: '`pnpm test -- fit`; threshold boundary tests at 19 and 20'
+- id: TC-005
+  kind: task
+  stage: C
+  title: Recommendations and related items
+  status: planned
+  depends:
+  - TA-008
+  - TC-006
+  requirements:
+  - RCM-001..004
+  - SRC-011
+  - CNT-010
+  ui_status: not started
+  acceptance: Deterministic related lists; personal lists only with consent; models gated by offline evaluation
+  verification: '`pnpm test -- recommendations`; conformance suite for `RecommendationSource`'
+- id: TC-006
+  kind: task
+  stage: C
+  title: Privacy consents and consent-linking tooling
+  status: planned
+  depends:
+  - TA-025
+  - TA-024
+  requirements:
+  - IDN-011..013
+  ui_status: not started
+  acceptance: Consents recorded and withdrawn; derived data deleted within the configured hours; linking only by approval
+  verification: '`pnpm test -- identity`; crypto-shred and erasure-list tests'
+- id: TC-007
+  kind: task
+  stage: C
+  title: Search engine seam
+  status: planned
+  depends:
+  - TA-008
+  requirements:
+  - SRC-010
+  description: 'Search engine seam: second implementation'
+  acceptance: Both implementations pass the conformance suite; dual-run comparison before cutover
+  verification: '`pnpm test:contract -- search`; judged query set'
+- id: TC-008
+  kind: task
+  stage: C
+  title: Analytics columnar store and change-data capture
+  status: planned
+  depends:
+  - TA-024
+  requirements:
+  - ANL-008
+  acceptance: Daily counts match PostgreSQL; replays are duplicate-free
+  verification: reconciliation job; failure-injection restart
+- id: TC-009
+  kind: task
+  stage: C
+  title: Learned risk model behind the decision interface
+  status: planned
+  depends:
+  - TA-023
+  requirements:
+  - RSK-010
+  acceptance: Activated only if it beats the rule engine on stored labelled decisions; reasons still stored
+  verification: replay of stored decisions
+- id: TD-001
+  kind: task
+  stage: D
+  title: Creator tiers
+  status: planned
+  depends:
+  - TB-002
+  - TB-003
+  requirements:
+  - CRT-013
+  ui_status: not started
+  acceptance: Tier recomputed daily; rate changes need approval and apply to future accruals only
+  verification: '`pnpm test -- creators`; ledger unchanged for accrued entries'
+- id: TD-002
+  kind: task
+  stage: D
+  title: Creator dashboard
+  status: planned
+  depends:
+  - TB-003
+  - TA-021
+  requirements:
+  - CRT-014
+  ui_status: not started
+  acceptance: A verified creator sees only own aggregated numbers matching the attribution report
+  verification: 'contract test: no customer identifiers; equality with report'
+- id: TD-003
+  kind: task
+  stage: D
+  title: Bulk look import
+  status: planned
+  depends:
+  - TA-020
+  requirements:
+  - CRT-015
+  ui_status: not started
+  acceptance: Dry run, row errors and idempotent apply; publish rules still enforced
+  verification: job tests with fixture CSV files
+- id: TD-004
+  kind: task
+  stage: D
+  title: Look-ranking penalties
+  status: planned
+  depends:
+  - TC-004
+  - TA-020
+  requirements:
+  - CRT-016
+  ui_status: not started
+  acceptance: Penalised looks rank lower but stay visible; rules versioned and approved
+  verification: unit and property tests
+- id: TD-005
+  kind: task
+  stage: D
+  title: Campaigns and campaign attribution
+  status: planned
+  depends:
+  - TA-019
+  - TA-011
+  - TA-021
+  requirements:
+  - CNT-011
+  - CNT-012
+  - ATT-012
+  - CRT-012
+  ui_status: not started
+  acceptance: Campaigns bundle slots, promotions and looks and go live only when all are valid; performance matches attribution
+  verification: '`pnpm test -- content`; attribution precedence table tests'
+- id: TE-001
+  kind: task
+  stage: E
+  title: Demand forecasting
+  status: planned
+  depends:
+  - TB-012
+  - TA-024
+  requirements:
+  - PUR-012..014
+  acceptance: Daily forecasts with versioned models; suggestions never create purchases; a worse model cannot be activated
+  verification: backtest on fixture history; WAPE unit tests
+- id: TE-002
+  kind: task
+  stage: E
+  title: Analytics archival and restore
+  status: planned
+  depends:
+  - TA-024
+  requirements:
+  - ANL-009
+  acceptance: Partitions are archived with a checksum before drop; restores are read-only and expire
+  verification: failure-injection with a corrupted archive
+- id: TE-003
+  kind: task
+  stage: E
+  title: Second stock location and transfers
+  status: planned
+  depends:
+  - TA-005
+  - TA-007
+  requirements:
+  - INV-012
+  - INV-013
+  - WHS-011
+  - WHS-012
+  ui_status: not started
+  acceptance: Transfers conserve stock through an in-transit bucket; mismatches create exceptions
+  verification: property test on conservation; offline scan replay
+- id: TE-004
+  kind: task
+  stage: E
+  title: Loyalty points
+  status: planned
+  depends:
+  - TB-001
+  - TA-017
+  requirements:
+  - SVL-012
+  - SVL-014
+  ui_status: not started
+  acceptance: Points accrue on delivered net spend, reverse on returns and redeem as stored value; ledger balances
+  verification: property test on balances; journal balance
+- id: TE-005
+  kind: task
+  stage: E
+  title: Corporate gift cards
+  status: planned
+  depends:
+  - TB-001
+  requirements:
+  - SVL-013
+  ui_status: not started
+  acceptance: Bulk cards issue once, after payment confirmation, with codes delivered once
+  verification: idempotency and confirmation-gate tests
+- id: TE-006
+  kind: task
+  stage: E
+  title: Second site active-passive, public tier and drills
+  status: planned
+  depends:
+  - TB-016
+  - TA-028
+  requirements:
+  - CFG-006..008
+  acceptance: Planned switchover with approval; no dual writes; public tier holds no personal data; yearly drill recorded
+  verification: drill report; failure-injection on replication
+- id: TE-007
+  kind: task
+  stage: E
+  title: Shared boards
+  status: planned
+  depends:
+  - TC-002
+  requirements:
+  - SAV-004
+  ui_status: not started
+  acceptance: Share links use unguessable tokens, hide the owner and revoke at once
+  verification: '`pnpm test -- saved-items`; token entropy test'
+- id: T0-064
+  kind: task
+  stage: '0'
+  title: Make the checkout, payment, order, ledger and refund specs implementable
+  status: planned
+  depends: []
+  depends_note: 'Documentation task: it must merge before T0-023, T0-041, T0-042, T0-043, T0-044, T0-045, T0-046, T0-048, which depend on it.'
+  description: 'Documentation only, before any Stage 0 money code. Close the gaps that stop the slice being built as written: (1) ledger events carry the amounts every posting rule needs, and every posting rule names the event that triggers it; (2) a late payment success after expiry has legal state-machine transitions and an index consistent with them; (3) stock is reserved at order placement, and the payment deadline is a config key; (4) a replayed `placeOrder` returns the stored response after provider initiation, or a redirect that can be fetched again; (5) refunds have an UNKNOWN state with reconciliation, and the database cap counts every non-terminal and unknown refund status, with a per-line limit; (6) fiscal drafts are unnumbered (ADR-0042), with grants and the refund-to-credit-note path; (7) webhook dedupe uses a raw-body hash plus the provider reference, the body is stored as received, and a webhook that arrives before its attempt row is handled; (8) the transaction isolation
+    level of every money write is stated, with a counter column where an aggregate trigger would be unsafe; (9) one allocation path; (10) the money type mapping between bigint, JSON and TypeScript; (11) the PII fields sent to and received from the payment provider; (12) partial fulfilment, return and cancel rules; (13) the period lock, credit-note bound and gap-free numbering are enforced in the database, not only in the application; (14) the Chapa API version is pinned in the adapter contract.'
+  acceptance: Each of the 14 points is answered in the cited documents or the DDL, with a test title in the owning module TESTS.md; two-session SQL tests cover the refund cap and numbering under concurrency; the founder approves
+  verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/architecture/PAYMENTS_AND_LEDGER.md
+  - docs/architecture/CONSISTENCY_AND_SAGAS.md
+  - docs/architecture/STATE_MACHINES.md
+  - docs/architecture/sql/stage0_integrity.sql
+- id: T0-065
+  kind: task
+  stage: '0'
+  title: Keep checkout independent of the key manager and design erasure end to end
+  status: planned
+  depends: []
+  depends_note: 'Documentation task: it must merge before T0-023, T0-033, T0-034, T0-042, which depend on it.'
+  description: 'Documentation only. (1) Checkout makes no synchronous OpenBao call while it holds stock locks: a cached data-key wrap or a snapshot written after commit, with a degradation row for a sealed vault that also covers dispatch address reads; (2) the readiness check does not turn a Redis or OpenBao loss into a total outage; (3) how data keys are stored, which keys are not derived, the phone_hash policy, and append-only tables (audit log, case notes, approval payloads) hold no plaintext personal data, only references; (4) a retention bound for backups and OpenBao snapshots, with erasure replayed on restore; (5) erasure against fiscal buyer data the law requires us to keep; (6) the key inventory, rotation and recovery dependencies; (7) the unseal and recovery-key policy for one operator (manual unseal at Stage A is accepted).'
+  acceptance: ADR-0011 and ADR-0041 are amended by a new ADR; an erasure walk-through names every store of a customer's data and how each is erased or retained with its legal reason; the founder approves
+  verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/adr/0011-secrets-and-key-custody-in-openbao-onshore.md
+  - docs/adr/0041-checkout-transaction-coordinator-and-caller-owned-transaction.md
+  - docs/security/PRIVACY_AND_RETENTION.md
+  - docs/architecture/IDENTITY_AND_SESSIONS.md
+- id: T0-066
+  kind: task
+  stage: '0'
+  title: Accountant brief and provisional finance rules
+  status: planned
+  depends: []
+  depends_note: 'Documentation task: it must merge before T0-045, T0-046, which depend on it.'
+  description: 'Documentation only. One brief for the accountant (X-010) covering: the revenue trigger; the VAT tax point for prepaid orders (the payment date); the cost method (weighted average) and its snapshot; COGS measured at allocation and recognised at delivery; inbound and FX postings; rounding; withholding tax, which applies now rather than from Stage B; settlement reporting and how payments are reconciled without a documented provider report; retention of fiscal records. Update PAYMENTS_AND_LEDGER.md with the provisional answers, each marked provisional until the accountant confirms it. Building does not wait for the answers; the ledger task uses the provisional rules.'
+  acceptance: The brief exists and is sent; every rule it touches is marked provisional or confirmed with a source; the founder approves
+  verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/architecture/PAYMENTS_AND_LEDGER.md
+  - docs/ethiopia/TAX_VAT.md
+  - docs/ethiopia/LEDGER_ET.md
+- id: T0-067
+  kind: task
+  stage: '0'
+  title: Bring the Ethiopian legal baseline up to date with the primary texts
+  status: planned
+  depends: []
+  depends_note: 'Documentation task: it must merge before T0-046, which depend on it.'
+  description: Documentation only. (1) Add the obligations of Proclamation 813/2013 and of Directive 1142/2026 to the compliance register, with articles; (2) redesign the fiscal adapter contract as clearance before issue, with the offline fallback the directive allows; (3) mark stored value as gated on a National Bank opinion; (4) data-protection specifics from the primary text (breach notice to the data subject, and the rest); (5) the e-commerce licensing chain; (6) advertising-law obligations for paid creator content; (7) the local-content question; (8) one questions document each for counsel, the accountant and the National Bank. Record the source quality of each text read (official portal or secondary).
+  acceptance: Every obligation has an article, a source and an owning requirement or open question; the fiscal adapter contract is clearance-first; the founder approves
+  verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/ethiopia/COMPLIANCE_REGISTER.md
+  - docs/ethiopia/E_INVOICING.md
+  - docs/ethiopia/CONSUMER_PROTECTION_ET.md
+  - docs/ethiopia/DATA_PROTECTION_ET.md
+- id: T0-068
+  kind: task
+  stage: '0'
+  title: Choose mature tools for deploy, backup, pooling and scanning instead of building them
+  status: planned
+  depends: []
+  depends_note: 'Documentation task: it must merge before T0-013, T0-019, T0-025, T0-029, T0-050, which depend on it.'
+  description: 'Documentation only. (1) Replace the custom pull-based deploy agent with Compose and a deploy script, and write the script''s contract (signing, migrations, traffic switch, rollback); (2) name the backup and point-in-time-recovery tool and the connection pooler, and replace the hand-written promotion script; (3) one procedure for how migrations and traffic switch during a deploy, used by both the runbook and the environment spec; (4) the migration ledger is generated, not edited by the deploy job; (5) the scanner set, its gates and exceptions (ADR-0037, ADR-0038), without overlap; (6) a paging tool; (7) the operations register: licence text, telemetry off, version pin and admin access for every operations tool; (8) check the managed-PostgreSQL and object-lock claims against the hosting quotes (X-008) and state the switching cost; (9) record the tools considered and rejected, with reasons.'
+  acceptance: Each tool decision is an ADR or an amendment with a licence and telemetry check; the Stage 0 exit gate (deploy, rollback, restore drill) can be met with the named tools; the founder approves
+  verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/adr/0031-deployment-onshore-registry-package-mirror-runner-pull-based.md
+  - docs/adr/0006-postgresql-with-kysely-dbmate-and-kysely-codegen-forward-onl.md
+  - docs/adr/0007-managed-vs-self-managed-postgresql-decided-by-a-telecloud-te.md
+  - docs/architecture/DEPENDENCY_REGISTER.md
+  - docs/security/SUPPLY_CHAIN.md
+- id: T0-069
+  kind: task
+  stage: '0'
+  title: Network, caching and latency documentation for the checkout, payment, refund and erasure lifecycles
+  status: planned
+  depends: []
+  depends_note: 'Documentation task: it must merge before T0-042, T0-049, T0-050, which depend on it.'
+  description: 'Documentation only, for the four lifecycles Stage 0 builds: checkout, payment confirmation, refund and erasure. (1) Network: topology, segmentation, internal TLS, an egress allow-list, authoritative DNS and an international-link outage; (2) the storefront-to-API hop and the storefront trust boundary; (3) caching: what is cached, invalidation and stampede rules; (4) a latency budget table that the load-test gate can judge against; (5) a processor and data-flow register, with a gate that a provider''s data residency has evidence before it handles personal data; (6) client-side calls that send visitor IP addresses offshore (maps, challenge pages); (7) settle the contradiction between customer return photos and "no customer images are collected". Other lifecycles are documented when their stage starts.'
+  acceptance: One sequence diagram per lifecycle with its latency budget; every external call in them appears in the egress allow-list and the processor register; the founder approves
+  verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/architecture/ARCHITECTURE.md
+  - docs/architecture/SCALING.md
+  - docs/security/PRIVACY_AND_RETENTION.md
+- id: T0-070
+  kind: task
+  stage: '0'
+  title: Make the server-stack spike decide, and fix the storefront and runtime rules
+  status: planned
+  depends: []
+  depends_note: 'Documentation task: it must merge before S-001, which depend on it.'
+  description: 'Documentation only. (1) S-001 becomes a two-arm spike (NestJS with Fastify against plain Fastify) with pass criteria and a calibrated benchmark plan, and checks whether nestjs-zod supports the current NestJS major; (2) new ADRs: the storefront is presentation-only and holds no business rules; one runtime language, and no experimental framework features in production; the storefront framework is ratified with stated criteria rather than because code exists; (3) amend ADR-0004 and ADR-0005 to match.'
+  acceptance: S-001 has two arms, pass criteria and a benchmark plan; the three ADRs are written; the founder approves
+  verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/adr/0004-nestjs-with-the-fastify-adapter-domain-code-framework-free.md
+  - docs/adr/0005-zod-v4-as-contract-source-openapi-generated-nestjs-zod-v5-br.md
+- id: T0-071
+  kind: task
+  stage: '0'
+  title: 'Customer sign-in safety: recycled numbers, OTP abuse and session rules'
+  status: planned
+  depends: []
+  depends_note: 'Documentation task: it must merge before T0-034, which depend on it.'
+  description: 'Documentation only. (1) A recycled or SIM-swapped phone number must not inherit an account: a dormancy and number-change policy, and a step-up that is not the same factor; (2) an OTP limiter that fails closed when Redis is down, with an SMS spend cap; (3) SMS pumping and bot controls, naming the tool that decides; (4) the missing session design details; (5) a quality gate that owns the personal-data controls (no PII in logs, events, errors, URLs); (6) a disclosure channel and incident runbooks beyond privacy breaches. Write the identity TESTS.md titles for each rule. The threat-model review and ASVS checklist stay in T0-051.'
+  acceptance: Each rule has a requirement ID and a test title; the OTP limiter and spend cap have config keys with defaults; the founder approves
+  verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/architecture/IDENTITY_AND_SESSIONS.md
+  - docs/security/THREAT_MODEL.md
+- id: T0-072
+  kind: task
+  stage: '0'
+  title: Operating rules for a one-person company
+  status: planned
+  depends: []
+  depends_note: 'Documentation task: it must merge before T0-035, T0-048, which depend on it.'
+  description: 'Documentation only. A new ADR for running the shop with one founder: (1) what replaces the second human in maker-checker, Shamir unseal and two-person rules (solo mode with post-review, and break-glass), and which approvals wait for a second person; (2) an accepted RTO and RPO with their limits, and the single points of failure (edge, Redis, OpenBao, observability) with their accepted risk; (3) on-call and service ownership for one person; (4) close the privilege escalations: inviting staff with a privileged role goes through maker-checker, and changing approval thresholds or security limits needs approval; (5) bank-transfer matching is not a single-actor money-in action; (6) the staff account lifecycle (invite, offboard, recover); (7) the founder is the only production operator, and what agents may and may not do. Update the role matrix and the seed SQL.'
+  acceptance: The ADR is accepted; no privileged role or limit can be changed by one actor without an approval or a recorded solo-mode post-review; the SQL suite covers the seed changes; the founder approves
+  verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/ops/service-ownership.md
+  - docs/architecture/ROLE_PERMISSION_MATRIX.md
+  - docs/architecture/sql/seed_roles_permissions.sql
+- id: T0-073
+  kind: task
+  stage: '0'
+  title: Settle the ADR lifecycle and the open infrastructure ADRs
+  status: planned
+  depends:
+  - T0-068
+  depends_note: 'Documentation task: it must merge before T0-019, T0-025, which depend on it.'
+  description: Documentation only. (1) Define what "Accepted (spike gate)" binds, and use the status words consistently; (2) decide ADR-0007, ADR-0010, ADR-0031, ADR-0037 and ADR-0038 (with T0-068), or keep each Proposed with an explicit decision gate and the tasks it blocks; (3) adapt ADR-0044 (storefront images) to the imported storefront after T0-001.
+  acceptance: No ADR is Proposed without a decision gate and its blocked tasks; check_adr_immutable passes; the founder approves
+  verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/adr/README.md

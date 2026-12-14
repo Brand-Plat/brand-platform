@@ -1,0 +1,174 @@
+{
+  "description": "Trigger evals for the project skills in .claude/skills. Each case is a realistic request and the skill(s) that should be invoked first; 'none' means no skill should fire. Add a case whenever a skill is added or misfires.",
+  "cases": [
+    {
+      "id": "ut-1",
+      "prompt": "Can you add tests for the formatMoney helper in packages/domain-et/src/format-money.ts?",
+      "expect": [
+        "unit-test-design"
+      ]
+    },
+    {
+      "id": "ut-2",
+      "prompt": "I need a component test for the newsletter signup form. What should it cover?",
+      "expect": [
+        "unit-test-design"
+      ]
+    },
+    {
+      "id": "ut-3",
+      "prompt": "write a vitest for the useBagCount hook",
+      "expect": [
+        "unit-test-design"
+      ]
+    },
+    {
+      "id": "ut-neg-1",
+      "prompt": "Rename the bagCount prop to itemCount across the header components.",
+      "expect": [
+        "none"
+      ]
+    },
+    {
+      "id": "ut-neg-2",
+      "prompt": "Why is the production build failing on the categories page?",
+      "expect": [
+        "none"
+      ]
+    },
+    {
+      "id": "td-1",
+      "prompt": "My test for the bag cookie keeps needing vi.mock for next/headers. What's the right way to fake that?",
+      "expect": [
+        "test-doubles-boundaries"
+      ]
+    },
+    {
+      "id": "td-2",
+      "prompt": "Should I mock the fiscal receipt service in this test or use a fake?",
+      "expect": [
+        "test-doubles-boundaries"
+      ]
+    },
+    {
+      "id": "td-3",
+      "prompt": "I'm about to stub Date.now and Math.random in the order-number test. Is that fine?",
+      "expect": [
+        "test-doubles-boundaries"
+      ]
+    },
+    {
+      "id": "td-neg-1",
+      "prompt": "Add a loading spinner to the product grid.",
+      "expect": [
+        "none"
+      ]
+    },
+    {
+      "id": "tb-1",
+      "prompt": "This function reads the cookie, calls the pricing API and decides the discount all in one go, and it is impossible to test. How should I restructure it?",
+      "expect": [
+        "testable-design"
+      ]
+    },
+    {
+      "id": "tb-2",
+      "prompt": "I'm adding a refund calculation service. How should I structure it so it's easy to test?",
+      "expect": [
+        "testable-design"
+      ]
+    },
+    {
+      "id": "tb-3",
+      "prompt": "Before I write tests for checkout-flow.tsx: it needs about seven mocks. Is the design wrong?",
+      "expect": [
+        "testable-design"
+      ]
+    },
+    {
+      "id": "tb-neg-1",
+      "prompt": "Explain what the useMemo in site-header does.",
+      "expect": [
+        "none"
+      ]
+    },
+    {
+      "id": "ta-1",
+      "prompt": "Our test suite feels flaky and breaks every time we refactor. Go through the tests and tell me which ones to delete or fix.",
+      "expect": [
+        "test-audit-refactor"
+      ]
+    },
+    {
+      "id": "ta-2",
+      "prompt": "Review the test changes in this pull request for quality.",
+      "expect": [
+        "test-audit-refactor"
+      ]
+    },
+    {
+      "id": "ta-3",
+      "prompt": "Coverage is 70% but I don't trust the tests. Improve the test quality.",
+      "expect": [
+        "test-audit-refactor"
+      ]
+    },
+    {
+      "id": "ta-neg-1",
+      "prompt": "Do a security review of the CSP header changes.",
+      "expect": [
+        "security-review"
+      ]
+    },
+    {
+      "id": "it-1",
+      "prompt": "How should I test the repository that writes orders to Postgres?",
+      "expect": [
+        "integration-testing"
+      ]
+    },
+    {
+      "id": "it-2",
+      "prompt": "Write a test for the webhook handler that receives payment provider callbacks.",
+      "expect": [
+        "integration-testing"
+      ]
+    },
+    {
+      "id": "it-3",
+      "prompt": "Should this be a unit test or an integration test?",
+      "expect": [
+        "integration-testing",
+        "unit-test-design"
+      ]
+    },
+    {
+      "id": "it-neg-1",
+      "prompt": "Write a unit test for the bag line quantity clamp.",
+      "expect": [
+        "unit-test-design"
+      ]
+    },
+    {
+      "id": "x-1",
+      "prompt": "vi.mock is used in every test in this folder. Clean them up.",
+      "expect": [
+        "test-audit-refactor",
+        "test-doubles-boundaries"
+      ]
+    },
+    {
+      "id": "x-2",
+      "prompt": "Simplify the code in apps/storefront/src/bag/actions.ts.",
+      "expect": [
+        "simplify"
+      ]
+    }
+  ],
+  "lastRun": {
+    "date": "2026-12-06",
+    "method": "Real claude CLI 2.1.235 via tools/run-skill-triggers.mjs: each case run headless with read-only tools (Skill, Read, Grep, Glob); pass when the first Skill call is an accepted skill, or none is called for a none case.",
+    "result": "First full run 21 of 23. ut-1 failed because its prompt named formatPrice, which does not exist (the function is formatMoney), so the model investigated without invoking a skill; the prompt was corrected and passed 4 of 4 reruns. it-3 (a deliberately vague prompt) failed once and passed 4 of 5 reruns. Runs are non-deterministic.",
+    "limits": "Cases were written by the same agent that wrote the skills, so they test the descriptions, not an independent user phrasing. Single runs are noisy; repeat a case before trusting a failure. it-3 is the weakest: a vague question triggers a skill about 80% of the time."
+  }
+}

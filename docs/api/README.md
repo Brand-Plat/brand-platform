@@ -1,0 +1,20 @@
+# API documentation
+
+This index is **navigation-only** and does not define routes, schemas, error codes, or lifecycle policy. Authority and classification rules live in [`docs/process/authority.md`](../process/authority.md).
+
+## Active API artifacts
+
+| Artifact | Classification | Purpose |
+|---|---|---|
+| [API_GUIDELINES.md](API_GUIDELINES.md) | Current — canonical | REST conventions, camelCase JSON, pagination, idempotency, and RFC 9457 problem-details shape |
+| [API_SURFACE.md](API_SURFACE.md) | Current — canonical | Endpoint surface inventory (345 routes) |
+| [contracts/README.md](contracts/README.md) | Current — canonical | Sub-index covering all 13 route-contract specification files under `docs/api/contracts/` |
+| [error-catalogue.yaml](error-catalogue.yaml) | Current — canonical | Canonical error-code catalogue (71 codes), HTTP statuses, and retryability |
+| [ERROR_CODES.md](ERROR_CODES.md) | Current — canonical | Error-code semantics and client/server handling guide |
+
+## Planned API artifacts
+
+| Artifact | Classification | Owning task and notes |
+|---|---|---|
+| `packages/contracts` | Planned — planned placeholder | Future executable Zod v4 contract package and OpenAPI/client generation (owning task: `T0-022`) |
+| `packages/errors` | Planned — planned placeholder | Future generated error package produced from `error-catalogue.yaml` (owning task: `T0-021`) |

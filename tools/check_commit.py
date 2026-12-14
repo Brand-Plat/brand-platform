@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Commit and pull-request format gate ("no ID, no change"). Run from the repository root:
+
+    python3 -I tools/check_commit.py --message FILE [--staged-paths]
+    python3 -I tools/check_commit.py --pr-title TITLE --pr-body FILE --branch NAME [--paths FILE]
+
+Rules (docs/process/ENGINEERING_WORKFLOW.md sections 1 to 3):
+1. the subject is `<type>(<scope>): <subject>`, at most 72 characters, lowercase first letter, no trailing period;
+2. a `Task:` trailer names one task that exists in the task files;
+3. a `Req:` trailer is required when the change touches apps/server/src/modules/, and every id in it exists in a module SPEC.md;
+4. a branch is `<type>/<task-id>-<slug>` (or `deps/<slug>`) and its task id equals the Task trailer.
+Exit status 0 only when every rule passes; messages start with ERROR.
+"""
+import argparse
+import re
+import subprocess
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent / "tasks"))
+import load as backlog  # noqa: E402  the shared loader for docs/product/tasks.yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+TYPES = ("feat", "fix", "perf", "refactor", "style", "docs", "test", "build", "ci", "chore", "revert")
+SUBJECT = re.compile(r"^(?P<type>" + "|".join(TYPES) + r")\((?P<scope>[a-z0-9]+(?:-[a-z0-9]+)*)\): (?P<text>[a-z0-9].*)$")
+TASK_ID = backlog.ID_RE
+REQ_ID = re.compile(r"^[A-Z]{2,4}-\d{3}$")
+TRAILER = re.compile(r"^([A-Za-z][A-Za-z0-9-]*): (.+)$")
+BRANCH = re.compile(r"^(?P<type>" + "|".join(TYPES) + r")/(?P<task>[a-z0-9]{1,2}-\d{3})-[a-z0-9]+(?:-[a-z0-9]+)*$")
+MODULE_PATH = "apps/server/src/modules/"
+MAX_SUBJECT = 72
+
+
+def task_ids(root: Path) -> set[str]:
+    return backlog.index_ids(root)
+
+
+def requirement_ids(root: Path) -> set[str]:
+    found: set[str] = set()
+    token = re.compile(r"\b[A-Z]{2,4}-\d{3}\b")
+    for path in root.glob("docs/modules/*/SPEC.md"):
+        found.update(token.findall(path.read_text(encoding="utf-8")))
+    return found
+
+
+def check_subject(subject: str) -> list[str]:
+    errors = []
+    if len(subject) > MAX_SUBJECT:
+        errors.append(f"subject is {len(subject)} characters; the limit is {MAX_SUBJECT}")
+    if not SUBJECT.match(subject):
+        errors.append(
+            "subject must look like `type(scope): lowercase text` with type one of "
+            + ", ".join(TYPES)
+            + " and a kebab-case scope"
+        )
+    if subject.endswith("."):
+        errors.append("subject must not end with a period")
+    return errors
+
+
+def check_trailers(task: str | None, reqs: str | None, paths: list[str], root: Path) -> list[str]:
+    errors = []
+    if task is None:
+        errors.append("missing `Task: <id>` trailer (no ID, no change)")
+    elif not TASK_ID.match(task):
+        errors.append(f"Task trailer {task!r} is not a task id such as T0-041")
+    elif task not in task_ids(root):
+        errors.append(f"Task {task} is not a task in the task files")
+    touches_modules = any(p.startswith(MODULE_PATH) for p in paths)
+    if touches_modules and not reqs:
+        errors.append(f"missing `Req: <ids>` trailer: the change touches {MODULE_PATH}")
+    if reqs:
+        known = requirement_ids(root)
+        for req in [r.strip() for r in reqs.split(",") if r.strip()]:
+            if not REQ_ID.match(req):
+                errors.append(f"Req {req!r} is not a requirement id such as INV-001")
+            elif known and req not in known:
+                errors.append(f"Req {req} is not defined in any docs/modules/*/SPEC.md")
+    return errors
+
+
+def last_paragraph_trailers(text: str) -> dict[str, str]:
+    paragraphs = [p for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]
+    found: dict[str, str] = {}
+    if len(paragraphs) < 2:
+        return found
+    for line in paragraphs[-1].splitlines():
+        match = TRAILER.match(line.strip())
+        if match:
+            found[match.group(1)] = match.group(2).strip()
+    return found
+
+
+def body_trailers(text: str) -> dict[str, str]:
+    found: dict[str, str] = {}
+    for line in text.splitlines():
+        match = re.match(r"^(Task|Req): (.*\S)\s*$", line)
+        if match and match.group(1) not in found:
+            found[match.group(1)] = match.group(2).strip()
+    return found
+
+
+def check_message(text: str, paths: list[str], root: Path) -> list[str]:
+    lines = [line for line in text.splitlines() if not line.startswith("#")]
+    text = "\n".join(lines).strip("\n")
+    if not text.strip():
+        return ["empty commit message"]
+    subject = text.splitlines()[0]
+    errors = check_subject(subject)
+    trailers = last_paragraph_trailers(text)
+    errors += check_trailers(trailers.get("Task"), trailers.get("Req"), paths, root)
+    return errors
+
+
+def check_pr(title: str, body: str, branch: str, paths: list[str], root: Path) -> list[str]:
+    errors = check_subject(title)
+    trailers = body_trailers(body)
+    errors += check_trailers(trailers.get("Task"), trailers.get("Req"), paths, root)
+    if branch.startswith("deps/"):
+        return errors
+    match = BRANCH.match(branch)
+    if not match:
+        errors.append(f"branch {branch!r} must look like type/t0-041-slug (type one of {', '.join(TYPES)})")
+    elif trailers.get("Task") and match.group("task") != trailers["Task"].lower():
+        errors.append(f"branch names {match.group('task').upper()} but the Task trailer says {trailers['Task']}")
+    return errors
+
+
+def staged_paths() -> list[str]:
+    result = subprocess.run(["git", "diff", "--cached", "--name-only"], capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise SystemExit("ERROR could not list staged files: " + result.stderr.strip())
+    return [line for line in result.stdout.splitlines() if line]
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--message", help="commit message file (commit-msg hook)")
+    parser.add_argument("--staged-paths", action="store_true", help="read changed paths from git (hook mode)")
+    parser.add_argument("--pr-title")
+    parser.add_argument("--pr-body", help="file holding the pull request description")
+    parser.add_argument("--branch")
+    parser.add_argument("--paths", help="file with one changed path per line (pull request mode)")
+    parser.add_argument("--root", default=str(ROOT), help="repository root (tests)")
+    args = parser.parse_args(argv)
+    root = Path(args.root)
+    paths: list[str] = []
+    if args.staged_paths:
+        paths = staged_paths()
+    if args.paths:
+        paths = [line.strip() for line in Path(args.paths).read_text(encoding="utf-8").splitlines() if line.strip()]
+    if args.message:
+        errors = check_message(Path(args.message).read_text(encoding="utf-8"), paths, root)
+    elif args.pr_title is not None and args.pr_body and args.branch:
+        errors = check_pr(args.pr_title, Path(args.pr_body).read_text(encoding="utf-8"), args.branch, paths, root)
+    else:
+        parser.error("give --message, or --pr-title with --pr-body and --branch")
+    for error in errors:
+        print(f"ERROR {error}")
+    if errors:
+        return 1
+    print("commit format OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

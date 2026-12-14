@@ -1,0 +1,46 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.0.0/schema.json",
+  "linter": {
+    "rules": {
+      "style": {
+        "useFilenamingConvention": {
+          "level": "error",
+          "options": {
+            "strictCase": true,
+            "requireAscii": true,
+            "filenameCases": ["kebab-case"]
+          }
+        },
+        "useNamingConvention": {
+          "level": "error",
+          "options": {
+            "strictCase": true,
+            "requireAscii": true,
+            "conventions": [
+              { "selector": { "kind": "typeLike" }, "formats": ["PascalCase"] },
+              { "selector": { "kind": "enumMember" }, "formats": ["CONSTANT_CASE"] },
+              { "selector": { "kind": "typeParameter" }, "formats": ["PascalCase"] },
+              { "selector": { "kind": "const", "scope": "global" }, "formats": ["camelCase", "PascalCase", "CONSTANT_CASE"] },
+              { "selector": { "kind": "function" }, "formats": ["camelCase", "PascalCase"] },
+              { "selector": { "kind": "classProperty", "modifiers": ["static", "readonly"] }, "formats": ["camelCase", "CONSTANT_CASE"] },
+              { "selector": { "kind": "objectLiteralProperty" }, "formats": ["camelCase", "CONSTANT_CASE"] },
+              { "selector": { "kind": "typeProperty" }, "formats": ["camelCase", "CONSTANT_CASE"] },
+              { "selector": { "kind": "importNamespace" }, "formats": ["camelCase", "PascalCase"] },
+              { "selector": { "kind": "any" }, "formats": ["camelCase"] }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["**/generated/**", "**/*.gen.ts", "**/migrations/**"],
+      "linter": { "enabled": false }
+    },
+    {
+      "includes": ["apps/*/app/**", "apps/*/src/app/**"],
+      "linter": { "rules": { "style": { "useFilenamingConvention": "off" } } }
+    }
+  ]
+}

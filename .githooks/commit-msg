@@ -1,0 +1,11 @@
+#!/bin/sh
+# commit-msg hook: subject format and the Task and Req trailers ("no ID, no change").
+# Enabled by: git config core.hooksPath .githooks   (T0-010 sets it from a prepare script)
+set -eu
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "commit-msg: python3 is not installed; the commit format check cannot run" >&2
+  exit 1
+fi
+exec python3 -I tools/check_commit.py --message "$1" --staged-paths

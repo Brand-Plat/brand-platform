@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Tests for tools/check_commit.py. Run: python3 -I tools/test_check_commit.py"""
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+SPEC = importlib.util.spec_from_file_location("check_commit", Path(__file__).resolve().parent / "check_commit.py")
+cc = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(cc)
+
+TASKS = "| ID | Task |\n|---|---|\n| T0-041 | Inventory |\n| T0-019 | Supply chain |\n| T0-012 | Docs CI |\n"
+SPEC_MD = "| INV-001 | Stock never negative |\n| INV-002 | Reservation expiry |\n"
+GOOD = "feat(inventory): reserve stock with a ttl\n\nWhy this exists.\n\nTask: T0-041\nReq: INV-001, INV-002\n"
+MODULE_FILE = "apps/server/src/modules/inventory/domain/reserve.ts"
+
+
+class CheckCommit(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "docs/product").mkdir(parents=True)
+        (self.root / "docs/product/TASKS.md").write_text(TASKS, encoding="utf-8")
+        (self.root / "docs/modules/inventory").mkdir(parents=True)
+        (self.root / "docs/modules/inventory/SPEC.md").write_text(SPEC_MD, encoding="utf-8")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def msg(self, text, paths=()):
+        return cc.check_message(text, list(paths), self.root)
+
+    def test_good_message_passes(self):
+        self.assertEqual(self.msg(GOOD, [MODULE_FILE]), [])
+
+    def test_agent_attribution_trailers_are_ignored(self):
+        text = GOOD + "Co-Authored-By: Claude <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_x\n"
+        self.assertEqual(self.msg(text, [MODULE_FILE]), [])
+
+    def test_subject_rules(self):
+        for subject in ("Update stuff", "feat: no scope", "feat(Inventory): upper scope", "feat(inventory): Capital start",
+                        "feat(inventory): ends with period.", "feat(inventory): " + "x" * 80, "wip(inventory): bad type"):
+            with self.subTest(subject=subject):
+                self.assertTrue(self.msg(subject + "\n\nTask: T0-041\n"), subject)
+
+    def test_missing_task_trailer(self):
+        errors = self.msg("fix(db): correct index name\n\nbody text\n")
+        self.assertTrue(any("missing `Task:" in e for e in errors))
+
+    def test_unknown_task(self):
+        errors = self.msg("fix(db): correct index name\n\nTask: T0-999\n")
+        self.assertTrue(any("T0-999" in e and "not a task" in e for e in errors))
+
+    def test_malformed_task(self):
+        errors = self.msg("fix(db): correct index name\n\nTask: 41\n")
+        self.assertTrue(any("not a task id" in e for e in errors))
+
+    def test_subject_only_has_no_trailers(self):
+        errors = self.msg("fix(db): correct index name\n")
+        self.assertTrue(any("missing `Task:" in e for e in errors))
+
+    def test_req_required_for_module_code(self):
+        text = "feat(inventory): reserve stock\n\nTask: T0-041\n"
+        self.assertTrue(any("missing `Req:" in e for e in self.msg(text, [MODULE_FILE])))
+        self.assertEqual(self.msg(text, ["docs/README.md"]), [])
+
+    def test_unknown_requirement(self):
+        text = "feat(inventory): reserve stock\n\nTask: T0-041\nReq: INV-777\n"
+        self.assertTrue(any("INV-777" in e for e in self.msg(text, [MODULE_FILE])))
+
+    def test_malformed_requirement(self):
+        text = "feat(inventory): reserve stock\n\nTask: T0-041\nReq: inv1\n"
+        self.assertTrue(any("not a requirement id" in e for e in self.msg(text, [MODULE_FILE])))
+
+    def test_comment_lines_are_ignored(self):
+        text = "# Please enter the commit message\n" + GOOD
+        self.assertEqual(self.msg(text, [MODULE_FILE]), [])
+
+    def test_empty_message(self):
+        self.assertEqual(self.msg("# only a comment\n"), ["empty commit message"])
+
+    def pr(self, title="docs(repo): add engineering workflow", body="Task: T0-012\n", branch="docs/t0-012-workflow", paths=()):
+        return cc.check_pr(title, body, branch, list(paths), self.root)
+
+    def test_good_pr_passes(self):
+        self.assertEqual(self.pr(), [])
+
+    def test_pr_trailers_may_precede_attribution_lines(self):
+        body = "What and why.\n\nTask: T0-012\n\nGenerated with a tool.\nhttps://example.test/x\n"
+        self.assertEqual(self.pr(body=body), [])
+
+    def test_pr_template_placeholder_task_fails(self):
+        errors = self.pr(body="Task: T0-000\nReq: \n", branch="docs/t0-000-workflow")
+        self.assertTrue(any("T0-000" in e for e in errors))
+
+    def test_pr_without_task(self):
+        self.assertTrue(any("missing `Task:" in e for e in self.pr(body="No trailers here.\n")))
+
+    def test_pr_branch_must_match_task(self):
+        errors = self.pr(branch="docs/t0-041-workflow")
+        self.assertTrue(any("branch names T0-041" in e for e in errors))
+
+    def test_pr_branch_format(self):
+        self.assertTrue(any("branch" in e for e in self.pr(branch="my-feature")))
+        self.assertTrue(any("branch" in e for e in self.pr(branch="feat/t0-041")))
+
+    def test_deps_branch_is_exempt_from_id_in_name(self):
+        self.assertEqual(self.pr(title="build(deps): update vitest", body="Task: T0-019\n", branch="deps/vitest-5"), [])
+
+    def test_pr_title_rules_apply(self):
+        self.assertTrue(self.pr(title="Update workflow"))
+
+    def test_cli_exit_codes(self):
+        good = self.root / "good.txt"
+        bad = self.root / "bad.txt"
+        good.write_text(GOOD, encoding="utf-8")
+        bad.write_text("oops\n", encoding="utf-8")
+        self.assertEqual(cc.main(["--root", str(self.root), "--message", str(good)]), 0)
+        paths = self.root / "paths.txt"
+        paths.write_text(MODULE_FILE + "\n", encoding="utf-8")
+        body = self.root / "body.md"
+        body.write_text("Task: T0-041\nReq: INV-001\n", encoding="utf-8")
+        self.assertEqual(cc.main(["--root", str(self.root), "--pr-title", "feat(inventory): reserve stock", "--pr-body", str(body),
+                                  "--branch", "feat/t0-041-reserve", "--paths", str(paths)]), 0)
+        self.assertEqual(cc.main(["--root", str(self.root), "--message", str(bad)]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

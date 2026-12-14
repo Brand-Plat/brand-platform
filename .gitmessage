@@ -1,0 +1,19 @@
+# Commit Message Guidelines (Conventional Commits)
+#
+# Format: <type>(<scope>): <short description>
+#
+# Types:
+#   feat:     A new feature
+#   fix:      A bug fix
+#   perf:     A code change that improves performance
+#   refactor: A code change that neither fixes a bug nor adds a feature
+#   style:    Changes that do not affect the meaning of the code (formatting, CSS)
+#   docs:     Documentation only changes
+#   test:     Adding missing tests or correcting existing tests
+#   chore:    Changes to build process, dependency tools, or auxiliary configs
+#
+# Examples:
+#   feat(product): add horizontal scroll snap to AnnaFieldCollection
+#   perf(cwv): lazy-load below-the-fold catalog sections
+#   refactor(core): decompose monolithic App.tsx into modular vertical slices
+

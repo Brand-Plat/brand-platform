@@ -1,0 +1,49 @@
+# Tech stack
+
+Status key: **D** decided, **R** recommended pending a spike, **O** open. Stage = when it first appears. ADR = decision record.
+
+| Layer | Choice | Stage | Status | ADR |
+|---|---|---|---|---|
+| Language and runtime | TypeScript (strict) on Node.js current LTS | 0 | D | 0003 |
+| Monorepo | pnpm workspaces + Turborepo | 0 | D | 0003 |
+| Backend framework | NestJS with the Fastify adapter; domain code framework-free | 0 | R (spike S-001) | 0004 |
+| Contracts and validation | Zod v4 in `packages/contracts`; `nestjs-zod` v5 bridge for OpenAPI 3.1; generated clients | 0 | R (spike S-001) | 0005 |
+| Database | PostgreSQL (managed on Telecloud if it passes S-002, else self-managed) | 0 | R | 0006, 0007 |
+| DB access and migrations | Kysely, dbmate (plain SQL), kysely-codegen, Squawk in CI, forward-only, expand/contract | 0 | D | 0006 |
+| Cache, rate limits, locks | Redis (or Valkey after licence review) | 0 | R (S-006) | 0008 |
+| Background jobs | BullMQ on Redis, fed by a PostgreSQL transactional outbox; timers backed by DB state | 0 | R (S-006) | 0008 |
+| Search | PostgreSQL full-text + trigram behind `SearchIndex`; OpenSearch when triggers hit | A → C | D | 0009 |
+| Object storage | Telecloud OBS (S3-compatible), separate buckets and credentials; independent immutable store for backups/audit/fiscal if OBS lacks object lock | A (B for the full immutable cluster) | R (S-002) | 0010 |
+| Secrets and key custody | OpenBao (transit engine, envelope encryption, audit device); onshore | 0 | D | 0011 |
+| Edge proxy | Caddy: TLS, routing `/api/*` → server and `/*` → storefront, security headers, limits | A | R (S-007) | 0019 |
+| Observability | OpenTelemetry; Prometheus; Grafana; Loki; Grafana Alloy or OTel Collector for logs (no Promtail); GlitchTip for errors; Tempo only if needed | A | D | 0020 |
+| Analytics | First-party events in partitioned PostgreSQL; Metabase (or Superset) on a read-only replica/user; Umami for storefront traffic | A | D | 0021 |
+| Storefront | Next.js (exists), self-hosted in Ethiopia, installable web app | 0 | D | 0018 |
+| Back-office | React app on the shared design system (framework chosen by ADR after baseline audit T0-001) | A | O | — |
+| Warehouse app | Offline-tolerant React web app (local queue, append-only scan events) | A | R | — |
+| Mobile | React Native with Expo; Android and iOS from one codebase; content-free push | B | D | 0023 |
+| Maps | `MapSource` (Google client-side and Gebeta tiles) and `PlaceSearch` (Gebeta first) seams | A | D | 0022 |
+| Payments | `PaymentProvider` interface with capability flags; Chapa first; second provider decided after contracts | 0 / B | D | 0026 |
+| Fiscal | `FiscalAdapter` interface; stub at Stage 0; provider or direct per Ministry rules | 0 | D | 0025 |
+| Messaging | `NotificationProvider`: two SMS gateways (one live), in-app messages, content-free push; email deferred | A | D | — |
+| Testing | Vitest (with `unplugin-swc` for the server), Playwright with axe, Maestro (mobile, Stage B), fast-check, k6, Testcontainers, StrykerJS on money and state domain code, coverage floors | 0 | D | 0036 |
+| Supply chain | pnpm age gate and trust policy, exact versions, dependency register, self-hosted Renovate, OSV-Scanner, gitleaks, Syft SBOM, cosign signing with an OpenBao key | 0 / A | R (T0-019) | 0037 |
+| Security testing | ASVS 5.0 level 2 (level 3 for money and identity), Semgrep CE, OWASP ZAP on staging, header and CSP baseline | 0 / A | R (T0-025) | 0038 |
+| Code quality gates | Strict TypeScript flag set, Knip, jscpd, Biome complexity limits, hygiene checks | 0 | D | 0039 |
+| Lint and structure | Biome (format, lint, naming) plus typescript-eslint `strictTypeChecked` on money and state code only (ADR-0035); dependency-cruiser or eslint-plugin-boundaries for `pnpm test:arch` | 0 | R | — |
+| CI/CD | Git remote offshore plus onshore mirror; onshore runners, container registry, npm mirror (Verdaccio); pull-based deploys | 0 / A | R | 0031 |
+| Provisioning | Scripts first (Telecloud automation limits unknown); Terraform/Ansible where APIs exist | A | O | — |
+
+## Dependency policy
+1. Tier 0 foundations are allowed: OS, Node.js and its standard library (including crypto), PostgreSQL, TLS.
+2. Tier 1 frameworks are allowed behind our own interfaces: TypeScript, React, Next.js, NestJS, Fastify, Expo/React Native.
+3. Tier 2 dev tools are allowed; they never ship in the product.
+4. Tier 3 operations tools are allowed; they are not linked into product code.
+5. **Product code never imports** Medusa, Saleor, Payload, Casbin, Cerbos or OpenFGA packages. We study them; we do not use them.
+6. Licence gate for any runtime dependency: MIT, BSD, Apache-2.0, ISC, MPL-2.0 allowed. GPL, AGPL, SSPL, BUSL, FSL and unknown licences are not allowed in product runtime. Copyleft tools (for example Metabase's open edition, AGPL) are allowed only as separate internal operations tools.
+7. Before adding a runtime dependency: record licence, maintainer health (last release, number of maintainers), size, and why it is not replaceable by a few lines of our code. Dependencies with a single maintainer need an isolation layer (see nestjs-zod in ADR-0005).
+8. Lockfile committed; installs are frozen in CI; dependency, licence and secret scans run in CI; an SBOM is produced per release. Details, tools and the procedure for adding a package: docs/security/SUPPLY_CHAIN.md and docs/architecture/DEPENDENCY_REGISTER.md.
+9. Versions are pinned in `.tool-versions` and `package.json`; upgrades happen on a schedule, one at a time, with the full suite.
+
+## Offshore services allowed
+Source hosting, CI with synthetic data, preview deployments with synthetic data, design tools. Nothing that receives personal data.

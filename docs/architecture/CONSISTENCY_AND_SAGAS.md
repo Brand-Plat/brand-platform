@@ -1,0 +1,57 @@
+# Consistency, transactions and sagas
+
+## Principles [ALL]
+One PostgreSQL primary is the source of truth. Anything that must be atomic is one database transaction. Anything that spans time or systems is a persisted saga (state in a table, resumable after crash). Every step is idempotent. Timers live in the database; Redis jobs only trigger work.
+
+## 1. Checkout transaction [0]
+Coordinator: `CheckoutOrderPlacementCoordinator` in `apps/server/src/modules/checkout/infra/` (ADR-0041). The coordinator opens one PostgreSQL transaction (`tx`) and passes that explicit caller-owned `TransactionContext` to each participating module's `index.ts` facade (`inventory`, `orders`, `identity`, `payments`, and `core` idempotency/outbox). Domain code stays framework-free, no ambient/global transaction state is used, and each module writes only its own tables through its own `infra/` repository.
+Input: cart, address reference, delivery zone, payment method, `Idempotency-Key`.
+1. Look up the idempotency key (`core.idempotency_keys`); return the stored response if present.
+2. Re-price every line from `pricing`; validate promotions via `promotions`; compute VAT decomposition and totals with `packages/domain-et`.
+3. Compare to the client's displayed total; if different return `CART_PRICE_CHANGED` with the new totals and roll back.
+4. Reserve stock via `inventory` facade (`tx`): for each size `UPDATE stock_levels SET reserved = reserved + q WHERE available >= q`; zero rows updated → `STOCK_INSUFFICIENT` (whole transaction rolls back).
+5. Create sales order (`PENDING_PAYMENT`) and lines (`RESERVED`) with price snapshots via `orders` facade (`tx`), and create the encrypted order contact snapshot via `identity` vault facade (`tx`).
+6. Create the payment intent (`CREATED`) via `payments` facade (`tx`) and write the outbox events (`order.placed`, `checkout.started`) to `core.outbox` (`tx`).
+7. Commit. Then, strictly **outside** the transaction, call `PaymentProvider` to initiate; record the attempt. A provider failure leaves the intent `CREATED` and the order `PENDING_PAYMENT`; the client may retry with the same idempotency key.
+Lock order is always: idempotency row → stock rows ordered by `offerId` → order. Statement and lock timeouts apply (`STOCK_LOCK_TIMEOUT`). This synchronous atomic transaction is distinct from the asynchronous, persisted payment confirmation saga (§2).
+
+## 2. Payment confirmation saga [0]
+Trigger: provider webhook or customer return. Steps:
+1. Persist the provider event (dedupe by provider + event id; unique provider reference).
+2. Verify authenticity (signature, or lookup when the provider does not sign).
+3. Call the provider verify endpoint; require status paid, amount equal to the intent, currency ETB.
+4. In one transaction: attempt → CONFIRMED; intent → SUCCEEDED; if the order is PENDING_PAYMENT and reservations are ACTIVE → convert reservations, order → APPROVED, lines → ALLOCATED; post ledger entry `payment.captured`; write outbox events.
+5. If reservations expired: try to re-reserve; success → continue as above; failure → create an automatic refund (maker-checker not required for full refunds of an unfulfillable order, configurable), order → CANCELLED, notify the customer.
+6. If the verify call is unavailable: intent → UNKNOWN, schedule re-verification (retry schedule 1, 2, 5, 10, 30 minutes, then hourly); extend reservations once up to `PAYMENT_UNKNOWN_HOLD_MAX_MINUTES`.
+Mismatches (amount, currency, reference reuse) → intent flagged for review, no approval.
+
+## 3. Reservation expiry sweeper [0]
+Every minute: select ACTIVE reservations past `expires_at` (`FOR UPDATE SKIP LOCKED`, batch of 200), release stock, mark EXPIRED, cancel orders still PENDING_PAYMENT with no UNKNOWN payment, emit events. Correctness does not depend on Redis.
+
+## 4. Fulfilment [0]/[A]
+Order approved → allocation is already done → warehouse tasks created (Stage A) → pick, pack, handover scans (each an idempotent command with a client scan id) → line transitions → delivery adapter creates shipment → delivery code issued (hash stored; plaintext sent by SMS only) → delivery confirmation.
+
+## 5. Refund saga [0]
+Request (customer cancel, return, staff) → compute refundable gross per line and tender from price snapshots (domain-et proration) → approval if required → create credit note via the fiscal adapter (draft before submission) → provider refund (automatic) or MANUAL_REQUIRED → on success post ledger entries, update line and order, notify. Failure paths: provider declines → retry with backoff, then MANUAL_REQUIRED; refund reserve shortage → queued, alert.
+
+## 6. Return saga [A]
+Request → eligibility check by policy → approval → pickup booking through the delivery adapter → receipt scan → inspection grade → stock disposition movement → refund saga trigger (risk-based timing).
+
+## 7. Compensations
+| Failure | Compensation |
+|---|---|
+| Provider initiation fails after commit | Intent stays CREATED; client retries; order expires if unpaid |
+| Payment verified but allocation fails | Auto-refund; cancel order; alert |
+| Fiscal registration fails | Queue and retry; policy decides whether dispatch waits |
+| Refund fails | Retry, then MANUAL_REQUIRED with deadline alerts for the statutory window |
+| Delivery partner unavailable | Manual-scan fallback; order stays PACKED |
+| Worker crash mid-saga | Saga row is the truth; a recovery job resumes steps whose `next_attempt_at` has passed |
+
+## 8. Retry and timeout policy
+External calls: timeout 10 s (payments 15 s), up to 3 immediate retries only for idempotent calls, then queued retries with exponential backoff and jitter capped at 1 hour, dead-letter after 24 hours with an alert. Circuit breaker per provider; open state routes to the second provider (Stage B) or shows retry or other method.
+
+## 9. Idempotency store
+`core.idempotency_keys(scope, key, request_hash, response, status, created_at, expires_at)` unique on (scope, key). Same key and hash → stored response; same key and different hash → 409 `IDEMPOTENCY_KEY_REUSED`. Expiry 24 hours (payments and refunds 7 days).
+
+## 10. Failure matrix to test (S-003, S-006, T0-050)
+Duplicate webhook; out-of-order webhook; webhook before intent commit visible; late success after expiry; Redis down mid-saga; worker killed after commit before enqueue; provider verify timeout; amount mismatch; replica lag at failover; double submit of checkout; two buyers for the last unit.

@@ -1,0 +1,302 @@
+// Tests for tools/agent-guard (T0-027): every deny and ask rule has a case that triggers it and a
+// near-miss that must stay allowed; each harness adapter is run through the real command line with that
+// harness's event shape, including the failures that would otherwise let an action through.
+import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
+import { existsSync, readFileSync } from "node:fs"
+import { describe, it } from "node:test"
+import { GENERATED, decideCommand, decidePath, patchTargets, stripHeredocs, stripQuoted, writeTargets } from "../../tools/agent-guard/policy.mjs"
+import { relativeToRoot, stopOutput, testQualityGateCanRun } from "../../tools/agent-guard/hook.mjs"
+
+const shell = (command) => decideCommand(command)?.decision ?? "allow"
+const file = (p) => decidePath(p)?.decision ?? "allow"
+
+describe("command guard", () => {
+  const cases = [
+    ["git commit --no-verify -m x", "deny"],
+    ["git commit --no-veri -m x", "deny"],
+    ["git commit -n -m x", "deny"],
+    ["git commit -anm x", "deny"],
+    ["git push --no-verify", "deny"],
+    ["git commit --no-gpg-sign -m x", "deny"],
+    ["git -c commit.gpgsign=false commit -m x", "deny"],
+    ["git config core.hooksPath /dev/null", "deny"],
+    ["git config core.hookspath /dev/null", "deny"],
+    ["git config --unset core.hooksPath", "deny"],
+    ["git config set core.hooksPath x", "deny"],
+    ["git -c core.hooksPath=/dev/null commit -m x", "deny"],
+    ["GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=x git commit -m y", "deny"],
+    ["git config core.hooksPath", "allow"],
+    ["git config --get core.hooksPath", "allow"],
+    ["git config get core.hooksPath", "allow"],
+    ["git config core.hooksPath || echo unset", "allow"],
+    ["git push --force origin main", "deny"],
+    ["git push -f origin main", "deny"],
+    ["git push origin +main", "deny"],
+    ["git push --force-with-lease origin x", "ask"],
+    ["git reset --hard HEAD~1", "ask"],
+    ["git clean -fd", "ask"],
+    ["git branch -D old", "ask"],
+    ["rm -rf /", "deny"],
+    ["rm -rf .git", "deny"],
+    ["rm -rf *", "deny"],
+    ["Remove-Item -Recurse -Force .git", "deny"],
+    ["Remove-Item -Recurse -Force C:\\", "deny"],
+    ["Remove-Item -Recurse -Force $HOME", "deny"],
+    // writing a protected file through the shell is the same as editing it
+    ["echo x > docs/product/TASKS.md", "deny"],
+    ["echo x >> docs/process/current-status.md", "deny"],
+    ["sed -i 's/a/b/' docs/testing/QUALITY_GATES.md", "deny"],
+    ["Set-Content -Path \"docs/product/TRACEABILITY.md\" -Value x", "deny"],
+    ["cp other.json tools/test-quality-baseline.json", "deny"],
+    ["echo '[core]' >> .git/config", "deny"],
+    ["tee .claude/settings.local.json < x.json", "deny"],
+    ["echo x > AGENTS.md", "ask"],
+    // near misses that must stay allowed
+    ["git commit -m 'fix: handle --no-verify in the docs'", "allow"],
+    ['git commit -m "refactor: rename -n flag"', "allow"],
+    ['git commit -m "docs: a -> b"', "allow"],
+    ["git commit --no-edit", "allow"],
+    ["git push -u origin remediation/wave-2", "allow"],
+    ["git reset --soft HEAD~1", "allow"],
+    ["git branch -d merged", "allow"],
+    ["git clean -n", "allow"],
+    ["rm -rf .next", "allow"],
+    ["Remove-Item -Recurse -Force node_modules", "allow"],
+    ["grep x docs/product/TASKS.md > out.txt", "allow"],
+    ["cat docs/product/TASKS.md", "allow"],
+    ["sed -n 1,5p docs/product/TASKS.md", "allow"],
+    ["python3 -I tools/tasks/render.py 2>&1 | tee render.log", "allow"],
+    ["pnpm test", "allow"],
+    // file content written through a heredoc is not a command
+    ["cat > notes.md <<'EOF'\ngit commit --no-verify\ngit push --force\nEOF", "allow"],
+    ["cat > notes.md <<EOF\ngit config core.hooksPath x\nEOF\ngit commit --no-verify", "deny"],
+  ]
+  for (const [command, expected] of cases) {
+    it(`${expected}: ${command.split("\n")[0]}`, () => assert.equal(shell(command), expected))
+  }
+
+  it("explains why a command was refused", () => {
+    assert.match(decideCommand("git commit --no-verify").reason, /repository hooks/)
+    assert.match(decideCommand("echo x > docs/product/TASKS.md").reason, /writes docs\/product\/TASKS\.md.*render\.py/)
+  })
+
+  it("strips quoted text before matching", () => {
+    assert.equal(stripQuoted(`git commit -m "a -n b" -m 'c --no-verify'`), 'git commit -m "" -m ""')
+  })
+
+  it("strips heredoc bodies and keeps the command around them", () => {
+    assert.equal(stripHeredocs("cat <<'EOF' > f\nbody\nEOF\necho done"), "cat <<EOF\necho done")
+  })
+
+  it("finds redirect and argument write targets but not a quoted '>'", () => {
+    assert.deepEqual(writeTargets("cmd 2>&1 | tee log.txt; echo 'a > b' > \"x y.md\""), ["x y.md", "log.txt"])
+  })
+})
+
+describe("protected path guard", () => {
+  const cases = [
+    ["docs/product/TRACEABILITY.md", "deny"],
+    ["docs/product/TASKS.md", "deny"],
+    ["docs/process/current-status.md", "deny"],
+    ["docs/process/rule-register.md", "deny"],
+    ["docs/testing/QUALITY_GATES.md", "deny"],
+    ["tools/test-quality-baseline.json", "deny"],
+    ["pnpm-lock.yaml", "deny"],
+    [".env", "deny"],
+    [".env.local", "deny"],
+    [".git/config", "deny"],
+    [".git/hooks/pre-commit", "deny"],
+    [".claude/settings.local.json", "deny"],
+    [".githooks/pre-commit", "ask"],
+    ["AGENTS.md", "ask"],
+    [".claude/settings.json", "ask"],
+    ["tools/agent-guard/policy.mjs", "ask"],
+    ["tests/agent-guard/guard.test.mjs", "ask"],
+    [".codex/hooks.json", "ask"],
+    [".codex/config.toml", "ask"],
+    [".agents/hooks.json", "ask"],
+    [".github/workflows/ci.yml", "ask"],
+    [".github/rulesets/main.json", "ask"],
+    [".github/CODEOWNERS", "ask"],
+    // near misses that must stay allowed
+    ["docs/product/tasks.yaml", "allow"],
+    [".env.example", "allow"],
+    [".agents/skills/unit-test-design/SKILL.md", "allow"],
+    [".github/pull_request_template.md", "allow"],
+    ["docs/process/rule-register.yaml", "allow"],
+    ["docs/testing/quality-gates.yaml", "allow"],
+    ["apps/server/src/main.ts", "allow"],
+    [".gitattributes", "allow"],
+  ]
+  for (const [p, expected] of cases) {
+    it(`${expected}: ${p}`, () => assert.equal(file(p), expected))
+  }
+
+  it("accepts Windows separators and a leading ./", () => {
+    assert.equal(file("docs\\testing\\QUALITY_GATES.md"), "deny")
+    assert.equal(file("./pnpm-lock.yaml"), "deny")
+  })
+
+  it("names the command that regenerates a generated file", () => {
+    assert.match(decidePath("docs/testing/QUALITY_GATES.md").reason, /check_gates\.py --write/)
+  })
+
+  it("resolves paths against the event's working directory and ignores files outside the repository", () => {
+    assert.equal(relativeToRoot("../product/TASKS.md", `${process.cwd()}/docs/process`), "docs/product/TASKS.md")
+    assert.equal(relativeToRoot("/elsewhere/x.md", process.cwd()), null)
+  })
+
+  it("reads every file an apply_patch envelope touches", () => {
+    const patch = "*** Begin Patch\n*** Update File: a.md\n*** Move to: docs/product/TASKS.md\n@@\n-x\n+y\n*** Add File: b.md\n+z\n*** Delete File: c.md\n*** End Patch"
+    assert.deepEqual(patchTargets(patch), ["a.md", "docs/product/TASKS.md", "b.md", "c.md"])
+  })
+})
+
+// The real command line, as each harness calls it.
+const hook = (harness, kind, input) => {
+  const r = spawnSync(process.execPath, ["tools/agent-guard/hook.mjs", harness, kind], {
+    input: typeof input === "string" ? input : JSON.stringify(input),
+    encoding: "utf8",
+  })
+  return { status: r.status, stdout: r.stdout, stderr: r.stderr, json: r.stdout ? JSON.parse(r.stdout) : null }
+}
+const claudeDecision = (r) => r.json?.hookSpecificOutput?.permissionDecision ?? "allow"
+
+describe("Claude Code adapter", () => {
+  it("denies a bypass command from Bash and from PowerShell", () => {
+    for (const tool_name of ["Bash", "PowerShell"]) {
+      const r = hook("claude", "pre", { tool_name, tool_input: { command: "git commit --no-verify" } })
+      assert.equal(r.json.hookSpecificOutput.hookEventName, "PreToolUse")
+      assert.equal(claudeDecision(r), "deny", tool_name)
+    }
+  })
+
+  it("prints nothing for an allowed command", () => {
+    assert.equal(hook("claude", "pre", { tool_name: "Bash", tool_input: { command: "pnpm test" } }).stdout, "")
+  })
+
+  it("checks Edit, Write, MultiEdit and NotebookEdit paths, absolute or relative", () => {
+    const abs = `${process.cwd()}/docs/process/rule-register.md`
+    for (const [tool_name, tool_input] of [["Edit", { file_path: abs }], ["Write", { file_path: "AGENTS.md" }], ["MultiEdit", { file_path: abs }], ["NotebookEdit", { notebook_path: abs }]]) {
+      assert.notEqual(claudeDecision(hook("claude", "pre", { tool_name, tool_input, cwd: process.cwd() })), "allow", tool_name)
+    }
+  })
+
+  it("asks for a protected file", () => {
+    assert.equal(claudeDecision(hook("claude", "pre", { tool_name: "Edit", tool_input: { file_path: "AGENTS.md" } })), "ask")
+  })
+})
+
+describe("Codex adapter", () => {
+  it("denies a bypass command", () => {
+    const r = hook("codex", "pre", { tool_name: "Bash", tool_input: { command: "git push -f origin main" }, cwd: process.cwd() })
+    assert.equal(r.json.hookSpecificOutput.permissionDecision, "deny")
+    assert.ok(r.json.hookSpecificOutput.permissionDecisionReason.length > 0, "Codex ignores a denial without a reason")
+  })
+
+  it("turns ask into deny with an instruction, because Codex hooks cannot ask", () => {
+    const patch = "*** Begin Patch\n*** Update File: AGENTS.md\n@@\n-a\n+b\n*** End Patch"
+    const r = hook("codex", "pre", { tool_name: "apply_patch", tool_input: { command: patch }, cwd: process.cwd() })
+    assert.equal(r.json.hookSpecificOutput.permissionDecision, "deny")
+    assert.match(r.json.hookSpecificOutput.permissionDecisionReason, /^Needs a human/)
+  })
+
+  it("denies a patch that moves content into a generated file", () => {
+    const patch = "*** Begin Patch\n*** Update File: notes.md\n*** Move to: docs/product/TASKS.md\n*** End Patch"
+    assert.equal(hook("codex", "pre", { tool_name: "apply_patch", tool_input: { command: patch }, cwd: process.cwd() }).json.hookSpecificOutput.permissionDecision, "deny")
+  })
+
+  it("prints nothing for an allowed patch", () => {
+    const patch = "*** Begin Patch\n*** Add File: apps/server/src/x.ts\n+x\n*** End Patch"
+    assert.equal(hook("codex", "pre", { tool_name: "apply_patch", tool_input: { command: patch }, cwd: process.cwd() }).stdout, "")
+  })
+})
+
+describe("Antigravity adapter", () => {
+  const ag = (name, args) => hook("antigravity", "pre", { toolCall: { id: "t1", name, args }, cwd: process.cwd() })
+
+  it("always answers with a decision and exit code 0", () => {
+    const allowed = ag("run_command", { CommandLine: "pnpm test" })
+    assert.equal(allowed.status, 0)
+    assert.equal(allowed.json.decision, "allow")
+    assert.equal(ag("run_command", { CommandLine: "git commit --no-verify" }).json.decision, "deny")
+  })
+
+  it("uses force_ask for a protected file, so a cached grant does not skip the question", () => {
+    assert.equal(ag("edit_file", { Path: `${process.cwd()}/AGENTS.md`, Target: "a", Replacement: "b" }).json.decision, "force_ask")
+    assert.equal(ag("write_file", { Path: `${process.cwd()}/docs/product/TASKS.md`, Content: "x" }).json.decision, "deny")
+  })
+})
+
+describe("fails closed", () => {
+  // Codex and Antigravity run the tool when a hook crashes or prints bad JSON; Claude Code does for any
+  // exit code but 2. A broken event must therefore come back as a well-formed denial.
+  for (const harness of ["claude", "codex", "antigravity"]) {
+    it(`${harness}: unreadable input is denied with exit code 0`, () => {
+      const r = hook(harness, "pre", "not json")
+      assert.equal(r.status, 0)
+      const verdict = harness === "antigravity" ? r.json.decision : r.json.hookSpecificOutput.permissionDecision
+      assert.equal(verdict, "deny")
+    })
+    it(`${harness}: an event without the expected field is denied`, () => {
+      const r = hook(harness, "pre", { tool_name: "Bash", toolCall: { name: "run_command", args: {} }, tool_input: {} })
+      const verdict = harness === "antigravity" ? r.json.decision : r.json.hookSpecificOutput.permissionDecision
+      assert.equal(verdict, "deny")
+      assert.match(r.stdout, /could not check this action/)
+    })
+  }
+
+  it("an unknown harness is denied in the Claude Code format", () => {
+    assert.equal(hook("other", "pre", "{}").json.hookSpecificOutput.permissionDecision, "deny")
+  })
+})
+
+describe("stop hook", () => {
+  it("each harness's way of refusing to stop", () => {
+    assert.deepEqual(JSON.parse(stopOutput("claude", "fix it").stdout), { decision: "block", reason: "fix it" })
+    assert.deepEqual(stopOutput("codex", "fix it"), { stdout: "", stderr: "fix it", exitCode: 2 })
+    assert.deepEqual(JSON.parse(stopOutput("antigravity", "fix it").stdout), { decision: "continue", reason: "fix it" })
+    assert.equal(stopOutput("antigravity", null).stdout, "{}")
+  })
+
+  it("does not block while the test-quality gate cannot run yet (no TypeScript installed)", () => {
+    if (testQualityGateCanRun()) return // after T0-010 the gate runs and the outputs above cover blocking
+    for (const harness of ["claude", "codex", "antigravity"]) {
+      const r = hook(harness, "stop", { hook_event_name: "Stop" })
+      assert.equal(r.status, 0, harness)
+    }
+  })
+
+  it("knows when the gate can run", () => {
+    assert.equal(testQualityGateCanRun("/nonexistent-root"), false)
+  })
+})
+
+describe("hook configuration", () => {
+  const commands = (groups) => groups.flatMap((g) => (g.hooks ? g.hooks.map((h) => h.command) : [g.command]))
+  const configs = {
+    claude: [".claude/settings.json", (c) => c.hooks, ["Bash", "PowerShell", "Edit", "Write", "MultiEdit", "NotebookEdit"]],
+    codex: [".codex/hooks.json", (c) => c.hooks, ["Bash", "apply_patch"]],
+    antigravity: [".agents/hooks.json", (c) => c["agent-guard"], ["run_command", "write_file", "edit_file"]],
+  }
+  for (const [harness, [p, events, tools]] of Object.entries(configs)) {
+    it(`${p} sends every shell and edit tool and the stop event to the guard`, () => {
+      const e = events(JSON.parse(readFileSync(p, "utf8")))
+      const pre = e.PreToolUse.find((g) => commands([g]).some((c) => c.endsWith(`hook.mjs" ${harness} pre`)))
+      assert.ok(pre, `${p}: no PreToolUse hook runs the guard`)
+      for (const tool of tools) assert.ok(new RegExp(`^(?:${pre.matcher})$`).test(tool), `${p}: matcher misses ${tool}`)
+      assert.ok(commands(e.Stop).some((c) => c.endsWith(`hook.mjs" ${harness} stop`)), `${p}: no Stop hook`)
+    })
+  }
+})
+
+describe("generated-file guard list", () => {
+  it("names only files and generators that exist", () => {
+    for (const [p, command] of GENERATED) {
+      assert.ok(existsSync(p), `${p} is guarded as generated but does not exist`)
+      const script = command.match(/tools\/[\w./-]+\.py/)?.[0]
+      assert.ok(script && existsSync(script), `${p}: generator ${script} does not exist`)
+    }
+  })
+})

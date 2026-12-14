@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Quality-gate catalogue checker and generator. Run from the repository root:
+
+    python3 -I tools/check_gates.py            # verify
+    python3 -I tools/check_gates.py --write    # regenerate docs/testing/QUALITY_GATES.md
+
+Checks on docs/testing/quality-gates.yaml:
+1. every gate has the required fields with valid values; ids match G-NNN and are unique;
+2. every owner is a task in docs/product/tasks.yaml;
+3. a gate whose status is "exists" names a file that exists in the repository;
+4. a gate that blocks has a non-empty proof, and replacedBy names a gate that exists;
+5. every `pnpm` command in the command table of docs/testing/TEST_INFRASTRUCTURE.md section 1 is in the catalogue;
+6. docs/testing/QUALITY_GATES.md equals the table generated from the catalogue;
+7. a gate that exists and runs on pull requests names its job in .github/workflows/ci.yml (ci_job), that job
+   runs the gate's command and the aggregate `gates` job needs it; a planned gate names no job.
+"""
+import re
+import sys
+from pathlib import Path
+
+import yaml
+sys.path.insert(0, str(Path(__file__).resolve().parent / "tasks"))
+import load as backlog  # noqa: E402  the shared loader for docs/product/tasks.yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+CATALOGUE = Path("docs/testing/quality-gates.yaml")
+OUTPUT = Path("docs/testing/QUALITY_GATES.md")
+INFRA = Path("docs/testing/TEST_INFRASTRUCTURE.md")
+
+REQUIRED = ("id", "gate", "tool", "command", "when", "blocking", "owner", "status", "proof", "source")
+OPTIONAL = ("replacedBy", "note", "ci_job")
+WORKFLOW = Path(".github/workflows/ci.yml")
+WHEN = ("hook", "pr", "merge", "nightly", "weekly", "monthly", "release", "deploy", "stageGate")
+WHEN_LABEL = {
+    "hook": "hook", "pr": "pull request", "merge": "merge", "nightly": "nightly", "weekly": "weekly",
+    "monthly": "monthly", "release": "release", "deploy": "deploy", "stageGate": "stage gate",
+}
+STATUS = ("exists", "planned")
+BLOCKING = ("yes", "no")
+ID = re.compile(r"^G-\d{3}$")
+TASK_ID = backlog.ID_RE
+PATH_TOKEN = re.compile(r"^(?:tools|tests|\.githooks|\.github|docs)/[\w./-]+$")
+
+
+def task_ids(root: Path) -> set[str]:
+    return backlog.task_ids(root) if (root / backlog.BACKLOG).is_file() else set()
+
+
+def load(root: Path) -> list[dict]:
+    data = yaml.safe_load((root / CATALOGUE).read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("gates"), list):
+        raise SystemExit("quality-gates.yaml must contain a top-level list named gates")
+    return data["gates"]
+
+
+def check_gates(gates: list[dict], root: Path) -> list[str]:
+    errors: list[str] = []
+    tasks = task_ids(root)
+    seen: set[str] = set()
+    ids = {g.get("id") for g in gates if isinstance(g, dict)}
+    for index, gate in enumerate(gates):
+        label = gate.get("id", f"entry {index}") if isinstance(gate, dict) else f"entry {index}"
+        if not isinstance(gate, dict):
+            errors.append(f"{label}: not a mapping")
+            continue
+        for key in REQUIRED:
+            if key not in gate or gate[key] in (None, "", []):
+                errors.append(f"{label}: missing {key}")
+        for key in gate:
+            if key not in REQUIRED + OPTIONAL:
+                errors.append(f"{label}: unknown field {key}")
+        gid = gate.get("id", "")
+        if not ID.match(str(gid)):
+            errors.append(f"{label}: id must look like G-001")
+        elif gid in seen:
+            errors.append(f"{label}: duplicate id")
+        seen.add(str(gid))
+        when = gate.get("when")
+        if not isinstance(when, list) or not when or any(w not in WHEN for w in when):
+            errors.append(f"{label}: when must be a non-empty list of {', '.join(WHEN)}")
+        if gate.get("status") not in STATUS:
+            errors.append(f"{label}: status must be one of {', '.join(STATUS)}")
+        if gate.get("blocking") not in BLOCKING:
+            errors.append(f'{label}: blocking must be the string "yes" or "no" (quote it in YAML)')
+        if gate.get("blocking") == "no" and not gate.get("note"):
+            errors.append(f"{label}: a gate that does not block needs a note saying why")
+        owner = str(gate.get("owner", ""))
+        if not TASK_ID.match(owner):
+            errors.append(f"{label}: owner {owner!r} is not a task id")
+        elif owner not in tasks:
+            errors.append(f"{label}: owner {owner} is not a task in docs/product/tasks.yaml")
+        if gate.get("status") == "exists":
+            paths = [t for t in str(gate.get("command", "")).split() if PATH_TOKEN.match(t)]
+            if not paths:
+                errors.append(f"{label}: status exists but the command names no file in the repository")
+            for token in paths:
+                if not (root / token).exists():
+                    errors.append(f"{label}: {token} does not exist")
+        replaced = gate.get("replacedBy")
+        if replaced is not None and replaced not in ids:
+            errors.append(f"{label}: replacedBy {replaced} is not a gate")
+    return errors
+
+
+def check_ci(gates: list[dict], root: Path) -> list[str]:
+    """Every existing pull-request gate runs in CI, in a job the required `gates` job waits for."""
+    jobs = yaml.safe_load((root / WORKFLOW).read_text(encoding="utf-8")).get("jobs", {})
+    needs = jobs.get("gates", {}).get("needs", [])
+    errors = [f"{WORKFLOW.as_posix()}: the gates job needs {n}, which is not a job" for n in needs if n not in jobs]
+    for gate in gates:
+        label, job = gate.get("id"), gate.get("ci_job")
+        on_pr = bool({"pr", "merge"} & set(gate.get("when") or []))
+        if gate.get("status") != "exists":
+            if job:
+                errors.append(f"{label}: a planned gate does not run in CI yet, so it names no ci_job")
+            continue
+        if not on_pr:
+            continue
+        if not job:
+            errors.append(f"{label}: exists and runs on pull requests, so it needs ci_job (a job in {WORKFLOW.as_posix()})")
+            continue
+        if job not in jobs:
+            errors.append(f"{label}: ci_job {job} is not a job in {WORKFLOW.as_posix()}")
+            continue
+        if job != "gates" and job not in needs:
+            errors.append(f"{label}: ci_job {job} is not required by the gates job")
+        runs = "\n".join(str(step.get("run", "")) for step in jobs[job].get("steps", []))
+        for token in str(gate.get("command", "")).split():
+            if PATH_TOKEN.match(token) and token != WORKFLOW.as_posix() and token not in runs:
+                errors.append(f"{label}: ci_job {job} does not run {token}")
+    return errors
+
+
+def infra_commands(root: Path) -> set[str]:
+    text = (root / INFRA).read_text(encoding="utf-8")
+    section = text.split("## 1. Command contracts", 1)[1].split("\n## ", 1)[0]
+    found = set()
+    for line in section.splitlines():
+        match = re.match(r"^\|\s*`(pnpm [^`]+)`\s*\|", line)
+        if match:
+            found.add(match.group(1))
+    return found
+
+
+def check_infra(gates: list[dict], root: Path) -> list[str]:
+    commands = " \n".join(str(g.get("command", "")) + " " + str(g.get("tool", "")) for g in gates)
+    errors = []
+    for command in sorted(infra_commands(root)):
+        if command not in commands:
+            errors.append(f"{INFRA}: command `{command}` is not in the gate catalogue")
+    return errors
+
+
+def render(gates: list[dict]) -> str:
+    lines = [
+        "# Quality gates",
+        "",
+        "Generated from [quality-gates.yaml](quality-gates.yaml) by `python3 -I tools/check_gates.py --write`. Do not edit by hand: "
+        "change the YAML, regenerate, and commit both files. `python3 -I tools/check_gates.py` fails when this file is out of date.",
+        "",
+        "Stage: `[0]`. One table of every automated check: what it protects, the tool that decides, when it runs, whether it blocks, "
+        "and the task that owns it. **Status `exists`** means the command runs from the repository today; **`planned`** means the owning "
+        "task builds it, and until then the check is not enforced. Gate status is not evidence that a gate works: the Proof column names "
+        "the failing fixture or acceptance check that shows it can fail, and a planned gate has not been run.",
+        "",
+        "When a gate runs: **hook** (local git hook), **pull request** (required status check), **nightly** and **weekly** (scheduled), "
+        "**monthly** (drill), **release** (release job), **deploy** (deploy agent), **stage gate** (before a stage is declared done).",
+        "",
+        "| ID | Gate | Tool | Command | Runs | Blocks | Owner | Status | Proof |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    for gate in gates:
+        runs = ", ".join(WHEN_LABEL[w] for w in gate["when"])
+        blocks = "yes" if gate["blocking"] == "yes" else "no (" + str(gate["note"]) + ")"
+        gate_text = gate["gate"] + (f" (replaced by {gate['replacedBy']})" if gate.get("replacedBy") else "")
+        cells = [gate["id"], gate_text, gate["tool"], f"`{gate['command']}`", runs, blocks, gate["owner"], gate["status"], gate["proof"]]
+        lines.append("| " + " | ".join(str(c).replace("|", "\\|") for c in cells) + " |")
+    total = len(gates)
+    exists = sum(1 for g in gates if g["status"] == "exists")
+    blocking = sum(1 for g in gates if g["blocking"] == "yes")
+    lines += [
+        "",
+        f"{total} gates; {blocking} block; {exists} exist today and {total - exists} are planned.",
+        "",
+        "## Rules",
+        "1. A new check is a new row. A check that is not in this table is not a gate and may not be cited as one.",
+        "2. A gate may be made advisory only with a note that says why and an owner task that makes it blocking; it is never silently skipped.",
+        "3. A command that cannot run (missing tool or service) fails with a message; it does not pass (TEST_INFRASTRUCTURE.md section 1).",
+        "4. The aggregate pull-request job (`gates`, G-057) waits for every job that runs an existing pull-request gate, and the ruleset on main "
+        "(.github/rulesets/main.json) requires it. `ci_job` in the YAML names that job, and check_gates.py fails if it does not run the command.",
+        "5. The pull-request job order follows TEST_INFRASTRUCTURE.md section 5; the hook-time gates run the same commands on staged files.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def main(argv: list[str]) -> int:
+    write = "--write" in argv
+    gates = load(ROOT)
+    errors = check_gates(gates, ROOT) + check_infra(gates, ROOT) + check_ci(gates, ROOT)
+    if errors:
+        for error in errors:
+            print(f"ERROR {error}")
+        print(f"{len(errors)} error(s)")
+        return 1
+    text = render(gates)
+    target = ROOT / OUTPUT
+    if write:
+        target.write_text(text, encoding="utf-8", newline="\n")
+        print(f"wrote {OUTPUT} ({len(gates)} gates)")
+        return 0
+    if not target.exists() or target.read_text(encoding="utf-8") != text:
+        print(f"ERROR {OUTPUT} is out of date: run python3 -I tools/check_gates.py --write")
+        return 1
+    print(f"quality gates OK: {len(gates)} gates")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,145 @@
+// Tests for .githooks/. Run: node --test tests/hooks/hooks.test.mjs
+// Needs git, python3 and node on the PATH. Builds a throw-away repository for each test.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const which = (name) => execFileSync('sh', ['-c', `command -v ${name}`], { encoding: 'utf8' }).trim();
+
+const WINDOWS = process.platform === 'win32';
+// Windows cannot follow the shell's own paths as symlinks, and git must be started by its real file.
+const GIT = WINDOWS
+  ? execFileSync('where', ['git'], { encoding: 'utf8' }).split(os.EOL).find((p) => p.endsWith(path.join('cmd', 'git.exe')))
+  : 'git';
+
+// A PATH holding only what the hooks need, so a missing tool really is missing.
+function hookEnv(bin, home) {
+  if (!WINDOWS) return { PATH: bin, HOME: home };
+  const { SystemRoot, LOCALAPPDATA } = process.env;
+  return { PATH: [bin, path.dirname(GIT)].join(path.delimiter), HOME: home, SystemRoot, LOCALAPPDATA };
+}
+
+function toolBin(extra = {}) {
+  const bin = mkdtempSync(path.join(os.tmpdir(), 'bin-'));
+  for (const name of ['git', 'node', 'python3']) {
+    if (!WINDOWS) symlinkSync(which(name), path.join(bin, name));
+    else if (name !== 'git') writeFileSync(path.join(bin, name), `#!/bin/sh\nexec "${which(name)}" "$@"\n`);
+  }
+  for (const [name, body] of Object.entries(extra)) {
+    writeFileSync(path.join(bin, name), body);
+    chmodSync(path.join(bin, name), 0o755);
+  }
+  return bin;
+}
+
+function scratch() {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'hooks-'));
+  const git = (...args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 'test@example.test');
+  git('config', 'user.name', 'Test');
+  git('config', 'commit.gpgsign', 'false');
+  mkdirSync(path.join(dir, 'tools'), { recursive: true });
+  for (const f of ['check_commit.py', 'check-hygiene.mjs', 'sync-agent-skills.mjs']) cpSync(path.join(REPO, 'tools', f), path.join(dir, 'tools', f));
+  // check_commit reads the backlog through the shared loader.
+  cpSync(path.join(REPO, 'tools', 'tasks', 'load.py'), path.join(dir, 'tools', 'tasks', 'load.py'));
+  // The real test-quality check needs installed packages and has its own tests.
+  writeFileSync(path.join(dir, 'tools/check-test-quality.mjs'), '');
+  cpSync(path.join(REPO, '.githooks'), path.join(dir, '.githooks'), { recursive: true });
+  mkdirSync(path.join(dir, 'docs/product'), { recursive: true });
+  writeFileSync(path.join(dir, 'docs/product/TASKS.md'), '| ID | Task |\n|---|---|\n| T0-041 | Inventory |\n');
+  git('config', 'core.hooksPath', '.githooks');
+  return { dir, git };
+}
+
+function commit(ctx, bin, message, file = ['notes.md', 'hello\n']) {
+  writeFileSync(path.join(ctx.dir, file[0]), file[1]);
+  ctx.git('add', '-A');
+  return spawnSync(GIT, ['commit', '-m', message], { cwd: ctx.dir, encoding: 'utf8', env: hookEnv(bin, ctx.dir) });
+}
+
+const GOOD = 'docs(repo): add notes\n\nTask: T0-041\n';
+
+test('commit-msg rejects a message without a task trailer', () => {
+  const ctx = scratch(); const bin = toolBin({ gitleaks: '#!/bin/sh\nexit 0\n' });
+  try {
+    const result = commit(ctx, bin, 'docs(repo): add notes');
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr + result.stdout, /missing `Task:/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('commit-msg rejects an unknown task and a bad subject', () => {
+  const ctx = scratch(); const bin = toolBin({ gitleaks: '#!/bin/sh\nexit 0\n' });
+  try {
+    const out = (r) => r.stderr + r.stdout;
+    assert.match(out(commit(ctx, bin, 'docs(repo): add notes\n\nTask: T0-999\n')), /not a task in the task files/);
+    assert.match(out(commit(ctx, bin, 'Add notes\n\nTask: T0-041\n', ['n2.md', 'x\n'])), /subject must look like/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('a correct commit goes through when the tools exist', () => {
+  const ctx = scratch(); const bin = toolBin({ gitleaks: '#!/bin/sh\nexit 0\n' });
+  try {
+    const result = commit(ctx, bin, GOOD);
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.match(ctx.git('log', '-1', '--format=%s').stdout, /docs\(repo\): add notes/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('pre-commit fails, and does not skip, when gitleaks is not installed', () => {
+  const ctx = scratch(); const bin = toolBin();
+  try {
+    const result = commit(ctx, bin, GOOD);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /gitleaks is not installed/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('pre-commit fails when gitleaks reports a secret', () => {
+  const ctx = scratch(); const bin = toolBin({ gitleaks: '#!/bin/sh\necho leak >&2\nexit 1\n' });
+  try {
+    const result = commit(ctx, bin, GOOD);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /gitleaks found a possible secret/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('pre-commit runs the hygiene check on staged files', () => {
+  const ctx = scratch(); const bin = toolBin({ gitleaks: '#!/bin/sh\nexit 0\n' });
+  try {
+    const result = commit(ctx, bin, GOOD, ['tools/a.mjs', '// TODO handle expiry\nexport const a = 1;\n']);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr + result.stdout, /todo-without-task/);
+    assert.notEqual(ctx.git('rev-parse', '--verify', 'HEAD').status, 0);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('pre-commit runs the test-quality gate only once TypeScript is installed', () => {
+  const ctx = scratch(); const bin = toolBin({ gitleaks: '#!/bin/sh\nexit 0\n' });
+  try {
+    writeFileSync(path.join(ctx.dir, 'tools/check-test-quality.mjs'), 'console.error("TQ-FAIL"); process.exit(1);\n');
+    const before = commit(ctx, bin, GOOD);
+    assert.equal(before.status, 0, before.stderr);
+    assert.match(before.stderr, /TypeScript not installed yet \(T0-010\)/);
+    mkdirSync(path.join(ctx.dir, 'node_modules/typescript'), { recursive: true });
+    writeFileSync(path.join(ctx.dir, 'node_modules/typescript/package.json'), '{}');
+    const after = commit(ctx, bin, GOOD, ['notes2.md', 'again\n']);
+    assert.notEqual(after.status, 0);
+    assert.match(after.stderr + after.stdout, /TQ-FAIL/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('pre-push reports, and passes, before the workspace exists', () => {
+  const ctx = scratch(); const bin = toolBin();
+  try {
+    const result = spawnSync(WINDOWS ? path.join(path.dirname(GIT), '..', 'bin', 'sh.exe') : '/bin/sh', ['.githooks/pre-push'], { cwd: ctx.dir, encoding: 'utf8', env: hookEnv(bin, ctx.dir) });
+    assert.equal(result.status, 0);
+    assert.match(result.stderr, /no pnpm workspace yet/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});

@@ -1,0 +1,21 @@
+# Definition of done (per task and pull request)
+
+- [ ] Task ID and requirement IDs referenced; stage tag is current or earlier.
+- [ ] Acceptance tests written first from the spec and now pass; property tests added for any invariant touched.
+- [ ] Verification commands from the task were run and their output is in the PR description.
+- [ ] No floating-point money; no local-time storage; no PII in logs, events, errors, fixtures or URLs.
+- [ ] Module layering respected (`pnpm test:arch` passes); no cross-module internals imported.
+- [ ] Contracts updated in `packages/contracts`; OpenAPI regenerated; clients compile; no breaking change to a shipped field or code.
+- [ ] New error conditions added to `docs/api/error-catalogue.yaml` with stable codes.
+- [ ] Migrations follow MIGRATIONS.md (header, phase, Squawk clean, ledger updated); no applied migration edited.
+- [ ] State transitions validated in the domain layer and covered by tests, including illegal transitions.
+- [ ] Idempotency considered for every state-changing endpoint and event handler.
+- [ ] Observability: metrics, structured logs and alerts added where a new failure mode exists; no high-cardinality labels.
+- [ ] Security review items from SECURITY_COMPLIANCE.md checked; human review requested for payment, ledger, permissions, authentication, privacy or migration changes.
+- [ ] Ethiopia rules honoured (tax, money, time, phone, address, local content, data residency); COMPLIANCE_REGISTER updated if an obligation is touched.
+- [ ] UI work: loading, empty, error, offline and pending-payment states handled; copy follows plain-English rules; accessibility checks pass; page-weight budget respected.
+- [ ] Docs updated (module SPEC, STATE_MACHINES, DATA_SCHEMA, runbooks) and links resolve.
+- [ ] No dead code, no commented-out code, no TODO without a task ID, no unused dependency.
+- [ ] A new dependency has a row in docs/architecture/DEPENDENCY_REGISTER.md, an exact version, and passed the checks in docs/security/SUPPLY_CHAIN.md section 3.
+- [ ] The commit and pull request carry `Task:` (and `Req:` for module code) trailers; the gates in docs/testing/QUALITY_GATES.md that run on pull requests pass.
+- [ ] Independent agent review completed against the spec; findings resolved.

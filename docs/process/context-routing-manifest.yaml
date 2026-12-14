@@ -1,0 +1,280 @@
+schema_version: 1
+id: context-routing-manifest
+title: Context routing manifest
+status: current
+stage: 0
+owner: Repository owner
+effective_date: '2026-12-04'
+parent_tasks:
+- T0-002
+- T0-003
+- T0-004
+reconciled_sources:
+- AGENTS.md
+- docs/process/AGENT_OPERATING_MANUAL.md
+
+prescribed_read_order:
+- step: 1
+  path: AGENTS.md
+  purpose: Root contract (product facts, stage rule, how to work, when to ask).
+- step: 2
+  path: docs/product/COMPANY.md
+  purpose: Why the company exists, the customer, the north star, the business model and the non-goals.
+- step: 3
+  path: docs/STAGES.md
+  purpose: Active stage scope and [0]..[E] stage-tag rules.
+- step: 4
+  paths:
+  - docs/process/current-status.md
+  - docs/product/TASKS.md
+  purpose: Current project state, next executable task, and owning task acceptance criteria.
+- step: 5
+  path: docs/process/context-routing-manifest.yaml
+  purpose: Select the minimal documents for the task and module type, plus conditional additions.
+- step: 6
+  path_pattern: docs/modules/<module>/{AGENTS.md,SPEC.md,TESTS.md}
+  when: Task targets a domain module.
+  purpose: Module boundaries, requirements, and per-requirement tests in exact order.
+- step: 7
+  path: docs/testing/DEFINITION_OF_DONE.md
+  when: Before opening a pull request.
+  purpose: Final completion and verification checklist.
+
+# minimal_documents are read whole before work starts and must fit the context budget
+# (tools/icm_walk_test.py --strict-budget, 8000 tokens). lookup_documents are catalogues and matrices:
+# search them for the id, key or heading you need (rg), never read them whole. A module bundle is
+# measured for every module of its type. conditional_additions are added only when their trigger applies.
+task_types:
+  module-implementation:
+    description: Implement or modify domain logic, infra adapters, or HTTP handlers for a module.
+    minimal_documents:
+    - AGENTS.md
+    - docs/STAGES.md
+    - docs/process/current-status.md
+    - docs/architecture/ARCHITECTURE.md
+    - docs/architecture/TECH_STACK.md
+    - docs/testing/DEFINITION_OF_DONE.md
+    lookup_documents:
+    - docs/product/TASKS.md
+    module_bundle_template:
+    - docs/modules/<module>/AGENTS.md
+    - docs/modules/<module>/SPEC.md
+    - docs/modules/<module>/TESTS.md
+
+  api-contract-change:
+    description: Add or modify an HTTP operation, Zod contract schema, or RFC 9457 error code.
+    minimal_documents:
+    - AGENTS.md
+    - docs/STAGES.md
+    - docs/api/API_GUIDELINES.md
+    - docs/api/contracts/README.md
+    - docs/architecture/NAMING_CONVENTIONS.md
+    - docs/testing/DEFINITION_OF_DONE.md
+    lookup_documents:
+    - docs/api/API_SURFACE.md
+    - docs/api/error-catalogue.yaml
+
+  event-or-saga-change:
+    description: Add or modify domain events, event schemas, state machines, or saga orchestration.
+    minimal_documents:
+    - AGENTS.md
+    - docs/STAGES.md
+    - docs/architecture/EVENTS.md
+    - docs/architecture/STATE_MACHINES.md
+    - docs/architecture/CONSISTENCY_AND_SAGAS.md
+    - docs/testing/DEFINITION_OF_DONE.md
+    lookup_documents:
+    - docs/architecture/EVENT_SCHEMAS.md
+
+  storefront-or-ui-change:
+    description: Modify storefront, back-office, warehouse, or mobile UI without touching server internals.
+    minimal_documents:
+    - AGENTS.md
+    - docs/STAGES.md
+    - docs/process/current-status.md
+    - docs/architecture/TECH_STACK.md
+    - docs/api/API_GUIDELINES.md
+    - docs/api/contracts/README.md
+    - docs/testing/DEFINITION_OF_DONE.md
+
+  docs-or-governance-change:
+    description: Modify governed documentation, source-of-truth rules, or doc validation tools.
+    minimal_documents:
+    - AGENTS.md
+    - docs/STAGES.md
+    - docs/process/current-status.md
+    - docs/process/authority.md
+    - docs/process/ENGINEERING_WORKFLOW.md
+    - docs/testing/DEFINITION_OF_DONE.md
+
+  infra-or-release:
+    description: Modify infrastructure, environment configuration, deployment, or release gates.
+    minimal_documents:
+    - AGENTS.md
+    - docs/STAGES.md
+    - docs/architecture/HOSTING_AND_DEPLOYMENT.md
+    - docs/architecture/ENVIRONMENTS.md
+    - docs/architecture/RELIABILITY_AND_DR.md
+    - docs/testing/DEFINITION_OF_DONE.md
+    lookup_documents:
+    - docs/testing/QUALITY_GATES.md
+
+  verification-or-review:
+    description: Write or run tests, perform independent review, or verify a release candidate.
+    minimal_documents:
+    - AGENTS.md
+    - docs/STAGES.md
+    - docs/testing/TESTING_GUIDE.md
+    - docs/testing/DEFINITION_OF_DONE.md
+    lookup_documents:
+    - docs/testing/QUALITY_GATES.md
+
+module_types:
+  commerce-core:
+    description: Core merchandising, pricing, cart/checkout, orders, and discovery modules.
+    modules:
+    - catalogue
+    - pricing
+    - promotions
+    - inventory
+    - checkout
+    - orders
+    - returns
+    - search
+    - saved-items
+    - content
+    - creators
+    - media
+    - reviews
+    - fit
+    - recommendations
+    - social
+    minimal_documents:
+    - docs/architecture/ARCHITECTURE.md
+    - docs/modules/<module>/AGENTS.md
+    - docs/modules/<module>/SPEC.md
+    - docs/modules/<module>/TESTS.md
+    lookup_documents:
+    - docs/product/BUSINESS_RULES.md
+
+  financial-and-fiscal:
+    description: Payments, double-entry ledger, e-invoicing, and stored value modules.
+    modules:
+    - payments
+    - ledger
+    - invoicing
+    - stored-value
+    minimal_documents:
+    - docs/architecture/ARCHITECTURE.md
+    - docs/architecture/PAYMENTS_AND_LEDGER.md
+    - docs/ethiopia/MONEY_AND_ROUNDING.md
+    - docs/modules/<module>/AGENTS.md
+    - docs/modules/<module>/SPEC.md
+    - docs/modules/<module>/TESTS.md
+    lookup_documents:
+    - docs/ethiopia/README.md
+    - docs/ethiopia/TAX_VAT.md
+    - docs/ethiopia/LEDGER_ET.md
+    - docs/ethiopia/E_INVOICING.md
+
+  identity-and-access:
+    description: Authentication, RBAC permissions, and risk/fraud modules.
+    modules:
+    - identity
+    - permissions
+    - risk
+    minimal_documents:
+    - docs/architecture/ARCHITECTURE.md
+    - docs/architecture/IDENTITY_AND_SESSIONS.md
+    - docs/security/PRIVACY_AND_RETENTION.md
+    - docs/ethiopia/DATA_PROTECTION_ET.md
+    - docs/modules/<module>/AGENTS.md
+    - docs/modules/<module>/SPEC.md
+    - docs/modules/<module>/TESTS.md
+    lookup_documents:
+    - docs/architecture/ROLE_PERMISSION_MATRIX.md
+    - docs/security/SECURITY_COMPLIANCE.md
+
+  fulfillment-and-logistics:
+    description: Delivery, warehouse operations, receiving QC, purchasing, and customer support.
+    modules:
+    - delivery
+    - warehouse
+    - receiving-qc
+    - purchasing
+    - support
+    minimal_documents:
+    - docs/architecture/ARCHITECTURE.md
+    - docs/ethiopia/ADDRESSING_ET.md
+    - docs/ethiopia/CONSUMER_PROTECTION_ET.md
+    - docs/modules/<module>/AGENTS.md
+    - docs/modules/<module>/SPEC.md
+    - docs/modules/<module>/TESTS.md
+
+  platform-and-telemetry:
+    description: Configuration, notifications, analytics events, and attribution modules.
+    modules:
+    - config
+    - notifications
+    - analytics-events
+    - attribution
+    minimal_documents:
+    - docs/architecture/ARCHITECTURE.md
+    - docs/architecture/OBSERVABILITY.md
+    - docs/security/PRIVACY_AND_RETENTION.md
+    - docs/modules/<module>/AGENTS.md
+    - docs/modules/<module>/SPEC.md
+    - docs/modules/<module>/TESTS.md
+    lookup_documents:
+    - docs/product/CONFIG_CATALOGUE.md
+
+conditional_additions:
+  money:
+    trigger: Task touches santim amounts, rounding, currency formatting, ledger entries, or payment totals.
+    escalation_required: true
+    documents:
+    - docs/architecture/DATA_CONVENTIONS.md
+    - docs/ethiopia/MONEY_AND_ROUNDING.md
+    - docs/ethiopia/PAYMENTS_ET.md
+    - docs/architecture/PAYMENTS_AND_LEDGER.md
+
+  tax:
+    trigger: Task touches VAT calculation, tax classification, e-invoicing, or landed import cost.
+    escalation_required: true
+    documents:
+    - docs/ethiopia/TAX_VAT.md
+    - docs/ethiopia/E_INVOICING.md
+    - docs/ethiopia/LEDGER_ET.md
+    - docs/ethiopia/IMPORT_LANDED_COST.md
+
+  privacy:
+    trigger: Task touches personal data, PII scrubbing, retention, residency, or customer data export/erasure.
+    escalation_required: true
+    documents:
+    - docs/security/SECURITY_COMPLIANCE.md
+    - docs/security/PRIVACY_AND_RETENTION.md
+    - docs/ethiopia/DATA_PROTECTION_ET.md
+
+  permissions:
+    trigger: Task touches RBAC roles, authorization checks, admin capabilities, or audit logging.
+    escalation_required: true
+    documents:
+    - docs/architecture/ROLE_PERMISSION_MATRIX.md
+    - docs/security/ASVS_CHECKLIST.md
+    - docs/security/SECURITY_COMPLIANCE.md
+
+  authentication:
+    trigger: Task touches login, sessions, tokens, OTP, passwordless/identity verification, or account recovery.
+    escalation_required: true
+    documents:
+    - docs/architecture/IDENTITY_AND_SESSIONS.md
+    - docs/security/ASVS_CHECKLIST.md
+    - docs/security/SECURITY_COMPLIANCE.md
+
+  migrations:
+    trigger: Task creates or modifies SQL migrations, database tables, indexes, or schema contracts.
+    escalation_required: true
+    documents:
+    - docs/architecture/MIGRATIONS.md
+    - docs/architecture/DATA_SCHEMA.md
+    - docs/architecture/migration-ledger.md

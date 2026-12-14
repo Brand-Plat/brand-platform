@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Tests for tools/check_pr_scope.py: each rule has a case that fails and a near miss that passes."""
+import pathlib
+import sys
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import check_pr_scope as scope  # noqa: E402
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+REVIEWED = "Built-by: anthropic\nReviewed-by: openai\n"
+CODE = "apps/server/src/modules/payments/domain/refund.ts"
+TEST = "apps/server/src/modules/payments/domain/refund.test.ts"
+
+
+class TwoPullRequests(unittest.TestCase):
+    def test_code_and_its_tests_in_one_pull_request_fail(self):
+        errs = scope.check([CODE, TEST], REVIEWED)
+        self.assertEqual(len(errs), 1)
+        self.assertIn("payments: this pull request changes both the code", errs[0])
+
+    def test_code_and_its_spec_in_one_pull_request_fail(self):
+        self.assertTrue(scope.check([CODE, "docs/modules/payments/TESTS.md"], REVIEWED))
+
+    def test_tests_alone_and_code_alone_pass(self):
+        self.assertEqual(scope.check([TEST, "docs/modules/payments/SPEC.md"], REVIEWED), [])
+        self.assertEqual(scope.check([CODE, "docs/modules/payments/README.md"], REVIEWED), [])
+
+    def test_other_modules_are_not_restricted(self):
+        self.assertEqual(scope.check(["apps/server/src/modules/catalogue/x.ts", "apps/server/src/modules/catalogue/x.test.ts"], ""), [])
+
+    def test_shared_money_package_counts(self):
+        self.assertTrue(scope.check(["packages/domain-et/src/vat.ts", "packages/domain-et/src/vat.test.ts"], REVIEWED))
+
+
+class CrossProviderReview(unittest.TestCase):
+    def test_missing_declarations_fail(self):
+        errs = scope.check([CODE], "")
+        self.assertEqual([e.split(":")[0] for e in errs], ["money, authentication or security code changed (payments)"] * 2)
+
+    def test_the_empty_template_lines_count_as_missing(self):
+        template = (ROOT / ".github/pull_request_template.md").read_text(encoding="utf-8")
+        self.assertEqual(len(scope.check([CODE], template)), 2)
+
+    def test_same_provider_fails(self):
+        errs = scope.check([CODE], "Built-by: openai\nReviewed-by: OpenAI\n")
+        self.assertEqual(errs, ["Built-by and Reviewed-by are both openai: a different provider reviews money, authentication and security changes"])
+
+    def test_unknown_provider_fails(self):
+        self.assertIn("Reviewed-by: 'me' is not one of", scope.check([CODE], "Built-by: google\nReviewed-by: me\n")[0])
+
+    def test_different_providers_and_a_human_pass(self):
+        self.assertEqual(scope.check([CODE], REVIEWED), [])
+        self.assertEqual(scope.check([CODE], "Built-by: human\nReviewed-by: human\n"), [])
+
+
+class CodeOwners(unittest.TestCase):
+    def test_every_sensitive_path_needs_the_founder(self):
+        owners = (ROOT / ".github/CODEOWNERS").read_text(encoding="utf-8")
+        for m in scope.SENSITIVE:
+            self.assertIn(f"/apps/server/src/modules/{m}/", owners)
+            if (ROOT / "docs/modules" / m).is_dir():
+                self.assertIn(f"/docs/modules/{m}/", owners)
+        for prefix in scope.SHARED:
+            self.assertIn(f"/{prefix}", owners)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,42 @@
+{
+  "skills": {
+    "integration-testing": {
+      "computedHash": "7d672dfe96a90e440456945bb26df1387abe04ab1d4d90e5d4447a9a26eba1b3",
+      "skillPath": ".claude/skills/integration-testing/SKILL.md",
+      "source": ".claude/skills/integration-testing",
+      "sourceType": "local"
+    },
+    "modern-web-guidance": {
+      "commit": "9eb7c2884b645e85d6da1731fcaa96f5146f01a6",
+      "computedHash": "3bbe99737af239ef4acf33763f7cdf2c9695a0f9a46d07597908a264708d7002",
+      "skillPath": "skills/modern-web-guidance/SKILL.md",
+      "source": "GoogleChrome/modern-web-guidance",
+      "sourceType": "github"
+    },
+    "test-audit-refactor": {
+      "computedHash": "0710b72eb04805021c3e05830a862f6d320eb7a980533889aad80b40f1a4c73b",
+      "skillPath": ".claude/skills/test-audit-refactor/SKILL.md",
+      "source": ".claude/skills/test-audit-refactor",
+      "sourceType": "local"
+    },
+    "test-doubles-boundaries": {
+      "computedHash": "b4dcdff232b3e72cced6d87bc368cbe1cc554283a858c90ac77a4d82bdb25f9f",
+      "skillPath": ".claude/skills/test-doubles-boundaries/SKILL.md",
+      "source": ".claude/skills/test-doubles-boundaries",
+      "sourceType": "local"
+    },
+    "testable-design": {
+      "computedHash": "cce54fd91e49eb15d5c3d4b6197ebe3facfb82cda8780cee2e68b0716a270473",
+      "skillPath": ".claude/skills/testable-design/SKILL.md",
+      "source": ".claude/skills/testable-design",
+      "sourceType": "local"
+    },
+    "unit-test-design": {
+      "computedHash": "472bae8878c32d8fb0ea9890128341afe3f29a001e33c6ecb9e2aff5a1207e14",
+      "skillPath": ".claude/skills/unit-test-design/SKILL.md",
+      "source": ".claude/skills/unit-test-design",
+      "sourceType": "local"
+    }
+  },
+  "version": 2
+}

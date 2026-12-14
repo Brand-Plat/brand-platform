@@ -1,0 +1,163 @@
+# Engineering rule register: every rule agents must follow, where it comes from, and what enforces it.
+# docs/process/rule-register.md is generated from this file: python3 -I tools/check_rules.py --write
+# Fields:
+#   id           R-<AREA>-NNN, never reused
+#   rule         the rule as one imperative sentence
+#   source       where it comes from: a book chapter ("Khorikov ch. 5") or a project document path
+#   enforcement  gate  = a catalogue gate decides (gate: G-NNN, and check: TQ-NNN when the gate has named checks)
+#                review = no tool can decide; the independent review agent answers the checklist question
+#   stage        the stage tag the rule applies from: 0, A, B, C, D or E
+#   skills       the agent skills that teach the rule (directories under .claude/skills)
+# A rule with no enforcement is not a rule. Add a new book's rules here, never only in a skill.
+rules:
+  # ---- Unit testing (Khorikov, Unit Testing Principles, Practices, and Patterns)
+  - id: R-TEST-001
+    rule: No focused tests (.only) are committed.
+    source: docs/testing/TESTING_GUIDE.md
+    enforcement: {kind: gate, gate: G-058, check: TQ-001}
+    stage: "0"
+    skills: [unit-test-design]
+  - id: R-TEST-002
+    rule: A skipped or todo test names a task id; a flaky test is quarantined within one day, never retried until green.
+    source: docs/testing/TESTING_GUIDE.md
+    enforcement: {kind: gate, gate: G-058, check: TQ-002}
+    stage: "0"
+    skills: [unit-test-design, test-audit-refactor]
+  - id: R-TEST-003
+    rule: Every test asserts something; coverage that executes code without asserting is worthless.
+    source: Khorikov ch. 1
+    enforcement: {kind: gate, gate: G-058, check: TQ-003}
+    stage: "0"
+    skills: [unit-test-design, test-audit-refactor]
+  - id: R-TEST-004
+    rule: Do not use snapshot assertions; assert the specific behaviour.
+    source: Khorikov ch. 4
+    enforcement: {kind: gate, gate: G-058, check: TQ-004}
+    stage: "0"
+    skills: [unit-test-design, test-audit-refactor]
+  - id: R-TEST-005
+    rule: Assert the result a caller or user can observe, not the calls the code made to its collaborators; assert an interaction only at an unmanaged boundary, with a written reason.
+    source: Khorikov ch. 5, 6 and 9
+    enforcement: {kind: gate, gate: G-058, check: TQ-005}
+    stage: "0"
+    skills: [unit-test-design, test-doubles-boundaries, test-audit-refactor]
+  - id: R-TEST-006
+    rule: Tests use the same typed API as production code; no any-casts to reach into the system under test.
+    source: Khorikov ch. 11
+    enforcement: {kind: gate, gate: G-058, check: TQ-006}
+    stage: "0"
+    skills: [unit-test-design, test-audit-refactor]
+  - id: R-TEST-007
+    rule: Time and randomness are explicit inputs or are faked; a test never depends on the real clock or a real random value.
+    source: Khorikov ch. 11
+    enforcement: {kind: gate, gate: G-058, check: TQ-007}
+    stage: "0"
+    skills: [test-doubles-boundaries, testable-design]
+  - id: R-TEST-008
+    rule: Expected values are literals written in the test, never the same expression or constant the production code uses.
+    source: Khorikov ch. 9
+    enforcement: {kind: gate, gate: G-058, check: TQ-008}
+    stage: "0"
+    skills: [unit-test-design]
+  - id: R-TEST-009
+    rule: Fake only what sits outside the unit of behaviour (network, clock, framework, process boundary); do not mock our own modules.
+    source: Khorikov ch. 2, 5 and 9
+    enforcement: {kind: gate, gate: G-058, check: TQ-009}
+    stage: "0"
+    skills: [test-doubles-boundaries, test-audit-refactor]
+  - id: R-TEST-010
+    rule: A test is straight-line arrange, act, assert; no if, switch or loops in the test body.
+    source: Khorikov ch. 3
+    enforcement: {kind: gate, gate: G-058, check: TQ-010}
+    stage: "0"
+    skills: [unit-test-design]
+  - id: R-TEST-011
+    rule: A test asserts the actual value; toBeDefined and toBeTruthy alone prove almost nothing.
+    source: Khorikov ch. 4
+    enforcement: {kind: gate, gate: G-058, check: TQ-011}
+    stage: "0"
+    skills: [unit-test-design, test-audit-refactor]
+  - id: R-TEST-012
+    rule: A tq-allow suppression names a suppressible rule and gives a reason of at least ten characters.
+    source: docs/process/ENGINEERING_WORKFLOW.md
+    enforcement: {kind: gate, gate: G-058, check: TQ-012}
+    stage: "0"
+    skills: [unit-test-design]
+  - id: R-TEST-013
+    rule: Coverage is a floor and a negative indicator, never a target; the mutation score on money and state code is the quality signal.
+    source: Khorikov ch. 1
+    enforcement: {kind: gate, gate: G-034}
+    stage: "0"
+    skills: [test-audit-refactor]
+  - id: R-TEST-014
+    rule: Each test verifies one unit of behaviour with one act; a second act means a second test.
+    source: Khorikov ch. 2 and 3
+    enforcement: {kind: review, checklist: "Does any test perform two separate actions, or assert two unrelated behaviours?"}
+    stage: "0"
+    skills: [unit-test-design]
+  - id: R-TEST-015
+    rule: A test name describes the scenario and expected outcome in domain words, with no method or function name.
+    source: Khorikov ch. 3
+    enforcement: {kind: review, checklist: "Could a non-programmer who knows the shop read each test name as a true statement about the product?"}
+    stage: "0"
+    skills: [unit-test-design]
+  - id: R-TEST-016
+    rule: Test only observable behaviour through the public API; never export or loosen visibility, or add production code, only for a test.
+    source: Khorikov ch. 5 and 11
+    enforcement: {kind: review, checklist: "Does the diff export, rename or add anything in production code that only a test uses?"}
+    stage: "0"
+    skills: [unit-test-design, testable-design]
+  - id: R-TEST-017
+    rule: Prefer output-based tests, then state-based, and use communication-based tests last.
+    source: Khorikov ch. 6
+    enforcement: {kind: review, checklist: "Could this behaviour be asserted on a return value or resulting state instead of on a call?"}
+    stage: "0"
+    skills: [unit-test-design, testable-design]
+  - id: R-TEST-018
+    rule: Spend unit tests on domain logic and algorithms, cover controllers briefly with integration tests, and do not test trivial code; split code that is both complex and wide.
+    source: Khorikov ch. 7
+    enforcement: {kind: review, checklist: "Is each new test aimed at logic that can be wrong, and is complex logic separated from orchestration?"}
+    stage: "0"
+    skills: [testable-design, unit-test-design]
+  - id: R-TEST-019
+    rule: Build fixtures with factory functions inside each test; do not share mutable state through beforeEach or module-level variables.
+    source: Khorikov ch. 3
+    enforcement: {kind: review, checklist: "Does any test depend on state created or changed by another test or a shared beforeEach?"}
+    stage: "0"
+    skills: [unit-test-design]
+  - id: R-TEST-020
+    rule: Use real instances of managed dependencies (our own database) in integration tests and mock unmanaged ones (payment, SMS, fiscal, email) at the outermost adapter we own.
+    source: Khorikov ch. 8 and 9
+    enforcement: {kind: review, checklist: "Is every mock a boundary the outside world can observe, and is the database real?"}
+    stage: "0"
+    skills: [integration-testing, test-doubles-boundaries]
+  - id: R-TEST-021
+    rule: Cover edge cases with unit tests; an integration test covers one happy path and the cases a unit test cannot reach.
+    source: Khorikov ch. 8
+    enforcement: {kind: review, checklist: "Is any edge case covered only by a slow test that a unit test could cover?"}
+    stage: "0"
+    skills: [integration-testing, unit-test-design]
+  - id: R-TEST-022
+    rule: Database tests run on the production database engine, clean leftover data at the start of the test, run sequentially, and give each arrange, act and assert section its own transaction or unit of work.
+    source: Khorikov ch. 10
+    enforcement: {kind: gate, gate: G-032}
+    stage: "0"
+    skills: [integration-testing]
+  - id: R-TEST-023
+    rule: Delete a test whose cost exceeds its value; a test must score on regression protection, resistance to refactoring, fast feedback and maintainability, and a zero in any one makes it worthless.
+    source: Khorikov ch. 1 and 4
+    enforcement: {kind: review, checklist: "Would this test fail only when behaviour breaks, and would it survive a refactor that keeps behaviour?"}
+    stage: "0"
+    skills: [test-audit-refactor, unit-test-design]
+  - id: R-TEST-024
+    rule: Every bug fix adds a test that fails without the fix.
+    source: docs/testing/TESTING_GUIDE.md
+    enforcement: {kind: review, checklist: "Does every bug fix in the diff add a test that fails when the fix is removed?"}
+    stage: "0"
+    skills: [unit-test-design, test-audit-refactor]
+  - id: R-TEST-025
+    rule: A test does not drive the code again after it has asserted; the next step is its own test.
+    source: Khorikov ch. 3
+    enforcement: {kind: gate, gate: G-058, check: TQ-013}
+    stage: "0"
+    skills: [unit-test-design]

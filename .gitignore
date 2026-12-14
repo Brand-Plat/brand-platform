@@ -1,0 +1,58 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build and Production Artifacts
+dist/
+build/
+.next/
+coverage/
+.cache/
+*.tsbuildinfo
+
+# Environment variables and secrets
+.env*
+!.env.example
+
+# Logs and Debug
+logs/
+*.log
+*-debug.log*
+
+# Editor and OS junk
+.DS_Store
+Thumbs.db
+*.sublime-workspace
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# Temporary files
+.tmp-*
+__pycache__/
+.claude-replay.*
+.taste-skill/
+
+# Platform-managed agent state
+/.plugins/
+/.opencode-skills/
+graphify-out/
+# Codex keeps local state here; only the shared hook configuration is tracked.
+/.codex/*
+!/.codex/hooks.json
+/.claude/settings.local.json
+/.claude/worktrees/
+/.vitest/
+/.playwright-mcp/
+
+# Licensed reference books used to author rules; never commit them
+/reference/
+
+# StrykerJS output
+/.stryker-tmp/
+/reports/
+
+# Playwright output
+/playwright-report/
+/test-results/
