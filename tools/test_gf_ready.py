@@ -63,6 +63,14 @@ class Content(unittest.TestCase):
         self.assertEqual([e for e in gf_ready.content(root) if not e.startswith("gitleaks")], [])
 
     @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks is not installed")
+    def test_github_may_commit_a_squash_merge_but_not_author_one(self):
+        gh = "noreply" + "@" + "github.com"
+        squash = repo({"a.md": "x\n"})
+        subprocess.run(["git", "-c", f"user.email={gh}", "-c", "user.name=GitHub", "commit", "-q", "--amend", "--no-edit", f"--author=bot <{NOREPLY}>"], cwd=squash, check=True)
+        self.assertNotIn("is not a no-reply address", "\n".join(gf_ready.content(squash)))
+        authored = repo({"a.md": "x\n"}, email=gh)
+        self.assertIn(f"identity {gh} is not a no-reply address", "\n".join(gf_ready.content(authored)))
+
     def test_a_planted_secret_fails_in_the_tree_and_the_history(self):
         key = "ghp_" + "Ab3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dF3hJ5"
         root = repo({"config.txt": f"token = {key}\n"})

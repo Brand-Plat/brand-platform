@@ -82,8 +82,12 @@ function psMethodIsPut(words) {
   return false;
 }
 
-// Wrapper flags that take a value (sudo -u me, nice -n 10, env -u NAME, xargs -n 1).
-const WRAPPER_VALUE_FLAGS = /^-(u|g|n|s|k|p|C|D|E|I|L|P|S|h|r|t|U|w)$/;
+// The wrapper flags that take a value as the next word (sudo -u me, nice -n 10, xargs -n 1). Any other
+// flag is skipped alone, so `sudo -E gh ...` and `xargs -r gh ...` still reach gh.
+const WRAPPER_VALUE_FLAGS = {
+  sudo: /^-(u|g|h|p|C|D|r|t|U|T)$/, doas: /^-(u|C)$/, nice: /^-n$/, env: /^-(u|C|S)$/,
+  xargs: /^-(n|L|P|I|s|d|E|a)$/, ionice: /^-(c|n|p)$/, chrt: /^-p$/,
+};
 const EVALUATORS = new Set(["eval", "iex", "invoke-expression", "start-process", "saps", "source", "function"]);
 const POSIX_SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish"]);
 const STDIN_TOO_DEEP = ["__too_deep__"];
@@ -121,7 +125,8 @@ function mergesIn(words, depth, ctx) {
     }
     if (!WRAPPERS.has(name)) break;
     words = words.slice(1);
-    while (words.length && /^-/.test(words[0])) words = words.slice(WRAPPER_VALUE_FLAGS.test(words[0]) ? 2 : 1);
+    const takesValue = WRAPPER_VALUE_FLAGS[name];
+    while (words.length && /^-/.test(words[0])) words = words.slice(takesValue?.test(words[0]) ? 2 : 1);
   }
   if (!words.length) return false;
   const program = programName(words[0]);
@@ -170,14 +175,16 @@ const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[^\n]*\n([\s\S]*?)\n\s*\2(?=\n|$)/g;
  * PowerShell treats a backtick as an escape, so the command is also read that way.
  */
 export function mergesPullRequest(command, depth = 0) {
-  const variants = [command];
-  if (command.includes("`")) variants.push(command.replace(/`\r?\n/g, " ").replace(/`(.)/g, "$1"));
+  // Heredoc bodies come out first, so a backtick inside one (a code fence) cannot move its terminator.
+  const bodies = [...command.matchAll(HEREDOC)].map((m) => m[3]);
+  const stripped = command.replace(HEREDOC, "<<$2");
+  const variants = [stripped];
+  if (stripped.includes("`")) variants.push(stripped.replace(/`\r?\n/g, " ").replace(/`(.)/g, "$1"));
   for (const variant of variants) {
     const ctx = { stdinShell: false };
-    const commands = simpleCommands(variant.replace(HEREDOC, "<<$2"), depth);
+    const commands = simpleCommands(variant, depth);
     if (commands.some((words) => mergesIn(words, depth, ctx))) return true;
     if (ctx.stdinShell && depth < 4) {
-      const bodies = [...variant.matchAll(HEREDOC)].map((m) => m[3]);
       const argTexts = commands.map((w) => w.slice(1).filter((a) => !/^\d*[<>]/.test(a)).join(" "));
       if ([...bodies, ...argTexts].some((t) => mergesPullRequest(t, depth + 1))) return true;
     } else if (ctx.stdinShell) return true;
