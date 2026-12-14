@@ -12,7 +12,7 @@
 | `<LEGAL_ENTITY>`, `<ADDRESS>`, `<TIN>`, `<SUPPORT_PHONE>`, `<SUPPORT_EMAIL>`, `<DATE>` | The three policy pages (docs/product/POLICY_PAGES.md) and the email templates | Legal identity and the policy effective date are shown to every customer and stored with each order | Founder + accountant | OPEN |
 | `[TO CONFIRM: ...]` markers | Policy page drafts | Each marks a legal fact counsel must settle before the page goes live | Counsel | OPEN |
 | `<PREVIEW_DOMAIN>` | Per-pull-request previews (docs/architecture/ENVIRONMENTS.md) | Must be a different registrable domain from `<DOMAIN>` so cookies and HSTS cannot cross; hard to move once links are shared | Founder | OPEN |
-| `<BOT_IDENTITY>` | The machine identity agent pull requests are opened from (docs/process/ENGINEERING_WORKFLOW.md section 4); the founder's handle is already in `.github/CODEOWNERS` | The ruleset's code-owner review needs an author other than the founder | Founder | OPEN |
+| `<BOT_IDENTITY>` | The machine identity agent pull requests are opened from (docs/process/ENGINEERING_WORKFLOW.md section 4); the founder's handle is already in `.github/CODEOWNERS` | The ruleset's code-owner review needs an author other than the founder | Founder | RESOLVED 2026-12-14: the GitHub account `MakeMoneyOnly` (write access, not a code owner) |
 | `<MAPS_ORIGINS>`, `<MEDIA_ORIGIN>` | Content security policy (docs/security/SECURITY_TESTING.md section 5) | Decided by S-004 and MEDIA.md; a wrong value breaks the address-pin screen or images | Founder | OPEN |
 | SMS sender ID | SMS gateway registration | Registration lead time | Founder | OPEN |
 
