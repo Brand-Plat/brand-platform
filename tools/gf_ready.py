@@ -75,8 +75,19 @@ def run(cmd, root=ROOT):
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
+class ToolFailed(Exception):
+    """A command whose output a check depends on failed; the check must fail, never pass on empty output."""
+
+
+def git(root, *args):
+    code, out = run(["git", *args], root)
+    if code:
+        raise ToolFailed(f"git {' '.join(args)} exit {code}: {out.splitlines()[-1] if out else 'no output'}")
+    return out
+
+
 def tracked(root):
-    return [f for f in run(["git", "ls-files", "-z"], root)[1].split("\0") if f]
+    return [f for f in git(root, "ls-files", "-z").split("\0") if f]
 
 
 def allowed(path, kind):
@@ -114,7 +125,7 @@ def content(root):
         code, out = run(cmd, root)
         if code != 0:
             errs.append(f"gitleaks ({label}) exit {code}: {out.splitlines()[-1] if out else 'no output'}")
-    for line in run(["git", "log", "--format=%H %ae %ce"], root)[1].splitlines():
+    for line in git(root, "log", "--format=%H %ae %ce").splitlines():
         sha, *emails = line.split()
         for e in emails:
             if not NOREPLY.match(e):
@@ -137,7 +148,7 @@ def content(root):
 def harness_parity(root):
     errs = []
     # git ignores a hook without the executable bit, so on Linux and macOS every hook would be skipped silently
-    for line in run(["git", "ls-files", "-s", "--", ".githooks"], root)[1].splitlines():
+    for line in git(root, "ls-files", "-s", "--", ".githooks").splitlines():
         mode, _, _, path = line.split(maxsplit=3)
         if mode != "100755":
             errs.append(f"{path}: mode {mode}; a git hook must be executable (git update-index --chmod=+x)")
@@ -202,6 +213,14 @@ def remote_checks(repo):
 
 
 def main(argv):
+    try:
+        return checks_and_report(argv)
+    except ToolFailed as e:
+        print(f"FAIL  {e}")
+        return 1
+
+
+def checks_and_report(argv):
     if "--references" in argv:
         errs = forbidden_references(ROOT)
         print("\n".join(errs) if errs else "references OK: no prototype path, old governance id, docs/context or retailer name")
