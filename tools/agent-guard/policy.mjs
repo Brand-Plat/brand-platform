@@ -1,3 +1,5 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { mergesPullRequest } from "./merge-rule.mjs";
 // The one guard policy for every agent harness (Claude Code, Codex, Antigravity). Pure functions only:
 // tools/agent-guard/hook.mjs turns each harness's event into a call here and the answer into that
@@ -6,6 +8,7 @@ import { mergesPullRequest } from "./merge-rule.mjs";
 //
 // A decision is null (allow), { decision: "ask", reason } or { decision: "deny", reason }.
 
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const deny = (reason) => ({ decision: "deny", reason });
 const ask = (reason) => ({ decision: "ask", reason });
 
@@ -110,11 +113,40 @@ export const GENERATED = [
 
 const RULES_CHANGE = "This changes the rules every agent session runs under. A human makes or approves this change.";
 
-/** Decides whether a file may be written. `relativePath` is relative to the repository root. */
-export function decidePath(relativePath) {
-  const p = relativePath.replaceAll("\\", "/").replace(/^\.\//, "");
+/**
+ * The repository-relative, lower-case form of a path, or null when it is outside the repository. Absolute
+ * paths, `.` and `..` segments, backslashes and letter case all reach the same file, so they are all
+ * folded before a rule compares names (Windows and macOS file systems ignore case).
+ */
+export function canonicalPath(file, root = ROOT) {
+  // backslashes first: on Linux and macOS path functions do not treat "\\" as a separator
+  let raw = String(file).trim().replace(/^["']|["']$/g, "").replaceAll("\\", "/");
+  if (!raw) return null;
+  const top = String(root).replaceAll("\\", "/");
+  // Forms Windows resolves to the same file: device prefixes (\\?\ and \\.\), administrative shares on any
+  // host, Git Bash drive folders such as /c, a drive letter with no slash (relative to that drive), and names
+  // ending in dots or spaces, which Windows drops.
+  raw = raw.replace(/^[/]{2}[?.][/]UNC[/]/i, "//");
+  raw = raw.replace(/^[/]{2}[?.][/]/, "");
+  raw = raw.replace(/^[/]{2}[^/]+[/]([A-Za-z])\$[/]/, "$1:/");
+  if (/^[A-Za-z]:[/]/.test(top)) raw = raw.replace(/^[/]([A-Za-z])([/]|$)/, "$1:/");
+  raw = raw.replace(/^[A-Za-z]:(?![/])/, "");
+  // a rooted path with no drive is on the drive of the repository
+  if (/^[A-Za-z]:[/]/.test(top) && /^[/](?![/])/.test(raw)) raw = top.slice(0, 2) + raw;
+  raw = raw.split("/").map((s) => (s === "." || s === ".." ? s : s.replace(/[. ]+$/, ""))).join("/");
+  const absolute = raw.startsWith("/") || /^[A-Za-z]:[/]/.test(raw);
+  const relative = absolute ? path.posix.relative(top.toLowerCase(), raw.toLowerCase()) : raw;
+  const p = path.posix.normalize(relative).replace(/^(\.\/)+/, "");
+  if (p === ".." || p.startsWith("../") || path.isAbsolute(p) || /^[A-Za-z]:/.test(p)) return null;
+  return p === "." ? "" : p.toLowerCase();
+}
+
+/** Decides whether a file may be written. `file` is repository-relative or absolute. */
+export function decidePath(file, root = ROOT) {
+  const p = canonicalPath(file, root);
+  if (p === null) return null;
   for (const [file, command] of GENERATED) {
-    if (p === file) return deny(`${file} is generated. Change its source and run: ${command}`);
+    if (p === file.toLowerCase()) return deny(`${file} is generated. Change its source and run: ${command}`);
   }
   if (p === "tools/test-quality-baseline.json") {
     return deny("The test-quality baseline is written by the ratchet only: node tools/check-test-quality.mjs --write-baseline (it refuses increases).");
@@ -126,11 +158,11 @@ export function decidePath(relativePath) {
   if (p === ".git" || p.startsWith(".git/")) return deny("Files inside .git hold the repository's configuration and hooks setting. Use git commands.");
   if (p === ".claude/settings.local.json") return deny("Local harness settings can switch the guard off. Only a human edits them.");
   if (p.startsWith(".githooks/")) return ask("Git hooks enforce the gates for every contributor.");
-  if (p === "AGENTS.md") return ask("AGENTS.md is the root contract. A human edits its stage section.");
+  if (p === "agents.md") return ask("AGENTS.md is the root contract. A human edits its stage section.");
   if (p.startsWith("tools/agent-guard/") || p.startsWith("tests/agent-guard/")) return ask(RULES_CHANGE);
   if (p === ".claude/settings.json" || p.startsWith(".claude/hooks/")) return ask(RULES_CHANGE);
   if (p.startsWith(".codex/") || p === ".agents/hooks.json" || p.startsWith(".agents/plugins/")) return ask(RULES_CHANGE);
-  if (p.startsWith(".github/workflows/") || p.startsWith(".github/rulesets/") || p === ".github/CODEOWNERS") {
+  if (p.startsWith(".github/workflows/") || p.startsWith(".github/rulesets/") || p === ".github/codeowners") {
     return ask("CI workflows, rulesets and code owners are the enforcement boundary. A human approves changes to them.");
   }
   return null;

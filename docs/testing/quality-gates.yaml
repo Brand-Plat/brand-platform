@@ -18,10 +18,11 @@ gates:
     gate: Commit message format, Task and Req trailers
     tool: tools/check_commit.py
     command: python3 -I tools/check_commit.py --message FILE
-    when: [hook]
+    when: [hook, pr]
     blocking: "yes"
     owner: T0-018
     status: exists
+    ci_job: pr-checks
     proof: tools/test_check_commit.py (bad subject, missing Task, unknown Task, missing Req for module code)
     source: docs/process/ENGINEERING_WORKFLOW.md
   - id: G-002
@@ -662,7 +663,7 @@ gates:
     proof: tools/test_icm_walk_test.py (a missing path, a missing lookup document and an over-budget module that is not the first of its type all fail; the live repository passes strictly)
     source: docs/process/context-routing-manifest.yaml
   - id: G-063
-    gate: Accepted ADRs are immutable - the Context, Decision and Consequences sections of an accepted ADR never change; a change of mind is a superseding ADR
+    gate: Accepted ADRs are immutable - the Context, Decision and Consequences sections of an accepted ADR never change; a change of mind is a superseding ADR. Historical records are append-only
     tool: tools/check_adr_immutable.py
     command: python3 -I tools/check_adr_immutable.py --base origin/main
     when: [pr]
@@ -670,7 +671,7 @@ gates:
     owner: T0-012
     status: exists
     ci_job: pr-checks
-    proof: tools/test_check_adr_immutable.py (a changed Decision fails; a header-only change and a Proposed ADR pass; a deleted accepted ADR fails)
+    proof: tools/test_check_adr_immutable.py (a changed Decision fails; a header-only change and a Proposed ADR pass; a deleted accepted ADR fails; an edited or deleted historical record fails and an appended entry passes)
     source: docs/guides/updating-an-adr.md
   - id: G-064
     gate: Backlog - docs/product/tasks.yaml matches its schema, ids are unique, dependencies exist and form no cycle, no task is done while a dependency is not, and the generated task index and current status are fresh

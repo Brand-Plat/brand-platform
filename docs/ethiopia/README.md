@@ -2,7 +2,7 @@
 
 This index is **navigation-only** and does not define country, tax, legal, or compliance rules. Authority and classification rules live in [`docs/process/authority.md`](../process/authority.md).
 
-Everything country-specific, so no agent builds a Western default. English-only interface, but Ethiopic script must be accepted in free-text inputs. All 13 domain documents below exist and are canonical; items marked **TO CONFIRM** inside those documents remain partial pending confirmation from an accountant, counsel, or the relevant authority.
+Everything country-specific, so no agent builds a Western default. English-only interface, but Ethiopic script must be accepted in free-text inputs. All the domain documents below exist and are canonical; items marked **TO CONFIRM** inside those documents remain partial pending confirmation from an accountant, counsel, or the relevant authority.
 
 | Artifact | Classification | Content and confirmation status |
 |---|---|---|

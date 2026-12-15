@@ -15,7 +15,7 @@ This index is **navigation-only** and does not define module boundaries, schemas
 | [DEPENDENCY_REGISTER.md](DEPENDENCY_REGISTER.md) | Current — canonical | Approved runtime dependency register and license/health tracking |
 | [ENVIRONMENTS.md](ENVIRONMENTS.md) | Current — canonical | Environment topology, runtime pins, and promotion rules |
 | [EVENTS.md](EVENTS.md) | Current — canonical | Central domain event catalogue |
-| [EVENT_SCHEMAS.md](EVENT_SCHEMAS.md) | Current — canonical | Domain event payload schemas (85 events) |
+| [EVENT_SCHEMAS.md](EVENT_SCHEMAS.md) | Current — canonical | Domain event payload schemas |
 | [HOSTING_AND_DEPLOYMENT.md](HOSTING_AND_DEPLOYMENT.md) | Current — canonical | Onshore hosting split, deployment topology, and runtime targets |
 | [IDENTITY_AND_SESSIONS.md](IDENTITY_AND_SESSIONS.md) | Current — canonical | Authentication, OTP, device binding, and session mechanics |
 | [MEDIA.md](MEDIA.md) | Current — canonical | Media upload, derivative processing, and storage rules |
@@ -25,7 +25,7 @@ This index is **navigation-only** and does not define module boundaries, schemas
 | [OBSERVABILITY.md](OBSERVABILITY.md) | Current — canonical | Structured logging, PII scrubbing, metrics, and tracing |
 | [PAYMENTS_AND_LEDGER.md](PAYMENTS_AND_LEDGER.md) | Current — canonical | Prepaid payment flows, double-entry ledger, and reconciliation |
 | [RELIABILITY_AND_DR.md](RELIABILITY_AND_DR.md) | Current — canonical | Availability targets, backups, failover, and disaster recovery |
-| [ROLE_PERMISSION_MATRIX.md](ROLE_PERMISSION_MATRIX.md) | Current — canonical | Canonical 62 permissions across 11 roles |
+| [ROLE_PERMISSION_MATRIX.md](ROLE_PERMISSION_MATRIX.md) | Current — canonical | Canonical permissions and roles |
 | [SCALING.md](SCALING.md) | Current — canonical | Scaling assumptions, bottlenecks, and partitioning |
 | [SEARCH.md](SEARCH.md) | Current — canonical | Search indexing, ranking, and query architecture |
 | [STATE_MACHINES.md](STATE_MACHINES.md) | Current — canonical | Canonical entity state sets and transitions |
@@ -36,7 +36,7 @@ This index is **navigation-only** and does not define module boundaries, schemas
 
 | Artifact | Classification | Purpose |
 |---|---|---|
-| [sql/seed_roles_permissions.sql](sql/seed_roles_permissions.sql) | Current — canonical | Seed SQL for the 62 permissions, 11 roles, and 200 role-permission links |
+| [sql/seed_roles_permissions.sql](sql/seed_roles_permissions.sql) | Current — canonical | Seed SQL for the permissions, roles and role-permission links |
 | [sql/stage0_integrity.sql](sql/stage0_integrity.sql) | Current — canonical | Stage 0 database integrity triggers, partitions, and constraints |
 | [sql/stage_a_to_e_integrity.sql](sql/stage_a_to_e_integrity.sql) | Current — canonical | Stage A to E database integrity triggers and constraints |
 

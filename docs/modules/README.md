@@ -15,7 +15,7 @@ Each folder contains:
 
 Requirement ID format: `<MODULE>-<NNN>` (for example `INV-010`). Every requirement carries a stage tag.
 
-Canonical 32 modules: `analytics-events`, `attribution`, `catalogue`, `checkout`, `config`, `content`, `creators`, `delivery`, `fit`, `identity`, `inventory`, `invoicing`, `ledger`, `media`, `notifications`, `orders`, `payments`, `permissions`, `pricing`, `promotions`, `purchasing`, `receiving-qc`, `recommendations`, `returns`, `reviews`, `risk`, `saved-items`, `search`, `social`, `stored-value`, `support`, `warehouse`.
+Canonical modules: `analytics-events`, `attribution`, `catalogue`, `checkout`, `config`, `content`, `creators`, `delivery`, `fit`, `identity`, `inventory`, `invoicing`, `ledger`, `media`, `notifications`, `orders`, `payments`, `permissions`, `pricing`, `promotions`, `purchasing`, `receiving-qc`, `recommendations`, `returns`, `reviews`, `risk`, `saved-items`, `search`, `social`, `stored-value`, `support`, `warehouse`.
 
 Stage C modules written with the Stage C to E documentation set (ADR-0033): `reviews`, `saved-items`, `social`, `fit`, `recommendations`. Their requirements and the Stage C to E requirements added to existing modules have test plans in each module's `TESTS.md` and tasks in `docs/product/tasks.yaml` (stages C to E).
 
@@ -23,7 +23,7 @@ Requirement ID prefixes: `CAT`, `PRC`, `INV`, `CHK`, `PAY`, `ORD`, `LED`, `FIS`,
 
 Approved module-to-schema exceptions (where PostgreSQL schema name differs from `<module>` with hyphens replaced by underscores): `analytics-events` → `analytics`, `identity` → `identity` and `identity_vault`, `config` → `core` (`feature_flags`, `config_values`), `permissions` → `core` (`audit_log`) and `permissions`.
 
-## Module document index (32 modules, 96 core documents)
+## Module document index
 
 Additional module-level documents: [MODULE_SPEC_TEMPLATE.md](MODULE_SPEC_TEMPLATE.md) (canonical template) and [notifications/TEMPLATES.md](notifications/TEMPLATES.md) (notification message templates).
 

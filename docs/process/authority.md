@@ -65,10 +65,10 @@ Patterns are matched against repository-relative paths, top to bottom; the first
 | `docs/product/TRACEABILITY.md` | generated |
 | `docs/testing/QUALITY_GATES.md` | generated |
 | `docs/testing/VERIFICATION_LOG.md` | historical |
+| `docs/ops/incidents/postmortem-template.md` | template |
 | `docs/ops/runbooks/drill-reports/*.md` | historical |
 | `docs/ops/incidents/*.md` | historical |
 | `docs/modules/MODULE_SPEC_TEMPLATE.md` | template |
-| `docs/ops/incidents/postmortem-template.md` | template |
 | `docs/process/templates/*` | template |
 | `.github/pull_request_template.md` | template |
 | `docs/guides/*.md` | canonical |
@@ -82,5 +82,5 @@ Classes:
 - **canonical:** current facts, governed by the rules above.
 - **navigation:** links and orientation only.
 - **generated:** produced by a tool. Never edit it by hand.
-- **historical:** evidence of what happened. Never update it.
+- **historical:** evidence of what happened. Append-only: add new entries at the end, and never change or delete an existing one (G-063).
 - **template:** a pattern to copy.

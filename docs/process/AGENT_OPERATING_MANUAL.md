@@ -18,6 +18,7 @@ Any harness may build or review. For money, authentication and security code, th
 2. **Claim.** Work on a branch named `type/t0-041-slug` and open a draft pull request from the template at once; the task ID in the branch and the `Task:` line claim it (G-002).
 3. **Hand off.** Before a session ends, update the draft pull request's "What and why" with what is done, what is next and any open question. That text, the branch and the task row are the only memory a later session gets.
 4. **Recover.** A new session resumes from the branch and the draft pull request, never from a summary or recollection. If they disagree with the task row, the task row wins and the session stops to ask.
+5. **Status.** A task's `status` in `tasks.yaml` changes only in the pull request that does the task: the builder sets it to `done` there, next to the task's `VERIFICATION_LOG.md` entry, so the merge makes both true at once. `claimed` and `in_review` are not written; the open pull request shows them. Only the founder sets `retired` or changes another task's status. `tools/tasks/check.py` refuses a `done` task whose dependencies are not done.
 
 ## Money, authentication and security
 For the modules in `SENSITIVE` in [`tools/check_pr_scope.py`](../../tools/check_pr_scope.py) (G-065):

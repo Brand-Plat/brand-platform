@@ -103,13 +103,15 @@ def check_gates(gates: list[dict], root: Path) -> list[str]:
 
 
 def check_ci(gates: list[dict], root: Path) -> list[str]:
-    """Every existing pull-request gate runs in CI, in a job the required `gates` job waits for."""
+    """Every existing pull-request gate runs in CI, in a job the required `gates` job waits for. A blocking gate
+    that runs as a git hook counts too: a hook can be skipped locally, so CI must repeat it."""
     jobs = yaml.safe_load((root / WORKFLOW).read_text(encoding="utf-8")).get("jobs", {})
     needs = jobs.get("gates", {}).get("needs", [])
     errors = [f"{WORKFLOW.as_posix()}: the gates job needs {n}, which is not a job" for n in needs if n not in jobs]
     for gate in gates:
         label, job = gate.get("id"), gate.get("ci_job")
-        on_pr = bool({"pr", "merge"} & set(gate.get("when") or []))
+        when = set(gate.get("when") or [])
+        on_pr = bool({"pr", "merge"} & when) or ("hook" in when and str(gate.get("blocking")) == "yes")
         if gate.get("status") != "exists":
             if job:
                 errors.append(f"{label}: a planned gate does not run in CI yet, so it names no ci_job")

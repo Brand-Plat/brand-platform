@@ -106,6 +106,17 @@ class CheckDocs(unittest.TestCase):
         r = self.with_change("docs/ops/README.md", "\nSee docs/context/DECISIONS.md.\n")
         self.assertIn('"docs/context" is retired', r.stdout)
 
+    def test_an_index_page_states_no_unchecked_total(self):
+        out = self.with_change("docs/api/README.md", "\nThe surface has 345 routes across all 13 contract files.\n").stdout
+        self.assertIn("docs/api/README.md", out)
+        self.assertIn("hand-typed count '345 routes'", out)
+        self.assertIn("hand-typed count 'all 13 contract files'", out)
+
+    def test_the_adr_index_is_checked_but_adrs_are_not(self):
+        out = self.with_change("docs/adr/README.md", "\nNumbers run `0001`–`0007`.\n").stdout
+        self.assertIn("docs/adr/README.md", out)
+        self.assertIn("says ADRs end at 0007", out)
+
     def test_count_error_names_the_full_path(self):
         r = self.with_change("docs/README.md", "\nThere are 2 codes.\n")
         self.assertIn("docs/README.md: says 2 codes", r.stdout)

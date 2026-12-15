@@ -5,8 +5,9 @@ import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { describe, it } from "node:test"
+import * as policy from "../../tools/agent-guard/policy.mjs"
 import { GENERATED, decideCommand, decidePath, patchTargets, stripHeredocs, stripQuoted, writeTargets } from "../../tools/agent-guard/policy.mjs"
-import { relativeToRoot, stopOutput, testQualityGateCanRun } from "../../tools/agent-guard/hook.mjs"
+import { decide, stopOutput, testQualityGateCanRun } from "../../tools/agent-guard/hook.mjs"
 
 const shell = (command) => decideCommand(command)?.decision ?? "allow"
 const file = (p) => decidePath(p)?.decision ?? "allow"
@@ -229,13 +230,68 @@ describe("protected path guard", () => {
     assert.equal(file("./pnpm-lock.yaml"), "deny")
   })
 
+  it("folds absolute paths, dot segments and letter case before comparing (independent verification, B8)", () => {
+    const root = process.cwd()
+    for (const p of [
+      `${root}/.claude/settings.local.json`,
+      `${root}\\.claude\\settings.local.json`,
+      "x/../.claude/settings.local.json",
+      "./.claude/./settings.local.json",
+      ".Claude/Settings.Local.json",
+      ".ENV",
+      "Docs/Product/TASKS.md",
+    ]) assert.equal(file(p), "deny", p)
+    assert.equal(file("agents.md"), "ask")
+    assert.equal(file(`${root}/.github/workflows/ci.yml`), "ask")
+    assert.equal(file("../outside.md"), "allow")
+    assert.equal(file("docs/product/notes.md"), "allow")
+  })
+
+  it("folds the Windows path forms that reach the same file (review of the B8 fix)", () => {
+    const { canonicalPath } = policy
+    const win = "C:/Users/u/bp"
+    for (const p of [
+      ".claude/settings.local.json.", ".claude./settings.local.json", "docs/product/TASKS.md. ",
+      "/c/Users/u/bp/.claude/settings.local.json", "\\\\localhost\\C$\\Users\\u\\bp\\.env",
+      "\\\\?\\C:\\Users\\u\\bp\\.env", "C:.env",
+    ]) assert.equal(policy.decidePath(p, win)?.decision, "deny", p)
+    assert.equal(canonicalPath(".git./config", win), ".git/config")
+    assert.equal(canonicalPath("/d/elsewhere/.env", win), null)
+    assert.equal(canonicalPath("/c/Users/u/bp/notes.md", "/home/r/bp"), null)
+  })
+
+  it("decides edits through the hook for every path form, not only shell writes (review round 2)", async () => {
+    const root = process.cwd()
+    const win = /^[A-Za-z]:/.test(root)
+    const forms = [`${root}/.claude/settings.local.json`, ".claude/settings.local.json.", "x/../.env"]
+    if (win) {
+      const bs = root.replaceAll("/", "\\")
+      forms.push(`\\\\?\\${bs}\\.claude\\settings.local.json`, `\\\\localhost\\${bs[0]}$${bs.slice(2)}\\.env`,
+        `\\\\?\\UNC\\localhost\\${bs[0]}$${bs.slice(2)}\\.env`, `${bs.slice(2)}\\.env`)
+    }
+    for (const f of forms) {
+      assert.equal(decide("claude", { tool_name: "Write", tool_input: { file_path: f }, cwd: root })?.decision, "deny", f)
+      const patch = `*** Begin Patch\n*** Add File: ${f}\n+x\n*** End Patch`
+      assert.equal(decide("codex", { tool_name: "apply_patch", tool_input: { command: patch }, cwd: root })?.decision, "deny", f)
+    }
+    assert.equal(decide("claude", { tool_name: "Write", tool_input: { file_path: "../elsewhere/.env" }, cwd: root }), null)
+  })
+
+  it("checks shell writes to absolute and dotted paths", () => {
+    const root = process.cwd()
+    assert.equal(decideCommand(`Set-Content -Path '${root}\\.claude\\settings.local.json' -Value '{}'`)?.decision, "deny")
+    assert.equal(decideCommand("echo {} > x/../.claude/settings.local.json")?.decision, "deny")
+    assert.equal(decideCommand("cp a.json ./.CLAUDE/settings.local.json")?.decision, "deny")
+  })
+
   it("names the command that regenerates a generated file", () => {
     assert.match(decidePath("docs/testing/QUALITY_GATES.md").reason, /check_gates\.py --write/)
   })
 
   it("resolves paths against the event's working directory and ignores files outside the repository", () => {
-    assert.equal(relativeToRoot("../product/TASKS.md", `${process.cwd()}/docs/process`), "docs/product/TASKS.md")
-    assert.equal(relativeToRoot("/elsewhere/x.md", process.cwd()), null)
+    const write = (file_path, cwd) => decide("claude", { tool_name: "Write", tool_input: { file_path }, cwd })?.decision ?? "allow"
+    assert.equal(write("../product/TASKS.md", `${process.cwd()}/docs/process`), "deny")
+    assert.equal(write("/elsewhere/x.md", process.cwd()), "allow")
   })
 
   it("reads every file an apply_patch envelope touches", () => {
@@ -296,6 +352,12 @@ describe("Codex adapter", () => {
   it("denies a patch that moves content into a generated file", () => {
     const patch = "*** Begin Patch\n*** Update File: notes.md\n*** Move to: docs/product/TASKS.md\n*** End Patch"
     assert.equal(hook("codex", "pre", { tool_name: "apply_patch", tool_input: { command: patch }, cwd: process.cwd() }).json.hookSpecificOutput.permissionDecision, "deny")
+  })
+
+  it("asks about a patch whose files it cannot read", () => {
+    const r = hook("codex", "pre", { tool_name: "apply_patch", tool_input: { command: "*** Begin Patch\n*** Frobnicate: x\n*** End Patch" }, cwd: process.cwd() })
+    assert.equal(r.json.hookSpecificOutput.permissionDecision, "deny")
+    assert.match(r.json.hookSpecificOutput.permissionDecisionReason, /could not read which files/)
   })
 
   it("prints nothing for an allowed patch", () => {

@@ -18,7 +18,7 @@ Status key: **D** decided, **R** recommended pending a spike, **O** open. Stage 
 | Edge proxy | Caddy: TLS, routing `/api/*` → server and `/*` → storefront, security headers, limits | A | R (S-007) | 0019 |
 | Observability | OpenTelemetry; Prometheus; Grafana; Loki; Grafana Alloy or OTel Collector for logs (no Promtail); GlitchTip for errors; Tempo only if needed | A | D | 0020 |
 | Analytics | First-party events in partitioned PostgreSQL; Metabase (or Superset) on a read-only replica/user; Umami for storefront traffic | A | D | 0021 |
-| Storefront | Next.js (exists), self-hosted in Ethiopia, installable web app | 0 | D | 0018 |
+| Storefront | Next.js (imported by T0-017), self-hosted in Ethiopia, installable web app | 0 | D | 0018 |
 | Back-office | React app on the shared design system (framework chosen by ADR after baseline audit T0-001) | A | O | — |
 | Warehouse app | Offline-tolerant React web app (local queue, append-only scan events) | A | R | — |
 | Mobile | React Native with Expo; Android and iOS from one codebase; content-free push | B | D | 0023 |

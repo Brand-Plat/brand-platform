@@ -1,10 +1,13 @@
 """Accepted ADRs are immutable: their Context, Decision and Consequences sections never change.
 A change of mind is a new ADR that supersedes the old one; only the old ADR's header may change.
+Historical records (docs/process/authority.md, class historical) are append-only: an existing file only
+grows at its end, and is never rewritten or deleted.
 Run: python3 -I tools/check_adr_immutable.py --base origin/main"""
 
 import argparse, re, subprocess, sys
 
 FROZEN = ("Context", "Decision", "Consequences")
+AUTHORITY = "docs/process/authority.md"
 
 
 def git(*args):
@@ -23,6 +26,46 @@ def sections(text):
         else:
             buf.append(line)
     return out
+
+
+def glob_to_re(pattern):
+    """The authority table's globs, as tools/check_docs.py reads them: * stays in one folder, ** crosses folders."""
+    out, i = "", 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out, i = out + "(?:.*/)?", i + 3
+        elif pattern.startswith("**", i):
+            out, i = out + ".*", i + 2
+        elif pattern[i] == "*":
+            out, i = out + "[^/]*", i + 1
+        else:
+            out, i = out + re.escape(pattern[i]), i + 1
+    return re.compile(out + r"\Z")
+
+
+def doc_class(rows, path):
+    """The class of the first row that matches, as in tools/check_docs.py."""
+    return next((c for rx, c in rows if rx.match(path)), None)
+
+
+def check_historical(base):
+    authority = git("show", f"{base}:{AUTHORITY}")
+    if authority.returncode != 0:
+        return []
+    rows = [(glob_to_re(p), c) for p, c in re.findall(
+        r"^\| `([^`]+)` \| (canonical|navigation|generated|historical|template) \|$", authority.stdout, re.M)]
+    listed = git("ls-tree", "-r", "--name-only", base, "docs/").stdout.split()
+    errs = []
+    for path in listed:
+        if doc_class(rows, path) != "historical":
+            continue
+        old = git("show", f"{base}:{path}").stdout.rstrip("\n")
+        new = git("show", f"HEAD:{path}")
+        if new.returncode != 0:
+            errs.append(f"{path}: a historical record was deleted or renamed")
+        elif not new.stdout.startswith(old):
+            errs.append(f"{path}: a historical record changed; it is append-only, so add a new entry at the end")
+    return errs
 
 
 def check(base):
@@ -50,6 +93,7 @@ def check(base):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True, help="git ref to compare against, e.g. origin/main")
-    errs = check(ap.parse_args().base)
-    print("\n".join(errs) if errs else "accepted ADRs unchanged")
+    base = ap.parse_args().base
+    errs = check(base) + check_historical(base)
+    print("\n".join(errs) if errs else "accepted ADRs and historical records unchanged")
     sys.exit(1 if errs else 0)
