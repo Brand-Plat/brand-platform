@@ -56,7 +56,7 @@ tasks:
   title: Monorepo scaffold
   status: planned
   depends: []
-  description: 'Monorepo scaffold: pnpm, Turborepo, tsconfig strict, Biome format and lint with git hooks (ADR-0035); choose the current Node.js LTS line and pnpm major (decision A5), record them in a new ADR, Proposed for the founder, and pin them in one version file that the README, TECH_STACK.md and CI all read (the repository now has `.mise.toml` while the docs name `.tool-versions`; settle on one; if it is not `.tool-versions`, the new ADR supersedes ADR-0003 on where versions are pinned); naming rules from ADR-0034 in Biome (`tools/lint/biome.naming.json`) plus `node tools/lint-names.mjs`; strict ESLint zone from `tools/lint/eslint.strict.mjs` with its globs fixed'
+  description: 'Monorepo scaffold: pnpm, Turborepo, tsconfig strict, Biome format and lint with git hooks (ADR-0031); choose the current Node.js LTS line and pnpm major (decision A5), record them in a new ADR, Proposed for the founder, and pin them in one version file that the README, TECH_STACK.md and CI all read (the repository now has `.mise.toml` while the docs name `.tool-versions`; settle on one; if it is not `.tool-versions`, the new ADR supersedes ADR-0003 on where versions are pinned); naming rules from ADR-0030 in Biome (`tools/lint/biome.naming.json`) plus `node tools/lint-names.mjs`; strict ESLint zone from `tools/lint/eslint.strict.mjs` with its globs fixed'
   acceptance: '`pnpm install && pnpm typecheck && pnpm lint` succeed on empty packages; fixtures with a PascalCase file name, a `userID` identifier and a snake_case property each fail lint; fixtures with a floating promise, a misused promise and an `any` cast inside the strict zone fail ESLint; the same code outside the zone is not linted by ESLint; CI reads the Node and pnpm versions from the version file, and the version ADR is Proposed'
   verification: '`pnpm install --frozen-lockfile && pnpm typecheck && pnpm lint && pnpm test` exit 0 in CI on the scaffold'
 - id: T0-011
@@ -149,7 +149,7 @@ tasks:
   - T0-010
   - T0-012
   - T0-027
-  description: 'Import the new storefront, built outside this repository, into `apps/storefront` in three ordered pull requests, each squash-merged and each with its own green checks, none mixed with feature work: (1) copy it in with no content change, after it passes the public-repository content check (no third-party images or brand names, no secrets, no personal data, licences checked), build green; (2) move its formatting and linting to Biome (ADR-0035) and apply formatting only; (3) rename files and folders to the naming conventions with `git mv` and an import-rewriting codemod, component names unchanged. A follow-up pull request lists the squash commits of (2) and (3) in `.git-blame-ignore-revs`'
+  description: 'Import the new storefront, built outside this repository, into `apps/storefront` in three ordered pull requests, each squash-merged and each with its own green checks, none mixed with feature work: (1) copy it in with no content change, after it passes the public-repository content check (no third-party images or brand names, no secrets, no personal data, licences checked), build green; (2) move its formatting and linting to Biome (ADR-0031) and apply formatting only; (3) rename files and folders to the naming conventions with `git mv` and an import-rewriting codemod, component names unchanged. A follow-up pull request lists the squash commits of (2) and (3) in `.git-blame-ignore-revs`'
   acceptance: Typecheck, lint, tests and the storefront build pass after each pull request; `node tools/lint-names.mjs` passes on `apps/storefront`; no formatter or linter other than Biome remains; the content check is recorded in docs/testing/VERIFICATION_LOG.md; the squash commits of the formatting and renaming pull requests are listed in `.git-blame-ignore-revs` by a follow-up pull request
   verification: '`pnpm typecheck && pnpm lint && pnpm test && pnpm --filter storefront build` exit 0 on each of the three pull requests'
   requirements:
@@ -167,7 +167,7 @@ tasks:
 - id: T0-019
   kind: task
   stage: '0'
-  title: Supply-chain checks in CI (ADR-0037)
+  title: Supply-chain checks in CI (ADR-0042)
   status: planned
   depends:
   - T0-010
@@ -175,41 +175,41 @@ tasks:
   - T0-068
   - T0-073
   - T0-027
-  description: 'Supply-chain checks in CI (ADR-0037): pnpm settings (`minimumReleaseAge`, `trustPolicy`, `blockExoticSubdeps`, `strictDepBuilds` and the build allow-list); self-hosted Renovate workflow and `renovate.json`; OSV-Scanner with an offline database; licence check (`tools/licences.allow.json` and a script over `pnpm licenses list --json`); `docs/architecture/DEPENDENCY_REGISTER.md` rows for every runtime dependency. SBOM and signing are T0-075'
+  description: 'Supply-chain checks in CI (ADR-0042): pnpm settings (`minimumReleaseAge`, `trustPolicy`, `blockExoticSubdeps`, `strictDepBuilds` and the build allow-list); self-hosted Renovate workflow and `renovate.json`; OSV-Scanner with an offline database; licence check (`tools/licences.allow.json` and a script over `pnpm licenses list --json`); `docs/architecture/DEPENDENCY_REGISTER.md` rows for every runtime dependency. SBOM and signing are T0-075'
   acceptance: 'Fixtures fail: a dependency from a git URL, a package under the age gate, a disallowed licence, a known vulnerable version, an undeclared import, a runtime dependency with no register row; Renovate opens a pull request with a `Task: T0-019` trailer'
   verification: '`pnpm test:tools` passes on the supply-chain fixtures; Human: the CI run is recorded in `docs/testing/VERIFICATION_LOG.md`'
 - id: T0-075
   kind: task
   stage: '0'
-  title: SBOM and image signing (ADR-0037)
+  title: SBOM and image signing (ADR-0042)
   status: planned
   depends:
   - T0-019
   - S-008
   - T0-014
   - T0-029
-  description: 'SBOM and image signing (ADR-0037): Syft SBOM for every image, cosign signing with a key held in OpenBao, and signature verification in the release and deploy steps'
+  description: 'SBOM and image signing (ADR-0042): Syft SBOM for every image, cosign signing with a key held in OpenBao, and signature verification in the release and deploy steps'
   acceptance: An unsigned image, or one signed with another key, is refused at deploy; every released image has an SBOM
   verification: 'Human: an unsigned image is refused at a staging deploy, recorded in `docs/testing/VERIFICATION_LOG.md`; `cosign verify` passes on every released image'
   requirements:
-  - docs/adr/0037-software-supply-chain-pinning-age-gate-renovate-osv-syft-cosign.md
+  - docs/adr/0042-software-supply-chain-pinning-age-gate-renovate-osv-syft-cosign.md
 - id: T0-025
   kind: task
   stage: '0'
-  title: Security-testing pipeline (ADR-0038)
+  title: Security-testing pipeline (ADR-0043)
   status: planned
   depends:
   - T0-012
   - T0-068
   - T0-073
   - T0-027
-  description: 'Security tests in CI (ADR-0038): gitleaks in hook, pull request, nightly and release; Semgrep rules in `tools/semgrep/` with failing and passing fixtures; security-header and CSP test (report-only first, then enforcing); rate-limit classes and their configuration keys added to CONFIG_CATALOGUE.md; `docs/security/ACCEPTED_RISKS.md` when the first record is needed. The staging scan is T0-077'
+  description: 'Security tests in CI (ADR-0043): gitleaks in hook, pull request, nightly and release; Semgrep rules in `tools/semgrep/` with failing and passing fixtures; security-header and CSP test (report-only first, then enforcing); rate-limit classes and their configuration keys added to CONFIG_CATALOGUE.md; `docs/security/ACCEPTED_RISKS.md` when the first record is needed. The staging scan is T0-077'
   acceptance: A planted token is blocked at commit and in a pull request; each Semgrep rule fixture fails as designed; a response without a required header fails the header test
   verification: '`pnpm test:tools` passes on the planted-secret and Semgrep fixtures; Human: the CI run is recorded in `docs/testing/VERIFICATION_LOG.md`'
 - id: T0-077
   kind: task
   stage: '0'
-  title: OWASP ZAP API scan against staging (ADR-0038)
+  title: OWASP ZAP API scan against staging (ADR-0043)
   status: planned
   depends:
   - T0-025
@@ -231,11 +231,11 @@ tasks:
 - id: T0-027
   kind: task
   stage: '0'
-  title: Test stack (ADR-0036)
+  title: Test stack (ADR-0032)
   status: planned
   depends:
   - T0-010
-  description: 'Test stack (ADR-0036): Vitest projects for every package and app, `unplugin-swc` for the server, fast-check settings (pull request and nightly), Testcontainers harness, `tools/test/coverage-thresholds.mjs`, StrykerJS on the strict-zone domain code (confirm it works with the Vitest major in use), Playwright with axe skeleton'
+  description: 'Test stack (ADR-0032): Vitest projects for every package and app, `unplugin-swc` for the server, fast-check settings (pull request and nightly), Testcontainers harness, `tools/test/coverage-thresholds.mjs`, StrykerJS on the strict-zone domain code (confirm it works with the Vitest major in use), Playwright with axe skeleton'
   acceptance: Removing a test from the strict zone drops coverage below its floor and fails; a deliberately wrong money allocation fails a property test; Stryker reports a surviving mutant for a fixture function
   verification: '`pnpm test:coverage` fails when a strict-zone test is removed, and `pnpm test` passes on the repository'
 - id: T0-028
@@ -282,7 +282,7 @@ tasks:
   verification: '`pnpm test -- config` passes the production-boot refusal cases; Human: the staging rehearsal is recorded in `docs/testing/VERIFICATION_LOG.md`'
   requirements:
   - docs/architecture/ENVIRONMENTS.md#2-runtime-configuration
-  - docs/architecture/ENVIRONMENTS.md#3-secrets-in-openbao-decided-adr-0011-proposed-path-layout
+  - docs/architecture/ENVIRONMENTS.md#3-secrets-in-openbao-decided-adr-0008-proposed-path-layout
   - docs/architecture/ENVIRONMENTS.md#4-seed-data
   - docs/architecture/ENVIRONMENTS.md#5-promotion-pull-request-to-production
 - id: T0-037
@@ -299,16 +299,13 @@ tasks:
 - id: T0-088
   kind: task
   stage: '0'
-  title: Check the storefront ADRs against the imported storefront
+  title: Check the storefront image ADR against the imported storefront
   status: planned
   depends:
   - T0-001
-  description: 'Documentation only. Four accepted or proposed ADRs describe the earlier prototype storefront: ADR-0034 rule 8 (file names in `src/` until T0-017), ADR-0035 point 6 (the storefront leaves oxlint and oxfmt), ADR-0036 point 1 (the storefront already uses Vitest) and ADR-0044 (images through next/image, no Cloudinary). Check each against the imported storefront recorded by the T0-001 baseline audit, and supersede any that no longer holds with a new ADR'
-  acceptance: 'Each of the four either stands, with the baseline audit evidence recorded, or a new ADR supersedes it; no accepted ADR is edited; the founder approves'
+  description: 'Documentation only. ADR-0044 (storefront images self-hosted through next/image) was proposed for the earlier prototype storefront; check it against the imported storefront recorded by the T0-001 baseline audit, and accept it, change it or withdraw it'
+  acceptance: 'ADR-0044 is accepted with the baseline audit evidence recorded, revised, or withdrawn; the founder approves'
   requirements:
-  - docs/adr/0034-naming-conventions-camelcase-json-snake-case-database.md
-  - docs/adr/0035-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
-  - docs/adr/0036-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
   - docs/adr/0044-storefront-images-self-hosted-through-next-image-no-offshore-image-service.md
   verification: '`python3 -I tools/check_adr_immutable.py --base origin/main` exits 0; Human: the founder records the decision in docs/testing/VERIFICATION_LOG.md'
 - id: T0-038
@@ -479,11 +476,11 @@ tasks:
 - id: T0-051
   kind: task
   stage: '0'
-  title: Threat-model review and ASVS checklist (ADR-0038)
+  title: Threat-model review and ASVS checklist (ADR-0043)
   status: planned
   depends:
   - T0-025
-  description: 'Threat-model review and ASVS checklist (ADR-0038): second reviewer walks `docs/security/THREAT_MODEL.md`; write `docs/security/ASVS_CHECKLIST.md` for ASVS 5.0.0 level 2 and level 3 areas; every gap gets a task or an accepted-risk record'
+  description: 'Threat-model review and ASVS checklist (ADR-0043): second reviewer walks `docs/security/THREAT_MODEL.md`; write `docs/security/ASVS_CHECKLIST.md` for ASVS 5.0.0 level 2 and level 3 areas; every gap gets a task or an accepted-risk record'
   acceptance: No `designed` threat row without a named test; no ASVS requirement without `met`, `not applicable` or `gap` with a task
   verification: 'Human: the threat-model and ASVS review is recorded in `docs/testing/VERIFICATION_LOG.md` before the Stage A gate'
 - id: T0-052
@@ -547,7 +544,7 @@ tasks:
   - S-001
   - T0-010
   - T0-027
-  description: '`packages/contracts`: scaffold, shared primitives, OpenAPI generation, client generation (**spike S-001 result decides bridge**); every schema property, query and path parameter is camelCase (ADR-0034)'
+  description: '`packages/contracts`: scaffold, shared primitives, OpenAPI generation, client generation (**spike S-001 result decides bridge**); every schema property, query and path parameter is camelCase (ADR-0030)'
   acceptance: '`pnpm generate:openapi` writes valid OpenAPI 3.1 that passes the Spectral naming ruleset; clients compile'
   verification: '`pnpm generate:openapi && pnpm test:contract` exit 0'
 - id: T0-023
@@ -636,7 +633,7 @@ tasks:
   - T0-030
   - T0-065
   - T0-027
-  description: 'Outbox relay to the PostgreSQL job queue chosen in S-006 (ADR-0045); inbox dedupe; worker bootstrap; DB-backed reservation sweeper'
+  description: 'Outbox relay to the PostgreSQL job queue chosen in S-006 (ADR-0038); inbox dedupe; worker bootstrap; DB-backed reservation sweeper'
   acceptance: 'Kill a worker and its database connection mid-job: no event lost, no job run twice with effect, no stock leaked'
   verification: '`pnpm test:int -- outbox` passes the worker-kill failure-injection case'
   requirements:
@@ -1140,11 +1137,11 @@ tasks:
   title: 'PostgreSQL job queue: choose the library and test it'
   status: planned
   depends: []
-  acceptance: 'One library chosen with its licence recorded; the failure cases pass with no job or event lost; the throughput result is recorded, and only a measured shortfall reopens ADR-0045; the cache and rate-limit store is named with its licence'
+  acceptance: 'One library chosen with its licence recorded; the failure cases pass with no job or event lost; the throughput result is recorded, and only a measured shortfall reopens ADR-0038; the cache and rate-limit store is named with its licence'
   verification: 'Human: the founder reviews the queue spike report and the ADR that records the library'
-  description: 'Spike for ADR-0045. Compare pg-boss and Graphile Worker against the outbox relay: licence, retries and dead letters, scheduled jobs, behaviour when a worker or the database connection is killed mid-job, and throughput at the load of the Stage A exit-gate load test (docs/STAGES.md rule 4). Also settle the product and licence of the Redis-compatible store kept for caching and rate limits (ADR-0019, ADR-0038); Redis 8 and later are not used'
+  description: 'Spike for ADR-0038. Compare pg-boss and Graphile Worker against the outbox relay: licence, retries and dead letters, scheduled jobs, behaviour when a worker or the database connection is killed mid-job, and throughput at the load of the Stage A exit-gate load test (docs/STAGES.md rule 4). Also settle the product and licence of the Redis-compatible store kept for caching and rate limits (ADR-0016, ADR-0043); Redis 8 and later are not used'
   requirements:
-  - docs/adr/0045-background-jobs-on-a-postgresql-queue-redis-only-on-measured-need.md
+  - docs/adr/0038-background-jobs-on-a-transactional-outbox-and-a-postgresql-queue.md
 - id: S-007
   kind: spike
   stage: '0'
@@ -2072,7 +2069,7 @@ tasks:
   requirements:
   - CFG-009
   ui_status: not started
-  acceptance: Android and iOS ship together as one functional release (ADR-0040); app version gate works
+  acceptance: Android and iOS ship together as one functional release (ADR-0034); app version gate works
   verification: docs/architecture/MOBILE.md checklist
 - id: TB-016
   kind: task
@@ -2445,12 +2442,12 @@ tasks:
   - T0-066
   - T0-067
   - T0-091
-  description: 'Documentation only, before the ledger and fiscal code; allocation is T0-091. (1) Ledger events carry the amounts every posting rule needs, and every posting rule is bound to exactly one triggering event and one immutable source (for example `payment.succeeded`, not a `payment.captured` label), with unearned refunds kept apart from recognised returns; (2) fiscal drafts are unnumbered (ADR-0042), with state-dependent constraints, grants and the refund-to-credit-note path; numbers are assigned atomically at the point the fiscal flow from T0-067 fixes, and where that changes the transitions the founder owns the reconciling ADR; (3) the period lock, credit-note bound and gap-free numbering are enforced in the database, not only in the application: a posting checks that its period is open and its date belongs to it, serialised against period close, and a correction goes into an open period; (4) a refund before any invoice exists: the spec states a provisional rule, marked provisional until the accountant (X-010) and the e-invoicing answers (X-006, open questions Q-005 and Q-020) confirm it, and the question is in the accountant brief; (5) return rules for delivered orders'
+  description: 'Documentation only, before the ledger and fiscal code; allocation is T0-091. (1) Ledger events carry the amounts every posting rule needs, and every posting rule is bound to exactly one triggering event and one immutable source (for example `payment.succeeded`, not a `payment.captured` label), with unearned refunds kept apart from recognised returns; (2) fiscal drafts are unnumbered (ADR-0036), with state-dependent constraints, grants and the refund-to-credit-note path; numbers are assigned atomically at the point the fiscal flow from T0-067 fixes, and where that changes the transitions the founder owns the reconciling ADR; (3) the period lock, credit-note bound and gap-free numbering are enforced in the database, not only in the application: a posting checks that its period is open and its date belongs to it, serialised against period close, and a correction goes into an open period; (4) a refund before any invoice exists: the spec states a provisional rule, marked provisional until the accountant (X-010) and the e-invoicing answers (X-006, open questions Q-005 and Q-020) confirm it, and the question is in the accountant brief; (5) return rules for delivered orders'
   acceptance: Each point is answered in the cited documents or the DDL, with a test title in the owning module TESTS.md. SQL tests on the documented DDL show that a backdated posting into a locked period is refused, that a posting and a period close in two sessions cannot both commit into the closed period, and that issuing rolls back without using a number and two concurrent issues get consecutive numbers. Test titles exist for a discounted delivery, a cancellation and a post-delivery refund checked through account balances, and for both refund paths, with and without an invoice. The founder approves every changed state machine and records which rules stay provisional
   requirements:
   - docs/architecture/PAYMENTS_AND_LEDGER.md
   - docs/ethiopia/MONEY_AND_ROUNDING.md
-  - docs/adr/0042-fiscal-immutable-corrections-and-credit-note-states.md
+  - docs/adr/0036-fiscal-immutable-corrections-and-credit-note-states.md
   - docs/architecture/sql/stage0_integrity.sql
   - 'docs/architecture/DATA_SCHEMA.md'
   verification: '`bash tests/sql/run.sh`, `python3 -I tools/check_docs.py` and `python3 -I tools/tasks/check.py` exit 0, with the new SQL cases in the suite; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
@@ -2475,11 +2472,11 @@ tasks:
   depends: []
   depends_note: 'Documentation task: it must merge before T0-023, T0-033, T0-034, T0-042, which depend on it.'
   description: 'Documentation only. (1) Checkout makes no synchronous OpenBao call while it holds stock locks: a cached data-key wrap or a snapshot written after commit, with a degradation row for a sealed vault that also covers dispatch address reads; (2) the readiness check does not turn a Redis or OpenBao loss into a total outage; (3) how data keys are stored, which keys are not derived, the phone_hash policy, and append-only tables (audit log, case notes, approval payloads, contact snapshots, fiscal payloads) hold no plaintext personal data, only references; (4) a retention bound for backups and OpenBao snapshots, with erasure replayed on restore before the restored system serves anyone; (5) erasure against fiscal buyer data the law requires us to keep; (6) the key inventory, rotation and recovery dependencies; (7) the unseal and recovery-key policy for one operator (manual unseal at Stage A is accepted); (8) a per-store map of keys and retention: destroying a data key alone does not retire the phone lookup hash or device hashes, so each store says how it is unlinked, what a legal hold does, and what happens when the same number registers again'
-  acceptance: 'ADR-0011 and ADR-0041 are superseded by a new ADR; an erasure walk-through names every store of a customer''s data and how each is erased, unlinked or retained with its legal reason; a test title exists for erase, then restore from backup, then replay before serving; the founder approves'
+  acceptance: 'ADR-0008 and ADR-0035 are superseded by a new ADR; an erasure walk-through names every store of a customer''s data and how each is erased, unlinked or retained with its legal reason; a test title exists for erase, then restore from backup, then replay before serving; the founder approves'
   verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
   requirements:
-  - docs/adr/0011-secrets-and-key-custody-in-openbao-onshore.md
-  - docs/adr/0041-checkout-transaction-coordinator-and-caller-owned-transaction.md
+  - docs/adr/0008-secrets-and-key-custody-in-openbao-onshore.md
+  - docs/adr/0035-checkout-transaction-coordinator-and-caller-owned-transaction.md
   - docs/security/PRIVACY_AND_RETENTION.md
   - docs/architecture/IDENTITY_AND_SESSIONS.md
 - id: T0-066
@@ -2518,13 +2515,13 @@ tasks:
   status: planned
   depends: []
   depends_note: 'Documentation task: it must merge before T0-013, T0-019, T0-025, T0-029, T0-050, T0-073, T0-087, which depend on it.'
-  description: 'Documentation only. (1) Replace the custom pull-based deploy agent with Compose and a deploy script, and write the script''s contract (signing, migrations, traffic switch, rollback); (2) name the backup and point-in-time-recovery tool and the connection pooler, and replace the hand-written promotion script; (3) one procedure for how migrations and traffic switch during a deploy, used by both the runbook and the environment spec; (4) the migration ledger is generated, not edited by the deploy job; (5) the scanner set, its gates and exceptions (ADR-0037, ADR-0038), without overlap; (6) a paging tool; (7) the operations register: licence text, telemetry off, version pin and admin access for every operations tool; (8) record the tools considered and rejected, with reasons.'
+  description: 'Documentation only. (1) Replace the custom pull-based deploy agent with Compose and a deploy script, and write the script''s contract (signing, migrations, traffic switch, rollback); (2) name the backup and point-in-time-recovery tool and the connection pooler, and replace the hand-written promotion script; (3) one procedure for how migrations and traffic switch during a deploy, used by both the runbook and the environment spec; (4) the migration ledger is generated, not edited by the deploy job; (5) the scanner set, its gates and exceptions (ADR-0042, ADR-0043), without overlap; (6) a paging tool; (7) the operations register: licence text, telemetry off, version pin and admin access for every operations tool; (8) record the tools considered and rejected, with reasons.'
   acceptance: Each tool decision is an ADR or an amendment with a licence and telemetry check; the Stage 0 exit gate (deploy, rollback, restore drill) can be met with the named tools; the founder approves
   verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
   requirements:
-  - docs/adr/0031-deployment-onshore-registry-package-mirror-runner-pull-based.md
+  - docs/adr/0041-deployment-onshore-registry-package-mirror-runner-pull-based.md
   - docs/adr/0006-postgresql-with-kysely-dbmate-and-kysely-codegen-forward-onl.md
-  - docs/adr/0007-managed-vs-self-managed-postgresql-decided-by-a-telecloud-te.md
+  - docs/adr/0039-managed-vs-self-managed-postgresql-decided-by-a-telecloud-te.md
   - docs/architecture/DEPENDENCY_REGISTER.md
   - docs/security/SUPPLY_CHAIN.md
 - id: T0-069
@@ -2548,7 +2545,7 @@ tasks:
   status: planned
   depends: []
   depends_note: 'Documentation task: it must merge before S-001, which depends on it.'
-  description: 'Documentation only. (1) S-001 becomes a two-arm spike (NestJS with Fastify against plain Fastify) with pass criteria, and checks whether nestjs-zod supports the current NestJS major. Its benchmark is relative, so it needs no hosting: both arms run in containers on one recorded reference machine, with the load generator in a separate container, a fixed seeded dataset reset before each run, a warm-up phase, 3 to 5 runs per arm and p95 and p99 latency reported; the thresholds come from docs/testing/TESTING_GUIDE.md and T0-069, and absolute capacity and cost per request wait for the hosting choice (S-002). (2) New ADRs, written as proposals for the founder to approve: the storefront is presentation-only and holds no business rules; one runtime language for product code (TypeScript on Node), with repository tooling in Python pinned by `.python-version`; no experimental framework features in production, where experimental means a feature its vendor marks experimental, unstable or preview, and the TypeScript decorator flags that ADR-0039 allows in apps/server are not counted; the storefront framework is ratified with stated criteria rather than because code exists. (3) ADR-0004 and ADR-0005 are accepted, so they are not edited: if the spike changes either decision, a successor ADR supersedes it (docs/adr/README.md, lifecycle step 4); if it confirms them, the spike result is recorded and they stand.'
+  description: 'Documentation only. (1) S-001 becomes a two-arm spike (NestJS with Fastify against plain Fastify) with pass criteria, and checks whether nestjs-zod supports the current NestJS major. Its benchmark is relative, so it needs no hosting: both arms run in containers on one recorded reference machine, with the load generator in a separate container, a fixed seeded dataset reset before each run, a warm-up phase, 3 to 5 runs per arm and p95 and p99 latency reported; the thresholds come from docs/testing/TESTING_GUIDE.md and T0-069, and absolute capacity and cost per request wait for the hosting choice (S-002). (2) New ADRs, written as proposals for the founder to approve: the storefront is presentation-only and holds no business rules; one runtime language for product code (TypeScript on Node), with repository tooling in Python pinned by `.python-version`; no experimental framework features in production, where experimental means a feature its vendor marks experimental, unstable or preview, and the TypeScript decorator flags that ADR-0033 allows in apps/server are not counted; the storefront framework is ratified with stated criteria rather than because code exists. (3) ADR-0004 and ADR-0005 are accepted, so they are not edited: if the spike changes either decision, a successor ADR supersedes it (docs/adr/README.md, lifecycle step 4); if it confirms them, the spike result is recorded and they stand.'
   acceptance: 'S-001 has two arms, pass criteria and the relative benchmark plan above; the three new ADRs are written as Proposed; no accepted ADR is edited; the founder approves the ADRs and the definitions of experimental and of the runtime-language scope'
   verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
   requirements:
@@ -2592,7 +2589,7 @@ tasks:
   description: 'Documentation only. Check the managed-PostgreSQL and object-lock claims of the tools named in T0-068 against the written hosting quotes (X-008), and state the switching cost; no commercial terms in the repository'
   acceptance: 'The hosting ADR states, for each claim, whether the quotes support it, with the source and date; the switching cost is stated; the founder approves'
   requirements:
-  - docs/adr/0007-managed-vs-self-managed-postgresql-decided-by-a-telecloud-te.md
+  - docs/adr/0039-managed-vs-self-managed-postgresql-decided-by-a-telecloud-te.md
   verification: 'Human: the founder checks each claim against the filed quotes and records the approval in docs/testing/VERIFICATION_LOG.md'
 - id: T0-073
   kind: task
@@ -2602,7 +2599,7 @@ tasks:
   depends:
   - T0-068
   depends_note: 'Documentation task: it must merge before T0-019, T0-025, which depend on it.'
-  description: Documentation only. (1) Define what "Accepted (spike gate)" binds, and use the status words consistently; (2) decide ADR-0007, ADR-0010, ADR-0031, ADR-0037 and ADR-0038 (with T0-068), or keep each Proposed with an explicit decision gate and the tasks it blocks; ADR-0007 (managed or self-managed PostgreSQL) stays Proposed with T0-087, the check against the hosting quotes, as its decision gate.
+  description: Documentation only. (1) Define what "Accepted (spike gate)" binds, and use the status words consistently; (2) decide ADR-0039, ADR-0040, ADR-0041, ADR-0042 and ADR-0043 (with T0-068), or keep each Proposed with an explicit decision gate and the tasks it blocks; ADR-0039 (managed or self-managed PostgreSQL) stays Proposed with T0-087, the check against the hosting quotes, as its decision gate.
   acceptance: No ADR is Proposed without a decision gate and its blocked tasks; check_adr_immutable passes; the founder approves
   verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
   requirements:

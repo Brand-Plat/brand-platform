@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Naming gates for the documentation set (ADR-0034). Run from the repository root:
+"""Naming gates for the documentation set (ADR-0030). Run from the repository root:
 
     python3 -I tools/check_naming.py
 
@@ -37,7 +37,7 @@ STORAGE_DOCS = (
     "docs/architecture/migration-ledger.md",
     "docs/architecture/CONSISTENCY_AND_SAGAS.md",
     "docs/architecture/NAMING_CONVENTIONS.md",
-    "docs/adr/0034-naming-conventions-camelcase-json-snake-case-database.md",
+    "docs/adr/0030-naming-conventions-camelcase-json-snake-case-database.md",
     "docs/adr/0014-",
     "docs/adr/0016-",
     "docs/adr/0026-",
@@ -176,7 +176,7 @@ def check_retired_spellings(root):
                 continue
             for tok in SNAKE_TOKEN.findall(line):
                 if tok in retired:
-                    errs.append(f"{rel}:{no}: `{tok}` is the retired spelling of `{retired[tok]}` (ADR-0034)")
+                    errs.append(f"{rel}:{no}: `{tok}` is the retired spelling of `{retired[tok]}` (ADR-0030)")
     return errs
 
 

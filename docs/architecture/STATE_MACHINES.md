@@ -85,7 +85,7 @@ Approval is required above the configured threshold and always for manual refund
 `REQUESTED → APPROVED → PICKUP_BOOKED → IN_TRANSIT → RECEIVED → INSPECTED → REFUND_PENDING → REFUNDED`; exits `REJECTED`, `EXPIRED`, `LOST`, `REFUND_DENIED`. Inspection grades A, B, C, D drive stock disposition. Exchange = return plus new order [A, depth B].
 
 ## 7. Fiscal document [0]
-`DRAFT → ISSUED → SUBMITTED → REGISTERED | REJECTED`; `REJECTED → (new document)`; `REGISTERED → CANCEL_REQUESTED → CANCELLED | CANCEL_REJECTED`. Credit notes and debit notes follow the exact same machine. Documents are immutable (no `CORRECTED` or `CREDIT_NOTE_ISSUED` states exist on the original); corrections are new documents with `relatedDocumentId` referencing the original (ADR-0042).
+`DRAFT → ISSUED → SUBMITTED → REGISTERED | REJECTED`; `REJECTED → (new document)`; `REGISTERED → CANCEL_REQUESTED → CANCELLED | CANCEL_REJECTED`. Credit notes and debit notes follow the exact same machine. Documents are immutable (no `CORRECTED` or `CREDIT_NOTE_ISSUED` states exist on the original); corrections are new documents with `relatedDocumentId` referencing the original (ADR-0036).
 
 ## 8. Delivery [0]
 `CREATED → HANDED_OVER → OUT_FOR_DELIVERY → DELIVERED`; side states `ATTEMPT_FAILED`, `RESCHEDULED`, `RETURNED_TO_SENDER`, `LOST`, `DAMAGED`. `DELIVERED` requires the delivery code (or a staff-approved override with reason).

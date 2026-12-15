@@ -4,7 +4,7 @@
 Three-tier product catalogue: model, colour (the customer-visible article), size (what stock attaches to). Brands, categories, size charts, origin, activation gate.
 
 ## Identifier model
-The three tiers have fixed contract names (ADR-0032): product = model (`productId`), variant = colour (`variantId`), offer = size (`offerId`). Ids are application-generated UUIDv7 (ADR-0015) and are owned by this module; no other module mints or reinterprets them. SKU, GTIN and slug are labels for people, URLs and scanners, never references. Price resolves from the variant and market; availability resolves from the offer.
+The three tiers have fixed contract names (ADR-0028): product = model (`productId`), variant = colour (`variantId`), offer = size (`offerId`). Ids are application-generated UUIDv7 (ADR-0012) and are owned by this module; no other module mints or reinterprets them. SKU, GTIN and slug are labels for people, URLs and scanners, never references. Price resolves from the variant and market; availability resolves from the offer.
 
 ## Source of knowledge and reference study
 Saleor (variants, attributes). Public fashion-retail practice: model/colour/size tiers, status taxonomy (docs/architecture/DATA_SCHEMA.md).

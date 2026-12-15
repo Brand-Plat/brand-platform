@@ -21,7 +21,7 @@ Requirement IDs are `CHK-NNN`. Stage tag shows when to implement. Acceptance cri
 | ID | Stage | Requirement | Acceptance |
 |---|---|---|---|
 | CHK-001 | [0] | Anonymous carts by random cookie id merge into the customer's cart on login. | Given an anonymous cart with a size and a logged-in cart with the same size, when merging, then quantity is summed up to the maximum. |
-| CHK-002 | [0] | Cart lines validate size existence and quantity limits (`CART_MAX_QTY_PER_LINE`, default 10, allowed range 1..20, hard DDL safety ceiling 20 per ADR-0043). | Given a maximum line quantity of 10, when quantity 11 is requested, then VALIDATION_FAILED. |
+| CHK-002 | [0] | Cart lines validate size existence and quantity limits (`CART_MAX_QTY_PER_LINE`, default 10, allowed range 1..20, hard DDL safety ceiling 20 per ADR-0037). | Given a maximum line quantity of 10, when quantity 11 is requested, then VALIDATION_FAILED. |
 | CHK-003 | [0] | Every cart change and checkout re-prices and revalidates; a changed total returns CART_PRICE_CHANGED with new totals. | Given a price change between cart view and checkout, when checkout runs, then the response includes the new totals and no order is created. |
 | CHK-004 | [0] | Checkout session snapshots lines, prices, VAT decomposition, delivery fee and totals; an order-review step precedes payment. | Given a session, when the customer edits the cart, then the session is superseded and a new review is required. |
 | CHK-005 | [0] | Placing an order is one transaction per CONSISTENCY_AND_SAGAS §1 with required idempotency key. | Given an idempotency key, when the same checkout request is submitted twice, then one order exists and the second call returns the first response. |

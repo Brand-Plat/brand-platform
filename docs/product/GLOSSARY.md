@@ -1,6 +1,6 @@
 # Glossary (ubiquitous language)
 
-Catalogue identity terms (Product, Variant, Offer and Availability): accepted under ADR-0032 on 2026-12-01. Other terms retain their existing status.
+Catalogue identity terms (Product, Variant, Offer and Availability): accepted under ADR-0028 on 2026-12-01. Other terms retain their existing status.
 
 Use these terms exactly in code, docs, UI copy and tests.
 
@@ -17,7 +17,7 @@ Use these terms exactly in code, docs, UI copy and tests.
 
 ## Terminology status model
 Every term in active documentation falls under one of four statuses:
-- **`canonical` (Accepted / Canonical)**: required current spelling and meaning in active specs, architecture, contracts, and UI copy (for example `Product`, `Variant`, `Offer` per ADR-0032, `Saved items`, `Checkout`).
+- **`canonical` (Accepted / Canonical)**: required current spelling and meaning in active specs, architecture, contracts, and UI copy (for example `Product`, `Variant`, `Offer` per ADR-0028, `Saved items`, `Checkout`).
 - **`alias` (Deprecated / Alias)**: recognized in older docs, physical table names, or research (`wishlist` as an alias for `Saved items`; `Product model`, `Colour (config)`, `Size (simple)` as legacy/table-tier aliases for `Product`, `Variant`, `Offer`), but not used for new active documentation.
 - **`historical` (Historical)**: allowed only inside explicitly historical or research material (archived records outside this repository).
 - **`forbidden` (Forbidden)**: prohibited as an active product capability or actor (marketplace sellers, seller portals, supplier APIs, competing offers, marketplace payouts, creator-submitted content, avatar/body-image AI, pay-later, cash on delivery, multi-market). Explicit negative statements (such as "no cash on delivery" or "no marketplace") remain allowed.
@@ -31,13 +31,13 @@ Ownership and seller vocabulary rules:
 ## Commerce
 | Term | Status | Meaning |
 |---|---|---|
-| Product (`productId`) | `canonical` | Contract and active documentation name for a style; holds brand, outline (article type), age group, gender audience, size chart (backed by physical table `catalogue.product_models`, ADR-0032) |
-| Variant (`variantId`) | `canonical` | Contract and active documentation name for a customer-visible colour with its own images and URL; holds season and origin; price attaches here (backed by physical table `catalogue.product_colours`, ADR-0032) |
-| Offer (`offerId`) | `canonical` | Contract and active documentation name for one purchasable size of one colour; stock, bag lines and order lines attach here. It is a storefront read-model of our own size row, **not** a marketplace seller offer: no seller, condition, channel or competing offers exist (ADR-0032; backed by physical table `catalogue.product_sizes`) |
-| Availability | `canonical` | Purchasable state of an Offer: `IN_STOCK`, `LOW`, or `OUT`; never raw stock counts (ADR-0032) |
-| Product model | `alias` | Legacy or physical-table term for `Product` (`productId`); use `Product` in active contracts and specs except when naming `catalogue.product_models` (ADR-0032) |
-| Colour (config) | `alias` | Earlier term for `Variant` (`variantId`); use `Variant` in active contracts and specs except when naming `catalogue.product_colours` (ADR-0032) |
-| Size (simple) | `alias` | Earlier term for `Offer` (`offerId`); use `Offer` in active contracts and specs except when naming `catalogue.product_sizes` (ADR-0032) |
+| Product (`productId`) | `canonical` | Contract and active documentation name for a style; holds brand, outline (article type), age group, gender audience, size chart (backed by physical table `catalogue.product_models`, ADR-0028) |
+| Variant (`variantId`) | `canonical` | Contract and active documentation name for a customer-visible colour with its own images and URL; holds season and origin; price attaches here (backed by physical table `catalogue.product_colours`, ADR-0028) |
+| Offer (`offerId`) | `canonical` | Contract and active documentation name for one purchasable size of one colour; stock, bag lines and order lines attach here. It is a storefront read-model of our own size row, **not** a marketplace seller offer: no seller, condition, channel or competing offers exist (ADR-0028; backed by physical table `catalogue.product_sizes`) |
+| Availability | `canonical` | Purchasable state of an Offer: `IN_STOCK`, `LOW`, or `OUT`; never raw stock counts (ADR-0028) |
+| Product model | `alias` | Legacy or physical-table term for `Product` (`productId`); use `Product` in active contracts and specs except when naming `catalogue.product_models` (ADR-0028) |
+| Colour (config) | `alias` | Earlier term for `Variant` (`variantId`); use `Variant` in active contracts and specs except when naming `catalogue.product_colours` (ADR-0028) |
+| Size (simple) | `alias` | Earlier term for `Offer` (`offerId`); use `Offer` in active contracts and specs except when naming `catalogue.product_sizes` (ADR-0028) |
 | Own brand | `canonical` | A brand owned by the company |
 | Origin | `canonical` | Country and class of manufacture used for the local-content report (`ethiopia_made`, `ethiopia_finished`, `imported`, `unknown`) |
 | Saved items | `canonical` | Customer-saved variants and boards owned by `saved-items` (`SAV-001..005`, `CAT-017`) |
@@ -124,10 +124,10 @@ Ownership and seller vocabulary rules:
 | Marketplace seller / third-party seller | `forbidden` | Third-party merchant listing or selling on the platform. Prohibited: we sell only our own bought-by-hand stock |
 | Seller portal / vendor portal | `forbidden` | Self-service portal for external sellers or suppliers. Prohibited |
 | Supplier API | `forbidden` | Automated external supplier integration API. Prohibited: purchases are logged manually |
-| Competing offers | `forbidden` | Multiple seller offers on one product or variant. Prohibited: `Offer` is our own-stock size read model only (ADR-0032) |
+| Competing offers | `forbidden` | Multiple seller offers on one product or variant. Prohibited: `Offer` is our own-stock size read model only (ADR-0028) |
 | Marketplace payouts / marketplace commissions | `forbidden` | Settlements or commissions paid to third-party sellers. Prohibited |
 | Creator-submitted content | `forbidden` | Direct content upload or tagging by creators. Prohibited: creator looks are admin-curated only |
 | Avatar / body-image AI | `forbidden` | AI-generated body or try-on avatars. Prohibited |
-| Cash on delivery (COD) | `forbidden` | Pay-on-delivery option. Prohibited: prepaid only (ADR-0027) |
+| Cash on delivery (COD) | `forbidden` | Pay-on-delivery option. Prohibited: prepaid only (ADR-0024) |
 | Pay-later / BNPL | `forbidden` | Deferred payment or buy-now-pay-later credit. Prohibited: prepaid only |
-| Multi-market / multi-currency | `forbidden` | Operating outside `ET-AA` or `ETB`. Prohibited: single market and single currency only (ADR-0028) |
+| Multi-market / multi-currency | `forbidden` | Operating outside `ET-AA` or `ETB`. Prohibited: single market and single currency only (ADR-0025) |

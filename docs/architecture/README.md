@@ -21,7 +21,7 @@ This index is **navigation-only** and does not define module boundaries, schemas
 | [MEDIA.md](MEDIA.md) | Current — canonical | Media upload, derivative processing, and storage rules |
 | [MIGRATIONS.md](MIGRATIONS.md) | Current — canonical | Expand/contract migration rules, Squawk linting, and ledger policy |
 | [MOBILE.md](MOBILE.md) | Current — canonical | Mobile architecture, joint Android/iOS release, and API headers |
-| [NAMING_CONVENTIONS.md](NAMING_CONVENTIONS.md) | Current — canonical | Identifier, JSON, SQL, and file naming rules (ADR-0034) |
+| [NAMING_CONVENTIONS.md](NAMING_CONVENTIONS.md) | Current — canonical | Identifier, JSON, SQL, and file naming rules (ADR-0030) |
 | [OBSERVABILITY.md](OBSERVABILITY.md) | Current — canonical | Structured logging, PII scrubbing, metrics, and tracing |
 | [PAYMENTS_AND_LEDGER.md](PAYMENTS_AND_LEDGER.md) | Current — canonical | Prepaid payment flows, double-entry ledger, and reconciliation |
 | [RELIABILITY_AND_DR.md](RELIABILITY_AND_DR.md) | Current — canonical | Availability targets, backups, failover, and disaster recovery |

@@ -50,7 +50,7 @@ Req: INV-001, INV-002
 - `scope`: a module (`inventory`), a package (`domain-et`, `db`, `contracts`), an app (`server`, `storefront`, `mobile`) or `repo`, `docs`, `deps`. Lowercase kebab-case.
 - `subject`: imperative, lowercase first letter, no trailing period, at most 72 characters in total on the first line.
 - `Task:` one task ID. `Req:` one or more requirement IDs, comma separated, required when the change touches `apps/server/src/modules/`.
-- Breaking a shipped contract is not a commit type: it needs an ADR and a new API version (ADR-0016), and the commit says `Breaking:` in its body.
+- Breaking a shipped contract is not a commit type: it needs an ADR and a new API version (ADR-0013), and the commit says `Breaking:` in its body.
 - A pull request carries the same title, trailers and the definition-of-done checklist (`.github/pull_request_template.md`). It also pastes the verification commands from the task and their output.
 - Agents add the attribution trailer the harness gives them; the checker ignores trailers it does not know.
 
@@ -72,9 +72,9 @@ Req: INV-001, INV-002
 | Artifact | Identity | Where it comes from |
 |---|---|---|
 | Server and web (Proposed) | `YYYY.MM.DD.N` calendar release plus the short git SHA, for example `2026.12.04.1+3f9c2ab`. `N` counts releases that day. | Git tag `release/<id>` created by the release job; the image tag is the same id. |
-| Mobile (Decided: ADR-0023; Proposed: numbering) | Semantic version `MAJOR.MINOR.PATCH` in the app config; build numbers are incremented by the build service. Minor or major only when native code, permissions or the minimum API version change. | Store release. The server's app-version gate (T0-036) holds the minimum supported version. |
+| Mobile (Decided: ADR-0020; Proposed: numbering) | Semantic version `MAJOR.MINOR.PATCH` in the app config; build numbers are incremented by the build service. Minor or major only when native code, permissions or the minimum API version change. | Store release. The server's app-version gate (T0-036) holds the minimum supported version. |
 | Packages inside the monorepo | Not versioned or published; they are workspace packages (`workspace:*`). | `pnpm-workspace.yaml` |
-| API | No URL versioning (ADR-0016). Breaking changes go through a media-type version and an ADR. | `packages/contracts` |
+| API | No URL versioning (ADR-0013). Breaking changes go through a media-type version and an ADR. | `packages/contracts` |
 
 `CHANGELOG.md` is generated from the squash commit subjects between two release tags, grouped by type, with task IDs linked. It is never edited by hand. A user-visible change that needs words for customers goes through the notification or policy documents, not the changelog.
 

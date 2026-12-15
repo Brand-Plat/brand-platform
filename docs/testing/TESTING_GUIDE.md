@@ -19,9 +19,9 @@ Spec → acceptance tests → implementation → verification. Tests derive from
 | Load | 3× stage peak: checkout, search, webhooks | k6 | A |
 | Failure injection | Provider outage, replica loss, Redis loss, power cut, slow carrier | scripted | A |
 | Restore drill | Point-in-time restore and application start | runbook | 0, monthly from A |
-| Security | Static analysis, dependency scan, secret scan, API scan, penetration test (docs/security/SECURITY_TESTING.md, ADR-0038) | Semgrep CE, OSV-Scanner, gitleaks, ZAP, external tester | A |
+| Security | Static analysis, dependency scan, secret scan, API scan, penetration test (docs/security/SECURITY_TESTING.md, ADR-0043) | Semgrep CE, OSV-Scanner, gitleaks, ZAP, external tester | A |
 | Accessibility | Automated checks plus manual review | Playwright axe | A |
-| Mutation testing | Prove tests catch bugs in ledger, pricing, refunds, fiscal, stock | StrykerJS with the Vitest runner (ADR-0036; T0-027 confirms) | A |
+| Mutation testing | Prove tests catch bugs in ledger, pricing, refunds, fiscal, stock | StrykerJS with the Vitest runner (ADR-0032; T0-027 confirms) | A |
 
 ## Test infrastructure
 Command contracts (`pnpm test:arch`, `test:contract`, `db:migrate`, `db:lint`, `db:codegen`, `generate:openapi`, `generate:errors`, `check:stages`, `check:trace`), the shared harness, fixtures, the CI job graph and the infrastructure needed by Stage C to E tests are specified in [TEST_INFRASTRUCTURE.md](TEST_INFRASTRUCTURE.md).

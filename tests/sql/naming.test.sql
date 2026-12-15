@@ -1,4 +1,4 @@
--- ADR-0034: every database identifier is lowercase snake_case.
+-- ADR-0030: every database identifier is lowercase snake_case.
 -- Covers schemas, tables, views, sequences, indexes, columns, constraints, functions, triggers and enum types.
 -- Pattern: lowercase words of letters and digits joined by single underscores, starting with a letter.
 DO $$
@@ -32,7 +32,7 @@ BEGIN
         AND t.typtype IN ('e','d') AND t.typname !~ pat
   ) x;
   IF bad IS NOT NULL THEN
-    RAISE EXCEPTION E'database identifiers that are not snake_case (ADR-0034):\n%', bad;
+    RAISE EXCEPTION E'database identifiers that are not snake_case (ADR-0030):\n%', bad;
   END IF;
   -- PostgreSQL silently truncates identifiers longer than 63 bytes; a truncated name is a different name.
   SELECT string_agg(c.relname, E'\n') INTO bad FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace

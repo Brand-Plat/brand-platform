@@ -1,6 +1,6 @@
 # Security testing
 
-Stage: `[0]` pipeline and baseline checks, `[A]` staging scans and penetration test before launch. Decision record: ADR-0038. Built by T0-025 (pipeline), T0-051 (threat-model review) and the pre-launch gates of SECURITY_COMPLIANCE.md section 10. Input: [THREAT_MODEL.md](THREAT_MODEL.md). Rows in the gate catalogue ([QUALITY_GATES.md](../testing/QUALITY_GATES.md)) are the single place that says when each check runs and whether it blocks.
+Stage: `[0]` pipeline and baseline checks, `[A]` staging scans and penetration test before launch. Decision record: ADR-0043. Built by T0-025 (pipeline), T0-051 (threat-model review) and the pre-launch gates of SECURITY_COMPLIANCE.md section 10. Input: [THREAT_MODEL.md](THREAT_MODEL.md). Rows in the gate catalogue ([QUALITY_GATES.md](../testing/QUALITY_GATES.md)) are the single place that says when each check runs and whether it blocks.
 
 Evidence labels: **Decided**, **Verified** (documentation read 2026-12-04; nothing here has been executed in this repository), **Proposed**.
 
@@ -13,8 +13,8 @@ Evidence labels: **Decided**, **Verified** (documentation read 2026-12-04; nothi
 | Check | Tool | Notes | Evidence |
 |---|---|---|---|
 | Security rules over source | Semgrep Community Edition, run with `--metrics=off` and rules from files in the repository (`tools/semgrep/`); no rule fetched from the registry at run time | The engine is LGPL-2.1. Semgrep's own rules are under the Semgrep Rules License v1.0 and are not vendored until their terms are read against our use; Stage 0 ships our own rules. Local rules send no metrics. | Verified |
-| Our own rules (minimum set) | SQL built by string concatenation or template literal outside migrations; `child_process` and `eval`; `fetch` of a URL that comes from a request; `redirect` to a request value; `Math.random` for tokens or codes; `console.*` in server code; JWT or token comparison with `==`; `any` cast of request bodies; raw `innerHTML` and `dangerouslySetInnerHTML`; missing `await` on a webhook handler (also caught by the strict ESLint zone, ADR-0035) | each rule has a passing and a failing fixture in `tests/fixtures/semgrep/` | Proposed |
-| Type-aware correctness | typescript-eslint strict zone and Biome (ADR-0035) | counts as SAST for money and state code | Decided |
+| Our own rules (minimum set) | SQL built by string concatenation or template literal outside migrations; `child_process` and `eval`; `fetch` of a URL that comes from a request; `redirect` to a request value; `Math.random` for tokens or codes; `console.*` in server code; JWT or token comparison with `==`; `any` cast of request bodies; raw `innerHTML` and `dangerouslySetInnerHTML`; missing `await` on a webhook handler (also caught by the strict ESLint zone, ADR-0031) | each rule has a passing and a failing fixture in `tests/fixtures/semgrep/` | Proposed |
+| Type-aware correctness | typescript-eslint strict zone and Biome (ADR-0031) | counts as SAST for money and state code | Decided |
 | Dependency vulnerabilities, licences, secrets | SUPPLY_CHAIN.md section 5 | | Proposed |
 | Infrastructure files | Semgrep or a linter over Compose, Caddy and workflow files for obvious mistakes (privileged containers, `latest` tags, secrets in environment blocks, `pull_request_target`) | tool for workflows chosen in T0-025 (candidate: actionlint for syntax plus Semgrep rules for policy) | Proposed |
 
@@ -23,7 +23,7 @@ Automated tests in the normal suite (Vitest, Testcontainers), named after the th
 
 1. **Webhook trust** (TM-001, TM-002, TM-003): forged signature, replay, duplicate, out-of-order, wrong amount, wrong currency, late success after expiry.
 2. **Authorisation matrix** (TM-006, TM-007): a generated test crosses every route in the OpenAPI document with each role fixture (anonymous, customer A, customer B, each staff role, warehouse device) and asserts the expected status (200 or 403/404). Routes absent from the expected-access table fail the test, so a new route cannot ship without an access decision.
-3. **Object-level access** (TM-006): customer B requests customer A's order, address, gift card, return and receipt by id; each returns 404 (ADR-0016 problem details).
+3. **Object-level access** (TM-006): customer B requests customer A's order, address, gift card, return and receipt by id; each returns 404 (ADR-0013 problem details).
 4. **Session and OTP** (TM-009, TM-010, TM-011): limits, expiry, attempt counts, new-device `LIMITED` session, CSRF token required on cookie sessions, session revocation takes effect on the next request.
 5. **Error and log hygiene** (TM-013, TM-014): planted phone, name, address and token strings never appear in logs, problem details or URLs; a forced 500 shows no stack.
 6. **Input handling** (TM-012, TM-017, TM-030): Ge'ez and mixed-script text round-trips unchanged; script payloads in reviews, names and addresses are stored as text and rendered encoded; SQL metacharacters in search and filters change nothing.
@@ -56,7 +56,7 @@ Set at Caddy for the storefront and back-office (HOSTING_AND_DEPLOYMENT.md "Edge
 | `Server` and framework banners | removed | |
 
 ## 6. Rate limits and WAF
-Caddy has weak built-in rate limiting (ADR-0019), so the primary control is **application-level limiting backed by Redis**, keyed by client type and endpoint class (SECURITY_COMPLIANCE.md section 4). Caddy provides request-size limits, timeouts and connection limits. A WAF module is evaluated only if abuse appears (HOSTING_AND_DEPLOYMENT.md); the trigger is recorded in ADR-0038.
+Caddy has weak built-in rate limiting (ADR-0016), so the primary control is **application-level limiting backed by Redis**, keyed by client type and endpoint class (SECURITY_COMPLIANCE.md section 4). Caddy provides request-size limits, timeouts and connection limits. A WAF module is evaluated only if abuse appears (HOSTING_AND_DEPLOYMENT.md); the trigger is recorded in ADR-0043.
 
 Limit classes (all values live in CONFIG_CATALOGUE.md as configuration, with the OTP values already catalogued; the other values below are **starting points from no measurement** and are tuned during load tests in T0-050 and Stage A):
 

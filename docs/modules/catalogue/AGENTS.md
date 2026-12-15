@@ -13,7 +13,7 @@ Read ../../STAGES.md first. Implement only requirements tagged with the current 
 
 ## Invariants
 - SKU and slug are never reused
-- Ids are UUIDv7 and are the only references; contract names are productId, variantId, offerId (ADR-0032)
+- Ids are UUIDv7 and are the only references; contract names are productId, variantId, offerId (ADR-0028)
 - Size rows are never deleted; retire instead
 - Public reads never include DRAFT, HIDDEN or RETIRED colours
 - No personal data in this module

@@ -78,7 +78,7 @@ flowchart TB
 | returns | return cases, inspections | return.received | A (depth B) |
 | ledger | accounts, journals, periods, exports | journal.posted | 0 |
 | invoicing | invoices, credit notes, fiscal queue | invoice.registered | 0 (stub), A |
-| creators | creators, looks, closet (follows moved to social, ADR-0033); [D] tiers, look-ranking rules, bulk imports | look.published | A (admin-curated) |
+| creators | creators, looks, closet (follows moved to social, ADR-0029); [D] tiers, look-ranking rules, bulk imports | look.published | A (admin-curated) |
 | attribution | touches, order attribution, commissions, statements, payouts | commission.accrued | A (touches), B (money) |
 | content | page blocks, policies, campaigns | content.published | A |
 | notifications | templates, delivery log, preferences | — | A |
@@ -99,9 +99,9 @@ flowchart TB
 `SearchIndex` [A] · `EventBus`/`JobQueue` [0] · `ObjectStore` [0] · `PaymentProvider` (capability flags) [0] · `FiscalAdapter` [0] · `NotificationProvider` [A] · `DeliveryAdapter` [0] · `MapSource` and `PlaceSearch` [A] · `Clock` and `Calendar` [0] · `KeyManager` [0] · `FeatureFlags`/`RemoteConfig` [0] · `AnalyticsSink` [A] · `IdentityVerification` [B, creators and staff only] · stable database hostname [0].
 
 ## Consistency and events [ALL]
-- Checkout is one database transaction orchestrated by the `checkout` module's `CheckoutOrderPlacementCoordinator` (`checkout/infra`) using an explicit caller-owned `TransactionContext` (`tx`) passed to participating module facades (`inventory`, `orders`, `identity`, `payments`, and `core` idempotency/outbox) without exposing tables or using ambient transaction state (ADR-0041): re-price, validate promotions, reserve stock conditionally (`WHERE available >= qty`), create the order in `pending_payment`, create the encrypted order-contact snapshot, create the payment intent, and write outbox events. Idempotency key required; external provider initiation runs strictly after commit.
+- Checkout is one database transaction orchestrated by the `checkout` module's `CheckoutOrderPlacementCoordinator` (`checkout/infra`) using an explicit caller-owned `TransactionContext` (`tx`) passed to participating module facades (`inventory`, `orders`, `identity`, `payments`, and `core` idempotency/outbox) without exposing tables or using ambient transaction state (ADR-0035): re-price, validate promotions, reserve stock conditionally (`WHERE available >= qty`), create the order in `pending_payment`, create the encrypted order-contact snapshot, create the payment intent, and write outbox events. Idempotency key required; external provider initiation runs strictly after commit.
 - Payment confirmation: verified twice (signed webhook or lookup, then provider verify call). Amount and currency must match. Late success after reservation expiry re-reserves or refunds automatically. An `unknown` payment state holds stock only up to `PAYMENT_UNKNOWN_HOLD_MAX_MINUTES` and per-customer limits.
-- Business change and event intent commit in the same transaction (`outbox`). A relay enqueues to the PostgreSQL job queue (ADR-0045). Consumers are idempotent (`inbox` dedupe). Reservation expiry is stored in the database; a sweeper reconciles, so Redis loss cannot leak stock.
+- Business change and event intent commit in the same transaction (`outbox`). A relay enqueues to the PostgreSQL job queue (ADR-0038). Consumers are idempotent (`inbox` dedupe). Reservation expiry is stored in the database; a sweeper reconciles, so Redis loss cannot leak stock.
 - Long flows (payment confirmation, refund, return) are persisted state machines, resumable after crashes.
 
 ## Data residency map [ALL]

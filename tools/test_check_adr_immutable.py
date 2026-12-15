@@ -54,6 +54,55 @@ class AdrImmutable(unittest.TestCase):
         self.assertIn("deleted or renamed", self.run_check().stdout)
 
 
+class FounderReset(unittest.TestCase):
+    """A change that appends a founder-approved reset entry may rewrite and delete accepted ADRs; nothing else may."""
+    ENTRY = "- **2026-12-15 — founder approves an ADR reset.** Renumbered.\n"
+
+    def setUp(self):
+        self.dir = pathlib.Path(tempfile.mkdtemp())
+        for a in (("init", "-q"), ("config", "user.email", "t@example.invalid"), ("config", "user.name", "t")):
+            subprocess.run(["git", *a], cwd=self.dir, check=True, capture_output=True)
+        self.write("docs/testing/VERIFICATION_LOG.md", "# Log\n\n")
+        self.write("docs/adr/0001-pick-a-queue.md", ADR.format(status="Accepted", decision="Use PostgreSQL."))
+        self.commit()
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def write(self, rel, text):
+        (self.dir / rel).parent.mkdir(parents=True, exist_ok=True)
+        (self.dir / rel).write_text(text, encoding="utf-8", newline="\n")
+
+    def commit(self):
+        for a in (("add", "-A"), ("commit", "-q", "-m", "x")):
+            subprocess.run(["git", *a], cwd=self.dir, check=True, capture_output=True)
+
+    def run_check(self):
+        return subprocess.run([sys.executable, "-I", str(TOOL), "--base", "HEAD~1"], cwd=self.dir, capture_output=True, text=True)
+
+    def test_rewrite_and_delete_pass_with_a_new_reset_entry(self):
+        self.write("docs/testing/VERIFICATION_LOG.md", "# Log\n\n" + self.ENTRY)
+        (self.dir / "docs/adr/0001-pick-a-queue.md").unlink()
+        self.write("docs/adr/0001-use-postgresql.md", ADR.format(status="Accepted", decision="Use PostgreSQL only."))
+        self.commit()
+        self.assertEqual(self.run_check().returncode, 0)
+
+    def test_an_old_reset_entry_does_not_open_a_later_change(self):
+        self.write("docs/testing/VERIFICATION_LOG.md", "# Log\n\n" + self.ENTRY)
+        self.commit()
+        self.write("docs/adr/0001-pick-a-queue.md", ADR.format(status="Accepted", decision="Use Redis."))
+        self.commit()
+        r = self.run_check()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("'## Decision' of an accepted ADR changed", r.stdout)
+
+    def test_an_entry_without_the_exact_wording_does_not_open_it(self):
+        self.write("docs/testing/VERIFICATION_LOG.md", "# Log\n\n- **2026-12-15 — founder approves a reset.**\n")
+        self.write("docs/adr/0001-pick-a-queue.md", ADR.format(status="Accepted", decision="Use Redis."))
+        self.commit()
+        self.assertEqual(self.run_check().returncode, 1)
+
+
 class HistoricalAppendOnly(unittest.TestCase):
     AUTH = ("| Pattern | Class |\n|---|---|\n| `docs/ops/incidents/postmortem-template.md` | template |\n"
             "| `docs/ops/incidents/*.md` | historical |\n| `docs/testing/VERIFICATION_LOG.md` | historical |\n")

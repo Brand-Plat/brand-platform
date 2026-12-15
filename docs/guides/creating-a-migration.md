@@ -31,7 +31,7 @@ This guide explains how to author safe, forward-only PostgreSQL migrations using
    - Start with an **expand** migration (additive nullable columns, new tables, `CREATE INDEX CONCURRENTLY` in a `transaction:false` file, `NOT VALID` constraints).
 2. **Use the required `dbmate` header and timeouts:**
    - Include `-- migrate:up`, `-- change: CHG-XXXX-<slug>`, `-- phase: expand|migrate|contract`, `-- stage: 0`, `-- requires:`, `-- risk: low|medium|high`, `SET lock_timeout = '5s';`, `SET statement_timeout = '60s';`, and an empty `-- migrate:down` marker.
-   - Use `snake_case` for all database tables and columns ([`docs/adr/0034-naming-conventions-camelcase-json-snake-case-database.md`](../adr/0034-naming-conventions-camelcase-json-snake-case-database.md)), `BIGINT` for santim money, `TIMESTAMPTZ` for UTC timestamps, and `UUID` (UUIDv7) for keys.
+   - Use `snake_case` for all database tables and columns ([`docs/adr/0030-naming-conventions-camelcase-json-snake-case-database.md`](../adr/0030-naming-conventions-camelcase-json-snake-case-database.md)), `BIGINT` for santim money, `TIMESTAMPTZ` for UTC timestamps, and `UUID` (UUIDv7) for keys.
    - Tag every new column with a `COMMENT` specifying `PII:<class>` or `PII:none` ([`docs/security/PRIVACY_AND_RETENTION.md`](../security/PRIVACY_AND_RETENTION.md)).
 3. **Update physical schema docs and module ownership:**
    - Keep [`docs/architecture/DATA_SCHEMA.md`](../architecture/DATA_SCHEMA.md) and the owning module's `AGENTS.md` / `SPEC.md` in sync.

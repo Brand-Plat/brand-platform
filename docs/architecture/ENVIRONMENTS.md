@@ -1,6 +1,6 @@
 # Environment specification
 
-Stage: `[0]` design, `[A]` staging and production built. Built by T0-014 (local stack), T0-015 (configuration), T0-028 (provider mocks), T0-029 (environment definitions), T0-013 and T0-050 (pipeline and rollback proof). Complements [HOSTING_AND_DEPLOYMENT.md](HOSTING_AND_DEPLOYMENT.md) (which states the environment list, data classes and delivery pipeline) and ADR-0031 (**Proposed**, so the onshore runner, registry and mirror below are a design until the ADR is accepted).
+Stage: `[0]` design, `[A]` staging and production built. Built by T0-014 (local stack), T0-015 (configuration), T0-028 (provider mocks), T0-029 (environment definitions), T0-013 and T0-050 (pipeline and rollback proof). Complements [HOSTING_AND_DEPLOYMENT.md](HOSTING_AND_DEPLOYMENT.md) (which states the environment list, data classes and delivery pipeline) and ADR-0041 (**Proposed**, so the onshore runner, registry and mirror below are a design until the ADR is accepted).
 
 Evidence labels: **Decided**, **Verified**, **Proposed** as defined in [ENGINEERING_WORKFLOW.md](../process/ENGINEERING_WORKFLOW.md).
 
@@ -9,11 +9,11 @@ Evidence labels: **Decided**, **Verified**, **Proposed** as defined in [ENGINEER
 |---|---|---|---|---|---|
 | Purpose | development | automated tests | review of one pull request | mirror of production topology, payment sandboxes, load and security scans | live shop |
 | Data | synthetic | synthetic | synthetic | synthetic | real, onshore only |
-| Where | the developer's or agent's machine | CI runner (onshore runner once ADR-0031 is accepted; GitHub-hosted runner until then, synthetic data only) | offshore allowed (ADR-0018) | onshore | onshore |
+| Where | the developer's or agent's machine | CI runner (onshore runner once ADR-0041 is accepted; GitHub-hosted runner until then, synthetic data only) | offshore allowed (ADR-0015) | onshore | onshore |
 | Lifetime | until deleted | one job | opened with the PR, destroyed on close or after 7 days | permanent | permanent |
 | Instances | Docker Compose: PostgreSQL, Redis, OpenBao (dev mode), object-store emulator, provider mocks, optional GlitchTip | Testcontainers: one PostgreSQL and one Redis per run (TEST_INFRASTRUCTURE.md section 2) | one stack per PR: server (HTTP and worker), storefront, PostgreSQL, Redis, provider mocks; smallest size | production topology at about half size (HOSTING_AND_DEPLOYMENT.md): server HTTP and worker, storefront, PostgreSQL primary and replica, Redis, OpenBao, Caddy, observability | full topology |
 | Domain | `localhost` | none | `pr-<number>.<PREVIEW_DOMAIN>` | `staging.<DOMAIN>` | `<DOMAIN>` |
-| OpenBao | dev-mode instance, throw-away | none; tests inject fakes | none; values come from the preview's generated configuration with synthetic secrets | **own instance**, own unseal keys and credentials | own instance, key custody per ADR-0011 |
+| OpenBao | dev-mode instance, throw-away | none; tests inject fakes | none; values come from the preview's generated configuration with synthetic secrets | **own instance**, own unseal keys and credentials | own instance, key custody per ADR-0008 |
 | Providers | mocks only | mocks and recorded fixtures | mocks only | sandboxes: Chapa sandbox, SMS gateway test mode, fiscal sandbox or stub | live |
 | Who may deploy | anyone | CI | CI, automatically, on pull request open and update | the deploy agent, automatically, on every merge to `main` | the founder only, by promoting an image digest that is already running in staging |
 
@@ -26,7 +26,7 @@ Evidence labels: **Decided**, **Verified**, **Proposed** as defined in [ENGINEER
 - `.env.example` lists every variable with a placeholder value and a comment saying which environments set it. A test compares the example with the Zod schema in both directions (no variable in one and not the other). Real values never appear in the repository (SECURITY_COMPLIANCE.md section 5).
 - Feature flags and remote configuration (T0-036, CONFIG_CATALOGUE.md) differ per environment through data, not through code branches on `APP_ENV`.
 
-## 3. Secrets in OpenBao (Decided: ADR-0011; Proposed: path layout)
+## 3. Secrets in OpenBao (Decided: ADR-0008; Proposed: path layout)
 Each environment that has an OpenBao instance uses the same layout. The environment name stays in the path so a mistaken cross-environment configuration is visible in review and in the audit device.
 
 | Path (KV v2 mount `kv`) | Contents | Read by |
@@ -41,7 +41,7 @@ Each environment that has an OpenBao instance uses the same layout. The environm
 | `kv/<env>/auth/session-signing` | session signing key, rotated with overlap | server |
 | `kv/<env>/auth/otp-hmac` | key for OTP storage | server |
 | `kv/<env>/auth/gift-card-pepper` | pepper for hashed gift-card codes | server |
-| `transit/<env>/` keys: `identity-master`, `backups`, `analytics-pseudonym` | encryption keys; per-customer data keys are derived and wrapped by `identity-master` (ADR-0012, S-008) | server (encrypt and decrypt only); never exported |
+| `transit/<env>/` keys: `identity-master`, `backups`, `analytics-pseudonym` | encryption keys; per-customer data keys are derived and wrapped by `identity-master` (ADR-0009, S-008) | server (encrypt and decrypt only); never exported |
 | `kv/<env>/ops/…` | observability, error reporter, mirror and registry credentials | deploy agent, observability stack |
 
 Rules: each service authenticates with its own OpenBao identity and a policy that grants read on exactly its paths (Proposed: AppRole or equivalent, chosen in S-008). The CI runner and previews hold no production or staging credential and no path to either OpenBao. The audit device is on in staging and production. Secret rotation procedure, unseal and custody drill are runbooks (HOSTING_AND_DEPLOYMENT.md, SECURITY_COMPLIANCE.md section 10).
@@ -83,5 +83,5 @@ Node.js 22 reaches end of life on 2027-04-30 and is already in maintenance (Veri
 ## 8. Open items
 - Q-015 (Node.js line); `<PREVIEW_DOMAIN>`, `<DOMAIN>` (PLACEHOLDERS.md).
 - Where previews run (offshore host not chosen) and which mobile build service is used (S-009).
-- The onshore runner, registry and mirror do not exist until ADR-0031 is accepted and X-008 quotes are in; until then CI runs on GitHub-hosted runners with synthetic data only, and no image is deployed anywhere.
+- The onshore runner, registry and mirror do not exist until ADR-0041 is accepted and X-008 quotes are in; until then CI runs on GitHub-hosted runners with synthetic data only, and no image is deployed anywhere.
 - AppRole versus another OpenBao auth method per service: S-008.

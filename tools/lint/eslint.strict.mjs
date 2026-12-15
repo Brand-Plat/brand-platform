@@ -1,4 +1,4 @@
-// ESLint flat-config fragment for ADR-0035: type-aware rules on money and state code only.
+// ESLint flat-config fragment for ADR-0031: type-aware rules on money and state code only.
 // Biome does formatting, import order, general lint and naming; this file does none of that.
 // Usage: spread the default export of this file into the array exported by the root eslint.config.mjs.
 // Requires: eslint, typescript-eslint. Written from documentation; T0-010 runs it against failing fixtures and fixes the globs.

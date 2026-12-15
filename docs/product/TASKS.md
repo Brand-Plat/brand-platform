@@ -23,17 +23,17 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-016 | task | Placeholder check for release builds | planned | T0-010, T0-027 | — |
 | T0-017 | task | Import the new storefront into `apps/storefront` in three ordered pull requests, none mixed with feature work | planned | T0-010, T0-012, T0-027 | docs/architecture/NAMING_CONVENTIONS.md |
 | T0-018 | task | Engineering workflow tooling | planned | T0-010 | — |
-| T0-019 | task | Supply-chain checks in CI (ADR-0037) | planned | T0-010, T0-012, T0-068, T0-073, T0-027 | — |
+| T0-019 | task | Supply-chain checks in CI (ADR-0042) | planned | T0-010, T0-012, T0-068, T0-073, T0-027 | — |
 | T0-020 | task | `packages/domain-et` | planned | T0-010, T0-027, T0-091 | — |
 | T0-021 | task | `packages/errors` | planned | T0-010, T0-027 | — |
 | T0-022 | task | `packages/contracts` | planned | S-001, T0-010, T0-027 | — |
 | T0-023 | task | `packages/db` | planned | S-005, T0-065, T0-010, T0-064 | — |
 | T0-024 | task | `packages/telemetry` | planned | T0-010, T0-027 | docs/architecture/OBSERVABILITY.md#logging-rules, docs/security/SECURITY_COMPLIANCE.md#6-logging-analytics-error-reports |
-| T0-025 | task | Security-testing pipeline (ADR-0038) | planned | T0-012, T0-068, T0-073, T0-027 | — |
+| T0-025 | task | Security-testing pipeline (ADR-0043) | planned | T0-012, T0-068, T0-073, T0-027 | — |
 | T0-026 | task | Gate catalogue in CI: run `python3 -I tools/check_gates.py` as a pull-request gate | planned | — | — |
-| T0-027 | task | Test stack (ADR-0036) | planned | T0-010 | — |
+| T0-027 | task | Test stack (ADR-0032) | planned | T0-010 | — |
 | T0-028 | task | Provider mock framework and SMS mock | planned | T0-014, T0-030, T0-027 | docs/architecture/ENVIRONMENTS.md#6-local-provider-mocks-t0-028 |
-| T0-029 | task | Environment definitions as code | planned | T0-015, T0-013, S-002, T0-068, T0-027 | docs/architecture/ENVIRONMENTS.md#2-runtime-configuration, docs/architecture/ENVIRONMENTS.md#3-secrets-in-openbao-decided-adr-0011-proposed-path-layout, docs/architecture/ENVIRONMENTS.md#4-seed-data, docs/architecture/ENVIRONMENTS.md#5-promotion-pull-request-to-production |
+| T0-029 | task | Environment definitions as code | planned | T0-015, T0-013, S-002, T0-068, T0-027 | docs/architecture/ENVIRONMENTS.md#2-runtime-configuration, docs/architecture/ENVIRONMENTS.md#3-secrets-in-openbao-decided-adr-0008-proposed-path-layout, docs/architecture/ENVIRONMENTS.md#4-seed-data, docs/architecture/ENVIRONMENTS.md#5-promotion-pull-request-to-production |
 | T0-030 | task | `apps/server` NestJS + Fastify bootstrap with HTTP and worker entrypoints | planned | S-001, T0-011, T0-015, T0-021, T0-022, T0-024, T0-027 | docs/architecture/ARCHITECTURE.md#modules-names-are-final-tags-show-first-stage, docs/architecture/ARCHITECTURE.md#seams-interfaces-that-must-exist-from-the-stage-shown |
 | T0-031 | task | Global validation filter → 422 problem+json with `traceId` | planned | T0-021, T0-022, T0-030, T0-027 | docs/api/API_GUIDELINES.md#problem-details-shape |
 | T0-032 | task | Idempotency middleware (header, store, replay response) | planned | T0-023, T0-030, T0-027 | docs/architecture/CONSISTENCY_AND_SAGAS.md#9-idempotency-store, CHK-005 |
@@ -55,7 +55,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-048 | task | Refund path with approval and ledger reversal and credit note | planned | T0-045, T0-046, T0-035, T0-072, T0-027, T0-089, T0-090 | PAY-007, LED-003 (refund posting), FIS-004 (credit note) |
 | T0-049 | task | Wire storefront screens of this slice to the real API; fill missing states | planned | T0-001, T0-069, T0-027, T0-080, T0-042, T0-043 | docs/STAGES.md#stage-definitions, CAT-002, CAT-015, CHK-001..004 |
 | T0-050 | task | End-to-end test, failure-injection run, restore drill, deploy and rollback proven | planned | T0-080, T0-041, T0-042, T0-043, T0-044, T0-045, T0-046, T0-047, T0-048, T0-049, T0-012, T0-014, T0-027, T0-029, T0-034, T0-019, T0-025, T0-068, T0-069, T0-075, T0-077, T0-079, T0-002, T0-003, T0-004, T0-036, T0-051, S-004, S-007, S-009, T0-016, T0-018, T0-026, T0-038, T0-056, T0-058, T0-060, T0-061, T0-074, T0-076, T0-085, T0-087, T0-088, T0-092 | docs/STAGES.md#stage-definitions, docs/architecture/CONSISTENCY_AND_SAGAS.md#10-failure-matrix-to-test-s-003-s-006-t0-050, docs/architecture/RELIABILITY_AND_DR.md#drills |
-| T0-051 | task | Threat-model review and ASVS checklist (ADR-0038) | planned | T0-025 | — |
+| T0-051 | task | Threat-model review and ASVS checklist (ADR-0043) | planned | T0-025 | — |
 | T0-052 | task | Documentation governance housekeeping (old prototype) | retired | T0-003, T0-018 | — |
 | T0-053 | task | Newsletter sign-up for more than one instance | retired | T0-023, T0-025 | — |
 | T0-054 | task | Board pages fetch their products by id instead of scanning the catalogue | retired | T0-027 | — |
@@ -69,19 +69,19 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-062 | task | The command guard refuses read-only git configuration reads | done | — | — |
 | T0-063 | task | Bring gate `G-040` up to date | retired | T0-012, T0-027 | — |
 | T0-064 | task | Make the reservation, checkout and order specs implementable | planned | — | docs/architecture/CONSISTENCY_AND_SAGAS.md, docs/architecture/STATE_MACHINES.md, docs/architecture/DATA_SCHEMA.md, docs/architecture/sql/stage0_integrity.sql |
-| T0-065 | task | Keep checkout independent of the key manager and design erasure end to end | planned | — | docs/adr/0011-secrets-and-key-custody-in-openbao-onshore.md, docs/adr/0041-checkout-transaction-coordinator-and-caller-owned-transaction.md, docs/security/PRIVACY_AND_RETENTION.md, docs/architecture/IDENTITY_AND_SESSIONS.md |
+| T0-065 | task | Keep checkout independent of the key manager and design erasure end to end | planned | — | docs/adr/0008-secrets-and-key-custody-in-openbao-onshore.md, docs/adr/0035-checkout-transaction-coordinator-and-caller-owned-transaction.md, docs/security/PRIVACY_AND_RETENTION.md, docs/architecture/IDENTITY_AND_SESSIONS.md |
 | T0-066 | task | Accountant brief and provisional finance rules | planned | — | docs/architecture/PAYMENTS_AND_LEDGER.md, docs/ethiopia/TAX_VAT.md, docs/ethiopia/LEDGER_ET.md |
 | T0-067 | task | Bring the Ethiopian legal baseline up to date with the primary texts | planned | — | docs/ethiopia/COMPLIANCE_REGISTER.md, docs/ethiopia/E_INVOICING.md, docs/ethiopia/CONSUMER_PROTECTION_ET.md, docs/ethiopia/DATA_PROTECTION_ET.md |
-| T0-068 | task | Choose mature tools for deploy, backup, pooling and scanning instead of building them | planned | — | docs/adr/0031-deployment-onshore-registry-package-mirror-runner-pull-based.md, docs/adr/0006-postgresql-with-kysely-dbmate-and-kysely-codegen-forward-onl.md, docs/adr/0007-managed-vs-self-managed-postgresql-decided-by-a-telecloud-te.md, docs/architecture/DEPENDENCY_REGISTER.md, docs/security/SUPPLY_CHAIN.md |
+| T0-068 | task | Choose mature tools for deploy, backup, pooling and scanning instead of building them | planned | — | docs/adr/0041-deployment-onshore-registry-package-mirror-runner-pull-based.md, docs/adr/0006-postgresql-with-kysely-dbmate-and-kysely-codegen-forward-onl.md, docs/adr/0039-managed-vs-self-managed-postgresql-decided-by-a-telecloud-te.md, docs/architecture/DEPENDENCY_REGISTER.md, docs/security/SUPPLY_CHAIN.md |
 | T0-069 | task | Network, caching and latency documentation for the checkout, payment, refund and erasure lifecycles | planned | — | docs/architecture/ARCHITECTURE.md, docs/architecture/SCALING.md, docs/security/PRIVACY_AND_RETENTION.md |
 | T0-070 | task | Make the server-stack spike decide, and fix the storefront and runtime rules | planned | — | docs/adr/0004-nestjs-with-the-fastify-adapter-domain-code-framework-free.md, docs/adr/0005-zod-v4-as-contract-source-openapi-generated-nestjs-zod-v5-br.md |
 | T0-071 | task | Customer sign-in safety: recycled numbers, OTP abuse and session rules | planned | — | docs/architecture/IDENTITY_AND_SESSIONS.md, docs/security/THREAT_MODEL.md |
 | T0-072 | task | Operating rules for a one-person company | planned | — | docs/ops/service-ownership.md, docs/architecture/ROLE_PERMISSION_MATRIX.md, docs/architecture/sql/seed_roles_permissions.sql |
 | T0-073 | task | Settle the ADR lifecycle and the open infrastructure ADRs | planned | T0-068 | docs/adr/README.md |
 | T0-074 | task | Mutation testing | planned | T0-012, T0-027 | docs/testing/test-quality-rules.md#the-ratchet |
-| T0-075 | task | SBOM and image signing (ADR-0037) | planned | T0-019, S-008, T0-014, T0-029 | docs/adr/0037-software-supply-chain-pinning-age-gate-renovate-osv-syft-cosign.md |
+| T0-075 | task | SBOM and image signing (ADR-0042) | planned | T0-019, S-008, T0-014, T0-029 | docs/adr/0042-software-supply-chain-pinning-age-gate-renovate-osv-syft-cosign.md |
 | T0-076 | task | Apply the accountant's rounding rule to `packages/domain-et` | planned | T0-020, X-010, T0-010, T0-027 | docs/ethiopia/MONEY_AND_ROUNDING.md |
-| T0-077 | task | OWASP ZAP API scan against staging (ADR-0038) | planned | T0-025, T0-029 | docs/security/SECURITY_TESTING.md#4-dynamic-scanning-dast |
+| T0-077 | task | OWASP ZAP API scan against staging (ADR-0043) | planned | T0-025, T0-029 | docs/security/SECURITY_TESTING.md#4-dynamic-scanning-dast |
 | T0-078 | task | Payment provider mock | planned | T0-028, S-003, T0-027 | docs/architecture/ENVIRONMENTS.md#6-local-provider-mocks-t0-028 |
 | T0-079 | task | Pricing minimal | planned | T0-040, T0-027, T0-020 | PRC-001..004 |
 | T0-080 | task | Catalogue public reads | planned | T0-040, T0-079, T0-027 | CAT-002, CAT-012, CAT-015, CAT-016 |
@@ -91,10 +91,10 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-084 | task | Back-office fiscal documents and journal | retired | T0-081, T0-045, T0-046 | BO-021, BO-022 |
 | T0-085 | task | Agent guard follows the shell working folder | planned | — | docs/process/AGENT_OPERATING_MANUAL.md#enforcement |
 | T0-086 | task | Order and payment-intent creation facades that join the checkout transaction | planned | T0-023, T0-027, T0-030, T0-064 | CHK-005, docs/architecture/CONSISTENCY_AND_SAGAS.md |
-| T0-087 | task | Check the managed-database and object-lock claims against the hosting quotes | planned | T0-068, X-008 | docs/adr/0007-managed-vs-self-managed-postgresql-decided-by-a-telecloud-te.md |
-| T0-088 | task | Check the storefront ADRs against the imported storefront | planned | T0-001 | docs/adr/0034-naming-conventions-camelcase-json-snake-case-database.md, docs/adr/0035-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md, docs/adr/0036-test-strategy-vitest-playwright-maestro-fast-check-stryker.md, docs/adr/0044-storefront-images-self-hosted-through-next-image-no-offshore-image-service.md |
+| T0-087 | task | Check the managed-database and object-lock claims against the hosting quotes | planned | T0-068, X-008 | docs/adr/0039-managed-vs-self-managed-postgresql-decided-by-a-telecloud-te.md |
+| T0-088 | task | Check the storefront image ADR against the imported storefront | planned | T0-001 | docs/adr/0044-storefront-images-self-hosted-through-next-image-no-offshore-image-service.md |
 | T0-089 | task | Make the payment, webhook and refund specs implementable | planned | — | docs/architecture/PAYMENTS_AND_LEDGER.md, docs/modules/payments/SPEC.md, docs/architecture/sql/stage0_integrity.sql, docs/architecture/DATA_SCHEMA.md |
-| T0-090 | task | Make the ledger and fiscal specs implementable | planned | T0-066, T0-067, T0-091 | docs/architecture/PAYMENTS_AND_LEDGER.md, docs/ethiopia/MONEY_AND_ROUNDING.md, docs/adr/0042-fiscal-immutable-corrections-and-credit-note-states.md, docs/architecture/sql/stage0_integrity.sql, docs/architecture/DATA_SCHEMA.md |
+| T0-090 | task | Make the ledger and fiscal specs implementable | planned | T0-066, T0-067, T0-091 | docs/architecture/PAYMENTS_AND_LEDGER.md, docs/ethiopia/MONEY_AND_ROUNDING.md, docs/adr/0036-fiscal-immutable-corrections-and-credit-note-states.md, docs/architecture/sql/stage0_integrity.sql, docs/architecture/DATA_SCHEMA.md |
 | T0-091 | task | Make the allocation and proration rule safe for every amount | planned | — | docs/ethiopia/MONEY_AND_ROUNDING.md |
 | T0-092 | task | Staff command-line tool for the Stage 0 slice | planned | T0-010, T0-027, T0-034, T0-035, T0-040, T0-041, T0-043, T0-044, T0-046, T0-047, T0-048, T0-079 | docs/architecture/ROLE_PERMISSION_MATRIX.md, docs/architecture/IDENTITY_AND_SESSIONS.md |
 | S-001 | spike | NestJS + Fastify + nestjs-zod v5 + Zod v4 → OpenAPI 3.1 → client | planned | T0-070 | — |
@@ -102,7 +102,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | S-003 | spike | Chapa sandbox | planned | — | — |
 | S-004 | spike | Maps pilot | planned | X-012 | — |
 | S-005 | spike | Squawk + dbmate | planned | — | — |
-| S-006 | spike | PostgreSQL job queue: choose the library and test it | planned | — | docs/adr/0045-background-jobs-on-a-postgresql-queue-redis-only-on-measured-need.md |
+| S-006 | spike | PostgreSQL job queue: choose the library and test it | planned | — | docs/adr/0038-background-jobs-on-a-transactional-outbox-and-a-postgresql-queue.md |
 | S-007 | spike | Caddy | planned | — | — |
 | S-008 | spike | OpenBao | planned | — | — |
 | S-009 | spike | Expo + pnpm monorepo | planned | — | — |

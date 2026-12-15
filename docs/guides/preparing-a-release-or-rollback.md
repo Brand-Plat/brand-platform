@@ -33,7 +33,7 @@ This guide explains how to prepare a release candidate, verify release-mode gate
    - Confirm staging ran the exact candidate digest with synthetic data and passed smoke checks.
 2. **Tag and build the release:**
    - Server/web releases use `YYYY.MM.DD.N+<short-sha>` with tag `release/<id>` (`T0-018` generates `CHANGELOG.md` from squash commits).
-   - Mobile releases follow [`docs/adr/0040-joint-mobile-release-versioning-and-platform-headers.md`](../adr/0040-joint-mobile-release-versioning-and-platform-headers.md) (joint Android/iOS release, `APP_MIN_VERSION_ANDROID` / `APP_MIN_VERSION_IOS`).
+   - Mobile releases follow [`docs/adr/0034-joint-mobile-release-versioning-and-platform-headers.md`](../adr/0034-joint-mobile-release-versioning-and-platform-headers.md) (joint Android/iOS release, `APP_MIN_VERSION_ANDROID` / `APP_MIN_VERSION_IOS`).
 3. **Execute the deploy runbook sequence:**
    - Follow [`docs/ops/runbooks/deploy-and-rollback.md`](../ops/runbooks/deploy-and-rollback.md): announce release window → record database WAL restore point → apply migrations (`pnpm db:migrate` — **Stage 0 target `T0-023`**) → canary deploy one server instance and observe 10 minutes → shift traffic 10% / 50% / 100% → deploy workers last so in-flight jobs drain gracefully → record release log.
 

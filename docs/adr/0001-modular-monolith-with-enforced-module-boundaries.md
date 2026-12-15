@@ -12,7 +12,7 @@ RFC/Issue: None
 One person plus agents operate this. Microservices would multiply stateful systems and failure modes before any load justifies them.
 
 ## Decision
-One deployable NestJS application with two entrypoints (HTTP, worker). Modules under src/modules/<name>/{domain,infra,http}. Separate PostgreSQL schema per module. Cross-module access only via a module facade (index.ts) or events. Boundaries enforced by architecture tests in CI.
+One deployable NestJS application with two entrypoints (HTTP, worker). Modules under apps/server/src/modules/<name>/{domain,infra,http}. Separate PostgreSQL schema per module. Cross-module access only via a module facade (index.ts) or events. Boundaries enforced by architecture tests in CI.
 
 ## Consequences
 Extraction later (search indexer, media, notifications, ledger) becomes a deployment change, not a rewrite. Requires discipline: boundary violations fail CI.

@@ -17,7 +17,7 @@ Requirement ID format: `<MODULE>-<NNN>` (for example `INV-010`). Every requireme
 
 Canonical modules: `analytics-events`, `attribution`, `catalogue`, `checkout`, `config`, `content`, `creators`, `delivery`, `fit`, `identity`, `inventory`, `invoicing`, `ledger`, `media`, `notifications`, `orders`, `payments`, `permissions`, `pricing`, `promotions`, `purchasing`, `receiving-qc`, `recommendations`, `returns`, `reviews`, `risk`, `saved-items`, `search`, `social`, `stored-value`, `support`, `warehouse`.
 
-Stage C modules written with the Stage C to E documentation set (ADR-0033): `reviews`, `saved-items`, `social`, `fit`, `recommendations`. Their requirements and the Stage C to E requirements added to existing modules have test plans in each module's `TESTS.md` and tasks in `docs/product/tasks.yaml` (stages C to E).
+Stage C modules written with the Stage C to E documentation set (ADR-0029): `reviews`, `saved-items`, `social`, `fit`, `recommendations`. Their requirements and the Stage C to E requirements added to existing modules have test plans in each module's `TESTS.md` and tasks in `docs/product/tasks.yaml` (stages C to E).
 
 Requirement ID prefixes: `CAT`, `PRC`, `INV`, `CHK`, `PAY`, `ORD`, `LED`, `FIS`, `DEL`, `RET`, `IDN` (with `PRV` and `SEC` business-rule prefixes associated with `identity`), `PRM` (`permissions`), `CFG`, `MED`, `PUR`, `QC` (`receiving-qc`), `CRT`, `ATT`, `CNT`, `NTF`, `SRC`, `SUP`, `RSK`, `WHS`, `PRO` (`promotions`), `SVL` (`stored-value`), `ANL` (`analytics-events`), `REV`, `SAV`, `SOC`, `FIT`, `RCM`.
 

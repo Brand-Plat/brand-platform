@@ -13,14 +13,14 @@ Repository-local documentation and planning utilities.
 | `check_contracts.py` | Checks every API contract file against API_SURFACE: routes, operation ids, camelCase path parameters and fields, permissions, idempotency. |
 | `check_events.py` | Checks that every published event has a schema in EVENT_SCHEMAS and that payload fields are camelCase. |
 | `check_roles.py` | Checks the role and permission matrix against the seed SQL. |
-| `check_naming.py` | Enforces ADR-0034: camelCase contract and event fields, no retired snake_case spellings, kebab-case documentation file names. |
+| `check_naming.py` | Enforces ADR-0030: camelCase contract and event fields, no retired snake_case spellings, kebab-case documentation file names. |
 | `test_naming.py` | Tests the naming gates with positive and negative fixtures. |
 | `check_commit.py` | Commit and pull-request format gate ("no ID, no change"): subject format, `Task:` and `Req:` trailers, task IDs that exist, branch name. Used by `.githooks/commit-msg` and CI; tests are `test_check_commit.py`. |
 | `check-hygiene.mjs` | Hygiene gate with no dependencies: task-ID `TODO` markers, commented-out code, suppression comments, undeclared imports, exact dependency versions, the dependency register, runtime-pin drift; tests are `tests/hygiene/check-hygiene.test.mjs`. |
-| `check-tsconfig.mjs` | Checks that every workspace `tsconfig` reaches `packages/config-ts/base.json` and does not weaken the required flag set (ADR-0039); tests are `tests/tsconfig/check-tsconfig.test.mjs`. |
+| `check-tsconfig.mjs` | Checks that every workspace `tsconfig` reaches `packages/config-ts/base.json` and does not weaken the required flag set (ADR-0033); tests are `tests/tsconfig/check-tsconfig.test.mjs`. |
 | `check_gates.py` | Validates `docs/testing/quality-gates.yaml` (fields, task owners, commands, test-infrastructure coverage) and generates `docs/testing/QUALITY_GATES.md` with `--write`; tests are `test_check_gates.py`. |
 | `.githooks/` | Plain-script git hooks (`commit-msg`, `pre-commit`, `pre-push`), enabled with `git config core.hooksPath .githooks`; tests are `tests/hooks/hooks.test.mjs`. |
-| `lint-names.mjs` | Checks source file, folder and migration names against ADR-0034; its tests are `tests/naming/lint-names.test.mjs`. The Biome, ESLint and Spectral rule sets are in `tools/lint/`. |
+| `lint-names.mjs` | Checks source file, folder and migration names against ADR-0030; its tests are `tests/naming/lint-names.test.mjs`. The Biome, ESLint and Spectral rule sets are in `tools/lint/`. |
 
 Run them from the repository root after installing the pinned checker dependency:
 

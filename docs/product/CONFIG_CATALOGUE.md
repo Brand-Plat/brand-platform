@@ -6,7 +6,7 @@ Every business-tunable setting, with default, owner and status (the status words
 |---|---|---|---|---|---|---|
 | CHECKOUT_RESERVATION_TTL_MINUTES | int | 15 | 0 | Product | PROPOSED |  |
 | PAYMENT_UNKNOWN_HOLD_MAX_MINUTES | int | 60 | 0 | Product | PROPOSED | Per-customer hold limit also applies |
-| CART_MAX_QTY_PER_LINE | int | 10 | 0 | Product | PROPOSED | Allowed config range 1..20; hard DDL safety ceiling 20 (ADR-0043) |
+| CART_MAX_QTY_PER_LINE | int | 10 | 0 | Product | PROPOSED | Allowed config range 1..20; hard DDL safety ceiling 20 (ADR-0037) |
 | CHECKOUT_NEW_ACCOUNT_MAX_MINOR | int (santim) | 1,500,000 (ETB 15,000) | A | Risk | PROPOSED |  |
 | PRICE_MUST_BE_WHOLE_BIRR | bool | true | 0 | Finance | PROPOSED |  |
 | PRICE_COMPARE_AT_MIN_DAYS | int | 14 | A | Product | PROPOSED |  |
@@ -102,6 +102,6 @@ Every business-tunable setting, with default, owner and status (the status words
 | stored_value.enabled | false | B | Gift cards and store credit |
 | creators.commissions | false | B | Commission accrual and payouts |
 | search.engine_opensearch | false | C | Use OpenSearch implementation |
-| mobile.enabled | false | B | Mobile API features for Android and iOS (ADR-0040; supersedes mobile.android_enabled) |
+| mobile.enabled | false | B | Mobile API features for Android and iOS (ADR-0034; supersedes mobile.android_enabled) |
 | campaign.protect_checkout | false | A | Disable heavy features during campaigns |
 Flags for a later stage cannot be switched on while the current stage is earlier (CFG-001).

@@ -3,10 +3,10 @@
 Base: Zalando's published RESTful API and event guidelines (adopted deliberately; they are public). Reference projects inform domain behaviour, not API style. Contracts live in `packages/contracts` (Zod v4); OpenAPI 3.1 is generated, committed and linted with Spectral in CI.
 
 ## Adopted from Zalando
-The naming of JSON properties is the one place we deliberately differ from the Zalando text (it uses snake_case): [ADR-0034](../adr/0034-naming-conventions-camelcase-json-snake-case-database.md) adopts camelCase because every consumer is our own TypeScript client.
+The naming of JSON properties is the one place we deliberately differ from the Zalando text (it uses snake_case): [ADR-0030](../adr/0030-naming-conventions-camelcase-json-snake-case-database.md) adopts camelCase because every consumer is our own TypeScript client.
 - API first; the OpenAPI document is the contract.
 - JSON; objects at the top level (never bare arrays).
-- Paths: kebab-case, plural resource names, no verbs, no trailing slash. Properties, query parameters and path parameters: camelCase (ADR-0034). Header names: Hyphenated-Pascal-Case. Every route sits under the `/api` gateway prefix; there is no version segment.
+- Paths: kebab-case, plural resource names, no verbs, no trailing slash. Properties, query parameters and path parameters: camelCase (ADR-0030). Header names: Hyphenated-Pascal-Case. Every route sits under the `/api` gateway prefix; there is no version segment.
 - Cursor-based pagination (`cursor`, `limit`; response `items` and `nextCursor`).
 - Problem responses: RFC 9457 (`application/problem+json`).
 - Compatible evolution only: add optional fields and new endpoints; never remove, rename or re-meaning a field, enum value or code. Clients must tolerate unknown fields and unknown enum values.
@@ -23,7 +23,7 @@ The naming of JSON properties is the one place we deliberately differ from the Z
 | Identifiers | UUIDv7 strings; human numbers are separate fields |
 | Phone | E.164 `+251[79]\d{8}` canonical form; accept 09, 07 and +251 on input |
 | Pins | `{ "lat": 9.0, "lng": 38.7 }` inside Ethiopia's bounding box (lat 3–15, lng 33–48) |
-| Client version | `App-Version` (semver `MAJOR.MINOR.PATCH`) and `App-Platform` (`ANDROID` or `IOS`) request headers on app calls; below the per-platform minimum (`APP_MIN_VERSION_ANDROID` / `APP_MIN_VERSION_IOS`) → 426 problem `APP_VERSION_UNSUPPORTED` (ADR-0040) |
+| Client version | `App-Version` (semver `MAJOR.MINOR.PATCH`) and `App-Platform` (`ANDROID` or `IOS`) request headers on app calls; below the per-platform minimum (`APP_MIN_VERSION_ANDROID` / `APP_MIN_VERSION_IOS`) → 426 problem `APP_VERSION_UNSUPPORTED` (ADR-0034) |
 | Tracing | Every response carries `Trace-Id`; problems include `traceId` |
 | Auth | Cookies for web (same-origin, CSRF protected); bearer tokens for apps in secure storage |
 | Rate limits | `RateLimit-*` headers; 429 problem `RATE_LIMIT_EXCEEDED` with retry hint |

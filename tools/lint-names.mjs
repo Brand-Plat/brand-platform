@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// File and folder naming gate for code (ADR-0034, docs/architecture/NAMING_CONVENTIONS.md).
+// File and folder naming gate for code (ADR-0030, docs/architecture/NAMING_CONVENTIONS.md).
 // Usage: node tools/lint-names.mjs [rootDir]
 // Checks every file under the monorepo roots below.
 import { readdirSync, statSync } from 'node:fs';

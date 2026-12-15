@@ -34,7 +34,7 @@ Until T0-003, T0-004 and T0-022 exist, `python3 -I tools/trace_seed.py`, `python
 | PostgreSQL | Testcontainers starts one PostgreSQL per test run at the version pinned in `.squawk.toml`. Migrations run once into a template database; each test file clones the template. Tests never share a database across files and never use mocks for SQL. |
 | Redis | One Redis per run; keys are prefixed per test file; flushed after the file. Job queues are named per file. |
 | Clock | All domain code takes a `Clock`. Tests use a fake clock set in Africa/Addis_Ababa with UTC storage; no test reads the wall clock. Local-time boundaries (order cutoff, quiet hours, scheduled publish) have fixtures at 00:00, 15:00 and DST-free midnight edges. |
-| Ids | A deterministic UUIDv7 generator seeded per test; production code receives it by injection (ADR-0015). |
+| Ids | A deterministic UUIDv7 generator seeded per test; production code receives it by injection (ADR-0012). |
 | Outbox and workers | A helper drains the outbox and runs queued jobs to completion inside a test, so an assertion never races a worker. |
 | Auth | Helpers create a customer session, a LIMITED session, a staff session with an explicit permission set, a warehouse device session and a provider-signed webhook. A test names the permissions it holds; there is no "admin" shortcut. |
 | Provider fakes | SMS gateway, payment provider, fiscal provider and delivery partner each have a fake that can succeed, fail, time out, duplicate and reorder deliveries. Recorded sandbox responses live in `tests/fixtures/providers/<provider>/` and carry the date they were recorded. |
@@ -76,7 +76,7 @@ Jobs run in this order; a failure stops later jobs for the pull request.
 6. replay and failure-injection tests for changed money, stock, payment or webhook code
 7. secret scan, dependency and licence scan, bundle and page-weight budgets (`pnpm check:budgets`, built in `T0-059`; real optimised images are measured, `T0-058`)
 
-Every automated check, with its tool, trigger, blocking status and owner task, is listed in [QUALITY_GATES.md](QUALITY_GATES.md) (generated from `quality-gates.yaml`); the job `gates` in that table is the one required status check. Test tools and coverage floors are decided in ADR-0036.
+Every automated check, with its tool, trigger, blocking status and owner task, is listed in [QUALITY_GATES.md](QUALITY_GATES.md) (generated from `quality-gates.yaml`); the job `gates` in that table is the one required status check. Test tools and coverage floors are decided in ADR-0032.
 
 Load, end-to-end, accessibility, security and restore-drill runs follow TESTING_GUIDE.md and run on schedule or before a stage gate, not on every pull request.
 

@@ -1,13 +1,13 @@
 # Naming conventions
 
-The decision and the layer table are in [ADR-0034](../adr/0034-naming-conventions-camelcase-json-snake-case-database.md). This document holds the detailed rules and says where each one is enforced. If this document and the ADR disagree, the ADR wins and this file is fixed.
+The decision and the layer table are in [ADR-0030](../adr/0030-naming-conventions-camelcase-json-snake-case-database.md). This document holds the detailed rules and says where each one is enforced. If this document and the ADR disagree, the ADR wins and this file is fixed.
 
 ## Identifiers in detail
 - **Words, not acronyms.** `userId`, `parseUuid`, `htmlUrl`, `tinMasked`. Consecutive capitals are rejected (`strictCase` in Biome). This keeps `camelCase` to `snake_case` translation reversible.
 - **Suffixes carry the type.** `*At` timestamp (`placedAt`), `*On` calendar date without time (`orderedOn`), `*LocalDate` local Addis Ababa date (`fromLocalDate`), `*Minor` integer santim (`unitPriceForeignMinor`), `*Bps` basis points, `*Id` a UUIDv7, `*No` a human number (`orderNo`), `*Ref` an opaque reference, `*Count` an integer count. In the database the same words are `placed_at`, `ordered_on`, `from_local_date`, `unit_price_foreign_minor`, `rate_bps`, `order_id`, `order_no`, `provider_ref`, `item_count`.
 - **Money in JSON** is the object `{ "amountMinor": 345000, "currency": "ETB" }`. In the database it is a `bigint` column named `*_minor` with a `currency` column where the table is multi-currency.
 - **Booleans** read as a fact: `isDefault`, `limited`, `dryRun`. Do not prefix with `not` or `no`.
-- **Product identifiers** are `productId`, `variantId`, `offerId` (ADR-0032). The physical size and colour key columns exist only in the schema documents and the repository layer.
+- **Product identifiers** are `productId`, `variantId`, `offerId` (ADR-0028). The physical size and colour key columns exist only in the schema documents and the repository layer.
 - **Requirement text** names fields the way the API does (`helpfulCount`). Storage sections, `Tables:` lines, DDL and SQL name columns the way the database does (`helpful_count`).
 
 ## Values are not keys
@@ -56,11 +56,11 @@ The imported storefront keeps its file names when task T0-017 moves it into `app
 | No retired snake_case spelling of a contract field in documents; error catalogue keys; document, tool and SQL file names; `.env.example` variable names | `tools/check_naming.py`, tested by `tools/test_naming.py` | CI docs job |
 | Database identifiers | `tests/sql/naming.test.sql` against the loaded schema, with a negative control | `tests/sql/run.sh` |
 | Source file, folder and migration names | `tools/lint-names.mjs`, tested by `tests/naming/lint-names.test.mjs` | CI lint job (T0-010, T0-012) |
-| Identifiers in TypeScript (variables, types, properties, enums, constants) | `tools/lint/biome.naming.json` (extend it from the root `biome.json`; ADR-0035) | CI lint job and git hook |
+| Identifiers in TypeScript (variables, types, properties, enums, constants) | `tools/lint/biome.naming.json` (extend it from the root `biome.json`; ADR-0031) | CI lint job and git hook |
 | Generated OpenAPI file | `tools/lint/spectral.naming.yaml` | CI contract job |
 | Redis key shape | a single `redisKey()` builder in `packages/` that asserts the pattern above; unit-tested | unit tests |
 
 The Biome, strict ESLint and Spectral rule sets were written from each tool's documentation and could not be run where this repository was prepared (no package installs). T0-010 runs them against fixtures that must fail (a PascalCase file name, `userID`, a snake_case property, a snake_case path) and passes only when each fixture is rejected; adjust the rule options there if a tool version differs.
 
 ## Adding a new case
-Change ADR-0034 first, then this document, then the gate that enforces it, then the code. A case that no gate enforces does not count as a convention.
+Change ADR-0030 first, then this document, then the gate that enforces it, then the code. A case that no gate enforces does not count as a convention.

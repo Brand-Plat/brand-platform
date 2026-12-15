@@ -173,7 +173,7 @@ CREATE TABLE catalogue.size_chart_rows (
   measurements jsonb NOT NULL,              -- cm, with measurement_basis: FLAT | BODY | GARMENT_CIRCUMFERENCE
   PRIMARY KEY (chart_id, size_label)
 );
--- Contract names (ADR-0032): product_models.id = productId, product_colours.id = variantId, product_sizes.id = offerId.
+-- Contract names (ADR-0028): product_models.id = productId, product_colours.id = variantId, product_sizes.id = offerId.
 -- Columns named size_id / colour_id keep their physical names; the API maps them at the boundary.
 CREATE TABLE catalogue.product_models (
   id uuid PRIMARY KEY, brand_id uuid NOT NULL REFERENCES catalogue.brands(id),
@@ -266,7 +266,7 @@ CREATE TABLE checkout.carts (
 );
 CREATE TABLE checkout.cart_lines (
   id uuid PRIMARY KEY, cart_id uuid NOT NULL REFERENCES checkout.carts(id),
-  size_id uuid NOT NULL, qty int NOT NULL CHECK (qty BETWEEN 1 AND 20),  -- size_id is the offerId in the API; hard safety ceiling 20 (ADR-0043)
+  size_id uuid NOT NULL, qty int NOT NULL CHECK (qty BETWEEN 1 AND 20),  -- size_id is the offerId in the API; hard safety ceiling 20 (ADR-0037)
   added_at timestamptz NOT NULL DEFAULT now(), UNIQUE (cart_id, size_id)
 );
 CREATE TABLE checkout.checkout_sessions (
