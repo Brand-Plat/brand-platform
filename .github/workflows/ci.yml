@@ -96,6 +96,11 @@ jobs:
       - name: Every gate above fails on its fixture
         run: node --test tests/scaffold/gates.test.mjs
 
+      - name: The software factory definition is valid, and each validator rule fails on its fixture (G-067)
+        run: |
+          pnpm factory:validate
+          node --test tests/factory/validate.test.mjs
+
       - name: Every pnpm exec command in the gate catalogue resolves against the installed workspace
         run: |
           python3 -m venv .tmp-gates-venv

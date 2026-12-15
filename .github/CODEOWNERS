@@ -21,6 +21,7 @@
 /.github/                               @Inactionisaslowdeath
 /.githooks/                             @Inactionisaslowdeath
 /tools/                                 @Inactionisaslowdeath
+/factory/                               @Inactionisaslowdeath
 /infra/                                 @Inactionisaslowdeath
 /renovate.json                          @Inactionisaslowdeath
 /AGENTS.md                              @Inactionisaslowdeath

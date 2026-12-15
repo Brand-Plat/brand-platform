@@ -714,3 +714,14 @@ gates:
     ci_job: docs-gate
     proof: tools/test_gf_ready.py (each kind fails outside its allowance; an allowance covers only its own kind; the live tree passes)
     source: docs/process/authority.md
+  - id: G-067
+    gate: Software factory definition - every file under factory/ matches the Open Factory Spec 0.2.0 schemas, the spec's semantic rules and the local-runtime rules in factory/schemas/x-local.schema.json
+    tool: tools/factory/validate.mjs
+    command: pnpm factory:validate
+    when: [pr]
+    blocking: "yes"
+    owner: T0-094
+    status: exists
+    ci_job: workspace-gate
+    proof: tests/factory/validate.test.mjs (each test breaks one rule on a copy of the real factory and expects its problem; the real factory passes)
+    source: docs/adr/0046-software-factory-on-the-open-factory-spec-run-locally.md

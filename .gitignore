@@ -58,3 +58,6 @@ graphify-out/
 /test-results/
 # local Python environment (README, Documentation and conformance checks)
 .venv/
+
+# factory run records (ADR-0046)
+.factory/runs/

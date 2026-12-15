@@ -1,0 +1,170 @@
+# The software factory for this repository (ADR-0046), in Open Factory Spec 0.2.0 format.
+# The repository is its own runtime: `x-local` keys (factory/schemas/x-local.schema.json) say how it runs locally
+# through Claude Code, Codex and Antigravity. `pnpm factory:validate` checks this file and every file under factory/.
+schemaVersion: "0.2.0"
+name: brand-platform
+description: Builds the platform one task at a time, from plan to merge, with deterministic checks before any agent review.
+codeForges:
+  - github
+repositories:
+  - owner: Inactionisaslowdeath
+    name: brand-platform
+workerDefaults:
+  harness:
+    type: claude-code
+    model: claude-opus-5-5
+  runner: local-windows
+hooks:
+  # one guard policy (tools/agent-guard/), wired into each harness's own hook file; it fails closed
+  - format: claude-code
+    path: .claude
+    repository: { owner: Inactionisaslowdeath, name: brand-platform }
+    strict: true
+    onAsk: deny
+  - format: codex
+    path: .codex
+    repository: { owner: Inactionisaslowdeath, name: brand-platform }
+    strict: true
+    onAsk: deny
+  - format: antigravity
+    path: .agents
+    repository: { owner: Inactionisaslowdeath, name: brand-platform }
+    strict: true
+    onAsk: deny
+x-local:
+  skills: .claude/skills
+  backlog: docs/product/tasks.yaml
+  gates: docs/testing/quality-gates.yaml
+  sensitivePaths: .github/CODEOWNERS
+  runRecords: .factory/runs
+  loopLimit: 3
+  harnesses:
+    claude-code: { provider: anthropic, command: claude }
+    codex: { provider: openai, command: codex }
+    antigravity: { provider: google, command: antigravity }
+blueprint:
+  worker: foreman
+  start:
+    to: plan
+  stages:
+    plan:
+      worker: planner
+      description: Turn the task into a plan whose every acceptance criterion names the test or command that proves it.
+      inputs: The task row from docs/product/tasks.yaml and the documents its requirements cite.
+      outputs: A plan file with acceptance criteria, the tests to write, the files to change and the open questions.
+      prompt:
+        file: stages/plan.md
+      gates:
+        founder_plan:
+          when: The plan changes a file covered by .github/CODEOWNERS, or an open question needs a human.
+          prompt: Read the plan and its open questions. Approve it, or say what to change.
+          outputs: "'approved', or 'revise' with what to change."
+          x-local: { opensWhen: codeowners, paths: planned }
+      to:
+        - stage: plan
+          when: The founder answered 'revise', or the plan scorer did not pass.
+          x-local: { outcome: revise }
+        - stage: implement
+          when: The plan passes the Definition of Ready and is approved or needs no approval.
+          x-local: { outcome: pass }
+    implement:
+      worker: implementer
+      description: Write the plan's tests first, see them fail, then make the smallest change that passes them.
+      inputs: The approved plan and, on a return, the failure that sent the task back.
+      outputs: Commits on the task branch, and the commands run with their results.
+      prompt:
+        file: stages/implement.md
+      to: verify
+    verify:
+      worker: foreman
+      description: Run every hook and pull-request gate that exists, directly, and read the exit codes. No agent judgement.
+      inputs: The head commit of the task branch.
+      outputs: Each gate's command, exit code and log for that commit.
+      prompt:
+        file: stages/verify.md
+      x-local:
+        deterministic: true
+        gates: { when: [hook, pr], status: exists }
+      to:
+        - stage: implement
+          when: Any gate failed.
+          x-local: { outcome: fail }
+        - stage: audit-tests
+          when: Every gate passed.
+          x-local: { outcome: pass }
+    audit-tests:
+      worker: test-auditor
+      description: Check that the tests prove the acceptance criteria and would fail if the change were wrong.
+      inputs: The plan, the diff and the verify results for the head commit.
+      outputs: A verdict for the head commit, with each weak or missing test named.
+      prompt:
+        file: stages/audit-tests.md
+      to:
+        - stage: implement
+          when: A test is missing, weak or does not prove its criterion.
+          x-local: { outcome: fail }
+        - stage: review
+          when: The tests prove every acceptance criterion.
+          x-local: { outcome: pass }
+    review:
+      worker: reviewer
+      description: Review the diff against the task, the spec and the Definition of Done, for one exact commit.
+      inputs: The task, the plan, the diff and the verify results, but not the builder's reasoning.
+      outputs: 'VERDICT: APPROVE or VERDICT: CHANGES REQUESTED for one commit SHA, with findings by severity.'
+      prompt:
+        file: stages/review.md
+      x-local:
+        provider: differs-from-builder-when-sensitive
+      to:
+        - stage: implement
+          when: The verdict is CHANGES REQUESTED.
+          x-local: { outcome: fail }
+        - stage: e2e
+          when: The verdict is APPROVE for the head commit.
+          x-local: { outcome: pass }
+    e2e:
+      worker: e2e-explorer
+      description: Re-run the scripted user flows against the built app, then try to break the change.
+      inputs: The approved commit, the diff and the e2e suite.
+      outputs: The suite's results and each way the change broke, with steps to reproduce.
+      prompt:
+        file: stages/e2e.md
+      x-local:
+        requiresApp: true
+      to:
+        - stage: implement
+          when: A user flow failed or exploration broke the change.
+          x-local: { outcome: fail }
+        - stage: merge
+          when: Every flow passed and exploration found nothing, or no app exists and the change is docs or tooling only.
+          x-local: { outcome: pass }
+    merge:
+      worker: merger
+      description: Land exactly the reviewed commit once every required check on it is green.
+      inputs: The approved commit SHA, its review verdict and its check results.
+      outputs: The merge commit SHA, or the reason the merge waits.
+      prompt:
+        file: stages/merge.md
+      gates:
+        founder_merge:
+          when: The change touches a file covered by .github/CODEOWNERS.
+          prompt: The pull request, its review verdict and its green checks are ready. Approve it on GitHub, or say what to change.
+          outputs: "'approved', or 'revise' with what to change."
+          x-local: { opensWhen: codeowners, paths: changed }
+      to:
+        - stage: implement
+          when: The founder answered 'revise'.
+          x-local: { outcome: revise }
+        - stage: handoff
+          when: The reviewed commit is merged.
+          x-local: { outcome: pass }
+    handoff:
+      worker: foreman
+      description: Check the Definition of Done on the merged commit and record what comes next.
+      inputs: The merge commit and the run record.
+      outputs: The Definition of Done result for the merged commit and a handover note in the run record.
+      prompt:
+        file: stages/handoff.md
+      x-local:
+        deterministic: true
+      to: end

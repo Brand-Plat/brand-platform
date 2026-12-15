@@ -15,6 +15,7 @@ The current stage is 0 (walking skeleton; docs/STAGES.md). Build only items tagg
 
 ## How to work
 - Pick documents with [docs/process/context-routing-manifest.yaml](docs/process/context-routing-manifest.yaml) (read order and per-task bundles). Before module work, read the module's AGENTS.md, SPEC.md and TESTS.md.
+- A task goes through the stages in [factory/factory.yaml](factory/factory.yaml) (ADR-0046); your role's instructions are in `factory/workers/` and your step's in `factory/stages/`.
 - Every change names a task from [docs/product/tasks.yaml](docs/product/tasks.yaml), the only backlog; `python3 -I tools/tasks/next.py` names the next one. Module code also names its requirement IDs.
 - Write the acceptance tests from the module's SPEC.md first. Then make the smallest change that passes them. No speculative abstractions.
 - If the spec is unclear or missing, add a row to docs/process/OPEN_QUESTIONS.md and stop. Never guess. Never invent an API, package, endpoint, legal rule or vendor behaviour. Cite the document you relied on.
