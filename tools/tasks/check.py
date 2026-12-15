@@ -30,7 +30,7 @@ MAX_REQUIREMENTS = 6
 PNPM_FLAGS = r"(?:(?:-r|--recursive|-w|--workspace-root|(?:--filter|-F|-C|--dir)[ =]\S+)\s+)*"
 HARNESS = (
     (re.compile(r"(?:^|[\s;&|(])pnpm\s"), "T0-010", "the pnpm workspace"),
-    (re.compile(r"(?:^|[\s;&|(])pnpm\s+" + PNPM_FLAGS + r"(?:test\b|vitest\b|exec\s+vitest\b)"), "T0-027", "the test stack"),
+    (re.compile(r"(?:^|[\s;&|(])pnpm\s+" + PNPM_FLAGS + r"(?:(?:run\s+|turbo\s+(?:run\s+)?)?test\b|vitest\b|exec\s+vitest\b)"), "T0-027", "the test stack"),
 )
 BACKTICKED = re.compile(r"`([^`]+)`")
 

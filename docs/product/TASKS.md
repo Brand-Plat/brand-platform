@@ -68,7 +68,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-061 | task | Stop a hand-raised test-quality baseline | planned | T0-027 | docs/testing/test-quality-rules.md#the-ratchet |
 | T0-062 | task | The command guard refuses read-only git configuration reads | done | — | — |
 | T0-063 | task | Bring gate `G-040` up to date | retired | T0-012, T0-027 | — |
-| T0-064 | task | Make the checkout, payment, order, ledger and refund specs implementable | planned | — | docs/architecture/PAYMENTS_AND_LEDGER.md, docs/architecture/CONSISTENCY_AND_SAGAS.md, docs/architecture/STATE_MACHINES.md, docs/architecture/sql/stage0_integrity.sql |
+| T0-064 | task | Make the checkout, payment, order, ledger and refund specs implementable | planned | T0-066 | docs/architecture/PAYMENTS_AND_LEDGER.md, docs/architecture/CONSISTENCY_AND_SAGAS.md, docs/architecture/STATE_MACHINES.md, docs/architecture/sql/stage0_integrity.sql |
 | T0-065 | task | Keep checkout independent of the key manager and design erasure end to end | planned | — | docs/adr/0011-secrets-and-key-custody-in-openbao-onshore.md, docs/adr/0041-checkout-transaction-coordinator-and-caller-owned-transaction.md, docs/security/PRIVACY_AND_RETENTION.md, docs/architecture/IDENTITY_AND_SESSIONS.md |
 | T0-066 | task | Accountant brief and provisional finance rules | planned | — | docs/architecture/PAYMENTS_AND_LEDGER.md, docs/ethiopia/TAX_VAT.md, docs/ethiopia/LEDGER_ET.md |
 | T0-067 | task | Bring the Ethiopian legal baseline up to date with the primary texts | planned | — | docs/ethiopia/COMPLIANCE_REGISTER.md, docs/ethiopia/E_INVOICING.md, docs/ethiopia/CONSUMER_PROTECTION_ET.md, docs/ethiopia/DATA_PROTECTION_ET.md |

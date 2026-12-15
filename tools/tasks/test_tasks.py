@@ -112,7 +112,8 @@ class Readiness(unittest.TestCase):
         scaffold, stack = self.ready("T0-010", requirements=["X"]), self.ready("T0-027", requirements=["X"])
         stack["depends"] = ["T0-010"]
         for v in ("`pnpm install && pnpm test` passes", "`pnpm -r test` passes", "`pnpm --filter web test` passes",
-                  "`pnpm vitest run` passes", "`pnpm exec vitest` passes"):
+                  "`pnpm vitest run` passes", "`pnpm exec vitest` passes", "`pnpm run test` passes",
+                  "`pnpm turbo run test` passes", "`pnpm --filter web run test` passes"):
             uses = {**self.ready("T0-041", requirements=["INV-001"], verification=v), "depends": ["T0-010"]}
             self.assertEqual(check.readiness([scaffold, stack, uses], "0"),
                              ["T0-041: its verification needs the test stack, so it must depend on T0-027"], v)
