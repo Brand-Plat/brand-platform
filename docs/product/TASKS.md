@@ -93,8 +93,8 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-086 | task | Order and payment-intent creation facades that join the checkout transaction | planned | T0-023, T0-027, T0-030, T0-064 | CHK-005, docs/architecture/CONSISTENCY_AND_SAGAS.md |
 | T0-087 | task | Check the managed-database and object-lock claims against the hosting quotes | planned | T0-068, X-008 | docs/adr/0007-managed-vs-self-managed-postgresql-decided-by-a-telecloud-te.md |
 | T0-088 | task | Adapt the storefront image ADR to the imported storefront | planned | T0-001 | docs/adr/0044-storefront-images-self-hosted-through-next-image-no-offshore-image-service.md |
-| T0-089 | task | Make the payment, webhook and refund specs implementable | planned | — | 'docs/architecture/PAYMENTS_AND_LEDGER.md', docs/modules/payments/SPEC.md, 'docs/architecture/sql/stage0_integrity.sql', docs/architecture/DATA_SCHEMA.md |
-| T0-090 | task | Make the ledger and fiscal specs implementable | planned | T0-066, T0-067, T0-091 | 'docs/architecture/PAYMENTS_AND_LEDGER.md', 'docs/ethiopia/MONEY_AND_ROUNDING.md', docs/adr/0042-fiscal-immutable-corrections-and-credit-note-states.md, 'docs/architecture/sql/stage0_integrity.sql', docs/architecture/DATA_SCHEMA.md |
+| T0-089 | task | Make the payment, webhook and refund specs implementable | planned | — | docs/architecture/PAYMENTS_AND_LEDGER.md, docs/modules/payments/SPEC.md, docs/architecture/sql/stage0_integrity.sql, docs/architecture/DATA_SCHEMA.md |
+| T0-090 | task | Make the ledger and fiscal specs implementable | planned | T0-066, T0-067, T0-091 | docs/architecture/PAYMENTS_AND_LEDGER.md, docs/ethiopia/MONEY_AND_ROUNDING.md, docs/adr/0042-fiscal-immutable-corrections-and-credit-note-states.md, docs/architecture/sql/stage0_integrity.sql, docs/architecture/DATA_SCHEMA.md |
 | T0-091 | task | Make the allocation and proration rule safe for every amount | planned | — | docs/ethiopia/MONEY_AND_ROUNDING.md |
 | S-001 | spike | NestJS + Fastify + nestjs-zod v5 + Zod v4 → OpenAPI 3.1 → client | planned | T0-070 | — |
 | S-002 | spike | Telecloud | planned | — | — |

@@ -45,7 +45,7 @@ def ancestors(index, task_id):
     return seen
 
 
-MERGE_NOTE = re.compile(r"it must merge before (.+?), which depends? on it")
+MERGE_NOTE = re.compile(r"it must merge before (.+?), which depends? on it", re.I)
 
 
 def note_errors(tasks):

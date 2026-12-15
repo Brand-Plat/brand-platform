@@ -2318,9 +2318,9 @@ tasks:
   description: 'Documentation only, before the payment and refund code. (1) Refunds have an UNKNOWN state with reconciliation, and the database cap counts every refund from which money can still leave: at least every non-terminal status, including UNKNOWN, MANUAL_REQUIRED and any status from which a manual retry can still succeed, such as FAILED; the spec lists which statuses release capacity and why, and sets per-line and per-tender limits; (2) the spec says how a refund''s payment reference is protected after creation, either fixed or revalidated on every change of it or of a status; (3) webhook dedupe keys are chosen against the verified provider contract, including events without an id, reserialised bodies, deliveries that arrive before their attempt row and when to acknowledge; the raw body is used only transiently to verify the signature, and only a digest and the approved fields are stored (no raw payload with personal data); (4) the PII fields sent to and received from the payment provider; (5) the Chapa API version is pinned in the adapter contract; (6) the refund approval matrix (amount boundary, mode, reason, manual fallback, one-person operation) is one rule the founder decides, and any exception to maker-checker is removed unless the founder approves and specifies it'
   acceptance: 'Each point is answered in the cited documents or the DDL, with a test title in the owning module TESTS.md. SQL tests on the documented DDL show that changing an approved refund''s payment reference cannot raise the refunded total past the cap, that a failed refund keeps its capacity until it can no longer succeed, and that two sessions cannot both pass the cap. Test titles exist for the approval matrix at, just below and just above the threshold. The founder approves the approval matrix and every changed state machine'
   requirements:
-  - '''docs/architecture/PAYMENTS_AND_LEDGER.md'''
+  - docs/architecture/PAYMENTS_AND_LEDGER.md
   - docs/modules/payments/SPEC.md
-  - '''docs/architecture/sql/stage0_integrity.sql'''
+  - docs/architecture/sql/stage0_integrity.sql
   - 'docs/architecture/DATA_SCHEMA.md'
   verification: '`bash tests/sql/run.sh`, `python3 -I tools/check_docs.py` and `python3 -I tools/tasks/check.py` exit 0, with the new SQL cases in the suite; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
   depends_note: 'Documentation task: it must merge before T0-043, T0-048, which depend on it.'
@@ -2336,10 +2336,10 @@ tasks:
   description: 'Documentation only, before the ledger and fiscal code; allocation is T0-091. (1) Ledger events carry the amounts every posting rule needs, and every posting rule is bound to exactly one triggering event and one immutable source (for example `payment.succeeded`, not a `payment.captured` label), with unearned refunds kept apart from recognised returns; (2) fiscal drafts are unnumbered (ADR-0042), with state-dependent constraints, grants and the refund-to-credit-note path; numbers are assigned atomically at the point the fiscal flow from T0-067 fixes, and where that changes the transitions the founder owns the reconciling ADR; (3) the period lock, credit-note bound and gap-free numbering are enforced in the database, not only in the application: a posting checks that its period is open and its date belongs to it, serialised against period close, and a correction goes into an open period; (4) a refund before any invoice exists: the spec states a provisional rule, marked provisional until the accountant (X-010) and the e-invoicing answers (X-006, open questions Q-005 and Q-020) confirm it, and the question is in the accountant brief; (5) return rules for delivered orders'
   acceptance: Each point is answered in the cited documents or the DDL, with a test title in the owning module TESTS.md. SQL tests on the documented DDL show that a backdated posting into a locked period is refused, that a posting and a period close in two sessions cannot both commit into the closed period, and that issuing rolls back without using a number and two concurrent issues get consecutive numbers. Test titles exist for a discounted delivery, a cancellation and a post-delivery refund checked through account balances, and for both refund paths, with and without an invoice. The founder approves every changed state machine and records which rules stay provisional
   requirements:
-  - '''docs/architecture/PAYMENTS_AND_LEDGER.md'''
-  - '''docs/ethiopia/MONEY_AND_ROUNDING.md'''
+  - docs/architecture/PAYMENTS_AND_LEDGER.md
+  - docs/ethiopia/MONEY_AND_ROUNDING.md
   - docs/adr/0042-fiscal-immutable-corrections-and-credit-note-states.md
-  - '''docs/architecture/sql/stage0_integrity.sql'''
+  - docs/architecture/sql/stage0_integrity.sql
   - 'docs/architecture/DATA_SCHEMA.md'
   verification: '`bash tests/sql/run.sh`, `python3 -I tools/check_docs.py` and `python3 -I tools/tasks/check.py` exit 0, with the new SQL cases in the suite; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
   depends_note: 'Documentation task: it must merge before T0-045, T0-046, T0-048, which depend on it.'
@@ -2353,7 +2353,7 @@ tasks:
   acceptance: 'An exhaustive small-value test of the proration formula finds no negative amount and no division by zero, and the published vector still passes; the founder approves'
   requirements:
   - 'docs/ethiopia/MONEY_AND_ROUNDING.md'
-  verification: '`node --test tests/money/money.test.mjs` passes, including the exhaustive proration case; `python3 -I tools/check_docs.py` exits 0'
+  verification: '`node --test tests/money/money.test.mjs` passes, including the exhaustive proration case; `python3 -I tools/check_docs.py` and `python3 -I tools/tasks/check.py` exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
   depends_note: 'Documentation task: it must merge before T0-020, T0-090, which depend on it.'
 - id: T0-065
   kind: task

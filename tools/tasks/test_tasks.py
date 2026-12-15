@@ -122,6 +122,18 @@ class Readiness(unittest.TestCase):
                 "depends": ["T0-010"]}
         self.assertEqual(check.readiness([scaffold, stack, uses], "0"), [])
 
+    def test_a_requirement_is_an_id_or_an_existing_path(self):
+        import tempfile
+        tmp = pathlib.Path(tempfile.mkdtemp())
+        (tmp / "docs").mkdir()
+        (tmp / "docs/schema.sql").write_text("select 1;\n", encoding="utf-8")
+        rows = [{**task("T0-001"), "requirements": ["INV-001", "LED-003 (refund posting)", "CAT-001..004", "docs/schema.sql"]}]
+        self.assertEqual(load.doc_ref_errors(tmp, rows), [])
+        rows = [{**task("T0-001"), "requirements": ["'docs/schema.sql'", "docs/gone.sql"]}]
+        self.assertEqual(load.doc_ref_errors(tmp, rows), [
+            "T0-001: requirement \"'docs/schema.sql'\" is neither a requirement ID nor a path under docs/",
+            "T0-001: requirement docs/gone.sql: no such file"])
+
     def test_a_merge_note_lists_exactly_the_waiting_tasks(self):
         doc = {**task("T0-064"), "depends_note": "Documentation task: it must merge before T0-041, which depends on it."}
         self.assertEqual(check.note_errors([doc, task("T0-041", ["T0-064"])]), [])
