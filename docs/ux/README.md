@@ -6,7 +6,7 @@ This index is **navigation-only** and does not define screen requirements, permi
 
 | Artifact | Classification | Purpose |
 |---|---|---|
-| [BACKOFFICE_SCREENS.md](BACKOFFICE_SCREENS.md) | Current — canonical | Functional back-office screen inventory across Stages 0, A, and B (fields, states, permissions, and errors; visual design separate) |
+| [BACKOFFICE_SCREENS.md](BACKOFFICE_SCREENS.md) | Current — canonical | Functional back-office screen inventory across Stages A and B (Stage 0 has none, decision E5) (fields, states, permissions, and errors; visual design separate) |
 | [WAREHOUSE_SCREENS.md](WAREHOUSE_SCREENS.md) | Current — canonical | Functional warehouse screen inventory across Stages A and B (fields, states, permissions, and errors; visual design separate) |
 
 ## Planned UX specifications

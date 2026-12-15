@@ -96,7 +96,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-089 | task | Make the payment, webhook and refund specs implementable | planned | — | docs/architecture/PAYMENTS_AND_LEDGER.md, docs/modules/payments/SPEC.md, docs/architecture/sql/stage0_integrity.sql, docs/architecture/DATA_SCHEMA.md |
 | T0-090 | task | Make the ledger and fiscal specs implementable | planned | T0-066, T0-067, T0-091 | docs/architecture/PAYMENTS_AND_LEDGER.md, docs/ethiopia/MONEY_AND_ROUNDING.md, docs/adr/0042-fiscal-immutable-corrections-and-credit-note-states.md, docs/architecture/sql/stage0_integrity.sql, docs/architecture/DATA_SCHEMA.md |
 | T0-091 | task | Make the allocation and proration rule safe for every amount | planned | — | docs/ethiopia/MONEY_AND_ROUNDING.md |
-| T0-092 | task | Staff command-line tool for the Stage 0 slice | planned | T0-010, T0-027, T0-034, T0-035, T0-036, T0-040, T0-041, T0-043, T0-044, T0-046, T0-047, T0-048 | docs/architecture/ROLE_PERMISSION_MATRIX.md, docs/architecture/IDENTITY_AND_SESSIONS.md |
+| T0-092 | task | Staff command-line tool for the Stage 0 slice | planned | T0-010, T0-027, T0-034, T0-035, T0-040, T0-041, T0-043, T0-044, T0-046, T0-047, T0-048, T0-079 | docs/architecture/ROLE_PERMISSION_MATRIX.md, docs/architecture/IDENTITY_AND_SESSIONS.md |
 | S-001 | spike | NestJS + Fastify + nestjs-zod v5 + Zod v4 → OpenAPI 3.1 → client | planned | T0-070 | — |
 | S-002 | spike | Telecloud | planned | — | — |
 | S-003 | spike | Chapa sandbox | planned | — | — |
@@ -141,8 +141,8 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | TA-024 | task | Analytics events | planned | T0-030 | ANL-001..007 |
 | TA-025 | task | Privacy requests and legal holds | planned | T0-034, S-008 | IDN-006..009 |
 | TA-026 | task | Config and permissions depth | planned | T0-036, T0-035 | CFG-004..005, PRM-005..007 |
-| TA-027 | task | Back-office screens for Stage A | planned | TA-030 | BO-008, BO-009, BO-010, BO-011, BO-012, BO-013, BO-014, BO-015, BO-016, BO-017, BO-018, BO-019, BO-020, BO-022, BO-023, BO-024, BO-025, BO-027, BO-028, BO-029, BO-030, BO-031, BO-032, BO-036, BO-038, BO-039 |
-| TA-028 | task | Load test, failure injection and restore drill | planned | TA-001, TA-002, TA-003, TA-004, TA-005, TA-006, TA-007, TA-008, TA-009, TA-010, TA-011, TA-012, TA-013, TA-014, TA-015, TA-016, TA-017, TA-018, TA-019, TA-020, TA-021, TA-022, TA-023, TA-024, TA-025, TA-026, TA-027 | — |
+| TA-027 | task | Back-office screens for Stage A | planned | TA-030 | BO-009, BO-010, BO-011, BO-013, BO-014, BO-015, BO-016, BO-018, BO-020, BO-023, BO-024, BO-025, BO-027, BO-028, BO-029, BO-030, BO-031, BO-032, BO-036, BO-038, BO-039 |
+| TA-028 | task | Load test, failure injection and restore drill | planned | TA-001, TA-002, TA-003, TA-004, TA-005, TA-006, TA-007, TA-008, TA-009, TA-010, TA-011, TA-012, TA-013, TA-014, TA-015, TA-016, TA-017, TA-018, TA-019, TA-020, TA-021, TA-022, TA-023, TA-024, TA-025, TA-026, TA-027, TA-030, TA-031, TA-032, TA-033 | — |
 | TA-029 | task | Security gate | planned | TA-001, TA-002, TA-003, TA-004, TA-005, TA-006, TA-007, TA-008, TA-009, TA-010, TA-011, TA-012, TA-013, TA-014, TA-015, TA-016, TA-017, TA-018, TA-019, TA-020, TA-021, TA-022, TA-023, TA-024, TA-025, TA-026, TA-027, TA-028 | — |
 | TA-030 | task | Back-office shell, staff sign-in and administration | planned | T0-010, T0-027, T0-034, T0-035, T0-036, T0-041, T0-043, T0-044, T0-046 | BO-001, BO-002, BO-033, BO-034, BO-037 |
 | TA-031 | task | Back-office orders, approvals, payments and refunds | planned | TA-030, T0-043, T0-044, T0-048, T0-047 | BO-003, BO-004, BO-005, BO-006, BO-007 |

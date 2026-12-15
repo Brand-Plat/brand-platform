@@ -56,7 +56,7 @@ tasks:
   title: Monorepo scaffold
   status: planned
   depends: []
-  description: 'Monorepo scaffold: pnpm, Turborepo, tsconfig strict, Biome format and lint with git hooks (ADR-0035); choose the current Node.js LTS line and pnpm major (decision A5), record them in a new ADR, Proposed for the founder, and pin them in one version file that the README, TECH_STACK.md and CI all read (the repository now has `.mise.toml` while the docs name `.tool-versions`; settle on one); naming rules from ADR-0034 in Biome (`tools/lint/biome.naming.json`) plus `node tools/lint-names.mjs`; strict ESLint zone from `tools/lint/eslint.strict.mjs` with its globs fixed'
+  description: 'Monorepo scaffold: pnpm, Turborepo, tsconfig strict, Biome format and lint with git hooks (ADR-0035); choose the current Node.js LTS line and pnpm major (decision A5), record them in a new ADR, Proposed for the founder, and pin them in one version file that the README, TECH_STACK.md and CI all read (the repository now has `.mise.toml` while the docs name `.tool-versions`; settle on one; if it is not `.tool-versions`, the new ADR supersedes ADR-0003 on where versions are pinned); naming rules from ADR-0034 in Biome (`tools/lint/biome.naming.json`) plus `node tools/lint-names.mjs`; strict ESLint zone from `tools/lint/eslint.strict.mjs` with its globs fixed'
   acceptance: '`pnpm install && pnpm typecheck && pnpm lint` succeed on empty packages; fixtures with a PascalCase file name, a `userID` identifier and a snake_case property each fail lint; fixtures with a floating promise, a misused promise and an `any` cast inside the strict zone fail ESLint; the same code outside the zone is not linted by ESLint; CI reads the Node and pnpm versions from the version file, and the version ADR is Proposed'
   verification: '`pnpm install --frozen-lockfile && pnpm typecheck && pnpm lint && pnpm test` exit 0 in CI on the scaffold'
 - id: T0-011
@@ -1021,7 +1021,6 @@ tasks:
   - T0-027
   - T0-034
   - T0-035
-  - T0-036
   - T0-040
   - T0-041
   - T0-043
@@ -1029,7 +1028,8 @@ tasks:
   - T0-046
   - T0-047
   - T0-048
-  description: 'Stage 0 has no back-office screens (decision E5). A command-line tool in the monorepo calls the staff API with a staff session, so the founder can do every staff step of the Stage 0 end-to-end slice: sign in with password and authenticator code, create a product with a size and stock, adjust stock, request and approve a refund, resolve an UNKNOWN payment, update a delivery stub, read the fiscal queue and the journal, and read the audit log. It holds no business rule: every action is an API call that the server checks against the permission matrix. The screens in docs/ux/BACKOFFICE_SCREENS.md are built in Stage A (TA-027, TA-030 to TA-033)'
+  - T0-079
+  description: 'Stage 0 has no back-office screens (decision E5). A command-line tool in the monorepo calls the staff API with a staff session, so the founder can do every staff step of the Stage 0 end-to-end slice: sign in with password and authenticator code, create a product with a size, set its price and activate its colour, adjust stock, request and approve a refund, read payments and their reconciliation state, update a delivery stub, read the fiscal queue and the journal, and read the audit log. It holds no business rule: every action is an API call that the server checks against the permission matrix. The screens in docs/ux/BACKOFFICE_SCREENS.md are built in Stage A (TA-027, TA-030 to TA-033)'
   acceptance: 'Each listed action succeeds against the real API with a staff session that has the permission, and fails with the API problem response when it does not; a maker cannot approve their own refund through the tool; the tool contains no business rule; the T0-050 end-to-end run uses it for every staff step'
   requirements:
   - 'docs/architecture/ROLE_PERMISSION_MATRIX.md'
@@ -1142,7 +1142,7 @@ tasks:
   depends: []
   acceptance: 'One library chosen with its licence recorded; the failure cases pass with no job or event lost; the throughput result is recorded, and only a measured shortfall reopens ADR-0045; the cache and rate-limit store is named with its licence'
   verification: 'Human: the founder reviews the queue spike report and the ADR that records the library'
-  description: 'Spike for ADR-0045. Compare pg-boss and Graphile Worker against the outbox relay: licence, retries and dead letters, scheduled jobs, behaviour when a worker or the database connection is killed mid-job, and throughput at the Stage A design peak in docs/STAGES.md. Also settle the product and licence of the Redis-compatible store kept for caching and rate limits (ADR-0019, ADR-0038); Redis 8 and later are not used'
+  description: 'Spike for ADR-0045. Compare pg-boss and Graphile Worker against the outbox relay: licence, retries and dead letters, scheduled jobs, behaviour when a worker or the database connection is killed mid-job, and throughput at the load of the Stage A exit-gate load test (docs/STAGES.md rule 4). Also settle the product and licence of the Redis-compatible store kept for caching and rate limits (ADR-0019, ADR-0038); Redis 8 and later are not used'
   requirements:
   - docs/adr/0045-background-jobs-on-a-postgresql-queue-redis-only-on-measured-need.md
 - id: S-007
@@ -1686,7 +1686,7 @@ tasks:
   - T0-043
   - T0-044
   - T0-046
-  description: 'The back-office app shell with staff sign-in and MFA, the dashboard, roles and staff, configuration and flags, and the audit view. Screens, permissions and states as docs/ux/BACKOFFICE_SCREENS.md gives them; Stage 0 scope only where a screen is also tagged for a later stage'
+  description: 'The back-office app shell with staff sign-in and MFA, the dashboard, roles and staff, configuration and flags, and the audit view. Screens, permissions and states as docs/ux/BACKOFFICE_SCREENS.md gives them'
   acceptance: Each listed screen opens only with its permission, handles every state the register lists for it, and calls the real API
   requirements:
   - BO-001
@@ -1695,6 +1695,7 @@ tasks:
   - BO-034
   - BO-037
   verification: '`pnpm test:e2e` passes the back-office journeys of the listed screens, including each listed state and the permission refusal'
+  ui_status: not started
 - id: TA-031
   kind: task
   stage: A
@@ -1706,7 +1707,7 @@ tasks:
   - T0-044
   - T0-048
   - T0-047
-  description: 'Orders and their actions, the approvals inbox, payment reconciliation and the refund queue. Screens, permissions and states as docs/ux/BACKOFFICE_SCREENS.md gives them; Stage 0 scope only where a screen is also tagged for a later stage'
+  description: 'Orders and their actions, the approvals inbox, payment reconciliation and the refund queue. Screens, permissions and states as docs/ux/BACKOFFICE_SCREENS.md gives them'
   acceptance: Each listed screen opens only with its permission, handles every state the register lists for it, and calls the real API
   requirements:
   - BO-003
@@ -1715,6 +1716,7 @@ tasks:
   - BO-006
   - BO-007
   verification: '`pnpm test:e2e` passes the back-office journeys of the listed screens, including each listed state and the permission refusal'
+  ui_status: not started
 - id: TA-032
   kind: task
   stage: A
@@ -1726,7 +1728,7 @@ tasks:
   - T0-079
   - T0-041
   - T0-047
-  description: 'Catalogue models and colours, prices, stock and adjustments, and shipments. Screens, permissions and states as docs/ux/BACKOFFICE_SCREENS.md gives them; Stage 0 scope only where a screen is also tagged for a later stage'
+  description: 'Catalogue models and colours, prices, stock and adjustments, and shipments. Screens, permissions and states as docs/ux/BACKOFFICE_SCREENS.md gives them'
   acceptance: Each listed screen opens only with its permission, handles every state the register lists for it, and calls the real API
   requirements:
   - BO-008
@@ -1734,6 +1736,7 @@ tasks:
   - BO-017
   - BO-019
   verification: '`pnpm test:e2e` passes the back-office journeys of the listed screens, including each listed state and the permission refusal'
+  ui_status: not started
 - id: TA-033
   kind: task
   stage: A
@@ -1743,12 +1746,13 @@ tasks:
   - TA-030
   - T0-045
   - T0-046
-  description: 'Fiscal documents with their queue and credit notes, and the journal with periods and exports. Screens, permissions and states as docs/ux/BACKOFFICE_SCREENS.md gives them; Stage 0 scope only where a screen is also tagged for a later stage'
+  description: 'Fiscal documents with their queue and credit notes, and the journal with periods and exports. Screens, permissions and states as docs/ux/BACKOFFICE_SCREENS.md gives them'
   acceptance: Each listed screen opens only with its permission, handles every state the register lists for it, and calls the real API
   requirements:
   - BO-021
   - BO-022
   verification: '`pnpm test:e2e` passes the back-office journeys of the listed screens, including each listed state and the permission refusal'
+  ui_status: not started
 - id: TA-027
   kind: task
   stage: A
@@ -1757,20 +1761,15 @@ tasks:
   depends:
   - TA-030
   requirements:
-  - BO-008
   - BO-009
   - BO-010
   - BO-011
-  - BO-012
   - BO-013
   - BO-014
   - BO-015
   - BO-016
-  - BO-017
   - BO-018
-  - BO-019
   - BO-020
-  - BO-022
   - BO-023
   - BO-024
   - BO-025
@@ -1820,6 +1819,10 @@ tasks:
   - TA-025
   - TA-026
   - TA-027
+  - TA-030
+  - TA-031
+  - TA-032
+  - TA-033
   acceptance: 3x Year-1 peak load, provider outage, replica loss, PITR drill pass
   verification: reports filed in docs/testing/VERIFICATION_LOG.md
 - id: TA-029

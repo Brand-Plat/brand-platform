@@ -14,12 +14,12 @@ ADR-0008 put background jobs on BullMQ and Redis, fed by a PostgreSQL outbox. Th
 ## Decision
 1. Background jobs run on a queue stored in PostgreSQL, in the same database as the outbox, so a business change, its event intent and its job are durable together. Candidate libraries are pg-boss and Graphile Worker; spike S-006 chooses one after checking its licence and its behaviour under the failure cases below.
 2. The outbox stays the source of truth (ADR-0008's outbox, inbox dedupe and database-backed timers are kept). Handlers are idempotent.
-3. Redis is not used for jobs. S-006 may refute this decision only with a measured result: the PostgreSQL queue cannot carry the Stage A design peak in docs/STAGES.md within its latency targets. A refutation needs a new ADR.
-4. Redis 8 and later are not used. Caching and rate limiting are not decided by this ADR; ADR-0019 and ADR-0038 keep a Redis-compatible store for them, and its product and licence are settled in S-006.
+3. Redis is not used for jobs. S-006 may refute this decision only with measured throughput: a result showing that the PostgreSQL queue cannot carry the load of the Stage A exit-gate load test (docs/STAGES.md rule 4). A refutation needs a new ADR.
+4. Redis 8 and later are not used. Caching and rate limiting are not decided by this ADR; they keep a Redis-compatible store (TECH_STACK.md, ADR-0019, ADR-0038), whose product and licence are settled in S-006.
 
 ## Consequences
 - One fewer stateful system for jobs; queue depth and lag are database metrics.
-- Job throughput shares the database; S-006 measures it and T0-069 sets its latency budget.
+- Job throughput shares the database; S-006 measures it.
 - ADR-0008 is superseded. Its naming rule for queue and job names (ADR-0034) applies to the chosen library.
 
 ## Revisit trigger

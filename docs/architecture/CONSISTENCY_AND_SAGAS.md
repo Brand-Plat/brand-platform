@@ -1,7 +1,7 @@
 # Consistency, transactions and sagas
 
 ## Principles [ALL]
-One PostgreSQL primary is the source of truth. Anything that must be atomic is one database transaction. Anything that spans time or systems is a persisted saga (state in a table, resumable after crash). Every step is idempotent. Timers live in the database; Redis jobs only trigger work.
+One PostgreSQL primary is the source of truth. Anything that must be atomic is one database transaction. Anything that spans time or systems is a persisted saga (state in a table, resumable after crash). Every step is idempotent. Timers live in the database; jobs only trigger work.
 
 ## 1. Checkout transaction [0]
 Coordinator: `CheckoutOrderPlacementCoordinator` in `apps/server/src/modules/checkout/infra/` (ADR-0041). The coordinator opens one PostgreSQL transaction (`tx`) and passes that explicit caller-owned `TransactionContext` to each participating module's `index.ts` facade (`inventory`, `orders`, `identity`, `payments`, and `core` idempotency/outbox). Domain code stays framework-free, no ambient/global transaction state is used, and each module writes only its own tables through its own `infra/` repository.

@@ -73,7 +73,7 @@ Status: **designed** = a control is specified in a named document and a task bui
 | TM-031 | B2 | Tampering | Unsafe file upload (creator photos, returns images, CSV imports) | Type and size checks, re-encode images, store outside the web root with random keys, antivirus decision pending | gap | media and import tasks | upload fixtures (TEST_INFRASTRUCTURE.md §3 CSV) |
 | TM-032 | B1 | Spoofing | Mobile app tampering or token theft from the device | Tokens in platform secure store; server-driven checks; minimum-version gate; no secret in the app bundle | designed | Stage B (S-009) | mobile security checklist |
 | TM-033 | B7 | Elevation | Warehouse device lost or compromised | Device-bound sessions, remote revocation, offline queue is append-only scan events with server-side validation | designed | warehouse tasks (Stage A) | device revocation test |
-| TM-034 | B3 | Denial | Redis loss or poisoning drops jobs or locks | Database is the source of truth; outbox relay; DB-backed sweeper | designed | T0-033 | failure-injection test |
+| TM-034 | B3 | Denial | Worker or Redis loss drops jobs or locks | Database is the source of truth; jobs and outbox in PostgreSQL (ADR-0045); DB-backed sweeper | designed | T0-033 | worker-kill failure-injection test |
 | TM-035 | B1 | Info disclosure | A third-party script or tag on the storefront exfiltrates personal data | No third-party tag manager; Umami self-hosted; CSP `script-src` allow-list; Google Maps client-side only on address screens (ADR-0022) | designed | T0-025, S-004 | CSP test; script inventory check |
 
 ## 5. Not modelled yet
