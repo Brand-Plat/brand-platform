@@ -21,7 +21,7 @@ Each stage also has a business trigger to enter, in [COMPANY.md, Stage evolution
 1. Implement only what is tagged with the current stage or earlier.
 2. Later-stage text exists so you keep interfaces and data models compatible. Do not build it.
 3. A stage advances only when a human records the gate results in an ADR and updates `CURRENT_STAGE` here and in AGENTS.md and `.env` (`APP_STAGE`).
-4. Each stage from A on ends with a load test at 3× its design peak, a failure-injection run (duplicate and late webhooks, provider outage, replica loss) and a restore drill in its exit gate. Stage 0 has no load test; its drills are T0-050.
+4. Each stage from A on has in its exit gate a load test at 3× its design peak, a failure-injection run (duplicate and late webhooks, provider outage, replica loss) and a restore drill. Stage 0 has no load test; its drills are T0-050.
 5. Documentation depth: Stage 0 and A are implementation-ready; B is design-level; C to E are intent, constraints and seams only. Refresh later-stage sections at every stage gate.
 
 ## Capacity planning figures (planning assumptions, to recalibrate after the pilot)
