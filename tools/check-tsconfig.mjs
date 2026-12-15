@@ -142,7 +142,7 @@ function checkTypecheckScripts(root, problems) {
       }
       if (!existsSync(path.join(root, dir, 'tsconfig.json'))) problems.push({ file: dir, message: 'has TypeScript files but no tsconfig.json' });
       const script = JSON.parse(readFileSync(manifestFile, 'utf8')).scripts?.typecheck ?? '';
-      if (!/(^|\s)tsc(\s|$)/.test(script)) {
+      if (!script.split('&&').some((part) => /^tsc(\s|$)/.test(part.trim()))) {
         problems.push({ file: `${dir}/package.json`, message: 'has TypeScript files but no typecheck script that runs tsc, so pnpm typecheck skips it' });
       }
     }

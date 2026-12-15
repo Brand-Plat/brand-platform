@@ -133,7 +133,7 @@ test('a package with TypeScript files needs a package.json, a tsconfig.json and 
   });
   const bad = repo({
     ...common,
-    'packages/orders/package.json': JSON.stringify({ name: 'orders', scripts: { typecheck: 'echo skip' } }),
+    'packages/orders/package.json': JSON.stringify({ name: 'orders', scripts: { typecheck: 'echo tsc' } }),
     'packages/orders/tsconfig.json': child,
     'packages/orders/src/index.ts': 'export {};\n',
     'packages/loose/src/index.ts': 'export {};\n',

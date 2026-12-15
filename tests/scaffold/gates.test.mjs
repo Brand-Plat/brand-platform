@@ -105,6 +105,9 @@ test('the root scripts run the gate tools', () => {
   assert.deepEqual(fromScript('lint', 'biome'), [['ci']]);
   assert.deepEqual(fromScript('lint', 'pnpm'), [['lint:strict']]);
   assert.deepEqual(fromScript('lint', 'node'), [['tools/lint-names.mjs']]);
+  assert.deepEqual(fromScript('lint:strict', 'eslint'), [['--max-warnings', '0']], 'a warning fails the strict zone');
+  const general = JSON.parse(readFileSync(join(ROOT, '.jscpd.json'), 'utf8'));
+  assert.deepEqual(new Set(expand(general.pattern).map((g) => g.split('/')[0])), new Set(['apps', 'packages', 'tools']));
   assert.deepEqual(fromScript('typecheck', 'turbo'), [['run', 'typecheck']]);
   assert.deepEqual(fromScript('test', 'turbo'), [['run', 'test']]);
 });
@@ -178,6 +181,23 @@ test('G-008: complexity 13 passes outside the strict zone and fails in every str
   });
 });
 
+// One point of cognitive complexity per line, so the limits can be tested on both sides.
+const flat = (n) => `export function grade(a: number): number {\n  let s = 0;\n${Array.from({ length: n }, (_, i) => `  s += a > ${i} ? ${i} : 0;`).join('\n')}\n  return s;\n}\n`;
+
+test('G-008: the complexity limit is 15 outside the strict zone and 10 inside it', () => {
+  withWorkspace({ 'packages/cart/src/a.ts': flat(15), 'packages/domain-et/src/a.ts': flat(10) }, BIOME, (dir) => {
+    const r = biome(dir);
+    assert.equal(r.code, 0, r.out);
+  });
+  for (const rel of ['packages/cart/src/a.ts', 'packages/domain-et/src/a.ts']) {
+    withWorkspace({ [rel]: flat(rel.includes('domain-et') ? 11 : 16) }, BIOME, (dir) => {
+      const r = biome(dir);
+      assert.notEqual(r.code, 0);
+      assert.match(r.out, /noExcessiveCognitiveComplexity/, rel);
+    });
+  }
+});
+
 test('G-008: a function over 50 lines fails', () => {
   const body = Array.from({ length: 52 }, (_, i) => `  total += ${i};`).join('\n');
   const long = `export function sum(): number {\n  let total = 0;\n${body}\n  return total;\n}\n`;
@@ -216,10 +236,12 @@ const ESLINT_CONFIG = `import { strict } from ${JSON.stringify(pathToFileURL(joi
 export default strict(import.meta.dirname);
 `;
 const eslint = (dir) => run('eslint', [...fromScript('lint:strict', 'eslint')[0], '--format', 'json'], dir);
-// rule ids reported per file, keyed by the repository-relative path
+// rule ids reported as errors (not warnings) per file, keyed by the repository-relative path; an unused
+// disable directive has no rule id, so it appears as null
 function eslintRules(dir, out) {
   const results = JSON.parse(out.slice(out.indexOf('[')));
-  return new Map(results.map((r) => [r.filePath.slice(dir.length + 1).replaceAll('\\', '/'), new Set(r.messages.map((m) => m.ruleId))]));
+  const errors = (r) => r.messages.filter((m) => m.severity === 2).map((m) => m.ruleId);
+  return new Map(results.map((r) => [r.filePath.slice(dir.length + 1).replaceAll('\\', '/'), new Set(errors(r))]));
 }
 // A package.json and a tsconfig at each package root of the zone, so the type-aware rules can run there.
 const roots = (rels) => [...new Set(rels.map((rel) => rel.split('/').slice(0, 2).join('/')))];
@@ -253,6 +275,7 @@ const RULE_FIXTURES = {
   'thenable.ts': ['@typescript-eslint/await-thenable', 'export async function total(): Promise<number> {\n  return await 1;\n}\n'],
   'switch.ts': ['@typescript-eslint/switch-exhaustiveness-check', "export function label(s: 'paid' | 'refunded'): string {\n  switch (s) {\n    case 'paid':\n      return 'P';\n  }\n  return '';\n}\n"],
   'condition.ts': ['@typescript-eslint/no-unnecessary-condition', 'export function f(n: number): number {\n  if (n ?? 0) {\n    return 1;\n  }\n  return 0;\n}\n'],
+  'directive.ts': [null, '// eslint-disable-next-line @typescript-eslint/no-floating-promises\nexport const one = 1;\n'],
   'any.ts': ['@typescript-eslint/no-unsafe-member-access', 'declare const raw: unknown;\nexport const amount: unknown = (raw as any).amount;\n'],
 };
 
@@ -280,9 +303,11 @@ const knipFiles = (index, extra = {}) => ({
   ...extra,
 });
 
+const knip = (dir) => run('knip', [...fromScript('knip', 'knip')[0], '--no-progress'], dir);
+
 test('G-013: Knip passes a clean project', () => {
   withWorkspace(knipFiles("import { used } from './used.ts';\nconsole.log(used);\n"), KNIP, (dir) => {
-    const r = run('knip', ['--no-progress'], dir);
+    const r = knip(dir);
     assert.equal(r.code, 0, r.out);
   });
 });
@@ -294,7 +319,7 @@ test('G-013: an unused export, an unused file and an unlisted import fail', () =
     'packages/cart/src/orphan.ts': 'export const o = 1;\n',
   };
   withWorkspace(knipFiles(index, extra), KNIP, (dir) => {
-    const r = run('knip', ['--no-progress'], dir);
+    const r = knip(dir);
     assert.notEqual(r.code, 0);
     assert.match(r.out, /Unused files[\s\S]*orphan\.ts/);
     assert.match(r.out, /Unused exports[\s\S]*spare/);
@@ -320,16 +345,18 @@ test('G-014: distinct files pass and a copied block over the minimum size fails'
   });
 });
 
-// About 2 per cent duplicated lines: under the repository threshold of 3, over the strict-zone threshold of 1.
-const filler = Array.from({ length: 900 }, (_, i) => `export const k${i} = ${i} * 7 + ${i};`).join('\n');
+// Duplicated lines as a share of all lines: 4.1 and 2.1 per cent straddle the repository threshold of 3,
+// 1.3 and 0.8 per cent straddle the strict-zone threshold of 1 (measured with jscpd 5.4.3).
+const filler = (n) => Array.from({ length: n }, (_, i) => `export const k${i} = ${i} * 7 + ${i};`).join('\n');
+const shared = (n) => ({ 'packages/domain-et/src/a.ts': `${copy('first')}${filler(n)}\n`, 'packages/domain-et/src/b.ts': copy('second') });
 
-test('G-014: two per cent duplication passes the repository threshold and fails the strict-zone one', () => {
-  const zone = { 'packages/domain-et/src/a.ts': `${copy('first')}${filler}\n`, 'packages/domain-et/src/b.ts': copy('second') };
-  withWorkspace(zone, JSCPD, (dir) => {
-    const general = jscpd(dir, jscpdGeneral);
-    assert.equal(general.code, 0, general.out);
-    assert.notEqual(jscpd(dir, jscpdStrict).code, 0);
-  });
+test('G-014: the repository threshold is 3 per cent and the strict-zone threshold 1 per cent, on both sides', () => {
+  for (const [n, args, passes] of [[900, jscpdGeneral, true], [450, jscpdGeneral, false], [2500, jscpdStrict, true], [1500, jscpdStrict, false]]) {
+    withWorkspace(shared(n), JSCPD, (dir) => {
+      const r = jscpd(dir, args);
+      assert.equal(r.code === 0, passes, `${n} filler lines with ${args.join(' ') || 'the repository config'}: ${r.out.slice(-300)}`);
+    });
+  }
 });
 
 test('G-014: the strict-zone threshold covers every strict-zone path and nothing outside the zone', () => {
