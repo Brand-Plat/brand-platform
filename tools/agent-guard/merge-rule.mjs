@@ -97,12 +97,21 @@ const isPut = (args) => args.some((a, k) =>
   (/^(-X|--method|--request)$/i.test(a) && /^put$/i.test(args[k + 1] ?? "")) || /^(-XPUT|-X=PUT|--method=PUT|--request=PUT)$/i.test(a));
 
 // A review call that writes: a method other than GET, a field, a data flag or a body read from a file.
-const writes = (args) => !args.some((a, k) => (/^(-X|--method|--request)$/i.test(a) && /^get$/i.test(args[k + 1] ?? "")) || /^(-XGET|-X=GET|--method=GET|--request=GET)$/i.test(a)) && args.some((a, k) =>
+// gh and curl use the last method given, so only that one decides whether the call is a GET
+const lastMethod = (args) => {
+  let method = "";
+  args.forEach((a, k) => {
+    if (/^(-X|--method|--request)$/i.test(a)) method = args[k + 1] ?? "";
+    else if (/^(-X|--method=|--request=)\w+$/i.test(a)) method = a.replace(/^(-X|--method=|--request=)/i, "");
+  });
+  return method;
+};
+const writes = (args) => !/^get$/i.test(lastMethod(args)) && args.some((a, k) =>
   (/^(-X|--method|--request)$/i.test(a) && !/^get$/i.test(args[k + 1] ?? "")) || /^(-X|--method=|--request=)(?!GET$)\w+$/i.test(a) ||
   /^(-f|-F|--field|--raw-field|--input|-d|--data|--data-raw|--data-binary|--json|-Body)$/i.test(a) || /^(-f|-F|--field|--raw-field|-d|--data)=?.+/.test(a) || /=@/.test(a));
 // It approves unless its event is given literally as a comment or a change request, and nothing in it says approve.
 const approvingReview = (args, text) =>
-  /\/pulls\/[^/\s]+\/reviews\b/.test(text) && writes(args) && (/event["']?\s*[=:]\s*["']?approve|\$|=@|--input/i.test(text) || !/\bevent["']?\s*[=:]\s*["']?(COMMENT|REQUEST_CHANGES)\b/.test(text));
+  /\/pulls\/[^/\s]+\/reviews\b/.test(text) && (/event["']?\s*[=:]\s*["']?approve/i.test(text) || writes(args)) && (/event["']?\s*[=:]\s*["']?approve|\$|=@|--input/i.test(text) || !/\bevent["']?\s*[=:]\s*["']?(COMMENT|REQUEST_CHANGES)\b/.test(text));
 
 /** The payload a shell runs from its arguments: "inspect" (text), "encoded", "stdin" or null (a script file). */
 function shellPayload(program, args) {

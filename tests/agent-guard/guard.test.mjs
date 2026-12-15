@@ -82,6 +82,12 @@ describe("command guard", () => {
     ["git-credential-manager get", "deny"],
     ["gh alias set tk 'auth token'", "deny"],
     ["gh config get oauth_token -h github.com", "deny"],
+    // found by the fifth review: the last method wins, and a literal APPROVE is refused whatever the method
+    ["gh api -X GET -X POST repos/o/r/pulls/18/reviews -f event=APPROVE", "deny"],
+    ["gh api --method GET --method POST repos/o/r/pulls/18/reviews -f event=APPROVE", "deny"],
+    ["curl -X GET -X POST -d '{\"event\":\"APPROVE\"}' https://api.github.com/repos/o/r/pulls/3/reviews", "deny"],
+    ["gh api -X GET repos/o/r/pulls/18/reviews -f event=APPROVE", "deny"],
+    ["gh api -X POST -X GET repos/o/r/pulls/18/reviews -f per_page=100", "allow"],
     ["gh alias list", "allow"],
     ["gh config get git_protocol", "allow"],
     ["gh api -X GET repos/o/r/pulls/18/reviews -f per_page=100", "allow"],
