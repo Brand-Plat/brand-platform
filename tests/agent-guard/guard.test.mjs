@@ -5,6 +5,7 @@ import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { describe, it } from "node:test"
+import * as policy from "../../tools/agent-guard/policy.mjs"
 import { GENERATED, decideCommand, decidePath, patchTargets, stripHeredocs, stripQuoted, writeTargets } from "../../tools/agent-guard/policy.mjs"
 import { relativeToRoot, stopOutput, testQualityGateCanRun } from "../../tools/agent-guard/hook.mjs"
 
@@ -244,6 +245,19 @@ describe("protected path guard", () => {
     assert.equal(file(`${root}/.github/workflows/ci.yml`), "ask")
     assert.equal(file("../outside.md"), "allow")
     assert.equal(file("docs/product/notes.md"), "allow")
+  })
+
+  it("folds the Windows path forms that reach the same file (review of the B8 fix)", () => {
+    const { canonicalPath } = policy
+    const win = "C:/Users/u/bp"
+    for (const p of [
+      ".claude/settings.local.json.", ".claude./settings.local.json", "docs/product/TASKS.md. ",
+      "/c/Users/u/bp/.claude/settings.local.json", "\\\\localhost\\C$\\Users\\u\\bp\\.env",
+      "\\\\?\\C:\\Users\\u\\bp\\.env", "C:.env",
+    ]) assert.equal(policy.decidePath(p, win)?.decision, "deny", p)
+    assert.equal(canonicalPath(".git./config", win), ".git/config")
+    assert.equal(canonicalPath("/d/elsewhere/.env", win), null)
+    assert.equal(canonicalPath("/c/Users/u/bp/notes.md", "/home/r/bp"), null)
   })
 
   it("checks shell writes to absolute and dotted paths", () => {

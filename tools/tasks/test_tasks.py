@@ -74,7 +74,8 @@ class Readiness(unittest.TestCase):
         self.assertIn("requirements", "\n".join(check.readiness([a], "0")))
 
     def test_verification_must_be_a_command_or_a_human_step(self):
-        for text in ("Tests", "CI run", "Vitest", ""):
+        for text in ("Tests", "CI run", "Vitest", "", "Human:", "Human: ok", "See `docs/STAGES.md`",
+                     "Tests for `G-040`", "``"):
             errs = check.readiness([self.ready("T0-001", requirements=["PAY-001"], verification=text)], "0")
             self.assertEqual(errs, ["T0-001: not ready, missing verification (a command in backticks, or a Human: step)"], text)
         for text in ("`bash tests/sql/run.sh` exits 0", "Human: the founder records approval in VERIFICATION_LOG.md"):

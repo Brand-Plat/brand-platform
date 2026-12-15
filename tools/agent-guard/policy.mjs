@@ -119,11 +119,21 @@ const RULES_CHANGE = "This changes the rules every agent session runs under. A h
  * folded before a rule compares names (Windows and macOS file systems ignore case).
  */
 export function canonicalPath(file, root = ROOT) {
-  const raw = String(file).trim().replace(/^["']|["']$/g, "");
+  // backslashes first: on Linux and macOS path functions do not treat "\\" as a separator
+  let raw = String(file).trim().replace(/^["']|["']$/g, "").replaceAll("\\", "/");
   if (!raw) return null;
-  const absolute = path.isAbsolute(raw) || /^[A-Za-z]:[\\/]/.test(raw);
-  const relative = absolute ? path.relative(root, raw) : raw;
-  const p = path.posix.normalize(relative.replaceAll("\\", "/")).replace(/^(\.\/)+/, "");
+  const top = String(root).replaceAll("\\", "/");
+  // Forms Windows resolves to the same file: device prefixes (\\?\ and \\.\), administrative shares on any
+  // host, Git Bash drive folders such as /c, a drive letter with no slash (relative to that drive), and names
+  // ending in dots or spaces, which Windows drops.
+  raw = raw.replace(/^[/]{2}[?.][/]/, "");
+  raw = raw.replace(/^[/]{2}[^/]+[/]([A-Za-z])\$[/]/, "$1:/");
+  if (/^[A-Za-z]:[/]/.test(top)) raw = raw.replace(/^[/]([A-Za-z])([/]|$)/, "$1:/");
+  raw = raw.replace(/^[A-Za-z]:(?![/])/, "");
+  raw = raw.split("/").map((s) => (s === "." || s === ".." ? s : s.replace(/[. ]+$/, ""))).join("/");
+  const absolute = raw.startsWith("/") || /^[A-Za-z]:[/]/.test(raw);
+  const relative = absolute ? path.posix.relative(top.toLowerCase(), raw.toLowerCase()) : raw;
+  const p = path.posix.normalize(relative).replace(/^(\.\/)+/, "");
   if (p === ".." || p.startsWith("../") || path.isAbsolute(p) || /^[A-Za-z]:/.test(p)) return null;
   return p === "." ? "" : p.toLowerCase();
 }

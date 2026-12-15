@@ -25,13 +25,16 @@ def gate_owners(root):
 
 
 MAX_REQUIREMENTS = 6
-COMMAND = re.compile(r"`[^`]+`")
+COMMAND = re.compile(r"`(?:pnpm|python3?|node|bash|sh|docker|psql|gh|git|uv)\s[^`]+`")
 
 
 def runnable(verification):
-    """A verification someone can carry out: a command in backticks, or a Human: step."""
+    """A verification someone can carry out: a command in backticks that starts with a known runner, or a
+    `Human:` step of at least five words saying who checks what."""
     text = str(verification or "").strip()
-    return bool(COMMAND.search(text)) or text.lower().startswith("human:")
+    if COMMAND.search(text):
+        return True
+    return text.lower().startswith("human:") and len(text[6:].split()) >= 5
 
 
 def readiness(tasks, stage, owners=frozenset()):

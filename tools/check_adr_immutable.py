@@ -4,7 +4,7 @@ Historical records (docs/process/authority.md, class historical) are append-only
 grows at its end, and is never rewritten or deleted.
 Run: python3 -I tools/check_adr_immutable.py --base origin/main"""
 
-import argparse, fnmatch, re, subprocess, sys
+import argparse, re, subprocess, sys
 
 FROZEN = ("Context", "Decision", "Consequences")
 AUTHORITY = "docs/process/authority.md"
@@ -28,19 +28,36 @@ def sections(text):
     return out
 
 
-def historical_patterns(text):
-    return re.findall(r"^\| `([^`]+)` \| historical \|$", text, re.M)
+def glob_to_re(pattern):
+    """The authority table's globs, as tools/check_docs.py reads them: * stays in one folder, ** crosses folders."""
+    out, i = "", 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out, i = out + "(?:.*/)?", i + 3
+        elif pattern.startswith("**", i):
+            out, i = out + ".*", i + 2
+        elif pattern[i] == "*":
+            out, i = out + "[^/]*", i + 1
+        else:
+            out, i = out + re.escape(pattern[i]), i + 1
+    return re.compile(out + r"\Z")
+
+
+def doc_class(rows, path):
+    """The class of the first row that matches, as in tools/check_docs.py."""
+    return next((c for rx, c in rows if rx.match(path)), None)
 
 
 def check_historical(base):
     authority = git("show", f"{base}:{AUTHORITY}")
     if authority.returncode != 0:
         return []
-    patterns = historical_patterns(authority.stdout)
+    rows = [(glob_to_re(p), c) for p, c in re.findall(
+        r"^\| `([^`]+)` \| (canonical|navigation|generated|historical|template) \|$", authority.stdout, re.M)]
     listed = git("ls-tree", "-r", "--name-only", base, "docs/").stdout.split()
     errs = []
     for path in listed:
-        if not any(fnmatch.fnmatchcase(path, p) for p in patterns):
+        if doc_class(rows, path) != "historical":
             continue
         old = git("show", f"{base}:{path}").stdout.rstrip("\n")
         new = git("show", f"HEAD:{path}")

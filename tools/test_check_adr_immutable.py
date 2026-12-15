@@ -55,7 +55,8 @@ class AdrImmutable(unittest.TestCase):
 
 
 class HistoricalAppendOnly(unittest.TestCase):
-    AUTH = "| Pattern | Class |\n|---|---|\n| `docs/testing/VERIFICATION_LOG.md` | historical |\n"
+    AUTH = ("| Pattern | Class |\n|---|---|\n| `docs/ops/incidents/postmortem-template.md` | template |\n"
+            "| `docs/ops/incidents/*.md` | historical |\n| `docs/testing/VERIFICATION_LOG.md` | historical |\n")
 
     def setUp(self):
         self.dir = pathlib.Path(tempfile.mkdtemp())
@@ -93,6 +94,16 @@ class HistoricalAppendOnly(unittest.TestCase):
         r = self.run_check()
         self.assertEqual(r.returncode, 1)
         self.assertIn("VERIFICATION_LOG.md: a historical record changed", r.stdout)
+
+    def test_templates_and_subfolders_follow_the_table(self):
+        # first match wins (the template is not a record) and * stays in one folder
+        self.write("docs/ops/incidents/postmortem-template.md", "# Template\n")
+        self.write("docs/ops/incidents/archive/README.md", "# Old\n")
+        self.commit()
+        self.write("docs/ops/incidents/postmortem-template.md", "# Better template\n")
+        self.write("docs/ops/incidents/archive/README.md", "# Older\n")
+        self.commit()
+        self.assertEqual(self.run_check().returncode, 0, self.run_check().stdout)
 
     def test_a_deleted_record_fails(self):
         self.git("rm", "-q", "docs/testing/VERIFICATION_LOG.md")
