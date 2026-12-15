@@ -42,7 +42,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-035 | task | Permissions skeleton | planned | T0-023, T0-030, T0-072 | PRM-001..004 |
 | T0-036 | task | Feature flags, remote config, app-version gate | planned | T0-023, T0-030 | CFG-001..003 |
 | T0-037 | task | Visual regression tests for the storefront | retired | T0-027 | — |
-| T0-038 | task | Per-response CSP nonce for the storefront | planned | T0-025, T0-017 | docs/security/SECURITY_TESTING.md#5-security-headers-and-content-security-policy |
+| T0-038 | task | Per-response CSP nonce for the storefront | planned | T0-025, T0-001 | docs/security/SECURITY_TESTING.md#5-security-headers-and-content-security-policy |
 | T0-039 | task | Move saved boards from the device to the server (archived prototype ADR 0045, earlier repository) | retired | T0-034 | — |
 | T0-040 | task | Catalogue minimal | planned | T0-030, T0-023, T0-031 | CAT-001, CAT-003, CAT-004, CAT-013, CAT-014 |
 | T0-041 | task | Inventory ledger and reservation with TTL; conditional update | planned | T0-033, T0-064 | INV-001..004 |
@@ -60,11 +60,11 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-053 | task | Newsletter sign-up for more than one instance | retired | T0-023, T0-025 | — |
 | T0-054 | task | Board pages fetch their products by id instead of scanning the catalogue | retired | T0-027 | — |
 | T0-055 | task | Find and fix the flaky Chromium smoke error | retired | T0-027 | — |
-| T0-056 | task | High priority | planned | T0-027, T0-017 | docs/testing/TESTING_GUIDE.md#storefront-performance-0 |
+| T0-056 | task | Make the home page respond to an early tap on a mid-range phone | planned | T0-027, T0-001, T0-059 | docs/testing/TESTING_GUIDE.md#storefront-performance-0 |
 | T0-057 | task | Run the live contract verification in CI. The `Live contract verification` job is skipped on every run because the repository variable `LIVE_CONTRACT_BASE_URL` is not set, so `createHttpCatalogSource` has never been checked against a real catalogue API in CI, and `gates` does not require the job | retired | T0-029, T0-040 | — |
-| T0-058 | task | High priority | planned | T0-027, T0-017 | docs/testing/TESTING_GUIDE.md#storefront-performance-0 |
-| T0-059 | task | Performance budgets beyond the home page | planned | T0-027, T0-017 | docs/testing/TESTING_GUIDE.md#storefront-performance-0 |
-| T0-060 | task | Rate limits for the report endpoints | planned | T0-025, T0-017 | docs/security/SECURITY_TESTING.md#6-rate-limits-and-waf |
+| T0-058 | task | Measure real images in the performance budgets | planned | T0-027, T0-001, T0-059 | docs/testing/TESTING_GUIDE.md#storefront-performance-0 |
+| T0-059 | task | Performance budgets for the home, product and bag pages | planned | T0-027, T0-001 | docs/testing/TESTING_GUIDE.md#storefront-performance-0 |
+| T0-060 | task | Rate limits for the storefront's report endpoints | planned | T0-025, T0-001 | docs/security/SECURITY_TESTING.md#6-rate-limits-and-waf |
 | T0-061 | task | Stop a hand-raised test-quality baseline | planned | T0-027 | docs/testing/test-quality-rules.md#the-ratchet |
 | T0-062 | task | The command guard refuses read-only git configuration reads | done | — | — |
 | T0-063 | task | Bring gate `G-040` up to date | retired | T0-012, T0-027 | — |

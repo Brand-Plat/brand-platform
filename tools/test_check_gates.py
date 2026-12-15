@@ -108,9 +108,13 @@ class CheckGates(unittest.TestCase):
         self.assertEqual(self.ci({**real, "ci_job": "orphan"}), ["G-001: ci_job orphan is not required by the gates job"])
         self.assertEqual(self.ci({**real, "ci_job": "docs", "command": "python3 -I tools/other.py"}), ["G-001: ci_job docs does not run tools/other.py"])
 
-    def test_planned_gate_names_no_job_and_hook_gates_need_none(self):
+    def test_planned_gate_names_no_job_and_only_advisory_hook_gates_need_none(self):
         self.assertEqual(self.ci({**GATE, "ci_job": "docs"}), ["G-001: a planned gate does not run in CI yet, so it names no ci_job"])
-        self.assertEqual(self.ci({**GATE, "status": "exists", "when": ["hook"], "command": "python3 -I tools/real.py"}), [])
+        hook = {**GATE, "status": "exists", "when": ["hook"], "command": "python3 -I tools/real.py"}
+        self.assertEqual(self.ci({**hook, "blocking": "no"}), [])
+        # a blocking hook can be skipped locally (--no-verify, hooks not installed), so CI must repeat it
+        self.assertEqual(self.ci({**hook, "blocking": "yes"}), ["G-001: exists and runs on pull requests, so it needs ci_job (a job in .github/workflows/ci.yml)"])
+        self.assertEqual(self.ci({**hook, "blocking": "yes", "ci_job": "docs"}), [])
 
     def test_the_real_catalogue_is_valid_and_current(self):
         gates = cg.load(cg.ROOT)

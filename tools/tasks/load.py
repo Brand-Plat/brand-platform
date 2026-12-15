@@ -11,6 +11,9 @@ Schema (one entry per task under `tasks:`):
                           foundation work that no module spec owns, a document section: docs/<file>.md#<heading-slug>
   description, depends_note, size_note, needed_by, ui_status, acceptance, verification, owner, approver: optional text
   size_note: why a task keeps more than six requirements (tools/tasks/check.py, size rule)
+
+Top level: `schema: 1`, `tasks:` and optional `defaults:` with `owner` and `approver`, which apply to every
+task that does not name its own. load() fills them in, so every caller sees resolved roles.
 """
 
 import pathlib, re
@@ -25,14 +28,30 @@ OPTIONAL = ("requirements", "description", "depends_note", "size_note", "needed_
             "verification", "owner", "approver")
 
 
+def require_yaml():
+    """PyYAML, or an error that says how to install it (python3 -I does not see a user-site install)."""
+    try:
+        import yaml
+    except ImportError:
+        raise SystemExit("PyYAML is not installed for this Python. Set up the tools environment once (README.md, Documentation and conformance checks): uv venv && uv pip install -r tools/requirements.txt, then activate .venv") from None
+    return yaml
+
+
 def load(root="."):
     """Return the task list in file order. Raises ValueError when the file is not a valid backlog."""
-    import yaml  # imported here so that index_ids() below works with the standard library alone
+    yaml = require_yaml()  # imported here so that index_ids() below works with the standard library alone
 
     path = pathlib.Path(root) / BACKLOG
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or data.get("schema") != 1 or not isinstance(data.get("tasks"), list):
         raise ValueError(f"{BACKLOG}: expected 'schema: 1' and a 'tasks' list")
+    defaults = data.get("defaults") or {}
+    if not isinstance(defaults, dict) or set(defaults) - {"owner", "approver"}:
+        raise ValueError(f"{BACKLOG}: 'defaults' may hold only owner and approver")
+    for t in data["tasks"]:
+        if isinstance(t, dict):
+            for role, who in defaults.items():
+                t.setdefault(role, who)
     return data["tasks"]
 
 

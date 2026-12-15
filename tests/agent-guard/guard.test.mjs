@@ -229,6 +229,30 @@ describe("protected path guard", () => {
     assert.equal(file("./pnpm-lock.yaml"), "deny")
   })
 
+  it("folds absolute paths, dot segments and letter case before comparing (independent verification, B8)", () => {
+    const root = process.cwd()
+    for (const p of [
+      `${root}/.claude/settings.local.json`,
+      `${root}\\.claude\\settings.local.json`,
+      "x/../.claude/settings.local.json",
+      "./.claude/./settings.local.json",
+      ".Claude/Settings.Local.json",
+      ".ENV",
+      "Docs/Product/TASKS.md",
+    ]) assert.equal(file(p), "deny", p)
+    assert.equal(file("agents.md"), "ask")
+    assert.equal(file(`${root}/.github/workflows/ci.yml`), "ask")
+    assert.equal(file("../outside.md"), "allow")
+    assert.equal(file("docs/product/notes.md"), "allow")
+  })
+
+  it("checks shell writes to absolute and dotted paths", () => {
+    const root = process.cwd()
+    assert.equal(decideCommand(`Set-Content -Path '${root}\\.claude\\settings.local.json' -Value '{}'`)?.decision, "deny")
+    assert.equal(decideCommand("echo {} > x/../.claude/settings.local.json")?.decision, "deny")
+    assert.equal(decideCommand("cp a.json ./.CLAUDE/settings.local.json")?.decision, "deny")
+  })
+
   it("names the command that regenerates a generated file", () => {
     assert.match(decidePath("docs/testing/QUALITY_GATES.md").reason, /check_gates\.py --write/)
   })
@@ -296,6 +320,12 @@ describe("Codex adapter", () => {
   it("denies a patch that moves content into a generated file", () => {
     const patch = "*** Begin Patch\n*** Update File: notes.md\n*** Move to: docs/product/TASKS.md\n*** End Patch"
     assert.equal(hook("codex", "pre", { tool_name: "apply_patch", tool_input: { command: patch }, cwd: process.cwd() }).json.hookSpecificOutput.permissionDecision, "deny")
+  })
+
+  it("asks about a patch whose files it cannot read", () => {
+    const r = hook("codex", "pre", { tool_name: "apply_patch", tool_input: { command: "*** Begin Patch\n*** Frobnicate: x\n*** End Patch" }, cwd: process.cwd() })
+    assert.equal(r.json.hookSpecificOutput.permissionDecision, "deny")
+    assert.match(r.json.hookSpecificOutput.permissionDecisionReason, /could not read which files/)
   })
 
   it("prints nothing for an allowed patch", () => {

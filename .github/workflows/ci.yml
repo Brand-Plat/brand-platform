@@ -49,6 +49,7 @@ jobs:
           tests/money/money.test.mjs
           tests/hooks/hooks.test.mjs
           tests/hygiene/check-hygiene.test.mjs
+          tests/hygiene/scripts-parse.test.mjs
           tests/naming/lint-names.test.mjs
           tests/agent-skills/sync.test.mjs
           tests/tsconfig/check-tsconfig.test.mjs
@@ -147,9 +148,24 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_BRANCH: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
-          python3 -I tools/check_commit.py --pr-title "$PR_TITLE" --pr-body "$RUNNER_TEMP/pr-body.md" --branch "$PR_BRANCH"
+          git diff --name-only "origin/$BASE_REF...HEAD" > "$RUNNER_TEMP/pr-paths.txt"
+          python3 -I tools/check_commit.py --pr-title "$PR_TITLE" --pr-body "$RUNNER_TEMP/pr-body.md" --branch "$PR_BRANCH" --paths "$RUNNER_TEMP/pr-paths.txt"
+
+      - name: Every commit message on the pull request (G-001; the commit-msg hook can be skipped locally)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          status=0
+          for sha in $(git rev-list --no-merges "origin/$BASE_REF..HEAD^2"); do
+            git log -1 --format=%B "$sha" > "$RUNNER_TEMP/msg.txt"
+            git diff-tree --no-commit-id --name-only -r "$sha" > "$RUNNER_TEMP/paths.txt"
+            echo "commit $sha"
+            python3 -I tools/check_commit.py --message "$RUNNER_TEMP/msg.txt" --paths "$RUNNER_TEMP/paths.txt" || status=1
+          done
+          exit "$status"
 
       - name: Money, authentication and security scope
         env:

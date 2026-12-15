@@ -372,10 +372,10 @@ export function analyzeSource(fileName, text) {
   return { violations, tests, suppressed };
 }
 
-const TEST_ROOTS = ['apps', 'packages'];
+const SCAN_ROOTS = ['apps', 'packages'];
 
 function listTestFiles(root, dir) {
-  if (dir === undefined) return TEST_ROOTS.flatMap((d) => listTestFiles(root, d)).sort();
+  if (dir === undefined) return SCAN_ROOTS.flatMap((d) => listTestFiles(root, d)).sort();
   const absolute = path.join(root, dir);
   if (!existsSync(absolute)) return [];
   const out = [];

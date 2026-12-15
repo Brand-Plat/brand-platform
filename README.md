@@ -2,7 +2,7 @@
 
 First-party fashion and lifestyle e-commerce for Addis Ababa, Ethiopia. ETB only, English-only interface, prepaid orders, admin-curated creator looks, own stock.
 
-**Status:** Stage 0 (walking skeleton). A Next.js storefront and commerce seam exist; the target server, shared-package, database, worker, and mobile skeleton remains planned. See [`docs/process/current-status.md`](docs/process/current-status.md) for the verified boundary and next executable task.
+**Status:** Stage 0 (walking skeleton). No application code is in this repository yet: the Next.js storefront is imported into `apps/storefront` by T0-017 and audited by T0-001, and the server, shared packages, database, worker and mobile skeleton are planned. See [`docs/process/current-status.md`](docs/process/current-status.md) for the verified boundary and next executable task.
 
 ## Where to start
 - Full two-level documentation index: [docs/README.md](docs/README.md) (covers current, generated, planned, project-record, and historical boundaries).
@@ -24,11 +24,15 @@ pnpm dev
 ```
 
 ## Documentation and conformance checks
+The tools need Python 3.12 (pinned in `.python-version`, the version CI uses) and PyYAML. One-time setup with [uv](https://docs.astral.sh/uv/), which downloads Python 3.12 if it is missing:
 ```bash
-python3 -m pip install -r tools/requirements.txt
-python3 -I tools/check_docs.py
+uv venv                                  # creates .venv from .python-version
+uv pip install -r tools/requirements.txt
+source .venv/bin/activate                # Windows PowerShell: .venv\Scripts\Activate.ps1
+python3 -I tools/check_docs.py           # Windows: the environment names it python, so: python -I tools/check_docs.py
 node --test tests/money/money.test.mjs
 ```
+`-I` ignores your user site-packages, so a PyYAML installed with `pip install --user` is not found; the virtual environment's is.
 The optional PostgreSQL integrity suite requires `psql` and a disposable local database; see [tests/README.md](tests/README.md). For documentation and contract utilities, see [tools/README.md](tools/README.md).
 
 ## Rules in one paragraph

@@ -1,6 +1,10 @@
 # The only backlog. Edit this file; docs/product/TASKS.md and docs/process/current-status.md are generated
 # from it (python3 -I tools/tasks/render.py). Schema and rules: tools/tasks/load.py.
 schema: 1
+# Who owns and approves a task unless the task names its own owner or approver.
+defaults:
+  owner: builder agent
+  approver: founder
 tasks:
 - id: T0-001
   kind: task
@@ -11,7 +15,7 @@ tasks:
   - T0-017
   description: '**Baseline audit of the storefront imported by T0-017.** Produce `docs/baseline/UI_INVENTORY.md` (every route, screen, component, with status), `MOCK_DATA_SHAPES.md` (data shapes the UI assumes), `SCREEN_API_MATRIX.md` (screen → needed API operations, events, data), `GAP_REGISTER.md` (missing states: loading, empty, error, offline, pending payment; missing screens; accessibility and performance issues)'
   acceptance: Every route in the storefront appears; every mock shape is documented; every gap has an ID
-  verification: Reviewer checks route list against the router and a build output
+  verification: 'Human: the reviewer compares `docs/baseline/UI_INVENTORY.md` with the router file list and a `pnpm --filter storefront build` output and records the result in the pull request'
   requirements:
   - docs/process/PLANNING_METHOD.md
 - id: T0-002
@@ -35,7 +39,7 @@ tasks:
   depends: []
   description: 'Traceability tooling `tools/trace`: requirement ↔ screen ↔ API ↔ tables ↔ events ↔ tests ↔ tasks; orphan report'
   acceptance: Report lists orphans in each direction
-  verification: Sample orphan fixtures fail the check
+  verification: '`pnpm check:trace` exits 0 on the repository and fails on each orphan fixture in `tools/trace/fixtures/`'
 - id: T0-004
   kind: task
   stage: '0'
@@ -43,7 +47,7 @@ tasks:
   status: planned
   depends: []
   acceptance: Untagged requirement, task, table or flag fails
-  verification: Fixtures
+  verification: '`pnpm check:stages` exits 0 on the repository and fails on each untagged fixture'
 - id: T0-010
   kind: task
   stage: '0'
@@ -52,7 +56,7 @@ tasks:
   depends: []
   description: 'Monorepo scaffold: pnpm, Turborepo, tsconfig strict, Biome format and lint with git hooks (ADR-0035), `.tool-versions`; naming rules from ADR-0034 in Biome (`tools/lint/biome.naming.json`) plus `node tools/lint-names.mjs`; strict ESLint zone from `tools/lint/eslint.strict.mjs` with its globs fixed'
   acceptance: '`pnpm install && pnpm typecheck && pnpm lint` succeed on empty packages; fixtures with a PascalCase file name, a `userID` identifier and a snake_case property each fail lint; fixtures with a floating promise, a misused promise and an `any` cast inside the strict zone fail ESLint; the same code outside the zone is not linted by ESLint'
-  verification: CI run
+  verification: '`pnpm install --frozen-lockfile && pnpm typecheck && pnpm lint && pnpm test` exit 0 in CI on the scaffold'
 - id: T0-011
   kind: task
   stage: '0'
@@ -62,7 +66,7 @@ tasks:
   - T0-010
   description: 'Architecture tests (`pnpm test:arch`): domain purity, cross-module isolation, no upward imports, frontend boundaries'
   acceptance: Violation fixtures fail
-  verification: Tests
+  verification: '`pnpm test:arch` exits 0 on the repository and fails on each boundary-violation fixture'
 - id: T0-012
   kind: task
   stage: '0'
@@ -72,7 +76,7 @@ tasks:
   - T0-010
   description: 'CI pipeline for the workspace: typecheck, lint, tests, architecture tests, contract tests, stage and trace checks, Squawk, OpenAPI lint (including `tools/lint/spectral.naming.yaml`), naming gates (`tools/check_naming.py`, `tools/lint-names.mjs`, `tests/sql/naming.test.sql`). Every gate that exists gets a job the `gates` job waits for, and its ci_job in quality-gates.yaml. Secret, dependency and licence scanning are T0-025 and T0-019; mutation testing is T0-074'
   acceptance: A deliberately bad pull request is blocked by each gate this task adds; `python3 -I tools/check_gates.py` passes with every existing pull-request gate naming its CI job
-  verification: Sample PRs
+  verification: '`python3 -I tools/check_gates.py` exits 0, and each sample pull request in `docs/testing/VERIFICATION_LOG.md` is blocked by the gate it targets'
 - id: T0-074
   kind: task
   stage: '0'
@@ -83,7 +87,7 @@ tasks:
   - T0-027
   description: 'Mutation testing: choose the tool for the TypeScript workspace (licence and maintainer checked per SUPPLY_CHAIN.md), record the choice, and run it weekly on the domain packages with a score ratchet that only rises'
   acceptance: The weekly job runs and reports a score; a planted surviving mutant lowers the score and fails the ratchet
-  verification: Weekly CI run recorded in docs/testing/VERIFICATION_LOG.md
+  verification: '`pnpm test:mutation` reports a score; Human: the weekly run is recorded in `docs/testing/VERIFICATION_LOG.md`'
   requirements:
   - docs/testing/test-quality-rules.md#the-ratchet
 - id: T0-013
@@ -96,7 +100,7 @@ tasks:
   - T0-068
   description: 'Onshore CI plan: runner, container registry, npm mirror, Git mirror, break-glass hotfix procedure (write plan; implement after hosting choice)'
   acceptance: Plan reviewed
-  verification: Document
+  verification: 'Human: the founder reviews the plan in `docs/architecture/HOSTING_AND_DEPLOYMENT.md` and records approval in `docs/testing/VERIFICATION_LOG.md`'
   requirements:
   - docs/architecture/HOSTING_AND_DEPLOYMENT.md#delivery-pipeline-0-design-a-built
 - id: T0-014
@@ -108,7 +112,7 @@ tasks:
   - T0-010
   description: 'Local dev stack `infra/compose/dev.yml`: PostgreSQL, Redis, OpenBao (dev mode), object-store emulator, GlitchTip optional'
   acceptance: '`docker compose up` gives a working stack'
-  verification: Smoke script
+  verification: '`docker compose -f infra/compose/dev.yml up --wait` exits 0 and `pnpm test:int` passes against it'
   requirements:
   - docs/architecture/ENVIRONMENTS.md#1-the-five-environments
 - id: T0-015
@@ -120,7 +124,7 @@ tasks:
   - T0-010
   description: 'Config module: Zod-validated environment, `.env.example` completeness check'
   acceptance: Boot fails on missing or invalid values; example file covers every variable
-  verification: Tests
+  verification: '`pnpm test -- config` passes, including the missing-value and invalid-value boot cases'
 - id: T0-016
   kind: task
   stage: '0'
@@ -129,7 +133,7 @@ tasks:
   depends:
   - T0-010
   acceptance: Build with `<BRAND>` present fails release mode
-  verification: CI
+  verification: '`pnpm test -- placeholder-check` passes; a release build with `<BRAND>` present fails'
 - id: T0-017
   kind: task
   stage: '0'
@@ -140,7 +144,7 @@ tasks:
   - T0-012
   description: 'Import the new storefront, built outside this repository, into `apps/storefront` in three separate commits, none mixed with feature work: (1) copy it in with no content change, after it passes the public-repository content check (no third-party images or brand names, no secrets, no personal data, licences checked), build green; (2) move its formatting and linting to Biome (ADR-0035) and apply formatting only; (3) rename files and folders to the naming conventions with `git mv` and an import-rewriting codemod, component names unchanged. List commits 2 and 3 in `.git-blame-ignore-revs`'
   acceptance: Typecheck, lint, tests and the storefront build pass after each commit; `node tools/lint-names.mjs` passes on `apps/storefront`; no formatter or linter other than Biome remains; the content check is recorded in docs/testing/VERIFICATION_LOG.md
-  verification: CI run per commit
+  verification: '`pnpm typecheck && pnpm lint && pnpm test && pnpm --filter storefront build` exit 0 after each import commit'
   requirements:
   - docs/architecture/NAMING_CONVENTIONS.md
 - id: T0-018
@@ -152,7 +156,7 @@ tasks:
   - T0-010
   description: 'Engineering workflow tooling: install `.githooks/` (commit-msg, pre-commit, pre-push) through a `prepare` script that sets `core.hooksPath`; wire `tools/check_commit.py` and `tools/check-hygiene.mjs` into hooks and CI; apply `.github/rulesets/main.json` and the repository settings in ENGINEERING_WORKFLOW.md section 7 once `<BOT_IDENTITY>` exists, and record the result; define how the `agent-review` check is posted; release id and generated `CHANGELOG.md`'
   acceptance: A commit with no `Task:` trailer, an unknown task ID, a bad subject, or module code without `Req:` is rejected by the hook and by CI; a `TODO` without a task ID fails; a test pull request that touches `packages/fiscal` cannot merge without the founder's approval; a pull request without `agent-review` cannot merge; squash-only and linear history are on
-  verification: Fixture commits and a test pull request recorded in VERIFICATION_LOG.md
+  verification: '`python3 -I tools/test_check_commit.py` passes; Human: the fixture commits and test pull request are recorded in `docs/testing/VERIFICATION_LOG.md`'
 - id: T0-019
   kind: task
   stage: '0'
@@ -165,7 +169,7 @@ tasks:
   - T0-073
   description: 'Supply-chain checks in CI (ADR-0037): pnpm settings (`minimumReleaseAge`, `trustPolicy`, `blockExoticSubdeps`, `strictDepBuilds` and the build allow-list); self-hosted Renovate workflow and `renovate.json`; OSV-Scanner with an offline database; licence check (`tools/licences.allow.json` and a script over `pnpm licenses list --json`); `docs/architecture/DEPENDENCY_REGISTER.md` rows for every runtime dependency. SBOM and signing are T0-075'
   acceptance: 'Fixtures fail: a dependency from a git URL, a package under the age gate, a disallowed licence, a known vulnerable version, an undeclared import, a runtime dependency with no register row; Renovate opens a pull request with a `Task: T0-019` trailer'
-  verification: CI run and VERIFICATION_LOG.md
+  verification: '`pnpm test:tools` passes on the supply-chain fixtures; Human: the CI run is recorded in `docs/testing/VERIFICATION_LOG.md`'
 - id: T0-075
   kind: task
   stage: '0'
@@ -178,7 +182,7 @@ tasks:
   - T0-029
   description: 'SBOM and image signing (ADR-0037): Syft SBOM for every image, cosign signing with a key held in OpenBao, and signature verification in the release and deploy steps'
   acceptance: An unsigned image, or one signed with another key, is refused at deploy; every released image has an SBOM
-  verification: CI run and VERIFICATION_LOG.md
+  verification: 'Human: an unsigned image is refused at a staging deploy, recorded in `docs/testing/VERIFICATION_LOG.md`; `cosign verify` passes on every released image'
   requirements:
   - docs/adr/0037-software-supply-chain-pinning-age-gate-renovate-osv-syft-cosign.md
 - id: T0-025
@@ -192,7 +196,7 @@ tasks:
   - T0-073
   description: 'Security tests in CI (ADR-0038): gitleaks in hook, pull request, nightly and release; Semgrep rules in `tools/semgrep/` with failing and passing fixtures; security-header and CSP test (report-only first, then enforcing); rate-limit classes and their configuration keys added to CONFIG_CATALOGUE.md; `docs/security/ACCEPTED_RISKS.md` when the first record is needed. The staging scan is T0-077'
   acceptance: A planted token is blocked at commit and in a pull request; each Semgrep rule fixture fails as designed; a response without a required header fails the header test
-  verification: CI run and VERIFICATION_LOG.md
+  verification: '`pnpm test:tools` passes on the planted-secret and Semgrep fixtures; Human: the CI run is recorded in `docs/testing/VERIFICATION_LOG.md`'
 - id: T0-077
   kind: task
   stage: '0'
@@ -203,7 +207,7 @@ tasks:
   - T0-029
   description: OWASP ZAP API scan against staging with synthetic accounts, nightly and before release, with its findings triaged per SECURITY_TESTING.md
   acceptance: The ZAP scan runs on staging with synthetic accounts; its report holds no personal data; a planted missing-header endpoint is reported
-  verification: Nightly CI run and VERIFICATION_LOG.md
+  verification: 'Human: the nightly ZAP run against staging and its personal-data check are recorded in `docs/testing/VERIFICATION_LOG.md`'
   requirements:
   - docs/security/SECURITY_TESTING.md#4-dynamic-scanning-dast
 - id: T0-026
@@ -225,7 +229,7 @@ tasks:
   - T0-010
   description: 'Test stack (ADR-0036): Vitest projects for every package and app, `unplugin-swc` for the server, fast-check settings (pull request and nightly), Testcontainers harness, `tools/test/coverage-thresholds.mjs`, StrykerJS on the strict-zone domain code (confirm it works with the Vitest major in use), Playwright with axe skeleton'
   acceptance: Removing a test from the strict zone drops coverage below its floor and fails; a deliberately wrong money allocation fails a property test; Stryker reports a surviving mutant for a fixture function
-  verification: CI run
+  verification: '`pnpm test:coverage` fails when a strict-zone test is removed, and `pnpm test` passes on the repository'
 - id: T0-028
   kind: task
   stage: '0'
@@ -236,7 +240,7 @@ tasks:
   - T0-030
   description: 'Provider mock framework for local, preview and staging-test use: scenario control endpoint, localhost-only, refuses to start in staging or production; SMS gateway mock with a readable outbox. The payment mock is T0-078'
   acceptance: Each SMS scenario in ENVIRONMENTS.md section 6 is reproducible; the mock refuses `APP_ENV=production`
-  verification: Tests
+  verification: '`pnpm test -- provider-mocks` reproduces each SMS scenario in ENVIRONMENTS.md section 6'
   requirements:
   - docs/architecture/ENVIRONMENTS.md#6-local-provider-mocks-t0-028
 - id: T0-078
@@ -249,7 +253,7 @@ tasks:
   - S-003
   description: 'Payment provider mock on the T0-028 framework, shaped from the S-003 sandbox recordings: initiation, signed webhooks, verify, refund, and the duplicate, late and unknown cases'
   acceptance: Each payment scenario in ENVIRONMENTS.md section 6 is reproducible; a signed webhook arrives at the server and verifies
-  verification: Tests
+  verification: '`pnpm test -- provider-mocks` reproduces each payment scenario in ENVIRONMENTS.md section 6'
   requirements:
   - docs/architecture/ENVIRONMENTS.md#6-local-provider-mocks-t0-028
 - id: T0-029
@@ -264,7 +268,7 @@ tasks:
   - T0-068
   description: 'Environment definitions as code: `APP_ENV` and provider-mode guards, per-environment configuration, OpenBao path and policy files, seed commands (`reference`, `demo`, `load`) that refuse production for `demo` and `load`, staging deploy and production promotion jobs that promote one signed digest'
   acceptance: Production boot with a mock or sandbox provider mode fails; a non-production boot with a live mode fails; `demo` seed refuses production; promotion deploys the same digest that ran in staging
-  verification: Tests and a staging rehearsal
+  verification: '`pnpm test -- config` passes the production-boot refusal cases; Human: the staging rehearsal is recorded in `docs/testing/VERIFICATION_LOG.md`'
   requirements:
   - docs/architecture/ENVIRONMENTS.md#2-runtime-configuration
   - docs/architecture/ENVIRONMENTS.md#3-secrets-in-openbao-decided-adr-0011-proposed-path-layout
@@ -284,15 +288,15 @@ tasks:
 - id: T0-038
   kind: task
   stage: '0'
-  title: Per-response CSP nonce for the storefront
+  title: 'Per-response CSP nonce for the storefront'
   status: planned
   depends:
   - T0-025
-  - T0-017
-  depends_note: Written against the earlier prototype; names such as createCspNonce and the report endpoints may differ in the imported storefront. Re-check in T0-001.
-  description: 'Per-response CSP nonce for the storefront: create a nonce for each response with `createCspNonce`, pass it to the policy builder and to every inline and framework script, and settle how it works with prerendered pages'
-  acceptance: Each response carries a fresh nonce in `script-src` and on its scripts; no page needs `'unsafe-inline'` for scripts; a script without the nonce is blocked
-  verification: Header test on two requests; browser test with a planted inline script
+  - T0-001
+  depends_note: 'Needs the baseline audit (T0-001), which records how the imported storefront builds its headers and scripts.'
+  description: 'Per-response CSP nonce for the storefront: create a fresh nonce for every response, pass it to the policy builder and to every inline and framework script, and settle how it works with prerendered pages. Where the storefront builds its policy and scripts is recorded by the T0-001 baseline audit'
+  acceptance: 'Each response carries a fresh nonce in `script-src` and on its scripts; no page needs `''unsafe-inline''` for scripts; a script without the nonce is blocked'
+  verification: '`pnpm test:headers` passes on two requests, and `pnpm test:e2e` fails on the planted inline script'
   requirements:
   - docs/security/SECURITY_TESTING.md#5-security-headers-and-content-security-policy
 - id: T0-039
@@ -343,15 +347,16 @@ tasks:
 - id: T0-056
   kind: task
   stage: '0'
-  title: High priority
+  title: 'Make the home page respond to an early tap on a mid-range phone'
   status: planned
   depends:
   - T0-027
-  - T0-017
-  depends_note: Written against the earlier prototype (its routes and helpers). Re-check the routes and helpers against the imported storefront in T0-001 before starting.
-  description: '**High priority:** reduce the work needed to hydrate the home page, because many shoppers will use mid-range phones. A tap before hydration ends waits for React. Measurements, method and diagnostic script: [T0-056 measurements](#t0-056-measurements). Header and body hydrate together; empty `Suspense` boundaries were tried and reverted (01a8c75) because they shifted the layout or removed navigation links from the server HTML'
-  acceptance: A tap made right after load on `/women-home` is handled within 200 ms under 4x CPU throttling; no new layout shift and no navigation link missing from the server HTML; the hydration baseline in `tools/perf-budget.mjs` is lowered and its 1148 ms limit tightened
-  verification: '`pnpm check:budgets` with `PERF_CPU_THROTTLE=4`; an early-tap measurement; page compared with scripts off'
+  - T0-001
+  - T0-059
+  depends_note: 'Needs the baseline audit (T0-001) and the measured budgets of T0-059.'
+  description: 'Reduce the work needed to hydrate the home page, because many shoppers use mid-range phones and a tap made before hydration finishes waits for it. Start from the hydration baseline that T0-059 measures on the imported storefront'
+  acceptance: 'A tap on a real control right after the home page loads is handled within 200 ms with the CPU slowed 4x; no new layout shift; every navigation link is still in the server HTML; the home page''s hydration budget in the budget script is lowered to the new measured value'
+  verification: '`pnpm check:budgets` with `PERF_CPU_THROTTLE=4` passes, and fails on a planted slow handler; Human: the reviewer compares the page with scripts off and records the result in the pull request'
   requirements:
   - docs/testing/TESTING_GUIDE.md#storefront-performance-0
 - id: T0-057
@@ -369,43 +374,44 @@ tasks:
 - id: T0-058
   kind: task
   stage: '0'
-  title: High priority
+  title: 'Measure real images in the performance budgets'
   status: planned
   depends:
   - T0-027
-  - T0-017
-  depends_note: Written against the earlier prototype (its routes and helpers). Re-check the routes and helpers against the imported storefront in T0-001 before starting.
-  description: '**High priority:** measure images in the performance budgets. `attachPageErrorGuard` (`tests/e2e/helpers.ts`) answers every `/_next/image` request and both ztat image hosts with a 1x1 picture, in the budget and end-to-end runs. A very large image, a wrong `sizes` value or a missing source therefore passes the transfer-size and LCP budgets. Until this is done the budget documents say images are not measured'
-  acceptance: The budget run loads real optimised images; a deliberately oversized image fails the transfer or LCP budget; a missing image source fails the run; the "images are not measured" notes are removed
-  verification: '`pnpm check:budgets` with the two planted faults'
+  - T0-001
+  - T0-059
+  depends_note: 'Needs the baseline audit (T0-001) and the budget runner of T0-059.'
+  description: 'Measure images in the performance budgets: the budget and end-to-end runs must load the real optimised images, not stand-ins, so that a very large image, a wrong `sizes` value or a missing source fails. How the imported storefront serves images is recorded by the T0-001 baseline audit'
+  acceptance: 'The budget run loads real optimised images; a deliberately oversized image fails the transfer or LCP budget; a missing image source fails the run'
+  verification: '`pnpm check:budgets` passes, and fails on each of the two planted faults'
   requirements:
   - docs/testing/TESTING_GUIDE.md#storefront-performance-0
 - id: T0-059
   kind: task
   stage: '0'
-  title: Performance budgets beyond the home page
+  title: 'Performance budgets for the home, product and bag pages'
   status: planned
   depends:
   - T0-027
-  - T0-017
-  depends_note: Written against the earlier prototype (its routes and helpers). Re-check the routes and helpers against the imported storefront in T0-001 before starting.
-  description: 'Performance budgets beyond the home page: hydration time is checked only on `/women-home`, so the product detail and bag pages could take many seconds to hydrate and pass, and the interaction budget clicks an empty point of `body` rather than a real control'
-  acceptance: A hydration-time baseline for product detail and bag; the interaction budget uses a real control on each page (for example add to bag); a planted slow handler on that control fails
-  verification: '`pnpm check:budgets`'
+  - T0-001
+  depends_note: 'Needs the baseline audit (T0-001), which lists the storefront''s routes and controls.'
+  description: 'Build the storefront performance budgets of TESTING_GUIDE.md: a budget script, run as `pnpm check:budgets`, that measures hydration time, early interaction and image cost on the home, product detail and bag pages of the imported storefront, and records the first measured baseline for each page'
+  acceptance: 'Each of the three pages has a recorded hydration baseline; the interaction budget taps a real control on each page (for example add to bag); a planted slow handler on that control fails'
+  verification: '`pnpm check:budgets` passes on the three pages and fails on the planted slow handler'
   requirements:
   - docs/testing/TESTING_GUIDE.md#storefront-performance-0
 - id: T0-060
   kind: task
   stage: '0'
-  title: Rate limits for the report endpoints
+  title: 'Rate limits for the storefront''s report endpoints'
   status: planned
   depends:
   - T0-025
-  - T0-017
-  depends_note: Written against the earlier prototype; names such as createCspNonce and the report endpoints may differ in the imported storefront. Re-check in T0-001.
-  description: 'Rate limits for the report endpoints: `/api/security/csp-report` and the client error report endpoint, whose token is issued to any caller, accept unlimited requests and forward them to the observability provider'
-  acceptance: Requests over the limit are refused and not forwarded; the limit holds per client; normal reports still arrive
-  verification: Tests
+  - T0-001
+  depends_note: 'Needs the baseline audit (T0-001), which lists the storefront''s report endpoints.'
+  description: 'Rate limits for the report endpoints of the storefront, such as the content-security-policy report and the client error report, which accept requests from any caller and forward them to the observability provider. The T0-001 baseline audit lists which report endpoints the imported storefront has'
+  acceptance: 'Requests over the limit are refused and not forwarded; the limit holds per client; normal reports still arrive'
+  verification: '`pnpm test:int` passes the over-limit, per-client and normal-traffic cases for the report endpoints'
   requirements:
   - docs/security/SECURITY_TESTING.md#6-rate-limits-and-waf
 - id: T0-061
@@ -417,7 +423,7 @@ tasks:
   - T0-027
   description: 'Stop a hand-raised test-quality baseline: `tools/test-quality-baseline.json` is compared only with the working tree, so editing the number upward passes CI'
   acceptance: CI fails when a pull request raises any count over the base branch's copy, except in the change that adds a rule
-  verification: A pull request with a raised count fails
+  verification: '`node --test tests/test-quality/*.test.mjs` passes, including a pull request fixture that raises a count'
   requirements:
   - docs/testing/test-quality-rules.md#the-ratchet
 - id: T0-062
@@ -450,7 +456,7 @@ tasks:
   - T0-025
   description: 'Threat-model review and ASVS checklist (ADR-0038): second reviewer walks `docs/security/THREAT_MODEL.md`; write `docs/security/ASVS_CHECKLIST.md` for ASVS 5.0.0 level 2 and level 3 areas; every gap gets a task or an accepted-risk record'
   acceptance: No `designed` threat row without a named test; no ASVS requirement without `met`, `not applicable` or `gap` with a task
-  verification: Review recorded in VERIFICATION_LOG.md before the Stage A gate
+  verification: 'Human: the threat-model and ASVS review is recorded in `docs/testing/VERIFICATION_LOG.md` before the Stage A gate'
 - id: T0-052
   kind: task
   stage: '0'
@@ -472,7 +478,7 @@ tasks:
   depends_note: Only the final rounding rule needs X-010 (accountant); until then the Q-004 default (half-up) applies.
   description: '`packages/domain-et`: santim money (add, subtract, allocate, VAT decomposition with the agreed rounding rule), `+251` phone normalisation, Ethiopia bounds, Ethiopian calendar helpers, East Africa Time conversion, explicit-slot helpers. Until the accountant answers (T0-076), VAT decomposition uses the documented provisional rule (half-up, MONEY_AND_ROUNDING.md)'
   acceptance: Known-answer vectors pass; property tests for allocation and decomposition; browser-safe
-  verification: Vitest
+  verification: '`pnpm test -- domain-et` passes the known-answer vectors and the property tests'
 - id: T0-076
   kind: task
   stage: '0'
@@ -484,7 +490,7 @@ tasks:
   depends_note: Starts when the accountant (X-010) has answered the rounding question in the T0-066 brief. Stage 0 runs on the provisional rule.
   description: 'Apply the accountant''s answer on VAT rounding: update MONEY_AND_ROUNDING.md, the rule in `packages/domain-et` and its known-answer vectors; mark the rule confirmed with its source'
   acceptance: The vectors match the accountant's worked examples; the rule is marked confirmed with the source
-  verification: Vitest and docs/testing/VERIFICATION_LOG.md
+  verification: '`pnpm test -- domain-et` passes the accountant''s worked examples; Human: the accountant''s confirmation is recorded in `docs/testing/VERIFICATION_LOG.md`'
   requirements:
   - docs/ethiopia/MONEY_AND_ROUNDING.md
 - id: T0-021
@@ -495,7 +501,7 @@ tasks:
   depends: []
   description: '`packages/errors`: catalogue YAML → generated constants and TypeScript enums; problem-details builder'
   acceptance: Duplicate or changed-meaning codes fail CI
-  verification: Tests
+  verification: '`pnpm test -- errors` passes, and `pnpm generate:errors` fails on a duplicate or changed-meaning code fixture'
 - id: T0-022
   kind: task
   stage: '0'
@@ -505,7 +511,7 @@ tasks:
   - S-001
   description: '`packages/contracts`: scaffold, shared primitives, OpenAPI generation, client generation (**spike S-001 result decides bridge**); every schema property, query and path parameter is camelCase (ADR-0034)'
   acceptance: '`pnpm generate:openapi` writes valid OpenAPI 3.1 that passes the Spectral naming ruleset; clients compile'
-  verification: CI
+  verification: '`pnpm generate:openapi && pnpm test:contract` exit 0'
 - id: T0-023
   kind: task
   stage: '0'
@@ -517,7 +523,7 @@ tasks:
   - T0-065
   description: '`packages/db`: dbmate setup, Squawk config, `tools/lint-migrations`, `tools/check-migrations`, migration ledger, kysely-codegen with `--camel-case` and a Kysely instance using `CamelCasePlugin({ maintainNestedObjectKeys: true })`; `lint-migrations` also enforces snake_case identifiers; base schemas (`market`, `idempotency_keys`, `outbox`, `inbox`, `audit_log`, `feature_flags`, `config_values`)'
   acceptance: Bad migrations fixtures fail; types regenerate
-  verification: CI
+  verification: '`pnpm db:lint && pnpm db:migrate && pnpm db:codegen` exit 0, and the bad-migration fixtures fail `pnpm db:lint`'
 - id: T0-024
   kind: task
   stage: '0'
@@ -526,7 +532,7 @@ tasks:
   depends: []
   description: '`packages/telemetry`: structured logger with PII scrubber, OpenTelemetry setup'
   acceptance: Scrubber test removes planted phone, name, address, IP
-  verification: Tests
+  verification: '`pnpm test -- telemetry` passes, including the scrubber cases for planted phone, name, address and IP'
   requirements:
   - docs/architecture/OBSERVABILITY.md#logging-rules
   - docs/security/SECURITY_COMPLIANCE.md#6-logging-analytics-error-reports
@@ -544,7 +550,7 @@ tasks:
   - T0-024
   description: '`apps/server` NestJS + Fastify bootstrap with HTTP and worker entrypoints; module layout and facades'
   acceptance: Both entrypoints boot; health endpoints
-  verification: Tests
+  verification: '`pnpm test:int -- server` boots both entrypoints and passes the health checks'
   requirements:
   - docs/architecture/ARCHITECTURE.md#modules-names-are-final-tags-show-first-stage
   - docs/architecture/ARCHITECTURE.md#seams-interfaces-that-must-exist-from-the-stage-shown
@@ -559,7 +565,7 @@ tasks:
   - T0-030
   description: Global validation filter → 422 problem+json with `traceId`; SQLSTATE mapping; 500 masking
   acceptance: Error contract tests
-  verification: Tests
+  verification: '`pnpm test:contract` passes the problem+json error cases'
   requirements:
   - docs/api/API_GUIDELINES.md#problem-details-shape
 - id: T0-032
@@ -571,7 +577,7 @@ tasks:
   - T0-023
   - T0-030
   acceptance: Same key returns same result; conflicting payload rejected
-  verification: Replay tests
+  verification: '`pnpm test:replay` passes the same-key and conflicting-payload cases'
   requirements:
   - docs/architecture/CONSISTENCY_AND_SAGAS.md#9-idempotency-store
   - CHK-005
@@ -587,7 +593,7 @@ tasks:
   - T0-065
   description: Outbox relay → BullMQ; inbox dedupe; worker bootstrap; DB-backed reservation sweeper
   acceptance: 'Kill Redis mid-flow: no event lost, no stock leaked'
-  verification: Failure-injection test
+  verification: '`pnpm test:int -- outbox` passes the Redis-kill failure-injection case'
   requirements:
   - docs/architecture/ARCHITECTURE.md#consistency-and-events-all
   - docs/architecture/CONSISTENCY_AND_SAGAS.md#3-reservation-expiry-sweeper-0
@@ -606,7 +612,7 @@ tasks:
   - T0-071
   description: 'Auth skeleton: phone OTP with stub SMS, sessions, device binding stub, OTP rate limits; staff sign-in with password and authenticator code (IDN-014)'
   acceptance: Rate limits enforced; recycled-number and new-device flows covered
-  verification: Tests
+  verification: '`pnpm test -- identity` passes every case of IDN-001..005 and IDN-014 in docs/modules/identity/TESTS.md'
   requirements:
   - IDN-001..005
   - IDN-014
@@ -621,7 +627,7 @@ tasks:
   - T0-072
   description: 'Permissions skeleton: roles and permissions as data, approvals (maker-checker) table, audit log'
   acceptance: Maker cannot approve own action
-  verification: Tests
+  verification: '`pnpm test -- permissions` passes every case of PRM-001..004 in docs/modules/permissions/TESTS.md'
   requirements:
   - PRM-001..004
 - id: T0-036
@@ -633,7 +639,7 @@ tasks:
   - T0-023
   - T0-030
   acceptance: Old version receives upgrade-required problem
-  verification: Tests
+  verification: '`pnpm test -- config` passes every case of CFG-001..003 in docs/modules/config/TESTS.md'
   requirements:
   - CFG-001..003
 - id: T0-040
@@ -654,7 +660,7 @@ tasks:
   - CAT-004
   - CAT-013
   - CAT-014
-  verification: Vitest and the SQL suite
+  verification: '`pnpm test -- catalogue` and `bash tests/sql/run.sh` pass every case of the listed CAT requirements'
 - id: T0-079
   kind: task
   stage: '0'
@@ -666,6 +672,7 @@ tasks:
   acceptance: The pricing facade returns the current price for a colour at an instant; overlapping validity periods are refused
   requirements:
   - PRC-001..004
+  verification: '`pnpm test -- pricing` passes every case of PRC-001..004 in docs/modules/pricing/TESTS.md'
 - id: T0-080
   kind: task
   stage: '0'
@@ -681,6 +688,7 @@ tasks:
   - CAT-012
   - CAT-015
   - CAT-016
+  verification: '`pnpm test -- catalogue` and `pnpm test:contract` pass every case of the listed CAT requirements'
 - id: T0-041
   kind: task
   stage: '0'
@@ -694,6 +702,7 @@ tasks:
   acceptance: Concurrent last-unit test never oversells
   requirements:
   - INV-001..004
+  verification: '`pnpm test -- inventory` and `pnpm test:int -- inventory` pass every case of INV-001..004, including the concurrent last-unit case'
 - id: T0-042
   kind: task
   stage: '0'
@@ -713,6 +722,7 @@ tasks:
   acceptance: Duplicate submit yields one order
   requirements:
   - CHK-001..005
+  verification: '`pnpm test -- checkout` and `pnpm test:int -- checkout` pass every case of CHK-001..005'
 - id: T0-043
   kind: task
   stage: '0'
@@ -730,6 +740,7 @@ tasks:
   - PAY-001..006
   - PAY-008
   size_note: 'PAY-001 to PAY-006 and PAY-008 are the smallest safe payment path for one provider: verifying twice, the UNKNOWN state and the late-success path cannot ship separately without a window where money is taken and not handled'
+  verification: '`pnpm test -- payments` and `pnpm test:int -- payments` pass every case of PAY-001..006 and PAY-008'
 - id: T0-044
   kind: task
   stage: '0'
@@ -742,6 +753,7 @@ tasks:
   acceptance: Illegal transitions rejected
   requirements:
   - ORD-001..005
+  verification: '`pnpm test -- orders` passes every case of ORD-001..005'
 - id: T0-045
   kind: task
   stage: '0'
@@ -756,6 +768,7 @@ tasks:
   acceptance: Property tests on balance and idempotent posting
   requirements:
   - LED-001..005
+  verification: '`pnpm test -- ledger` passes every case of LED-001..005, including the property tests'
 - id: T0-046
   kind: task
   stage: '0'
@@ -769,6 +782,7 @@ tasks:
   acceptance: Concurrency numbering test
   requirements:
   - FIS-001..005
+  verification: '`pnpm test -- invoicing` and `pnpm test:int -- invoicing` pass every case of FIS-001..005, including the concurrent numbering case'
 - id: T0-047
   kind: task
   stage: '0'
@@ -780,6 +794,7 @@ tasks:
   acceptance: Code confirms delivery
   requirements:
   - DEL-001..002
+  verification: '`pnpm test -- delivery` passes every case of DEL-001..002'
 - id: T0-048
   kind: task
   stage: '0'
@@ -797,6 +812,7 @@ tasks:
   - PAY-007
   - LED-003 (refund posting)
   - FIS-004 (credit note)
+  verification: '`pnpm test -- payments`, `pnpm test -- ledger` and `pnpm test -- invoicing` pass the refund cases of PAY-007, LED-003 and FIS-004'
 - id: T0-049
   kind: task
   stage: '0'
@@ -812,6 +828,7 @@ tasks:
   - CAT-002
   - CAT-015
   - CHK-001..004
+  verification: '`pnpm test:e2e` passes the slice journeys, including the loading, empty, error and pending-payment states'
 - id: T0-050
   kind: task
   stage: '0'
@@ -845,7 +862,7 @@ tasks:
   - docs/STAGES.md#stage-definitions
   - docs/architecture/CONSISTENCY_AND_SAGAS.md#10-failure-matrix-to-test-s-003-s-006-t0-050
   - docs/architecture/RELIABILITY_AND_DR.md#drills
-  verification: Each Stage 0 exit gate in docs/STAGES.md has a dated result with the command or CI run that proves it in docs/testing/VERIFICATION_LOG.md
+  verification: 'Human: the founder checks that each Stage 0 exit gate in docs/STAGES.md has a dated result, with the command or CI run that proves it, in docs/testing/VERIFICATION_LOG.md'
 - id: S-001
   kind: spike
   stage: '0'
@@ -854,6 +871,7 @@ tasks:
   depends:
   - T0-070
   acceptance: '`pnpm generate:openapi` runs without boot errors; nested schemas (order with delivery pin and money) appear as named component schemas; generated TypeScript clients type the 2xx response and the 422/409 problem union; global filter emits problem+json with trace id; Swagger UI optional in dev only'
+  verification: 'Human: the founder reviews the spike report against its pass criteria and accepts the resulting ADR'
 - id: S-002
   kind: spike
   stage: '0'
@@ -862,6 +880,7 @@ tasks:
   depends: []
   description: 'Telecloud: managed PostgreSQL and OBS'
   acceptance: 'PostgreSQL: version current or one behind, PITR >= 7 days restore to a new instance, automatic HA, read replica, extensions (trigram, unaccent, pgcrypto; PostGIS if used), private access, metrics, exportable backups, SLA, birr price. OBS: S3 client compatibility including checksums, bucket policies, object lock (WORM), lifecycle rules, price'
+  verification: 'Human: the founder reviews the hosting spike report against its pass criteria and accepts the resulting ADR'
 - id: S-003
   kind: spike
   stage: '0'
@@ -869,6 +888,7 @@ tasks:
   status: planned
   depends: []
   acceptance: Document actual pending, late-success, refund and webhook-signing behaviour; refund draws on balance
+  verification: 'Human: the founder reviews the recorded sandbox behaviour and the resulting ADR'
 - id: S-004
   kind: spike
   stage: '0'
@@ -876,6 +896,7 @@ tasks:
   status: planned
   depends: []
   acceptance: '50 real Addis addresses: Google display vs Gebeta tiles vs Gebeta search; billing and terms checks for both; decision recorded'
+  verification: 'Human: the founder reviews the maps comparison against its pass criteria and accepts the resulting ADR'
 - id: S-005
   kind: spike
   stage: '0'
@@ -883,6 +904,7 @@ tasks:
   status: planned
   depends: []
   acceptance: Up/down markers and `transaction:false` handled as documented; `tools/lint-migrations` adjusted
+  verification: 'Human: the founder reviews the migration-tool spike report and the resulting ADR'
 - id: S-006
   kind: spike
   stage: '0'
@@ -890,6 +912,7 @@ tasks:
   status: planned
   depends: []
   acceptance: Persistence and failover behaviour; Valkey vs Redis licence; outbox relay recovery
+  verification: 'Human: the founder reviews the Redis and BullMQ spike report and the resulting ADR'
 - id: S-007
   kind: spike
   stage: '0'
@@ -897,6 +920,7 @@ tasks:
   status: planned
   depends: []
   acceptance: 'Renewal safeguards: DNS-01 or backup certificate; alerts'
+  verification: 'Human: the founder reviews the Caddy spike report and the resulting ADR'
 - id: S-008
   kind: spike
   stage: '0'
@@ -904,6 +928,7 @@ tasks:
   status: planned
   depends: []
   acceptance: Unseal procedure; transit envelope encryption; per-customer key crypto-shred proof of concept
+  verification: 'Human: the founder reviews the OpenBao spike report and the resulting ADR'
 - id: S-009
   kind: spike
   stage: '0'
@@ -911,6 +936,7 @@ tasks:
   status: planned
   depends: []
   acceptance: Build and run on a real low-end Android phone; content-free push proof of concept
+  verification: 'Human: the founder reviews the mobile spike report from a real low-end Android phone and the resulting ADR'
 - id: X-001
   kind: external
   stage: A
@@ -972,6 +998,8 @@ tasks:
   depends: []
   needed_by: Stage 0 end
   description: 'Hosting quotes (Telecloud, Wingu, Raxio): DDoS, power, uplink redundancy, hardware lead times'
+  acceptance: 'Written quotes from Telecloud, Wingu and Raxio are filed outside the public repository and summarised, without commercial terms, in the hosting ADR'
+  owner: founder
 - id: X-009
   kind: external
   stage: '0'
@@ -979,6 +1007,8 @@ tasks:
   status: planned
   depends: []
   needed_by: Before store accounts
+  acceptance: 'The brand, domain and app identifiers are chosen and `docs/PLACEHOLDERS.md` records each placeholder as resolved'
+  owner: founder
 - id: X-010
   kind: external
   stage: '0'
@@ -987,6 +1017,8 @@ tasks:
   depends: []
   needed_by: Stage 0 (before T0-020 finalises)
   description: 'Accountant: VAT rules, rounding, chart of accounts, fiscal year, retention'
+  acceptance: 'An accountant is engaged and has answered the questions that T0-066 lists, with the answers recorded in `docs/ethiopia/`'
+  owner: founder
 - id: X-011
   kind: external
   stage: A
@@ -1001,6 +1033,8 @@ tasks:
   status: planned
   depends: []
   needed_by: S-004
+  acceptance: 'The Google Maps billing check, the Gebeta terms and the hosting location answers are recorded with their source and date'
+  owner: founder
 - id: X-013
   kind: external
   stage: A
@@ -2130,8 +2164,8 @@ tasks:
   status: planned
   depends: []
   depends_note: 'Documentation task: it must merge before S-001, which depend on it.'
-  description: 'Documentation only. (1) S-001 becomes a two-arm spike (NestJS with Fastify against plain Fastify) with pass criteria and a calibrated benchmark plan, and checks whether nestjs-zod supports the current NestJS major; (2) new ADRs: the storefront is presentation-only and holds no business rules; one runtime language, and no experimental framework features in production; the storefront framework is ratified with stated criteria rather than because code exists; (3) amend ADR-0004 and ADR-0005 to match.'
-  acceptance: S-001 has two arms, pass criteria and a benchmark plan; the three ADRs are written; the founder approves
+  description: 'Documentation only. (1) S-001 becomes a two-arm spike (NestJS with Fastify against plain Fastify) with pass criteria, and checks whether nestjs-zod supports the current NestJS major. Its benchmark is relative, so it needs no hosting: both arms run in containers on one recorded reference machine, with the load generator in a separate container, a fixed seeded dataset reset before each run, a warm-up phase, 3 to 5 runs per arm and p95 and p99 latency reported; the thresholds come from docs/testing/TESTING_GUIDE.md and T0-069, and absolute capacity and cost per request wait for the hosting choice (S-002). (2) New ADRs: the storefront is presentation-only and holds no business rules; one runtime language for product code (TypeScript on Node), with repository tooling in Python pinned by `.python-version`; no experimental framework features in production, where experimental means a feature its vendor marks experimental, unstable or preview, and the TypeScript decorator flags that ADR-0039 allows in apps/server are not counted; the storefront framework is ratified with stated criteria rather than because code exists. (3) ADR-0004 and ADR-0005 are accepted, so they are not edited: if the spike changes either decision, a successor ADR supersedes it (docs/adr/README.md, lifecycle step 4); if it confirms them, the spike result is recorded and they stand.'
+  acceptance: 'S-001 has two arms, pass criteria and the relative benchmark plan above; the three new ADRs are written as Proposed; no accepted ADR is edited; the founder approves the ADRs and the definitions of experimental and of the runtime-language scope'
   verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
   requirements:
   - docs/adr/0004-nestjs-with-the-fastify-adapter-domain-code-framework-free.md

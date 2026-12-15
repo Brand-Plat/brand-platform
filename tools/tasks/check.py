@@ -4,27 +4,34 @@ Run: python3 -I tools/tasks/check.py
      python3 -I tools/tasks/check.py --stage 0 --ready   also: every task of the stage meets the Definition of
      Ready (docs/process/PLANNING_METHOD.md item 8), no task depends on a later stage; prints the critical path"""
 
-import pathlib, sys
+import pathlib, re, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import load, render  # noqa: E402
 
 
 STAGE_ORDER = {s: i for i, s in enumerate(load.STAGES)}
-# Definition of Ready (PLANNING_METHOD.md item 8): requirement ids, acceptance, dependencies, verification.
-# Two fields can be derived rather than written twice:
-# - a task that builds quality gates has its requirements in docs/testing/quality-gates.yaml (gate owner);
-# - a task with requirement ids is verified by their cases in each module's TESTS.md, which
-#   tools/check_docs.py check 4 guarantees exist.
+# Definition of Ready (PLANNING_METHOD.md item 8, REPORT TASK-READY): every open row of the stage, of every
+# kind, has an owner and an approver (its own or the backlog defaults), acceptance, and a verification that
+# can be carried out: a command in backticks, or a `Human:` step that says who checks what and where it is
+# recorded. Tasks also need requirements, except a task that builds quality gates, whose requirements are in
+# docs/testing/quality-gates.yaml (gate owner). External items need an owner of their own and a needed_by.
 # UI status applies only to tasks that touch a screen, which the backlog cannot tell, so it is not checked.
 def gate_owners(root):
-    import yaml
+    yaml = load.require_yaml()
 
     gates = yaml.safe_load((pathlib.Path(root) / "docs/testing/quality-gates.yaml").read_text(encoding="utf-8"))["gates"]
     return {g["owner"] for g in gates}
 
 
 MAX_REQUIREMENTS = 6
+COMMAND = re.compile(r"`[^`]+`")
+
+
+def runnable(verification):
+    """A verification someone can carry out: a command in backticks, or a Human: step."""
+    text = str(verification or "").strip()
+    return bool(COMMAND.search(text)) or text.lower().startswith("human:")
 
 
 def readiness(tasks, stage, owners=frozenset()):
@@ -36,16 +43,17 @@ def readiness(tasks, stage, owners=frozenset()):
         for d in t["depends"]:
             if STAGE_ORDER[str(index[d]["stage"])] > STAGE_ORDER[stage]:
                 errs.append(f"{t['id']}: depends on {d}, which is in the later stage {index[d]['stage']}")
-        if t["kind"] != "task":
-            continue
-        missing = []
-        if not t.get("requirements") and t["id"] not in owners:
-            missing.append("requirements (or an owned quality gate)")
+        missing = [role for role in ("owner", "approver") if not t.get(role)]
         if not t.get("acceptance"):
             missing.append("acceptance")
-        # only requirement ids carry TESTS.md cases; a document-section link is not verification
-        if not t.get("verification") and not load.expand_requirements(t.get("requirements")):
-            missing.append("verification")
+        if t["kind"] == "external":
+            if not t.get("needed_by"):
+                missing.append("needed_by")
+        else:
+            if not runnable(t.get("verification")):
+                missing.append("verification (a command in backticks, or a Human: step)")
+        if t["kind"] == "task" and not t.get("requirements") and t["id"] not in owners:
+            missing.append("requirements (or an owned quality gate)")
         if missing:
             errs.append(f"{t['id']}: not ready, missing {', '.join(missing)}")
         # size rule: one reviewable pull request; more requirements need a split or a recorded reason

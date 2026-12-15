@@ -25,7 +25,10 @@ export function action(harness, event) {
   if (harness === "codex") {
     const command = required(event.tool_input?.command, "tool_input.command");
     // Codex sends file edits as one apply_patch envelope; every file it names is checked.
-    return event.tool_name === "apply_patch" ? { paths: patchTargets(command) } : { command };
+    if (event.tool_name !== "apply_patch") return { command };
+    const paths = patchTargets(command);
+    // a patch whose files cannot be read is not waved through: the human sees it
+    return paths.length ? { paths } : { unreadPatch: true };
   }
   if (harness === "antigravity") {
     const call = event.toolCall ?? {};
@@ -50,6 +53,7 @@ export function decide(harness, event) {
   const what = action(harness, event);
   const cwd = event.cwd || ROOT;
   if (what.command !== undefined) return decideCommand(what.command);
+  if (what.unreadPatch) return { decision: "ask", reason: "The guard could not read which files this patch changes." };
   return strictest(what.paths.map((p) => relativeToRoot(p, cwd)).filter((p) => p !== null).map(decidePath));
 }
 

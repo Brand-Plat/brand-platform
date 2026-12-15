@@ -74,7 +74,7 @@ Jobs run in this order; a failure stops later jobs for the pull request.
 4. `generate:openapi` (diff must be empty), Spectral, `test:contract`
 5. unit and property tests, then integration tests against Testcontainers
 6. replay and failure-injection tests for changed money, stock, payment or webhook code
-7. secret scan, dependency and licence scan, bundle and page-weight budgets (today's `pnpm check:budgets` does not measure images: every optimised and ztat image is replaced with a 1x1 picture, `T0-058`)
+7. secret scan, dependency and licence scan, bundle and page-weight budgets (`pnpm check:budgets`, built in `T0-059`; real optimised images are measured, `T0-058`)
 
 Every automated check, with its tool, trigger, blocking status and owner task, is listed in [QUALITY_GATES.md](QUALITY_GATES.md) (generated from `quality-gates.yaml`); the job `gates` in that table is the one required status check. Test tools and coverage floors are decided in ADR-0036.
 

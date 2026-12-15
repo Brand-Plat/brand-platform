@@ -391,7 +391,8 @@ for md in root.glob("docs/modules/*/SPEC.md"):
 # 14-17 apply to every current markdown file (not historical, not an ADR, not a skill) and to CI workflows.
 def current_text_files():
     for f in tracked("*.md", ".github/workflows/*.yml"):
-        if f.startswith(("docs/adr/", ".claude/skills/", ".agents/skills/")):
+        # accepted ADRs are frozen history; the ADR index (docs/adr/README.md) is a live document
+        if re.match(r"docs/adr/\d{4}-", f) or f.startswith((".claude/skills/", ".agents/skills/")):
             continue
         if f.endswith(".md") and doc_class(f) == "historical":
             continue
@@ -410,6 +411,8 @@ RETIRED = {
     "HANDOFF.md": "superseded by docs/process/current-status.md",
     "pnpm validate": "no such script; use the gates in docs/testing/quality-gates.yaml",
 }
+INDEX_COUNT = re.compile(r"\b(?:all )?\d+ (?:[\w-]+ ){0,3}?(?:routes|events|modules|permissions|roles|links|files|runbooks|"
+                         r"documents|operations|tables|screens|schemas|ADRs|tasks|skills|drills)\b")
 TOOL_REF = re.compile(r"(?:(?:python3?|node)\s+(?:-I\s+)?|`)((?:tools|tests)/[\w./-]+\.(?:py|mjs))")
 for f, lines in current_text_files():
     for n, line in enumerate(lines, 1):
@@ -421,6 +424,10 @@ for f, lines in current_text_files():
         for m in re.finditer(r"\b(\d+) (?:automated )?quality gates\b", line):
             if int(m.group(1)) != gates_n:
                 errs.append(f"{f}:{n}: says {m.group(1)} quality gates, docs/testing/quality-gates.yaml has {gates_n}")
+        # 15b. an index page states no total that nothing checks: such counts go stale silently
+        if f.endswith("README.md"):
+            for m in INDEX_COUNT.finditer(line):
+                errs.append(f"{f}:{n}: hand-typed count '{m.group(0)}'; remove it (an index lists, it does not count)")
         for m in re.finditer(r"`0001`\s*(?:–|-|to)\s*`(\d{4})`", line):
             if int(m.group(1)) != adr_max:
                 errs.append(f"{f}:{n}: says ADRs end at {m.group(1)}, the highest is {adr_max:04d}")

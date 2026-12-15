@@ -56,3 +56,5 @@ graphify-out/
 # Playwright output
 /playwright-report/
 /test-results/
+# local Python environment (README, Documentation and conformance checks)
+.venv/

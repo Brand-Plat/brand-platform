@@ -82,5 +82,5 @@ Classes:
 - **canonical:** current facts, governed by the rules above.
 - **navigation:** links and orientation only.
 - **generated:** produced by a tool. Never edit it by hand.
-- **historical:** evidence of what happened. Never update it.
+- **historical:** evidence of what happened. Append-only: add new entries at the end, and never change or delete an existing one (G-063).
 - **template:** a pattern to copy.

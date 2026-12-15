@@ -7,8 +7,8 @@ This index is **navigation-only** and does not define routes, schemas, error cod
 | Artifact | Classification | Purpose |
 |---|---|---|
 | [API_GUIDELINES.md](API_GUIDELINES.md) | Current — canonical | REST conventions, camelCase JSON, pagination, idempotency, and RFC 9457 problem-details shape |
-| [API_SURFACE.md](API_SURFACE.md) | Current — canonical | Endpoint surface inventory (345 routes) |
-| [contracts/README.md](contracts/README.md) | Current — canonical | Sub-index covering all 13 route-contract specification files under `docs/api/contracts/` |
+| [API_SURFACE.md](API_SURFACE.md) | Current — canonical | Endpoint surface inventory |
+| [contracts/README.md](contracts/README.md) | Current — canonical | Sub-index of the route-contract specification files under `docs/api/contracts/` |
 | [error-catalogue.yaml](error-catalogue.yaml) | Current — canonical | Canonical error-code catalogue (71 codes), HTTP statuses, and retryability |
 | [ERROR_CODES.md](ERROR_CODES.md) | Current — canonical | Error-code semantics and client/server handling guide |
 

@@ -56,26 +56,54 @@ class Rules(unittest.TestCase):
 
 
 class Readiness(unittest.TestCase):
+    ROLES = {"owner": "builder agent", "approver": "founder"}
+    RUN = "`pnpm test -- payments`"
+
+    def ready(self, i, **fields):
+        return {**task(i), **self.ROLES, "acceptance": "x", "verification": self.RUN, **fields}
+
     def test_task_without_requirements_acceptance_or_verification_is_not_ready(self):
         errs = "\n".join(check.readiness([task("T0-001")], "0"))
-        self.assertIn("T0-001: not ready, missing requirements (or an owned quality gate), acceptance, verification", errs)
+        self.assertIn("T0-001: not ready, missing owner, approver, acceptance, verification (a command in backticks, "
+                      "or a Human: step), requirements (or an owned quality gate)", errs)
 
-    def test_owned_gate_counts_as_requirements_and_requirements_as_verification(self):
-        a = {**task("T0-001"), "acceptance": "x", "verification": "y"}
-        b = {**task("T0-002"), "acceptance": "x", "requirements": ["PAY-001"]}
+    def test_owned_gate_counts_as_requirements(self):
+        a = self.ready("T0-001")
+        b = self.ready("T0-002", requirements=["PAY-001"])
         self.assertEqual(check.readiness([a, b], "0", owners={"T0-001"}), [])
+        self.assertIn("requirements", "\n".join(check.readiness([a], "0")))
+
+    def test_verification_must_be_a_command_or_a_human_step(self):
+        for text in ("Tests", "CI run", "Vitest", ""):
+            errs = check.readiness([self.ready("T0-001", requirements=["PAY-001"], verification=text)], "0")
+            self.assertEqual(errs, ["T0-001: not ready, missing verification (a command in backticks, or a Human: step)"], text)
+        for text in ("`bash tests/sql/run.sh` exits 0", "Human: the founder records approval in VERIFICATION_LOG.md"):
+            self.assertEqual(check.readiness([self.ready("T0-001", requirements=["PAY-001"], verification=text)], "0"), [])
+
+    def test_spikes_and_external_items_are_checked_too(self):
+        spike = {**task("S-001", kind="spike"), **self.ROLES}
+        self.assertIn("S-001: not ready, missing acceptance, verification", "\n".join(check.readiness([spike], "0")))
+        external = {**task("X-001", kind="external"), "approver": "founder"}
+        self.assertEqual(check.readiness([external], "0"), ["X-001: not ready, missing owner, acceptance, needed_by"])
+
+    def test_backlog_defaults_fill_in_the_roles(self):
+        import tempfile
+        tmp = pathlib.Path(tempfile.mkdtemp())
+        (tmp / "docs/product").mkdir(parents=True)
+        (tmp / "docs/product/tasks.yaml").write_text(
+            "schema: 1\ndefaults:\n  owner: builder agent\n  approver: founder\ntasks:\n"
+            "- {id: T0-001, kind: task, stage: '0', title: t, status: planned, depends: [], approver: someone}\n",
+            encoding="utf-8")
+        t = load.load(tmp)[0]
+        self.assertEqual((t["owner"], t["approver"]), ("builder agent", "someone"))
 
     def test_a_task_over_six_requirements_needs_a_split_or_a_size_note(self):
-        big = {**task("T0-001"), "acceptance": "x", "requirements": ["PAY-001..007"]}
+        big = self.ready("T0-001", requirements=["PAY-001..007"])
         self.assertEqual(check.readiness([big], "0"), ["T0-001: 7 requirements is over 6; split it or record a size_note"])
         self.assertEqual(check.readiness([{**big, "size_note": "one vertical slice"}], "0"), [])
 
-    def test_a_document_link_is_not_verification(self):
-        a = {**task("T0-001"), "acceptance": "x", "requirements": ["docs/STAGES.md#stage-definitions"]}
-        self.assertEqual(check.readiness([a], "0"), ["T0-001: not ready, missing verification"])
-
     def test_dependency_on_a_later_stage_fails(self):
-        a = {**task("T0-001", ["TA-001"]), "acceptance": "x", "requirements": ["PAY-001"]}
+        a = {**self.ready("T0-001", requirements=["PAY-001"]), "depends": ["TA-001"]}
         errs = check.readiness([a, task("TA-001", stage="A")], "0")
         self.assertEqual(errs, ["T0-001: depends on TA-001, which is in the later stage A"])
 

@@ -54,5 +54,51 @@ class AdrImmutable(unittest.TestCase):
         self.assertIn("deleted or renamed", self.run_check().stdout)
 
 
+class HistoricalAppendOnly(unittest.TestCase):
+    AUTH = "| Pattern | Class |\n|---|---|\n| `docs/testing/VERIFICATION_LOG.md` | historical |\n"
+
+    def setUp(self):
+        self.dir = pathlib.Path(tempfile.mkdtemp())
+        for a in (("init", "-q"), ("config", "user.email", "t@example.invalid"), ("config", "user.name", "t")):
+            self.git(*a)
+        self.write("docs/process/authority.md", self.AUTH)
+        self.write("docs/testing/VERIFICATION_LOG.md", "# Log\n\n- 2026-12-01 T0-001: passed\n")
+        self.commit()
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def git(self, *a):
+        subprocess.run(["git", *a], cwd=self.dir, check=True, capture_output=True)
+
+    def write(self, rel, text):
+        (self.dir / rel).parent.mkdir(parents=True, exist_ok=True)
+        (self.dir / rel).write_text(text, encoding="utf-8", newline="\n")
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "x")
+
+    def run_check(self):
+        return subprocess.run([sys.executable, "-I", str(TOOL), "--base", "HEAD~1"], cwd=self.dir, capture_output=True, text=True)
+
+    def test_an_entry_added_at_the_end_passes(self):
+        self.write("docs/testing/VERIFICATION_LOG.md", "# Log\n\n- 2026-12-01 T0-001: passed\n- 2026-12-02 T0-002: passed\n")
+        self.commit()
+        self.assertEqual(self.run_check().returncode, 0)
+
+    def test_an_edited_entry_fails(self):
+        self.write("docs/testing/VERIFICATION_LOG.md", "# Log\n\n- 2026-12-01 T0-001: failed\n")
+        self.commit()
+        r = self.run_check()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("VERIFICATION_LOG.md: a historical record changed", r.stdout)
+
+    def test_a_deleted_record_fails(self):
+        self.git("rm", "-q", "docs/testing/VERIFICATION_LOG.md")
+        self.git("commit", "-q", "-m", "rm")
+        self.assertIn("deleted or renamed", self.run_check().stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
