@@ -6,7 +6,7 @@ This index is **navigation-only** and does not define requirements, business rul
 
 | Artifact | Classification | Purpose |
 |---|---|---|
-| [COMPANY.md](COMPANY.md) | Current — canonical (draft until the founder approves it) | Mission, customer, north star, business and operating model, non-goals |
+| [COMPANY.md](COMPANY.md) | Current — canonical (approved by the founder on 2026-12-15) | Mission, customer, north star, business and operating model, non-goals |
 | [BUSINESS_RULES.md](BUSINESS_RULES.md) | Current — canonical | Cross-module business rules (`BR-*`) |
 | [CONFIG_CATALOGUE.md](CONFIG_CATALOGUE.md) | Current — canonical | Configuration keys and feature flags |
 | [GLOSSARY.md](GLOSSARY.md) | Current — canonical | Canonical product terminology and status policy |
