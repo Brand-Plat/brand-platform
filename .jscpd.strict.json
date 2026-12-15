@@ -18,5 +18,5 @@
   "gitignore": true,
   "reporters": ["console"],
   "path": ["."],
-  "pattern": "{packages/domain-et,packages/fiscal,packages/db,apps/server/src}/**/*.ts"
+  "pattern": "{packages/domain-et,packages/fiscal,packages/db,apps/server/src/modules/{ledger,payments,stored-value,checkout,orders,inventory,invoicing,pricing,returns},apps/server/src/**/{outbox,queues,workers}}/**/*.ts"
 }

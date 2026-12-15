@@ -173,6 +173,20 @@ test('devEngines pins in the root package.json join the comparison', () => {
   } finally { rmSync(ok, { recursive: true }); rmSync(drift, { recursive: true }); }
 });
 
+test('with devEngines, its pins are exact and no other file pins a version', () => {
+  const engines = (node, pnpm) => ({ runtime: { name: 'node', version: node }, packageManager: [{ name: 'pnpm', version: pnpm }] });
+  const ranged = repo({ 'package.json': JSON.stringify({ name: 'root', devEngines: engines('^26.0.0', '12') }) });
+  const second = repo({ 'package.json': JSON.stringify({ name: 'root', devEngines: engines('26.15.0', '12.29.0') }), '.nvmrc': '26\n' });
+  const field = repo({ 'package.json': JSON.stringify({ name: 'root', devEngines: engines('26.15.0', '12.29.0'), packageManager: 'pnpm@12.29.0' }) });
+  try {
+    const messages = (dir) => run(dir).problems.filter((p) => p.rule === 'runtime-pin-devengines').map((p) => p.message).join('\n');
+    assert.match(messages(ranged), /devEngines\.runtime must pin node to an exact version, not "\^26\.0\.0"/);
+    assert.match(messages(ranged), /devEngines\.packageManager must pin pnpm to an exact version, not "12"/);
+    assert.match(messages(second), /\.nvmrc pins a version too/);
+    assert.match(messages(field), /the packageManager field pins pnpm too/);
+  } finally { for (const dir of [ranged, second, field]) rmSync(dir, { recursive: true }); }
+});
+
 test('runtime pins must agree', () => {
   const ok = repo({
     '.mise.toml': '[tools]\nnode = "24"\n"npm:pnpm" = "11.1.0"\n',

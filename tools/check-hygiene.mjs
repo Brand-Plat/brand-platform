@@ -295,6 +295,26 @@ function checkManifests(root, problems) {
   }
 }
 
+// ADR-0045: once the root package.json has devEngines, it is the only version file and its pins are exact.
+const OTHER_PIN_FILES = ['.mise.toml', '.tool-versions', '.nvmrc', '.node-version'];
+
+function checkDevEngines(json, root, problems, note, nodeMajors, pnpmVersions) {
+  const pin = (field, name) => [json.devEngines[field]].flat().find((entry) => entry?.name === name);
+  const fail = (message) => problems.push({ file: 'package.json', line: 1, rule: 'runtime-pin-devengines', message });
+  for (const [field, name, map] of [['runtime', 'node', nodeMajors], ['packageManager', 'pnpm', pnpmVersions]]) {
+    const version = pin(field, name)?.version;
+    if (!EXACT.test(version ?? '')) {
+      fail(`devEngines.${field} must pin ${name} to an exact version, not ${JSON.stringify(version ?? null)}`);
+      continue;
+    }
+    note(map, name === 'node' ? version.split('.')[0] : version, `package.json devEngines.${field}`);
+  }
+  for (const rel of OTHER_PIN_FILES.filter((f) => existsSync(path.join(root, f)))) {
+    fail(`${rel} pins a version too; devEngines in package.json is the only version file`);
+  }
+  if (json.packageManager) fail('the packageManager field pins pnpm too; devEngines.packageManager is the only pnpm pin');
+}
+
 function checkPins(root, problems) {
   const nodeMajors = new Map();
   const pnpmVersions = new Map();
@@ -323,12 +343,7 @@ function checkPins(root, problems) {
     if (engine) note(nodeMajors, engine[1], 'package.json engines.node');
     const pm = /^pnpm@(\d+\.\d+\.\d+)/.exec(json.packageManager ?? '');
     if (pm) note(pnpmVersions, pm[1], 'package.json packageManager');
-    const runtime = json.devEngines?.runtime;
-    const runtimeNode = [runtime].flat().find((r) => r?.name === 'node');
-    const devNode = /(\d+)/.exec(runtimeNode?.version ?? '');
-    if (devNode) note(nodeMajors, devNode[1], 'package.json devEngines.runtime');
-    const devPm = json.devEngines?.packageManager;
-    if (devPm?.name === 'pnpm' && /^\d+\.\d+\.\d+$/.test(devPm.version ?? '')) note(pnpmVersions, devPm.version, 'package.json devEngines.packageManager');
+    if (json.devEngines) checkDevEngines(json, root, problems, note, nodeMajors, pnpmVersions);
   }
   const workflowDir = path.join(root, '.github/workflows');
   if (existsSync(workflowDir)) {

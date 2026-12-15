@@ -121,3 +121,30 @@ test('an extends loop is reported', () => {
   });
   try { assert.ok(messages(root).some((m) => m.includes('does not extend the shared base') || m.includes('loops'))); } finally { rmSync(root, { recursive: true }); }
 });
+
+test('a package with TypeScript files needs a package.json, a tsconfig.json and a typecheck script that runs tsc', () => {
+  const child = '{ "extends": "../config-ts/base.json" }';
+  const common = { 'packages/config-ts/package.json': pkg('@repo/config-ts'), 'packages/config-ts/base.json': base() };
+  const good = repo({
+    ...common,
+    'packages/cart/package.json': JSON.stringify({ name: 'cart', scripts: { typecheck: 'tsc --noEmit -p .' } }),
+    'packages/cart/tsconfig.json': child,
+    'packages/cart/src/index.ts': 'export {};\n',
+  });
+  const bad = repo({
+    ...common,
+    'packages/orders/package.json': JSON.stringify({ name: 'orders', scripts: { typecheck: 'echo skip' } }),
+    'packages/orders/tsconfig.json': child,
+    'packages/orders/src/index.ts': 'export {};\n',
+    'packages/loose/src/index.ts': 'export {};\n',
+    'apps/web/package.json': JSON.stringify({ name: 'web', scripts: { typecheck: 'tsc' } }),
+    'apps/web/src/page.tsx': 'export {};\n',
+  });
+  try {
+    assert.deepEqual(messages(good), []);
+    const found = messages(bad).join('\n');
+    assert.match(found, /packages\/orders\/package\.json: has TypeScript files but no typecheck script that runs tsc/);
+    assert.match(found, /packages\/loose: has TypeScript files but no package\.json/);
+    assert.match(found, /apps\/web: has TypeScript files but no tsconfig\.json/);
+  } finally { rmSync(good, { recursive: true }); rmSync(bad, { recursive: true }); }
+});

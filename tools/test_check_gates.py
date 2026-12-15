@@ -131,6 +131,18 @@ class CheckGates(unittest.TestCase):
         self.assertEqual(cg.check_ci([{**hook, "command": "pnpm typecheck"}], self.root), [])
         self.assertEqual(cg.check_ci([{**hook, "command": "pnpm knip"}], self.root), ["G-001: ci_job ws does not run pnpm knip"])
 
+    def test_a_head_must_be_a_whole_command_in_the_job(self):
+        (self.root / ".github/workflows").mkdir(parents=True, exist_ok=True)
+        (self.root / ".github/workflows/ci.yml").write_text(
+            "jobs:\n  ws:\n    steps:\n      - run: pnpm lint:strict && pnpm test:arch\n"
+            "      - run: echo \"pnpm knip\"; pnpm jscpd\n"
+            "  gates:\n    needs: [ws]\n    steps:\n      - run: echo\n", encoding="utf-8")
+        gate = {**GATE, "status": "exists", "when": ["pr"], "ci_job": "ws"}
+        for head in ("pnpm lint", "pnpm test", "pnpm knip"):
+            self.assertEqual(cg.check_ci([{**gate, "command": head}], self.root), [f"G-001: ci_job ws does not run {head}"])
+        for head in ("pnpm lint:strict", "pnpm test:arch", "pnpm jscpd"):
+            self.assertEqual(cg.check_ci([{**gate, "command": head}], self.root), [])
+
     def test_planned_gate_names_no_job_and_only_advisory_hook_gates_need_none(self):
         self.assertEqual(self.ci({**GATE, "ci_job": "docs"}), ["G-001: a planned gate does not run in CI yet, so it names no ci_job"])
         hook = {**GATE, "status": "exists", "when": ["hook"], "command": "python3 -I tools/real.py"}

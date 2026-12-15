@@ -117,6 +117,16 @@ def pnpm_heads(command: str) -> list[str]:
     return heads
 
 
+def runs_head(runs: str, head: str) -> bool:
+    """True when some command in the run text starts with the head's exact words: `pnpm lint` is not run by
+    `pnpm lint:strict`, and a head inside `echo "pnpm knip"` is not run at all."""
+    want = head.split()
+    for command in re.split(r"&&|\|\||[;|\n]", runs):
+        if command.split()[: len(want)] == want:
+            return True
+    return False
+
+
 def pnpm_errors(heads: list[str], root: Path) -> list[str]:
     """A pnpm head resolves when its script is in the root package.json or its tool is a dev dependency there."""
     if not heads:
@@ -169,7 +179,7 @@ def check_ci(gates: list[dict], root: Path) -> list[str]:
                 errors.append(f"{label}: ci_job {job} does not run {token}")
         # A hook gate is repeated in CI by the same tool over the whole repository, so the head is what must match.
         for head in pnpm_heads(str(gate.get("command", ""))):
-            if head not in runs:
+            if not runs_head(runs, head):
                 errors.append(f"{label}: ci_job {job} does not run {head}")
     return errors
 

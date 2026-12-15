@@ -1,6 +1,6 @@
 # Software supply chain
 
-Stage: `[0]` rules and configuration, `[A]` signing and SBOM in the release pipeline. Decision record: ADR-0042. Built by T0-019 (with T0-010 for the package-manager settings and T0-012 for CI). Extends TECH_STACK.md "Dependency policy" and SECURITY_COMPLIANCE.md section 4; it does not replace them.
+Stage: `[0]` rules and configuration, `[A]` signing and SBOM in the release pipeline. Decision record: ADR-0042. Built by T0-019 (with T0-010, which sets the package-manager settings in `pnpm-workspace.yaml`, and T0-012 for CI). Extends TECH_STACK.md "Dependency policy" and SECURITY_COMPLIANCE.md section 4; it does not replace them.
 
 Evidence labels: **Decided**, **Verified** (documentation read 2026-12-04, not executed here), **Proposed**. Every setting below that a tool reads is written from documentation; T0-019 runs each one against a deliberately bad fixture and records the result in VERIFICATION_LOG.md.
 
@@ -12,13 +12,13 @@ A malicious or hijacked version of a package we depend on; a typo-squatted or in
 |---|---|---|
 | Frozen installs | CI and the release job run `pnpm install --frozen-lockfile`; a lockfile that would change fails the job | Decided (TECH_STACK.md) |
 | Exact versions | `save-exact=true`; no `^` or `~` in any `package.json` under `apps/` or `packages/`; ranges only in `engines` and peer ranges | Proposed; checked by `tools/check-hygiene.mjs` |
-| Cooling-off period | `minimumReleaseAge` in `pnpm-workspace.yaml`, in minutes: 4320 (three days) for everything; the same value in Renovate so the two agree | Verified: pnpm setting exists since v10.16.0; its documentation gives 10080 as a one-week example; the value is Proposed. pnpm 12 source describes the stored value in milliseconds, so T0-019 confirms the unit against the pinned version before setting it |
-| No trust downgrade | `trustPolicy: no-downgrade`; an exception goes in `trustPolicyExclude` with a comment naming the package, version and the reason it was investigated | Verified: since pnpm v10.21.0 |
-| No exotic transitive sources | `blockExoticSubdeps: true` (no git or tarball URLs below the top level) | Verified: since v10.26.0 |
-| Install scripts off by default | `strictDepBuilds: true` and an explicit allow-list of packages whose build scripts may run, each with a reason in `pnpm-workspace.yaml` comments | Verified that the settings exist; for the pinned pnpm 12 the allow-list is the `allowBuilds` map (`onlyBuiltDependencies` was removed in pnpm 11; checked 2026-12-15 in T0-010) |
+| Cooling-off period | `minimumReleaseAge` in `pnpm-workspace.yaml`, in minutes: 4320 (three days) for everything; the same value in Renovate so the two agree | Verified: pnpm setting exists since v10.16.0 and is in minutes (pnpm 12 documentation, read 2026-12-15); it covers transitive dependencies and the `devEngines` runtime. Set to 4320 in `pnpm-workspace.yaml` (T0-010); the value is Proposed |
+| No trust downgrade | `trustPolicy: no-downgrade` (set by T0-010); an exception goes in `trustPolicyExclude` with a comment naming the package, version and the reason it was investigated | Verified: since pnpm v10.21.0 |
+| No exotic transitive sources | `blockExoticSubdeps: true` (no git or tarball URLs below the top level; set by T0-010) | Verified: since v10.26.0 |
+| Install scripts off by default | `strictDepBuilds: true` and an explicit allow-list of packages whose build scripts may run, each with a reason in `pnpm-workspace.yaml` comments | Verified that the settings exist; for the pinned pnpm 12 the allow-list is the `allowBuilds` map (`onlyBuiltDependencies` was removed in pnpm 11; checked 2026-12-15). T0-010 sets an empty map: no dependency needs an install script |
 | Direct dependencies from the registry only | A direct dependency whose version is a git URL, a tarball URL or a `file:` path outside the workspace fails the hygiene check | Proposed |
 | One registry | `.npmrc` points to the onshore mirror (Verdaccio, ADR-0041) once it exists, and to the public registry before that; no per-package registry overrides | Proposed |
-| Signature check | `pnpm audit signatures` verifies registry signatures against the lockfile integrity; it needs pnpm 11.1.0 or later (Verified). The repository pins 10.34.3, so the pnpm line is Q-016. A mirror that does not publish signing keys is skipped by the command, so the nightly job also runs it against the upstream registry. | Verified (command); Proposed (use) |
+| Signature check | `pnpm audit signatures` verifies registry signatures against the lockfile integrity; it needs pnpm 11.1.0 or later (Verified). The repository pins pnpm 12.29.0 (ADR-0045, Proposed), which has the command. A mirror that does not publish signing keys is skipped by the command, so the nightly job also runs it against the upstream registry. | Verified (command); Proposed (use) |
 
 ## 3. Adding a dependency (agents and humans)
 An agent never adds a package from memory. Before `pnpm add`:
@@ -80,7 +80,7 @@ A finding is handled by the rules in SECURITY_TESTING.md section 6 (severity, ti
 4. Record an incident entry and the lesson in the dependency register.
 
 ## 9. Open items
-- Q-016: the pnpm line (10.34.3 pinned; `pnpm audit signatures` needs 11.1.0 or later, and some setting names differ between lines).
+- Q-016: the pnpm line (12.29.0 proposed in ADR-0045; every setting in section 2 exists in it).
 - Whether Verdaccio serves registry signing keys; otherwise signature verification runs against the upstream registry in a nightly offshore job with synthetic data only.
 - Whether cosign accepts an OpenBao transit key directly (S-008).
 - The legacy storefront dependencies marked "review" in the register (the licence of `gsap`; the offshore image service behind `next-cloudinary` was removed by ADR-0044) need a founder decision at T0-017 before the storefront joins the strict checks.

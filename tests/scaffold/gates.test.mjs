@@ -1,10 +1,11 @@
 // Each gate T0-010 builds (G-007 to G-010, G-013, G-014) fails on a bad fixture and passes on a good one.
-// Every case copies the repository's own configuration into a throwaway folder, so the test checks the real
-// settings, not a copy of them. Run: node --test tests/scaffold/gates.test.mjs (after pnpm install).
+// Every case copies the repository's own configuration into a throwaway folder and runs the command that the
+// root package.json script runs, so the test checks the real settings and the real script, not copies of them.
+// Run: node --test tests/scaffold/gates.test.mjs (after pnpm install).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -17,6 +18,16 @@ const BIN = {
   knip: 'node_modules/knip/bin/knip.js',
   jscpd: 'node_modules/jscpd/run-jscpd.js',
 };
+
+const SCRIPTS = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts;
+
+// The arguments of each `tool ...` command in a root script, in order. A script that no longer runs the tool fails.
+function fromScript(name, tool) {
+  const parts = (SCRIPTS[name] ?? '').split('&&').map((part) => part.trim().split(/\s+/));
+  const found = parts.filter((words) => words[0] === tool).map((words) => words.slice(1));
+  assert.ok(found.length > 0, `the ${name} script must run ${tool}: ${SCRIPTS[name]}`);
+  return found;
+}
 
 function workspace(files, copied = []) {
   const dir = mkdtempSync(join(tmpdir(), 'gates-'));
@@ -37,17 +48,69 @@ function run(tool, args, cwd) {
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
 }
 
-function withWorkspace(files, copied, body) {
+function withWorkspace(files, copied, body, { modules = false } = {}) {
   const dir = workspace(files, copied);
+  const link = join(dir, 'node_modules');
+  if (modules) symlinkSync(join(ROOT, 'node_modules'), link, 'junction');
   try {
     body(dir);
   } finally {
+    if (modules) unlinkSync(link); // remove the link itself first, so the cleanup never reaches the real folder
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
+// Brace expansion for the zone globs: 'a/{b,c}/d' -> ['a/b/d', 'a/c/d'], nested groups included.
+function expand(glob) {
+  const open = glob.indexOf('{');
+  if (open === -1) return [glob];
+  let depth = 0;
+  let close = open;
+  const cuts = [];
+  for (let i = open; i < glob.length; i += 1) {
+    if (glob[i] === '{') depth += 1;
+    if (glob[i] === '}') depth -= 1;
+    if (glob[i] === ',' && depth === 1) cuts.push(i);
+    if (depth === 0) { close = i; break; }
+  }
+  const bounds = [open, ...cuts, close];
+  const options = bounds.slice(0, -1).map((start, k) => glob.slice(start + 1, bounds[k + 1]));
+  return options.flatMap((option) => expand(`${glob.slice(0, open)}${option}${glob.slice(close + 1)}`));
+}
+
+const strip = (globs, suffix) => new Set(globs.flatMap(expand).map((g) => {
+  assert.ok(g.endsWith(suffix), `${g} should end with ${suffix}`);
+  return g.slice(0, -suffix.length);
+}));
+const { strictZone } = await import(pathToFileURL(join(ROOT, 'tools/lint/eslint.strict.mjs')).href);
+const ZONE = strip(strictZone, '/**/*.ts');
+// One file per strict-zone path, and paths next to the zone that must stay outside it.
+const ZONE_FILES = [...ZONE].map((dir) => `${dir.replaceAll('**', 'x')}/pay.ts`);
+const OUTSIDE_FILES = ['packages/cart/pay.ts', 'apps/server/src/modules/catalogue/pay.ts', 'apps/server/src/health/pay.ts'];
+const pathPattern = (rel) => rel.split('/').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]');
+
+test('the strict zone is the same in ESLint, Biome and jscpd', () => {
+  const biomeConfig = JSON.parse(readFileSync(join(ROOT, 'biome.json'), 'utf8'));
+  const override = biomeConfig.overrides.find((o) => o.linter?.rules?.complexity?.noExcessiveCognitiveComplexity);
+  const jscpdStrict = JSON.parse(readFileSync(join(ROOT, '.jscpd.strict.json'), 'utf8'));
+  // ADR-0031: adding a path needs no ADR, removing one does, so these must stay in the zone.
+  const adr0031 = ['packages/domain-et', 'packages/fiscal', 'packages/db', 'apps/server/src/**/outbox', 'apps/server/src/**/queues', 'apps/server/src/**/workers',
+    ...['ledger', 'payments', 'stored-value', 'checkout', 'orders', 'inventory', 'invoicing', 'pricing', 'returns'].map((m) => `apps/server/src/modules/${m}`)];
+  for (const dir of adr0031) assert.ok(ZONE.has(dir), `${dir} left the strict zone without a superseding ADR`);
+  assert.deepEqual(strip(override.includes, '/**'), ZONE);
+  assert.deepEqual(strip([jscpdStrict.pattern], '/**/*.ts'), ZONE);
+});
+
+test('the root scripts run the gate tools', () => {
+  assert.deepEqual(fromScript('lint', 'biome'), [['ci']]);
+  assert.deepEqual(fromScript('lint', 'pnpm'), [['lint:strict']]);
+  assert.deepEqual(fromScript('lint', 'node'), [['tools/lint-names.mjs']]);
+  assert.deepEqual(fromScript('typecheck', 'turbo'), [['run', 'typecheck']]);
+  assert.deepEqual(fromScript('test', 'turbo'), [['run', 'test']]);
+});
+
 const BIOME = ['biome.json', 'tools/lint/biome.naming.json'];
-const biome = (dir) => run('biome', ['ci', '--colors=off', '.'], dir);
+const biome = (dir) => run('biome', [...fromScript('lint', 'biome')[0], '--colors=off'], dir);
 const fine = "export const orderTotal = (lines: readonly number[]): number => lines.reduce((a, b) => a + b, 0);\n";
 
 test('G-007/G-008: clean code passes Biome', () => {
@@ -101,12 +164,17 @@ const complexity13 = `export function grade(a: number, b: number, c: number, d: 
 }
 `;
 
-test('G-008: complexity 13 passes outside the strict zone and fails inside it', () => {
-  withWorkspace({ 'packages/cart/src/grade.ts': complexity13 }, BIOME, (dir) => assert.equal(biome(dir).code, 0));
-  withWorkspace({ 'packages/domain-et/src/grade.ts': complexity13 }, BIOME, (dir) => {
+test('G-008: complexity 13 passes outside the strict zone and fails in every strict-zone path', () => {
+  withWorkspace(Object.fromEntries(OUTSIDE_FILES.map((rel) => [rel, complexity13])), BIOME, (dir) => {
+    const r = biome(dir);
+    assert.equal(r.code, 0, r.out);
+  });
+  withWorkspace(Object.fromEntries(ZONE_FILES.map((rel) => [rel, complexity13])), BIOME, (dir) => {
     const r = biome(dir);
     assert.notEqual(r.code, 0);
-    assert.match(r.out, /noExcessiveCognitiveComplexity/);
+    for (const rel of ZONE_FILES) {
+      assert.match(r.out, new RegExp(`${pathPattern(rel)}:\\d+:\\d+ lint/complexity/noExcessiveCognitiveComplexity`), rel);
+    }
   });
 });
 
@@ -122,50 +190,82 @@ test('G-008: a function over 50 lines fails', () => {
 
 // Workspace packages are ES modules, so module "nodenext" treats their .ts files as ESM.
 const pkgJson = (name) => ({ [`packages/${name}/package.json`]: JSON.stringify({ name, private: true, type: 'module' }) });
-const TSCONFIG = JSON.stringify({
-  extends: '../config-ts/base.json',
-  compilerOptions: { types: [] },
-  include: ['src'],
-});
+// ESLint fixtures have no node_modules, so they drop the base's Node.js types; the G-009 fixture keeps them.
+const TSCONFIG = JSON.stringify({ extends: '../config-ts/base.json', compilerOptions: { types: [] }, include: ['src'] });
 
 test('G-009: the strict flag set accepts clean code and rejects an implicit any and an unchecked index', () => {
-  const files = (code) => ({ ...pkgJson('cart'), 'packages/cart/tsconfig.json': TSCONFIG, 'packages/cart/src/index.ts': code });
+  const tsconfig = JSON.stringify({ extends: '../config-ts/base.json', include: ['src'] });
+  const files = (code) => ({ ...pkgJson('cart'), 'packages/cart/tsconfig.json': tsconfig, 'packages/cart/src/index.ts': code });
   const copied = ['packages/config-ts/base.json'];
-  withWorkspace(files(fine), copied, (dir) => {
+  // process.env is typed only when the base's `types: ["node"]` resolves @types/node.
+  const clean = `${fine}export const home = process.env.HOME;\n`;
+  withWorkspace(files(clean), copied, (dir) => {
     const r = run('tsc', ['-p', 'packages/cart'], dir);
     assert.equal(r.code, 0, r.out);
-  });
+  }, { modules: true });
   const bad = 'export function first(xs: number[]) { const x: number = xs[0]; return x; }\nexport const f = (y) => y;\n';
   withWorkspace(files(bad), copied, (dir) => {
     const r = run('tsc', ['-p', 'packages/cart'], dir);
     assert.notEqual(r.code, 0);
     assert.match(r.out, /TS7006/, 'implicit any');
     assert.match(r.out, /TS2322/, 'unchecked index access gives number | undefined');
-  });
+  }, { modules: true });
 });
 
 const ESLINT_CONFIG = `import { strict } from ${JSON.stringify(pathToFileURL(join(ROOT, 'tools/lint/eslint.strict.mjs')).href)};
 export default strict(import.meta.dirname);
 `;
-const unsafe = `declare function charge(): Promise<number>;
-declare const raw: unknown;
-export function pay(): void {
-  charge();
+const eslint = (dir) => run('eslint', [...fromScript('lint:strict', 'eslint')[0], '--format', 'json'], dir);
+// rule ids reported per file, keyed by the repository-relative path
+function eslintRules(dir, out) {
+  const results = JSON.parse(out.slice(out.indexOf('[')));
+  return new Map(results.map((r) => [r.filePath.slice(dir.length + 1).replaceAll('\\', '/'), new Set(r.messages.map((m) => m.ruleId))]));
 }
-export const handlers = [1].map(async () => 1).filter(async () => true);
-export const amount = (raw as any).amount;
-`;
+// A package.json and a tsconfig at each package root of the zone, so the type-aware rules can run there.
+const roots = (rels) => [...new Set(rels.map((rel) => rel.split('/').slice(0, 2).join('/')))];
+function zonePackages(rels) {
+  return Object.fromEntries(roots(rels).flatMap((root) => {
+    const depth = root.split('/').length;
+    return [
+      [`${root}/package.json`, JSON.stringify({ name: root.replace('/', '-'), private: true, type: 'module' })],
+      [`${root}/tsconfig.json`, JSON.stringify({ extends: `${'../'.repeat(depth)}packages/config-ts/base.json`, compilerOptions: { types: [] } })],
+    ];
+  }));
+}
+const floating = 'declare function charge(): Promise<number>;\nexport function pay(): void {\n  charge();\n}\n';
 
-test('G-010: a floating promise, a misused promise and an any cast fail inside the zone only', () => {
-  const pkg = (name) => ({ ...pkgJson(name), [`packages/${name}/tsconfig.json`]: TSCONFIG, [`packages/${name}/src/pay.ts`]: unsafe });
-  const files = { 'eslint.config.mjs': ESLINT_CONFIG, ...pkg('domain-et'), ...pkg('cart') };
+test('G-010: a floating promise fails in every strict-zone path and is not linted outside the zone', () => {
+  const files = { 'eslint.config.mjs': ESLINT_CONFIG, ...zonePackages([...ZONE_FILES, ...OUTSIDE_FILES]) };
+  for (const rel of [...ZONE_FILES, ...OUTSIDE_FILES]) files[rel] = floating;
   withWorkspace(files, ['packages/config-ts/base.json'], (dir) => {
-    const r = run('eslint', ['.'], dir);
+    const r = eslint(dir);
     assert.notEqual(r.code, 0);
-    assert.match(r.out, /no-floating-promises/);
-    assert.match(r.out, /no-misused-promises/);
-    assert.match(r.out, /no-unsafe-member-access|no-explicit-any/);
-    assert.doesNotMatch(r.out, /packages[\\/]cart/, 'code outside the zone is not linted');
+    const rules = eslintRules(dir, r.out);
+    for (const rel of ZONE_FILES) assert.ok(rules.get(rel)?.has('@typescript-eslint/no-floating-promises'), `${rel}: ${r.out.slice(0, 400)}`);
+    for (const rel of OUTSIDE_FILES) assert.equal(rules.get(rel)?.size ?? 0, 0, `${rel} is outside the zone`);
+  });
+});
+
+// One file per rule ADR-0031 calls non-negotiable, each breaking only that rule.
+const RULE_FIXTURES = {
+  'void.ts': ['@typescript-eslint/no-floating-promises', 'declare function charge(): Promise<number>;\nexport function pay(): void {\n  void charge();\n}\n'],
+  'misused.ts': ['@typescript-eslint/no-misused-promises', 'export const kept = [1].filter(async () => true);\n'],
+  'thenable.ts': ['@typescript-eslint/await-thenable', 'export async function total(): Promise<number> {\n  return await 1;\n}\n'],
+  'switch.ts': ['@typescript-eslint/switch-exhaustiveness-check', "export function label(s: 'paid' | 'refunded'): string {\n  switch (s) {\n    case 'paid':\n      return 'P';\n  }\n  return '';\n}\n"],
+  'condition.ts': ['@typescript-eslint/no-unnecessary-condition', 'export function f(n: number): number {\n  if (n ?? 0) {\n    return 1;\n  }\n  return 0;\n}\n'],
+  'any.ts': ['@typescript-eslint/no-unsafe-member-access', 'declare const raw: unknown;\nexport const amount: unknown = (raw as any).amount;\n'],
+};
+
+test('G-010: each non-negotiable rule fails its own fixture in the zone', () => {
+  const files = { 'eslint.config.mjs': ESLINT_CONFIG, ...zonePackages(['packages/domain-et/x']) };
+  for (const [name, [, code]] of Object.entries(RULE_FIXTURES)) files[`packages/domain-et/src/${name}`] = code;
+  withWorkspace(files, ['packages/config-ts/base.json'], (dir) => {
+    const r = eslint(dir);
+    assert.notEqual(r.code, 0);
+    const rules = eslintRules(dir, r.out);
+    for (const [name, [rule]] of Object.entries(RULE_FIXTURES)) {
+      assert.ok(rules.get(`packages/domain-et/src/${name}`)?.has(rule), `${name} should fail ${rule}: ${[...(rules.get(`packages/domain-et/src/${name}`) ?? [])]}`);
+    }
   });
 });
 
@@ -174,10 +274,10 @@ const KNIP = ['knip.jsonc'];
 const knipFiles = (index, extra = {}) => ({
   'package.json': JSON.stringify({ name: 'root', private: true, type: 'module' }),
   'pnpm-workspace.yaml': 'packages:\n  - packages/*\n',
-  'packages/cart/package.json': JSON.stringify({ name: 'cart', private: true, type: 'module', main: 'src/index.ts' }),
+  'packages/cart/package.json': JSON.stringify({ name: 'cart', private: true, type: 'module', main: './src/index.ts' }),
   'packages/cart/src/index.ts': index,
   'packages/cart/src/used.ts': 'export const used = 1;\n',
-  ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [`packages/cart/${k}`, v])),
+  ...extra,
 });
 
 test('G-013: Knip passes a clean project', () => {
@@ -189,7 +289,10 @@ test('G-013: Knip passes a clean project', () => {
 
 test('G-013: an unused export, an unused file and an unlisted import fail', () => {
   const index = "import { used } from './used.ts';\nimport leftPad from 'left-pad';\nconsole.log(used, leftPad);\n";
-  const extra = { 'src/used.ts': 'export const used = 1;\nexport const spare = 2;\n', 'src/orphan.ts': 'export const o = 1;\n' };
+  const extra = {
+    'packages/cart/src/used.ts': 'export const used = 1;\nexport const spare = 2;\n',
+    'packages/cart/src/orphan.ts': 'export const o = 1;\n',
+  };
   withWorkspace(knipFiles(index, extra), KNIP, (dir) => {
     const r = run('knip', ['--no-progress'], dir);
     assert.notEqual(r.code, 0);
@@ -203,16 +306,17 @@ const block = Array.from({ length: 8 }, (_, i) => `  const v${i} = input * ${i +
 const copy = (name) => `export function ${name}(input: number, offset: number): number[] {\n  const out: number[] = [];\n${block}\n  return out;\n}\n`;
 
 const JSCPD = ['.jscpd.json', '.jscpd.strict.json'];
-const jscpd = (dir, config) => run('jscpd', ['--no-tips', '--config', config], dir);
+const [jscpdGeneral, jscpdStrict] = fromScript('jscpd', 'jscpd');
+const jscpd = (dir, args) => run('jscpd', ['--no-tips', ...args], dir);
 
 test('G-014: distinct files pass and a copied block over the minimum size fails', () => {
   const files = { 'packages/cart/src/a.ts': copy('first'), 'packages/cart/src/b.ts': fine };
   withWorkspace(files, JSCPD, (dir) => {
-    const r = jscpd(dir, '.jscpd.json');
+    const r = jscpd(dir, jscpdGeneral);
     assert.equal(r.code, 0, r.out);
   });
   withWorkspace({ ...files, 'packages/cart/src/b.ts': copy('second') }, JSCPD, (dir) => {
-    assert.notEqual(jscpd(dir, '.jscpd.json').code, 0);
+    assert.notEqual(jscpd(dir, jscpdGeneral).code, 0);
   });
 });
 
@@ -222,8 +326,18 @@ const filler = Array.from({ length: 900 }, (_, i) => `export const k${i} = ${i} 
 test('G-014: two per cent duplication passes the repository threshold and fails the strict-zone one', () => {
   const zone = { 'packages/domain-et/src/a.ts': `${copy('first')}${filler}\n`, 'packages/domain-et/src/b.ts': copy('second') };
   withWorkspace(zone, JSCPD, (dir) => {
-    const general = jscpd(dir, '.jscpd.json');
+    const general = jscpd(dir, jscpdGeneral);
     assert.equal(general.code, 0, general.out);
-    assert.notEqual(jscpd(dir, '.jscpd.strict.json').code, 0);
+    assert.notEqual(jscpd(dir, jscpdStrict).code, 0);
+  });
+});
+
+test('G-014: the strict-zone threshold covers every strict-zone path and nothing outside the zone', () => {
+  const files = Object.fromEntries([...ZONE_FILES, ...OUTSIDE_FILES].map((rel, i) => [rel, copy(`f${i}`)]));
+  withWorkspace(files, JSCPD, (dir) => {
+    const r = jscpd(dir, jscpdStrict);
+    assert.notEqual(r.code, 0);
+    for (const rel of ZONE_FILES) assert.match(r.out, new RegExp(pathPattern(rel)), rel);
+    for (const rel of OUTSIDE_FILES) assert.doesNotMatch(r.out, new RegExp(pathPattern(rel)), `${rel} is outside the zone`);
   });
 });

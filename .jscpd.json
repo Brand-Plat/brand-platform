@@ -18,5 +18,5 @@
   "gitignore": true,
   "reporters": ["console"],
   "path": ["."],
-  "pattern": "{apps,packages}/**/*.{ts,tsx,js,jsx,mjs}"
+  "pattern": "{apps,packages,tools}/**/*.{ts,tsx,js,jsx,mjs}"
 }

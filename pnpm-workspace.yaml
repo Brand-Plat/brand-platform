@@ -1,4 +1,13 @@
 packages:
   - apps/*
   - packages/*
+
+# Supply-chain rules, docs/security/SUPPLY_CHAIN.md section 2. Each value there is the source; change both together.
 saveExact: true
+# Minutes. Applies to every dependency, transitive ones too, and to the Node.js runtime in devEngines.
+minimumReleaseAge: 4320
+trustPolicy: no-downgrade
+blockExoticSubdeps: true
+strictDepBuilds: true
+# Packages whose install scripts may run. Each entry needs a reason; none needs one today.
+allowBuilds: {}

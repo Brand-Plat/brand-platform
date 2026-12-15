@@ -99,7 +99,7 @@ Plain scripts, no hook framework, so the hooks run before any dependency is inst
 | `pre-commit` | `tools/check-hygiene.mjs --staged`; `gitleaks git --pre-commit --staged --redact`; `biome check --staged` | a hygiene finding, a secret, a Biome error. A missing tool is an error, never a skip. |
 | `pre-push` | `pnpm typecheck` and `pnpm test` on the workspace | a failure |
 
-The hook files are committed executable (`git update-index --chmod=+x .githooks/*`), because Linux and macOS checkouts refuse to run a hook without the executable bit. `--no-verify` is not a workflow. CI repeats every hook check, so skipping a hook only moves the failure to the pull request. Hooks installed by `pnpm install` run a `prepare` script that sets `core.hooksPath` (T0-010).
+The hook files are committed executable (`git update-index --chmod=+x .githooks/*`), because Linux and macOS checkouts refuse to run a hook without the executable bit. `--no-verify` is not a workflow. CI repeats every hook check, so skipping a hook only moves the failure to the pull request. Hooks installed by `pnpm install` run a `prepare` script that sets `core.hooksPath` (T0-018).
 
 ## 9. Procedure for one task
 1. Read the task row, requirement IDs and module `SPEC.md`; write acceptance tests first (AGENTS.md).
