@@ -112,8 +112,8 @@ gates:
     owner: T0-010
     status: exists
     ci_job: workspace-gate
-    proof: a fixture with an implicit any and an unchecked index access fails
-    source: docs/adr/0003-typescript-strict-node-js-lts-pnpm-workspaces-turborepo.md
+    proof: a fixture with an implicit any and an unchecked index access fails under TypeScript 7, and TypeScript 6.0 reports the same errors (tests/scaffold/gates.test.mjs)
+    source: docs/adr\0045-node-js-26-pnpm-12-and-typescript-7-pinned-in-package-json-devengines.md
   - id: G-010
     gate: Type-aware rules on money and state code (floating and misused promises, unnecessary conditions, unsafe any)
     tool: typescript-eslint strictTypeChecked

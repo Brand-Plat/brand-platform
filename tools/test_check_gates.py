@@ -107,6 +107,7 @@ class CheckGates(unittest.TestCase):
             self.assertEqual(cg.check_gates([tsc], self.root, require_installed=require), [])
             self.assertEqual(cg.check_gates([spectral], self.root, require_installed=require),
                              ["G-001: pnpm exec spectral: spectral is neither a root dependency nor a command one of them declares"])
+
     def test_replaced_by_must_name_a_gate(self):
         self.assertEqual(self.errors({**GATE, "replacedBy": "G-002"}, ARCH), [])
         self.assertTrue(any("replacedBy G-777" in e for e in self.errors({**GATE, "replacedBy": "G-777"})))

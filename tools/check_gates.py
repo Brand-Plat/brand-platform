@@ -284,6 +284,7 @@ def render(gates: list[dict]) -> str:
 
 def main(argv: list[str]) -> int:
     write = "--write" in argv
+    DEFERRED.clear()
     gates = load(ROOT)
     errors = check_gates(gates, ROOT, "--require-installed" in argv) + check_infra(gates, ROOT) + check_ci(gates, ROOT)
     if DEFERRED:

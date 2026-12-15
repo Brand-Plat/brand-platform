@@ -14,6 +14,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const BIN = {
   biome: 'node_modules/@biomejs/biome/bin/biome',
   tsc: 'node_modules/@typescript/native/bin/tsc',
+  tsc6: 'node_modules/typescript/bin/tsc6',
   eslint: 'node_modules/eslint/bin/eslint.js',
   knip: 'node_modules/knip/bin/knip.js',
   jscpd: 'node_modules/jscpd/run-jscpd.js',
@@ -215,6 +216,8 @@ const TSCONFIG = JSON.stringify({ extends: '../config-ts/base.json', compilerOpt
 
 test('G-009: tsc is TypeScript 7, and the typescript package left for lint tools is the TypeScript 6 API (ADR-0045)', () => {
   assert.match(run('tsc', ['--version'], ROOT).out, /^Version 7\./);
+  // the command packages run is the root .bin shim, which must lead to the TypeScript 7 alias
+  assert.match(readFileSync(join(ROOT, 'node_modules/.bin/tsc'), 'utf8'), /@typescript[\\/]native/);
   const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).devDependencies;
   assert.match(manifest['@typescript/native'], /^npm:typescript@7\.\d+\.\d+$/);
   assert.match(manifest.typescript, /^npm:@typescript\/typescript6@6\.\d+\.\d+$/);
@@ -236,6 +239,9 @@ test('G-009: the strict flag set accepts clean code and rejects an implicit any 
     assert.notEqual(r.code, 0);
     assert.match(r.out, /TS7006/, 'implicit any');
     assert.match(r.out, /TS2322/, 'unchecked index access gives number | undefined');
+    // the strict-zone lint builds types with the TypeScript 6.0 API; with stableTypeOrdering both report the same
+    const codes = (out) => [...out.matchAll(/error (TS\d+)/g)].map((m) => m[1]).sort();
+    assert.deepEqual(codes(run('tsc6', ['-p', 'packages/cart'], dir).out), codes(r.out));
   }, { modules: true });
 });
 
