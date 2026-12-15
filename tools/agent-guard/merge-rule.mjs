@@ -96,6 +96,14 @@ const STDIN_TOO_DEEP = ["__too_deep__"];
 const isPut = (args) => args.some((a, k) =>
   (/^(-X|--method|--request)$/i.test(a) && /^put$/i.test(args[k + 1] ?? "")) || /^(-XPUT|-X=PUT|--method=PUT|--request=PUT)$/i.test(a));
 
+// A review call that writes: a method other than GET, a field, a data flag or a body read from a file.
+const writes = (args) => args.some((a, k) =>
+  (/^(-X|--method|--request)$/i.test(a) && !/^get$/i.test(args[k + 1] ?? "")) || /^(-X|--method=|--request=)(?!GET$)\w+$/i.test(a) ||
+  /^(-f|-F|--field|--raw-field|--input|-d|--data|--data-raw|--data-binary|--json|-Body)$/i.test(a) || /^(-f|-F|--field|--raw-field|-d|--data)=?.+/.test(a) || /=@/.test(a));
+// It approves unless its event is given literally as a comment or a change request, and nothing in it says approve.
+const approvingReview = (args, text) =>
+  /\/pulls\/[^/\s]+\/reviews\b/.test(text) && writes(args) && (/approve|\$|=@|--input/i.test(text) || !/\bevent["']?\s*[=:]\s*["']?(COMMENT|REQUEST_CHANGES)\b/.test(text));
+
 /** The payload a shell runs from its arguments: "inspect" (text), "encoded", "stdin" or null (a script file). */
 function shellPayload(program, args) {
   for (let k = 0; k < args.length; k++) {
@@ -149,7 +157,7 @@ function mergesIn(words, depth, ctx) {
   const text = args.join(" ");
   const mergePath = /\/pulls\/[^/\s]+\/merge\/?(?:[?#\s]|$)/.test(text);
   // an approving review through the REST API (event=APPROVE) or GraphQL
-  const approves = (/\/pulls\/[^/\s]+\/reviews\b/.test(text) && /approve|\$/i.test(text)) || /addPullRequestReview|submitPullRequestReview/.test(text);
+  const approves = approvingReview(args, text) || /addPullRequestReview|submitPullRequestReview/.test(text);
   if (program === "gh") {
     const p = args.indexOf("pr");
     if (p !== -1) {
@@ -163,8 +171,9 @@ function mergesIn(words, depth, ctx) {
     if (a !== -1) {
       let k = a + 1;
       while (k < args.length && /^-/.test(args[k])) k += /^(-h|--hostname|-u|--user)$/.test(args[k]) ? 2 : 1;
-      // printing a token, or changing which account gh acts as; status and git-credential stay allowed
-      if (["token", "switch", "login", "refresh"].includes(args[k]) || /\$/.test(args[k] ?? "")) return true;
+      // printing a token, or changing which account gh acts as; plain status stays allowed
+      if (["token", "switch", "login", "refresh", "git-credential"].includes(args[k]) || /\$/.test(args[k] ?? "")) return true;
+      if (args[k] === "status" && args.slice(k + 1).some((x) => /^(-t|--show-token)(=|$)/.test(x) || /^-[a-zA-Z]*t[a-zA-Z]*$/.test(x))) return true;
     }
     if (args.includes("api") && approves) return true;
     if (args[0] === "alias" && /\bmerge\b/.test(text)) return true;
@@ -177,6 +186,11 @@ function mergesIn(words, depth, ctx) {
     return false;
   }
   if (HTTP.has(program) && approves) return true;
+  // git's credential helper prints the stored token; git -c credential.helper=... fetch uses it without printing it
+  if (program === "git") {
+    const c = args.indexOf("credential");
+    if (c !== -1 && args.slice(0, c).every((x, i, all) => /^-/.test(x) || /^-c$/.test(all[i - 1] ?? "")) && ["fill", "approve"].includes(args[c + 1])) return true;
+  }
   if (HTTP.has(program) && mergePath) return isPut(args) || psMethodIsPut(args) || ((program === "http" || program === "https") && /^put$/i.test(args[0] ?? ""));
   return false;
 }

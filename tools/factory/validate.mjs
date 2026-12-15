@@ -294,7 +294,8 @@ function checkPipeline(ctx, stages) {
     for (const edge of edgeTargets(stage.to)) {
       const outcome = edge['x-local']?.outcome;
       if (outcome === 'fail' && edge.stage !== 'implement') problems.push(`${file}: /blueprint/stages/${name}: a fail edge must go to implement, not ${edge.stage}`);
-      if (outcome === 'revise' && Object.keys(stage.gates ?? {}).length === 0) problems.push(`${file}: /blueprint/stages/${name}: only a stage with a founder gate may have a revise edge`);
+      const founderGate = Object.values(stage.gates ?? {}).some((g) => g['x-local']?.opensWhen?.includes('codeowners'));
+      if (outcome === 'revise' && !founderGate) problems.push(`${file}: /blueprint/stages/${name}: only a stage with a founder gate may have a revise edge`);
       else if (outcome === 'revise' && !(edge.stage === 'implement' || (edge.stage === name && name === 'plan'))) problems.push(`${file}: /blueprint/stages/${name}: a revise edge must go to implement${name === 'plan' ? ' or back to plan' : ''}, not ${edge.stage}`);
     }
   }
@@ -361,6 +362,7 @@ function checkWorkers(ctx, used, runners) {
   if (defaultHarness && !harnesses[defaultHarness]) problems.push(`factory/factory.yaml: /workerDefaults/harness/type ${defaultHarness} has no entry in /x-local/harnesses`);
   checkHookList(ctx, factory.workerDefaults?.hooks, 'factory/factory.yaml: /workerDefaults');
   for (const [name, worker] of workers) {
+    if (worker.data.extends !== undefined) problems.push(`${worker.file}: extends is not supported by this runtime, which cannot resolve shared components (SPEC.md section 4.1)`);
     if (worker.data.spawnableBy !== undefined && factory.blueprint) problems.push(`${worker.file}: spawnableBy must not be declared when a blueprint exists`);
     if (worker.data.runner && !runners.has(worker.data.runner)) problems.push(`${worker.file}: runner ${worker.data.runner} has no factory/runners/${worker.data.runner}.yaml`);
     if (worker.data.harness?.type && !harnesses[worker.data.harness.type]) problems.push(`${worker.file}: harness ${worker.data.harness.type} has no entry in factory.yaml /x-local/harnesses`);

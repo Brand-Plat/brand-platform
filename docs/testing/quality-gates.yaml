@@ -737,7 +737,7 @@ gates:
     proof: the unchanged validator passes the tests first; each mutant runs in its own copy of the files, so the working tree is never changed
     source: docs/adr/0046-software-factory-on-the-open-factory-spec-run-locally.md
   - id: G-069
-    gate: Check code is code-owned - every script, test and configuration a gate or a CI step runs, every agent instruction file and the factory match a pattern in .github/CODEOWNERS, so the merge stage cannot land a weakened check without the founder
+    gate: Check code is code-owned - every file under tools/, tests/, .github/, .githooks/, packages/config-ts/ and factory/, every root configuration file, the gate catalogue, the Definition of Done and every agent instruction file match a pattern in .github/CODEOWNERS, so the merge stage cannot land a weakened check without the founder
     tool: tools/check_codeowners_gates.py
     command: python3 -I tools/check_codeowners_gates.py
     when: [pr]

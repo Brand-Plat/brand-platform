@@ -3,12 +3,15 @@
 weakens a check without the founder (ADR-0046).
 
 A path must match a pattern in .github/CODEOWNERS when it is:
-  - check code or configuration (a file at the repository root, or under one of CHECK_ROOTS) named in a gate's
-    tool, command or proof in docs/testing/quality-gates.yaml, or in a `run:` step of a workflow in .github/workflows/.
-    What a check runs against, such as a spec or a contract, is the data it checks, not the check, so it is not
-    required here;
-  - an agent instruction file (AGENTS.md or CLAUDE.md anywhere), or under factory/, .claude/, .codex/ or .agents/;
-  - one of the check configurations in CONFIG.
+  - any tracked file under CHECK_ROOTS (tools, tests, workflows, git hooks, the shared tsconfig, the factory), so a
+    config that no gate names, such as a new test runner's, is owned from its first commit;
+  - any tracked file at the repository root, except ROOT_ALLOWED;
+  - an agent instruction file (AGENTS.md or CLAUDE.md anywhere), or under .claude/, .codex/ or .agents/;
+  - one of the files in CONFIG (the gate catalogue, the Definition of Done, the Python tool requirements);
+  - check code or configuration named in a gate's tool, command or proof in docs/testing/quality-gates.yaml, or in
+    a `run:` step of a workflow in .github/workflows/.
+What a check runs against, such as a spec or a contract, is the data it checks, not the check, so it is not
+required here.
 
     python3 -I tools/check_codeowners_gates.py [--root DIR]
 Exit code 0 when every such path is owned, 1 with one line per unowned path otherwise.
@@ -21,7 +24,9 @@ import sys
 
 import yaml
 
-CONFIG = [".gitleaks.toml", ".gitattributes", ".gitignore", "skills-lock.json", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".python-version", "tools/requirements.txt"]
+CONFIG = ["docs/testing/quality-gates.yaml", "docs/testing/DEFINITION_OF_DONE.md", "docs/testing/test-quality-rules.md", "tools/requirements.txt"]
+# root files that define no check and give no agent instructions
+ROOT_ALLOWED = {"README.md", ".gitmessage"}
 CHECK_ROOTS = ("tools/", "tests/", ".github/", ".githooks/", "packages/config-ts/", "factory/")
 INSTRUCTION_DIRS = ("factory/", ".claude/", ".codex/", ".agents/")
 INSTRUCTION_NAMES = ("AGENTS.md", "CLAUDE.md")
@@ -96,6 +101,10 @@ def required(root: pathlib.Path, files: list[str]) -> dict[str, str]:
     for f in files:
         if f.startswith(INSTRUCTION_DIRS) or pathlib.PurePosixPath(f).name in INSTRUCTION_NAMES:
             need.setdefault(f, "agent instructions or the factory")
+        elif f.startswith(CHECK_ROOTS):
+            need.setdefault(f, "check code")
+        elif "/" not in f and f not in ROOT_ALLOWED:
+            need.setdefault(f, "repository root configuration")
     for f in CONFIG:
         if f in file_set:
             need.setdefault(f, "check configuration")

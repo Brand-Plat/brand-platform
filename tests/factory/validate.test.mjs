@@ -219,6 +219,14 @@ test('every failure returns to the coding agent, and the founder gates stay', ()
   expect(withFactory((d) => edit(d, FACTORY, "        - stage: implement\n          when: The founder answered 'revise'.", "        - stage: merge\n          when: The founder answered 'revise'.")), /\/stages\/merge: a revise edge must go to implement, not merge/);
   // a stage without a founder gate cannot loop on revise, so an agent cannot retry itself until it approves
   expect(withFactory((d) => edit(d, FACTORY, '        - stage: e2e\n          when: The verdict is APPROVE', "        - stage: review\n          when: Try again.\n          x-local: { outcome: revise }\n        - stage: e2e\n          when: The verdict is APPROVE")), /\/stages\/review: only a stage with a founder gate may have a revise edge/);
+  // a gate that does not open on code-owned paths is not a founder gate
+  expect(
+    withFactory((d) => {
+      edit(d, FACTORY, '        - stage: e2e\n          when: The verdict is APPROVE', "        - stage: implement\n          when: Rework.\n          x-local: { outcome: revise }\n        - stage: e2e\n          when: The verdict is APPROVE");
+      edit(d, FACTORY, '      x-local:\n        provider: differs-from-builder-when-sensitive', '      gates:\n        second_look:\n          prompt: Look again.\n          outputs: A note.\n          x-local: { opensWhen: [openQuestions], paths: changed }\n      x-local:\n        provider: differs-from-builder-when-sensitive');
+    }),
+    /\/stages\/review: only a stage with a founder gate may have a revise edge/,
+  );
   expect(withFactory((d) => edit(d, FACTORY, '        gates: { when: pr, status: exists, ciJobs: [tools-gate, docs-gate, workspace-gate] }\n', '')), /\/stages\/verify: x-local\.gates must select the gates it runs/);
   expect(withFactory((d) => edit(d, FACTORY, '        provider: differs-from-builder-when-sensitive\n', '        requiresApp: false\n')), /\/stages\/review: x-local\.provider must be differs-from-builder-when-sensitive/);
   expect(withFactory((d) => edit(d, FACTORY, '        requiresApp: true', '        requiresApp: false')), /\/stages\/e2e: x-local\.requiresApp must be true/);
@@ -253,6 +261,7 @@ test('repositories name their forge, and required repositories are attached', ()
 test('one foreman; workers are used, unspawnable under a blueprint, and on declared runners and harnesses', () => {
   expect(withFactory((d) => edit(d, 'factory/workers/planner/worker.md', 'workerRole: spec', 'workerRole: foreman')), /exactly one worker must have workerRole: foreman, found 2/);
   expect(withFactory((d) => put(d, 'factory/workers/spare/worker.md', worker('workerRole: custom'))), /workers\/spare\/worker\.md: no blueprint stage uses this worker/);
+  expect(withFactory((d) => edit(d, 'factory/workers/planner/worker.md', 'workerRole: spec', 'workerRole: spec\nextends: warp/acme/planner@1')), /planner\/worker\.md: extends is not supported by this runtime/);
   expect(withFactory((d) => edit(d, 'factory/workers/planner/worker.md', 'workerRole: spec', 'workerRole: spec\nspawnableBy: []')), /planner\/worker\.md: spawnableBy must not be declared when a blueprint exists/);
   expect(withFactory((d) => edit(d, FACTORY, 'runner: local-windows', 'runner: local-mac')), /\/workerDefaults\/runner: no factory\/runners\/local-mac\.yaml/);
   expect(withFactory((d) => edit(d, 'factory/workers/planner/worker.md', 'workerRole: spec', 'workerRole: spec\nrunner: local-mac')), /planner\/worker\.md: runner local-mac has no factory\/runners\/local-mac\.yaml/);

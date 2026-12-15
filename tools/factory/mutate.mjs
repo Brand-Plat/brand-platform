@@ -18,15 +18,19 @@ const TESTS = 'tests/factory/validate.test.mjs';
 const MIRRORED = ['factory', VALIDATOR, TESTS, 'docs/testing/quality-gates.yaml', 'docs/product/tasks.yaml', '.github/CODEOWNERS', '.claude/settings.json', '.codex/hooks.json', '.agents/hooks.json', '.gitignore'];
 const SITE = 'problems.push(';
 const DISABLED = '(() => {})(';
-// the validator has at least this many rules; fewer means a refactor hid them from this check (G-068)
-const MIN_SITES = 75;
+// the validator has at least this many rules; fewer means a refactor hid them from this check (G-068).
+// Raise it with each new rule.
+const MIN_SITES = 76;
 const live = new Set();
 // remove the node_modules links of mirrors still on disk, so no later recursive delete can reach through one
 function cleanUp() {
   for (const dir of live) {
     try {
       unlinkSync(path.join(dir, 'node_modules'));
-    } catch {}
+    } catch {
+      // a link that is still there is never deleted through; the directory stays for a person to remove
+      if (existsSync(path.join(dir, 'node_modules'))) continue;
+    }
     rmSync(dir, { recursive: true, force: true });
   }
   live.clear();
