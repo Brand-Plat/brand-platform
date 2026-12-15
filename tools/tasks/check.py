@@ -45,6 +45,24 @@ def ancestors(index, task_id):
     return seen
 
 
+MERGE_NOTE = re.compile(r"it must merge before (.+?), which depends? on it")
+
+
+def note_errors(tasks):
+    """A depends_note that lists the tasks waiting for this one lists exactly them, so it cannot go stale."""
+    waiting = {}
+    for t in tasks:
+        for d in t["depends"]:
+            waiting.setdefault(d, set()).add(t["id"])
+    errs = []
+    for t in tasks:
+        m = MERGE_NOTE.search(str(t.get("depends_note") or ""))
+        if m and set(re.findall(r"\b[A-Z0-9]+-\d{3}\b", m.group(1))) != waiting.get(t["id"], set()):
+            want = ", ".join(sorted(waiting.get(t["id"], set()))) or "no task"
+            errs.append(f"{t['id']}: depends_note lists the tasks that wait for it, but they are {want}")
+    return errs
+
+
 def exit_errors(tasks, stage):
     """The stage ends with one exit task: every other open task or spike of the stage leads to it."""
     open_rows = [t for t in tasks if str(t["stage"]) == stage and t["kind"] in ("task", "spike")
@@ -162,7 +180,7 @@ def main(root=".", argv=()):
     except (OSError, ValueError) as e:
         print(e)
         return 1
-    errs = load.validate(tasks) + load.doc_ref_errors(root, tasks)
+    errs = load.validate(tasks) + load.doc_ref_errors(root, tasks) + note_errors(tasks)
     if not errs:
         errs = render.stale(root, tasks)
     # the Definition of Ready holds for the current stage on every run, so CI enforces it

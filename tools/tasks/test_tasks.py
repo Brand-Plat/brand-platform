@@ -122,6 +122,12 @@ class Readiness(unittest.TestCase):
                 "depends": ["T0-010"]}
         self.assertEqual(check.readiness([scaffold, stack, uses], "0"), [])
 
+    def test_a_merge_note_lists_exactly_the_waiting_tasks(self):
+        doc = {**task("T0-064"), "depends_note": "Documentation task: it must merge before T0-041, which depends on it."}
+        self.assertEqual(check.note_errors([doc, task("T0-041", ["T0-064"])]), [])
+        self.assertEqual(check.note_errors([doc, task("T0-041", ["T0-064"]), task("T0-042", ["T0-064"])]),
+                         ["T0-064: depends_note lists the tasks that wait for it, but they are T0-041, T0-042"])
+
     def test_a_stage_has_one_exit_task(self):
         a, b, c = self.ready("T0-001"), self.ready("T0-002"), self.ready("T0-050")
         self.assertEqual(check.exit_errors([a, b, c], "0"),
