@@ -12,7 +12,7 @@ First-party fashion and lifestyle e-commerce for Addis Ababa, Ethiopia. ETB only
 - Architecture and country rules: [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md), [docs/ethiopia/README.md](docs/ethiopia/README.md), and [docs/adr/README.md](docs/adr/README.md).
 
 ## Prerequisites
-pnpm 12. The root `package.json` pins Node.js and pnpm in its `devEngines` field (ADR-0045, Proposed): pnpm switches to the pinned pnpm and downloads the pinned Node.js for this repository, so no other version manager is needed. Python 3 for the repository tools (version in `.python-version`). Later tasks add Docker with Compose and a local PostgreSQL and Redis via `infra/compose`.
+pnpm 12. The root `package.json` pins Node.js and pnpm in its `devEngines` field (ADR-0045): pnpm switches to the pinned pnpm and downloads the pinned Node.js for this repository, so no other version manager is needed. Python 3 for the repository tools (version in `.python-version`). Later tasks add Docker with Compose and a local PostgreSQL and Redis via `infra/compose`.
 
 ## Quick start (`pnpm install`, `pnpm typecheck`, `pnpm lint` and `pnpm test` work today; the rest arrives with T0-014 and T0-023)
 ```

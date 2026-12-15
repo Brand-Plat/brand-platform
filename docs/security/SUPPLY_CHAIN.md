@@ -18,7 +18,7 @@ A malicious or hijacked version of a package we depend on; a typo-squatted or in
 | Install scripts off by default | `strictDepBuilds: true` and an explicit allow-list of packages whose build scripts may run, each with a reason in `pnpm-workspace.yaml` comments | Verified that the settings exist; for the pinned pnpm 12 the allow-list is the `allowBuilds` map (`onlyBuiltDependencies` was removed in pnpm 11; checked 2026-12-15). T0-010 sets an empty map: no dependency needs an install script |
 | Direct dependencies from the registry only | A direct dependency whose version is a git URL, a tarball URL or a `file:` path outside the workspace fails the hygiene check | Proposed |
 | One registry | `.npmrc` points to the onshore mirror (Verdaccio, ADR-0041) once it exists, and to the public registry before that; no per-package registry overrides | Proposed |
-| Signature check | `pnpm audit signatures` verifies registry signatures against the lockfile integrity; it needs pnpm 11.1.0 or later (Verified). The repository pins pnpm 12.29.0 (ADR-0045, Proposed), which has the command. A mirror that does not publish signing keys is skipped by the command, so the nightly job also runs it against the upstream registry. | Verified (command); Proposed (use) |
+| Signature check | `pnpm audit signatures` verifies registry signatures against the lockfile integrity; it needs pnpm 11.1.0 or later (Verified). The repository pins pnpm 12.29.0 (ADR-0045), which has the command. A mirror that does not publish signing keys is skipped by the command, so the nightly job also runs it against the upstream registry. | Verified (command); Proposed (use) |
 
 ## 3. Adding a dependency (agents and humans)
 An agent never adds a package from memory. Before `pnpm add`:
@@ -80,7 +80,7 @@ A finding is handled by the rules in SECURITY_TESTING.md section 6 (severity, ti
 4. Record an incident entry and the lesson in the dependency register.
 
 ## 9. Open items
-- Q-016: the pnpm line (12.29.0 proposed in ADR-0045; every setting in section 2 exists in it).
+- Q-016: the pnpm line (12.29.0, decided in ADR-0045; every setting in section 2 exists in it).
 - Whether Verdaccio serves registry signing keys; otherwise signature verification runs against the upstream registry in a nightly offshore job with synthetic data only.
 - Whether cosign accepts an OpenBao transit key directly (S-008).
 - The legacy storefront dependencies marked "review" in the register (the licence of `gsap`; the offshore image service behind `next-cloudinary` was removed by ADR-0044) need a founder decision at T0-017 before the storefront joins the strict checks.

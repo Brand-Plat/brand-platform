@@ -21,6 +21,7 @@
     "moduleResolution": "nodenext",
     "types": ["node"],
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "stableTypeOrdering": true
   }
 }

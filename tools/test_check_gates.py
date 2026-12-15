@@ -35,6 +35,8 @@ class CheckGates(unittest.TestCase):
         (self.root / "docs/testing/TEST_INFRASTRUCTURE.md").write_text(INFRA, encoding="utf-8")
         (self.root / "tools").mkdir()
         (self.root / "tools/real.py").write_text("print()\n", encoding="utf-8")
+        (self.root / "docs/adr").mkdir()
+        (self.root / "docs/adr/0035.md").write_text("# ADR\n", encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -83,10 +85,36 @@ class CheckGates(unittest.TestCase):
         exists = {**GATE, "status": "exists"}
         self.assertEqual(self.errors({**exists, "command": "pnpm exec biome ci"}), [])
         self.assertEqual(self.errors({**exists, "command": "pnpm lint && pnpm knip"}), [])
-        self.assertEqual(self.errors({**exists, "command": "pnpm exec spectral lint"}),
-                         ["G-001: pnpm exec spectral: spectral is not a dependency of the root package.json"])
         self.assertEqual(self.errors({**exists, "command": "pnpm lint && pnpm db:lint"}),
                          ["G-001: pnpm db:lint: the root package.json has no script db:lint"])
+
+    def test_pnpm_exec_resolves_a_command_that_a_dependency_declares(self):
+        (self.root / "package.json").write_text(
+            '{"devDependencies": {"@typescript/native": "npm:typescript@7.0.2", "@biomejs/biome": "2.6.10"}}', encoding="utf-8")
+        exists = {**GATE, "status": "exists"}
+        tsc, spectral = {**exists, "command": "pnpm exec tsc -p ."}, {**exists, "command": "pnpm exec spectral lint"}
+        # nothing installed: the name cannot be checked here, so it is deferred, unless installation is required
+        cg.DEFERRED.clear()
+        self.assertEqual(self.errors(tsc), [])
+        self.assertEqual(cg.DEFERRED, ["pnpm exec tsc"])
+        self.assertEqual(cg.check_gates([tsc], self.root, require_installed=True),
+                         ["G-001: pnpm exec tsc: node_modules is missing, so tsc cannot be resolved; run pnpm install first"])
+        # installed: the alias's package.json declares tsc; nothing declares spectral
+        native = self.root / "node_modules/@typescript/native"
+        native.mkdir(parents=True)
+        (native / "package.json").write_text('{"name": "typescript", "bin": {"tsc": "bin/tsc"}}', encoding="utf-8")
+        (self.root / "node_modules/@biomejs/biome").mkdir(parents=True)
+        (self.root / "node_modules/@biomejs/biome/package.json").write_text('{"name": "@biomejs/biome", "bin": "bin/biome"}', encoding="utf-8")
+        for require in (False, True):
+            self.assertEqual(cg.check_gates([tsc], self.root, require_installed=require), [])
+            self.assertEqual(cg.check_gates([spectral], self.root, require_installed=require),
+                             ["G-001: pnpm exec spectral: spectral is neither a root dependency nor a command one of them declares"])
+
+    def test_source_must_be_an_existing_file_with_forward_slashes(self):
+        self.assertEqual(self.errors(GATE), [])
+        for source in ("docs/adr\\0035.md", "docs/adr/0099.md"):
+            self.assertEqual(self.errors({**GATE, "source": source}),
+                             [f"G-001: source {source} is not a repository file path with forward slashes"])
 
     def test_replaced_by_must_name_a_gate(self):
         self.assertEqual(self.errors({**GATE, "replacedBy": "G-002"}, ARCH), [])

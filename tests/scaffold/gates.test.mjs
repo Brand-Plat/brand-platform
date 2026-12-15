@@ -13,7 +13,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const BIN = {
   biome: 'node_modules/@biomejs/biome/bin/biome',
-  tsc: 'node_modules/typescript/bin/tsc',
+  tsc: 'node_modules/@typescript/native/bin/tsc',
+  tsc6: 'node_modules/typescript/bin/tsc6',
   eslint: 'node_modules/eslint/bin/eslint.js',
   knip: 'node_modules/knip/bin/knip.js',
   jscpd: 'node_modules/jscpd/run-jscpd.js',
@@ -213,6 +214,17 @@ const pkgJson = (name) => ({ [`packages/${name}/package.json`]: JSON.stringify({
 // ESLint fixtures have no node_modules, so they drop the base's Node.js types; the G-009 fixture keeps them.
 const TSCONFIG = JSON.stringify({ extends: '../config-ts/base.json', compilerOptions: { types: [] }, include: ['src'] });
 
+test('G-009: tsc is TypeScript 7, and the typescript package left for lint tools is the TypeScript 6 API (ADR-0045)', () => {
+  assert.match(run('tsc', ['--version'], ROOT).out, /^Version 7\./);
+  // the command packages run is the root .bin shim; run it, because pnpm writes it differently on each platform
+  const windows = process.platform === 'win32';
+  const shim = spawnSync(join(ROOT, 'node_modules/.bin', windows ? 'tsc.cmd' : 'tsc'), ['--version'], { encoding: 'utf8', shell: windows });
+  assert.match(shim.stdout, /^Version 7\./, `${shim.stdout}${shim.stderr}`);
+  const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).devDependencies;
+  assert.match(manifest['@typescript/native'], /^npm:typescript@7\.\d+\.\d+$/);
+  assert.match(manifest.typescript, /^npm:@typescript\/typescript6@6\.\d+\.\d+$/);
+});
+
 test('G-009: the strict flag set accepts clean code and rejects an implicit any and an unchecked index', () => {
   const tsconfig = JSON.stringify({ extends: '../config-ts/base.json', include: ['src'] });
   const files = (code) => ({ ...pkgJson('cart'), 'packages/cart/tsconfig.json': tsconfig, 'packages/cart/src/index.ts': code });
@@ -229,6 +241,10 @@ test('G-009: the strict flag set accepts clean code and rejects an implicit any 
     assert.notEqual(r.code, 0);
     assert.match(r.out, /TS7006/, 'implicit any');
     assert.match(r.out, /TS2322/, 'unchecked index access gives number | undefined');
+    // the strict-zone lint builds types with the TypeScript 6.0 API, so its errors must match TypeScript 7's here;
+    // the stableTypeOrdering flag that makes the two order types alike is required by tools/check-tsconfig.mjs
+    const codes = (out) => [...out.matchAll(/error (TS\d+)/g)].map((m) => m[1]).sort();
+    assert.deepEqual(codes(run('tsc6', ['-p', 'packages/cart'], dir).out), codes(r.out));
   }, { modules: true });
 });
 

@@ -30,6 +30,7 @@ Repository tools declared in the root `package.json`, in the register's format. 
 | `eslint` 10.17.0 | dev | MIT | ESLint project; 2026-12-11 | Runs the type-aware strict-zone rules (ADR-0031) | T0-010 | approved |
 | `jscpd` 5.4.3 | dev | MIT | jscpd project; 2026-11-08 | Duplication gate (ADR-0033); v5 kept over v4 after both found the same clones in `tools/` and `tests/` | T0-010 | approved |
 | `knip` 6.55.0 | dev | ISC | Knip project; 2026-12-09 | Unused files, exports and dependencies (ADR-0033) | T0-010 | approved |
-| `turbo` 2.11.14 | dev | MIT | Vercel; 2026-12-06 | Workspace task runner and cache (ADR-0003) | T0-010 | approved |
-| `typescript` 6.0.3 | dev | Apache-2.0 | Microsoft; 2026-04-16 | Compiler; 6.0 is the newest line `typescript-eslint` supports (ADR-0045) | T0-010 | approved |
+| `turbo` 2.11.14 | dev | MIT | Vercel; 2026-12-06 | Workspace task runner and cache (ADR-0045) | T0-010 | approved |
+| `@typescript/native` (`npm:typescript@7.0.2`) | dev | Apache-2.0 | Microsoft; 2026-07-08 | The TypeScript 7 compiler: provides `tsc` for every type check (ADR-0045) | T0-010 | approved |
+| `typescript` (`npm:@typescript/typescript6@6.0.2`, bringing `typescript` 6.0.3) | dev | Apache-2.0 | Microsoft; 2026-07-06 | The TypeScript 6.0 API for `typescript-eslint` and `tools/check-test-quality.mjs`, which TypeScript 7.0 does not ship (ADR-0045) | T0-010 | approved |
 | `typescript-eslint` 8.75.0 | dev | MIT | typescript-eslint project; 2026-12-07 | Type-aware rules for the strict zone (ADR-0031) | T0-010 | approved |

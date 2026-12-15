@@ -261,11 +261,19 @@ function parseRegister(root) {
 const EXACT = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const EXOTIC = /^(?:git(?:\+\w+)?:|github:|gitlab:|bitbucket:|https?:|file:|link:)|^[\w.-]+\/[\w.-]+(?:#.*)?$/;
 
+// A package's own node_modules/.bin comes before the root's, so a TypeScript there would replace the pinned tsc.
+const TYPESCRIPT_PACKAGES = new Set(['typescript', '@typescript/native', '@typescript/typescript6', '@typescript/native-preview']);
+
 function checkManifests(root, problems) {
   const declared = new Set();
   const register = parseRegister(root);
   for (const rel of manifestPaths(root)) {
     const manifest = readJson(path.join(root, rel));
+    for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
+      for (const name of Object.keys(manifest[field] ?? {}).filter((n) => TYPESCRIPT_PACKAGES.has(n))) {
+        problems.push({ file: rel, line: 1, rule: 'typescript-root-only', message: `${name} is declared in ${field}; only the root package.json may declare TypeScript, so every package's tsc is the pinned TypeScript 7 (ADR-0045)` });
+      }
+    }
     for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
       for (const [name, version] of Object.entries(manifest[field] ?? {})) {
         const spec = String(version);

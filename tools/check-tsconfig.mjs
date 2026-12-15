@@ -28,6 +28,8 @@ export const REQUIRED = {
   noUncheckedSideEffectImports: true,
   allowUnreachableCode: false,
   allowUnusedLabels: false,
+  // TypeScript 7 always orders types this way; setting it makes the TypeScript 6.0 API that lint tools use agree.
+  stableTypeOrdering: true,
 };
 const DECORATOR_FLAGS = ['experimentalDecorators', 'emitDecoratorMetadata'];
 const BASE = 'packages/config-ts/base.json';

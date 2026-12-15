@@ -187,6 +187,22 @@ test('with devEngines, its pins are exact and no other file pins a version', () 
   } finally { for (const dir of [ranged, second, field]) rmSync(dir, { recursive: true }); }
 });
 
+test('only the root package.json may declare TypeScript', () => {
+  const dir = repo({
+    'package.json': JSON.stringify({ name: 'root', devDependencies: { typescript: 'npm:@typescript/typescript6@6.0.2' } }),
+    'apps/storefront/package.json': JSON.stringify({ name: 'storefront', devDependencies: { typescript: '5.9.3' } }),
+    'packages/cart/package.json': JSON.stringify({ name: 'cart', devDependencies: { '@typescript/native-preview': '7.0.0' } }),
+    'packages/ui/package.json': JSON.stringify({ name: 'ui', peerDependencies: { typescript: '>=5' } }),
+  });
+  try {
+    const found = run(dir).problems.filter((p) => p.rule === 'typescript-root-only').map((p) => `${p.file}: ${p.message}`).join('\n');
+    assert.match(found, /apps\/storefront\/package\.json: typescript is declared in devDependencies/);
+    assert.match(found, /packages\/cart\/package\.json: @typescript\/native-preview is declared in devDependencies/);
+    assert.match(found, /packages\/ui\/package\.json: typescript is declared in peerDependencies/);
+    assert.doesNotMatch(found, /^package\.json/m, 'the root may declare it');
+  } finally { rmSync(dir, { recursive: true }); }
+});
+
 test('runtime pins must agree', () => {
   const ok = repo({
     '.mise.toml': '[tools]\nnode = "24"\n"npm:pnpm" = "11.1.0"\n',
