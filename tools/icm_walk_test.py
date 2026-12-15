@@ -154,7 +154,7 @@ def run_walk_test(
 
 
 def route_tokens(root: pathlib.Path) -> dict[str, int]:
-    """The whole read for implementing one module, as an agent walks it: COMPANY.md, the module-implementation
+    """The whole read for implementing one module, as an agent walks it: COMPANY.md, the manifest, the module-implementation
     task bundle, the module's own AGENTS/SPEC/TESTS and its module-type bundle, each file counted once.
     Reported, not budgeted: the budget applies to each reading phase (see the manifest)."""
     manifest = yaml.safe_load((root / MANIFEST_PATH).read_text(encoding="utf-8")) or {}
@@ -162,7 +162,7 @@ def route_tokens(root: pathlib.Path) -> dict[str, int]:
     out = {}
     for spec in (manifest.get("module_types") or {}).values():
         for mod in (spec or {}).get("modules") or []:
-            docs = ["docs/product/COMPANY.md", *(task.get("minimal_documents") or []),
+            docs = ["docs/product/COMPANY.md", MANIFEST_PATH.as_posix(), *(task.get("minimal_documents") or []),
                     *(task.get("module_bundle_template") or []), *(spec.get("minimal_documents") or [])]
             out[mod] = _measure_bundle(root, [d.replace("<module>", mod) for d in docs])[0]
     return out

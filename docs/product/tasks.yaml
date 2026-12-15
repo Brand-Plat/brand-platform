@@ -148,8 +148,9 @@ tasks:
   depends:
   - T0-010
   - T0-012
-  description: 'Import the new storefront, built outside this repository, into `apps/storefront` in three ordered pull requests, each squash-merged and each with its own green checks, none mixed with feature work: (1) copy it in with no content change, after it passes the public-repository content check (no third-party images or brand names, no secrets, no personal data, licences checked), build green; (2) move its formatting and linting to Biome (ADR-0035) and apply formatting only; (3) rename files and folders to the naming conventions with `git mv` and an import-rewriting codemod, component names unchanged. List commits 2 and 3 in `.git-blame-ignore-revs`'
-  acceptance: Typecheck, lint, tests and the storefront build pass after each pull request; `node tools/lint-names.mjs` passes on `apps/storefront`; no formatter or linter other than Biome remains; the content check is recorded in docs/testing/VERIFICATION_LOG.md; the squash commits of the formatting and renaming pull requests are listed in `.git-blame-ignore-revs` by a follow-up pull request'
+  - T0-027
+  description: 'Import the new storefront, built outside this repository, into `apps/storefront` in three ordered pull requests, each squash-merged and each with its own green checks, none mixed with feature work: (1) copy it in with no content change, after it passes the public-repository content check (no third-party images or brand names, no secrets, no personal data, licences checked), build green; (2) move its formatting and linting to Biome (ADR-0035) and apply formatting only; (3) rename files and folders to the naming conventions with `git mv` and an import-rewriting codemod, component names unchanged. A follow-up pull request lists the squash commits of (2) and (3) in `.git-blame-ignore-revs`'
+  acceptance: Typecheck, lint, tests and the storefront build pass after each pull request; `node tools/lint-names.mjs` passes on `apps/storefront`; no formatter or linter other than Biome remains; the content check is recorded in docs/testing/VERIFICATION_LOG.md; the squash commits of the formatting and renaming pull requests are listed in `.git-blame-ignore-revs` by a follow-up pull request
   verification: '`pnpm typecheck && pnpm lint && pnpm test && pnpm --filter storefront build` exit 0 on each of the three pull requests'
   requirements:
   - docs/architecture/NAMING_CONVENTIONS.md
@@ -295,6 +296,18 @@ tasks:
   description: 'Visual regression tests for the storefront: Playwright screenshot comparisons of the reference-matched pages and components at mobile and desktop widths, with committed baselines rendered on one pinned platform. Replaces the class-name layout assertions accepted as a temporary exception in TESTING_GUIDE.md'
   acceptance: A one-pixel-class change to a covered layout (spacing, size, colour) fails the check; every file that asserts layout classes today has its page or component covered; the class assertions are then deleted
   verification: '`pnpm test:visual` fails on a planted layout change and passes on a clean tree; CI run'
+- id: T0-088
+  kind: task
+  stage: '0'
+  title: Adapt the storefront image ADR to the imported storefront
+  status: planned
+  depends:
+  - T0-001
+  description: 'Documentation only. ADR-0044 (storefront images self-hosted through next/image) was written for the earlier prototype; check it against the imported storefront recorded by the T0-001 baseline audit, and supersede it with a new ADR if the decision changes'
+  acceptance: 'ADR-0044 either stands, with the baseline audit evidence recorded, or a new ADR supersedes it; no accepted ADR is edited; the founder approves'
+  requirements:
+  - docs/adr/0044-storefront-images-self-hosted-through-next-image-no-offshore-image-service.md
+  verification: '`python3 -I tools/check_adr_immutable.py --base origin/main` exits 0; Human: the founder records the decision in docs/testing/VERIFICATION_LOG.md'
 - id: T0-038
   kind: task
   stage: '0'
@@ -391,6 +404,7 @@ tasks:
   - T0-027
   - T0-001
   - T0-059
+  - T0-088
   depends_note: 'Needs the baseline audit (T0-001) and the budget runner of T0-059.'
   description: 'Measure images in the performance budgets: the budget and end-to-end runs must load the real optimised images, not stand-ins, so that a very large image, a wrong `sizes` value or a missing source fails. How the imported storefront serves images is recorded by the T0-001 baseline audit'
   acceptance: 'The budget run loads real optimised images; a deliberately oversized image fails the transfer or LCP budget; a missing image source fails the run'
@@ -529,6 +543,7 @@ tasks:
   depends:
   - S-001
   - T0-010
+  - T0-027
   description: '`packages/contracts`: scaffold, shared primitives, OpenAPI generation, client generation (**spike S-001 result decides bridge**); every schema property, query and path parameter is camelCase (ADR-0034)'
   acceptance: '`pnpm generate:openapi` writes valid OpenAPI 3.1 that passes the Spectral naming ruleset; clients compile'
   verification: '`pnpm generate:openapi && pnpm test:contract` exit 0'
@@ -740,7 +755,7 @@ tasks:
   verification: '`pnpm test -- inventory` and `pnpm test:int -- inventory` pass every case of INV-001..004, including the concurrent last-unit case'
 - id: T0-086
   kind: task
-  stage: 0
+  stage: '0'
   title: Order and payment-intent creation facades that join the checkout transaction
   status: planned
   depends:
@@ -876,7 +891,7 @@ tasks:
   verification: '`pnpm test -- payments`, `pnpm test -- ledger` and `pnpm test -- invoicing` pass the refund cases of PAY-007, LED-003 and FIS-004'
 - id: T0-081
   kind: task
-  stage: 0
+  stage: '0'
   title: Back-office shell, staff sign-in and administration
   status: planned
   depends:
@@ -885,6 +900,10 @@ tasks:
   - T0-034
   - T0-035
   - T0-036
+  - T0-041
+  - T0-043
+  - T0-044
+  - T0-046
   description: 'The back-office app shell with staff sign-in and MFA, the dashboard, roles and staff, configuration and flags, and the audit view. Screens, permissions and states as docs/ux/BACKOFFICE_SCREENS.md gives them; Stage 0 scope only where a screen is also tagged for a later stage'
   acceptance: Each listed screen opens only with its permission, handles every state the register lists for it, and calls the real API
   requirements:
@@ -897,7 +916,7 @@ tasks:
   ui_status: not started
 - id: T0-082
   kind: task
-  stage: 0
+  stage: '0'
   title: Back-office orders, approvals, payments and refunds
   status: planned
   depends:
@@ -905,6 +924,7 @@ tasks:
   - T0-043
   - T0-044
   - T0-048
+  - T0-047
   description: 'Orders and their actions, the approvals inbox, payment reconciliation and the refund queue. Screens, permissions and states as docs/ux/BACKOFFICE_SCREENS.md gives them; Stage 0 scope only where a screen is also tagged for a later stage'
   acceptance: Each listed screen opens only with its permission, handles every state the register lists for it, and calls the real API
   requirements:
@@ -917,7 +937,7 @@ tasks:
   ui_status: not started
 - id: T0-083
   kind: task
-  stage: 0
+  stage: '0'
   title: Back-office catalogue, pricing, stock and delivery
   status: planned
   depends:
@@ -937,7 +957,7 @@ tasks:
   ui_status: not started
 - id: T0-084
   kind: task
-  stage: 0
+  stage: '0'
   title: Back-office fiscal documents and journal
   status: planned
   depends:
@@ -953,7 +973,7 @@ tasks:
   ui_status: not started
 - id: T0-085
   kind: task
-  stage: 0
+  stage: '0'
   title: Agent guard follows the shell working folder
   status: planned
   depends: []
@@ -1019,6 +1039,22 @@ tasks:
   - T0-082
   - T0-083
   - T0-084
+  - S-004
+  - S-007
+  - S-009
+  - T0-016
+  - T0-018
+  - T0-026
+  - T0-038
+  - T0-056
+  - T0-058
+  - T0-060
+  - T0-061
+  - T0-074
+  - T0-076
+  - T0-085
+  - T0-087
+  - T0-088
   acceptance: 'Every Stage 0 exit gate in docs/STAGES.md has a dated result in docs/testing/VERIFICATION_LOG.md; the screens of the slice match docs/ux/BACKOFFICE_SCREENS.md and the storefront baseline (T0-002); `pnpm check:trace` reports no orphan requirement, test or task; the founder approves the move to Stage A'
   requirements:
   - docs/STAGES.md#stage-definitions
@@ -1639,6 +1675,7 @@ tasks:
   ui_status: not started
   acceptance: 'Each Stage A screen in docs/ux/BACKOFFICE_SCREENS.md, and the Stage A part of each 0 / A screen, opens with its permission and handles all its states'
   verification: '`pnpm test:e2e` passes the back-office journeys of the listed screens, including each listed state and the permission refusal'
+  size_note: 'One shell with many screens of the same shape; split into screen groups when Stage A planning starts (PLANNING_METHOD.md)'
 - id: TA-028
   kind: task
   stage: A
@@ -2320,10 +2357,9 @@ tasks:
   stage: '0'
   title: Choose mature tools for deploy, backup, pooling and scanning instead of building them
   status: planned
-  depends:
-  - X-008
+  depends: []
   depends_note: 'Documentation task: it must merge before T0-013, T0-019, T0-025, T0-029, T0-050, which depend on it.'
-  description: 'Documentation only. (1) Replace the custom pull-based deploy agent with Compose and a deploy script, and write the script''s contract (signing, migrations, traffic switch, rollback); (2) name the backup and point-in-time-recovery tool and the connection pooler, and replace the hand-written promotion script; (3) one procedure for how migrations and traffic switch during a deploy, used by both the runbook and the environment spec; (4) the migration ledger is generated, not edited by the deploy job; (5) the scanner set, its gates and exceptions (ADR-0037, ADR-0038), without overlap; (6) a paging tool; (7) the operations register: licence text, telemetry off, version pin and admin access for every operations tool; (8) check the managed-PostgreSQL and object-lock claims against the hosting quotes (X-008) and state the switching cost; (9) record the tools considered and rejected, with reasons.'
+  description: 'Documentation only. (1) Replace the custom pull-based deploy agent with Compose and a deploy script, and write the script''s contract (signing, migrations, traffic switch, rollback); (2) name the backup and point-in-time-recovery tool and the connection pooler, and replace the hand-written promotion script; (3) one procedure for how migrations and traffic switch during a deploy, used by both the runbook and the environment spec; (4) the migration ledger is generated, not edited by the deploy job; (5) the scanner set, its gates and exceptions (ADR-0037, ADR-0038), without overlap; (6) a paging tool; (7) the operations register: licence text, telemetry off, version pin and admin access for every operations tool; (8) record the tools considered and rejected, with reasons.'
   acceptance: Each tool decision is an ADR or an amendment with a licence and telemetry check; the Stage 0 exit gate (deploy, rollback, restore drill) can be met with the named tools; the founder approves
   verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
   requirements:
@@ -2386,6 +2422,19 @@ tasks:
   - docs/ops/service-ownership.md
   - docs/architecture/ROLE_PERMISSION_MATRIX.md
   - docs/architecture/sql/seed_roles_permissions.sql
+- id: T0-087
+  kind: task
+  stage: '0'
+  title: Check the managed-database and object-lock claims against the hosting quotes
+  status: planned
+  depends:
+  - T0-068
+  - X-008
+  description: 'Documentation only. Check the managed-PostgreSQL and object-lock claims of the tools named in T0-068 against the written hosting quotes (X-008), and state the switching cost; no commercial terms in the repository'
+  acceptance: 'The hosting ADR states, for each claim, whether the quotes support it, with the source and date; the switching cost is stated; the founder approves'
+  requirements:
+  - docs/adr/0007-managed-vs-self-managed-postgresql-decided-by-a-telecloud-te.md
+  verification: 'Human: the founder checks each claim against the filed quotes and records the approval in docs/testing/VERIFICATION_LOG.md'
 - id: T0-073
   kind: task
   stage: '0'
@@ -2393,9 +2442,8 @@ tasks:
   status: planned
   depends:
   - T0-068
-  - T0-001
   depends_note: 'Documentation task: it must merge before T0-019, T0-025, which depend on it.'
-  description: Documentation only. (1) Define what "Accepted (spike gate)" binds, and use the status words consistently; (2) decide ADR-0007, ADR-0010, ADR-0031, ADR-0037 and ADR-0038 (with T0-068), or keep each Proposed with an explicit decision gate and the tasks it blocks; (3) adapt ADR-0044 (storefront images) to the imported storefront after T0-001.
+  description: Documentation only. (1) Define what "Accepted (spike gate)" binds, and use the status words consistently; (2) decide ADR-0007, ADR-0010, ADR-0031, ADR-0037 and ADR-0038 (with T0-068), or keep each Proposed with an explicit decision gate and the tasks it blocks.
   acceptance: No ADR is Proposed without a decision gate and its blocked tasks; check_adr_immutable passes; the founder approves
   verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
   requirements:

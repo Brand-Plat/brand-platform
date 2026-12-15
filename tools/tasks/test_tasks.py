@@ -108,6 +108,35 @@ class Readiness(unittest.TestCase):
         uses["depends"] = ["T0-027"]  # the scaffold comes through the test stack
         self.assertEqual(check.readiness([scaffold, stack, uses], "0"), [])
 
+    def test_the_harness_rule_reads_every_command_and_pnpm_flags(self):
+        scaffold, stack = self.ready("T0-010", requirements=["X"]), self.ready("T0-027", requirements=["X"])
+        stack["depends"] = ["T0-010"]
+        for v in ("`pnpm install && pnpm test` passes", "`pnpm -r test` passes", "`pnpm --filter web test` passes",
+                  "`pnpm vitest run` passes", "`pnpm exec vitest` passes"):
+            uses = {**self.ready("T0-041", requirements=["INV-001"], verification=v), "depends": ["T0-010"]}
+            self.assertEqual(check.readiness([scaffold, stack, uses], "0"),
+                             ["T0-041: its verification needs the test stack, so it must depend on T0-027"], v)
+        uses = {**self.ready("T0-041", requirements=["INV-001"], verification="`pnpm testing-library-check` passes"),
+                "depends": ["T0-010"]}
+        self.assertEqual(check.readiness([scaffold, stack, uses], "0"), [])
+
+    def test_a_stage_has_one_exit_task(self):
+        a, b, c = self.ready("T0-001"), self.ready("T0-002"), self.ready("T0-050")
+        self.assertEqual(check.exit_errors([a, b, c], "0"),
+                         ["stage 0 has 3 tasks nothing depends on (T0-001, T0-002, T0-050); "
+                          "the exit task must depend on every other task of the stage"])
+        c["depends"] = ["T0-001", "T0-002"]
+        self.assertEqual(check.exit_errors([a, b, c], "0"), [])
+
+    def test_an_unreadable_screen_stage_is_an_error(self):
+        import tempfile
+        tmp = pathlib.Path(tempfile.mkdtemp())
+        (tmp / "docs/ux").mkdir(parents=True)
+        (tmp / "docs/ux/BACKOFFICE_SCREENS.md").write_text(
+            "| BO-001 | Sign in | x | y | z | IDN | 0 |\n| BO-002 | Dash | x | y | z | ORD | 0 and A |\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "cannot read the stage of BO-002"):
+            check.screens(tmp)
+
     def test_screens_belong_to_the_stage_the_register_gives_them(self):
         register = {"BO-001": ["0"], "BO-002": ["0", "A"], "BO-003": ["B"]}
         a = self.ready("TA-001", requirements=["BO-001..003"])

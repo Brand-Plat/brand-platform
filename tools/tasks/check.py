@@ -1,8 +1,9 @@
 """Validate docs/product/tasks.yaml: schema, unique ids, known dependencies, no cycles, no task done while
-a dependency is not, and generated files that match the backlog.
+a dependency is not, generated files that match the backlog, and, for the current stage (docs/STAGES.md),
+the Definition of Ready (docs/process/PLANNING_METHOD.md item 8), no dependency on a later stage, one exit
+task that every other open task leads to, and back-office screens owned by their register stage.
 Run: python3 -I tools/tasks/check.py
-     python3 -I tools/tasks/check.py --stage 0 --ready   also: every task of the stage meets the Definition of
-     Ready (docs/process/PLANNING_METHOD.md item 8), no task depends on a later stage; prints the critical path"""
+     python3 -I tools/tasks/check.py --stage 0 --ready   another stage, and print its critical path"""
 
 import pathlib, re, sys
 
@@ -26,10 +27,12 @@ def gate_owners(root):
 
 MAX_REQUIREMENTS = 6
 # A verification command needs the task that creates it: run nothing before it exists.
+PNPM_FLAGS = r"(?:(?:-r|--recursive|-w|--workspace-root|(?:--filter|-F|-C|--dir)[ =]\S+)\s+)*"
 HARNESS = (
-    (re.compile(r"`pnpm "), "T0-010", "the pnpm workspace"),
-    (re.compile(r"`pnpm (?:test|exec vitest)"), "T0-027", "the test stack"),
+    (re.compile(r"(?:^|[\s;&|(])pnpm\s"), "T0-010", "the pnpm workspace"),
+    (re.compile(r"(?:^|[\s;&|(])pnpm\s+" + PNPM_FLAGS + r"(?:test\b|vitest\b|exec\s+vitest\b)"), "T0-027", "the test stack"),
 )
+BACKTICKED = re.compile(r"`([^`]+)`")
 
 
 def ancestors(index, task_id):
@@ -42,12 +45,29 @@ def ancestors(index, task_id):
     return seen
 
 
+def exit_errors(tasks, stage):
+    """The stage ends with one exit task: every other open task or spike of the stage leads to it."""
+    open_rows = [t for t in tasks if str(t["stage"]) == stage and t["kind"] in ("task", "spike")
+                 and t["status"] not in ("done", "retired")]
+    needed = {d for t in open_rows for d in t["depends"]}
+    sinks = sorted(t["id"] for t in open_rows if t["id"] not in needed)
+    if len(sinks) <= 1:
+        return []
+    return [f"stage {stage} has {len(sinks)} tasks nothing depends on ({', '.join(sinks)}); "
+            "the exit task must depend on every other task of the stage"]
+
+
 def screens(root="."):
     """Back-office screen id -> the stages it is tagged for, in order (docs/ux/BACKOFFICE_SCREENS.md)."""
     path = pathlib.Path(root) / "docs/ux/BACKOFFICE_SCREENS.md"
     if not path.exists():
         return {}
-    rows = re.findall(r"^\| (BO-\d{3}) \|.*\| ([0A-E](?: / [0A-E])*) \|\s*$", path.read_text(encoding="utf-8"), re.M)
+    text = path.read_text(encoding="utf-8")
+    rows = re.findall(r"^\| (BO-\d{3}) \|.*\| ([0A-E](?: / [0A-E])*) \|\s*$", text, re.M)
+    listed = re.findall(r"^\| (BO-\d{3}) \|", text, re.M)
+    if len(rows) != len(listed):
+        unread = sorted(set(listed) - {bo for bo, _ in rows})
+        raise ValueError(f"docs/ux/BACKOFFICE_SCREENS.md: cannot read the stage of {', '.join(unread)}")
     return {bo: tags.split(" / ") for bo, tags in rows}
 
 
@@ -104,7 +124,8 @@ def readiness(tasks, stage, owners=frozenset()):
             errs.append(f"{t['id']}: not ready, missing {', '.join(missing)}")
         before = ancestors(index, t["id"])
         for pattern, provider, what in HARNESS:
-            if t["id"] != provider and provider in index and pattern.search(str(t.get("verification") or "")) \
+            commands = BACKTICKED.findall(str(t.get("verification") or ""))
+            if t["id"] != provider and provider in index and any(pattern.search(c) for c in commands) \
                     and provider not in before and t["id"] not in ancestors(index, provider):
                 errs.append(f"{t['id']}: its verification needs {what}, so it must depend on {provider}")
         # size rule: one reviewable pull request; more requirements need a split or a recorded reason
@@ -147,7 +168,7 @@ def main(root=".", argv=()):
     # the Definition of Ready holds for the current stage on every run, so CI enforces it
     stage = argv[argv.index("--stage") + 1] if "--stage" in argv else current_stage(root)
     if not errs and stage is not None:
-        errs = readiness(tasks, stage, gate_owners(root)) + screen_errors(tasks, stage, screens(root))
+        errs = readiness(tasks, stage, gate_owners(root)) + exit_errors(tasks, stage) + screen_errors(tasks, stage, screens(root))
         if "--ready" in argv:
             print(f"critical path, stage {stage}: {' -> '.join(critical_path(tasks, stage))}")
     print("\n".join(errs) if errs else f"tasks OK: {len(tasks)} tasks")
