@@ -40,3 +40,27 @@
 /docs/modules/orders/                   @Inactionisaslowdeath
 /docs/modules/returns/                  @Inactionisaslowdeath
 /docs/modules/attribution/              @Inactionisaslowdeath
+
+# What defines the checks, the factory and the agents' instructions (ADR-0046): a change here always waits for the
+# founder, so the factory's merge stage can never land a change that weakens its own gates.
+/package.json                           @Inactionisaslowdeath
+/pnpm-lock.yaml                         @Inactionisaslowdeath
+/pnpm-workspace.yaml                    @Inactionisaslowdeath
+/.python-version                        @Inactionisaslowdeath
+/biome.json                             @Inactionisaslowdeath
+/eslint.config.mjs                      @Inactionisaslowdeath
+/knip.jsonc                             @Inactionisaslowdeath
+/.jscpd.json                            @Inactionisaslowdeath
+/.jscpd.strict.json                     @Inactionisaslowdeath
+/turbo.json                             @Inactionisaslowdeath
+/packages/config-ts/                    @Inactionisaslowdeath
+/docs/testing/quality-gates.yaml        @Inactionisaslowdeath
+/docs/testing/DEFINITION_OF_DONE.md     @Inactionisaslowdeath
+/docs/process/                          @Inactionisaslowdeath
+/docs/STAGES.md                         @Inactionisaslowdeath
+/docs/product/COMPANY.md                @Inactionisaslowdeath
+/docs/product/BUSINESS_RULES.md         @Inactionisaslowdeath
+/tests/factory/                         @Inactionisaslowdeath
+/tests/scaffold/                        @Inactionisaslowdeath
+/.claude/skills/                        @Inactionisaslowdeath
+/.agents/skills/                        @Inactionisaslowdeath

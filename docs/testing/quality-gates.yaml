@@ -723,5 +723,16 @@ gates:
     owner: T0-094
     status: exists
     ci_job: workspace-gate
-    proof: tests/factory/validate.test.mjs (each test breaks one rule on a copy of the real factory and expects its problem; the real factory passes)
+    proof: tests/factory/validate.test.mjs (each test breaks rules on a copy of the real factory and expects their problems; the real factory passes); G-068 proves every rule has a failing test
+    source: docs/adr/0046-software-factory-on-the-open-factory-spec-run-locally.md
+  - id: G-068
+    gate: Factory validator mutation check - removing any single rule from tools/factory/validate.mjs makes tests/factory/validate.test.mjs fail
+    tool: tools/factory/mutate.mjs
+    command: pnpm factory:mutate
+    when: [pr]
+    blocking: "yes"
+    owner: T0-094
+    status: exists
+    ci_job: workspace-gate
+    proof: the unchanged validator passes the tests first; each mutant runs in its own copy of the files, so the working tree is never changed
     source: docs/adr/0046-software-factory-on-the-open-factory-spec-run-locally.md

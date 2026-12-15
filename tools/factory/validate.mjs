@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Checks the software factory in factory/ (ADR-0046) against the Open Factory Spec 0.2.0 schemas, the spec's
-// semantic rules (SPEC.md sections 2-5) and this repository's local-runtime rules (factory/schemas/x-local.schema.json).
+// semantic rules (SPEC.md sections 2-5), the local-runtime keys (factory/schemas/x-local.schema.json) and the
+// pipeline the founder requires (PIPELINE below).
 //   node tools/factory/validate.mjs [--root <repository root>]
 // Exit code 0 when the factory is valid, 1 with one line per problem otherwise.
 import { createHash } from 'node:crypto';
@@ -11,13 +12,39 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import { parseDocument } from 'yaml';
 
 const SPEC = 'factory/schemas/0.2.0';
-const SCHEMAS = ['common', 'factory', 'worker', 'automation', 'runner', 'webhook', 'scorer', 'benchmark-suite', 'benchmark-task'];
-// SPEC.md section 2, plus the vendored schemas and this README
-const LAYOUT = new Set(['factory.yaml', 'stages', 'workers', 'skills', 'automations', 'runners', 'webhooks', 'scorers', 'benchmarks', 'schemas', 'README.md']);
-// hook formats this repository's runtime supports: each harness's own hook file, all calling tools/agent-guard
-const HOOK_FORMATS = { 'claude-code': '.claude/settings.json', codex: '.codex/hooks.json', antigravity: '.agents/hooks.json' };
-const RESERVED = new Set(['start', 'end', 'foreman']);
 const BASE = 'https://factory.invalid/0.2.0/';
+const SCHEMAS = ['common', 'factory', 'worker', 'automation', 'runner', 'webhook', 'scorer', 'benchmark-suite', 'benchmark-task'];
+// every file the factory may hold (SPEC.md section 2, less what this runtime does not run)
+const ALLOWED = [/^factory\.yaml$/, /^README\.md$/, /^stages\/[^/]+\.md$/, /^workers\/[^/]+\/worker\.md$/, /^automations\/[^/]+\/automation\.md$/, /^runners\/[^/]+\.yaml$/, /^scorers\/[^/]+\/scorer\.md$/, /^schemas\/0\.2\.0\/[^/]+$/, /^schemas\/x-local\.schema\.json$/];
+// spec features this runtime cannot run; SPEC.md section 3 requires a runtime to reject what it cannot enforce
+const UNSUPPORTED = [
+  [/^webhooks\//, 'webhooks'],
+  [/^benchmarks\//, 'benchmarks'],
+  [/^skills\//, 'factory-level skills (skills live in x-local.skills)'],
+  [/^workers\/[^/]+\/skills\//, 'worker-scoped skills'],
+];
+// hook formats this runtime supports: each harness's own hook file, all calling tools/agent-guard
+const HOOK_FORMATS = { 'claude-code': '.claude/settings.json', codex: '.codex/hooks.json', antigravity: '.agents/hooks.json' };
+// The pipeline the founder requires: the order a passing task takes, which stages the runtime's code runs, and
+// which agent role does each judgement stage. Every failure returns to implement.
+const PIPELINE = [
+  { name: 'plan', role: 'spec' },
+  { name: 'implement', role: 'implement' },
+  { name: 'verify', deterministic: true },
+  { name: 'publish', deterministic: true },
+  { name: 'audit-tests', role: 'verify' },
+  { name: 'review', role: 'review' },
+  { name: 'e2e', role: 'verify' },
+  { name: 'merge', deterministic: true },
+  { name: 'handoff', deterministic: true },
+];
+const RETURNS_TO_IMPLEMENT = ['verify', 'publish', 'audit-tests', 'review', 'e2e', 'merge'];
+// a command that needs a pull request, staged files or a placeholder cannot run in verify
+const PLACEHOLDER = /\b(FILE|TITLE|NAME)\b|--staged|^\.github\//;
+
+function readJson(file) {
+  return JSON.parse(readFileSync(file, 'utf8'));
+}
 
 function compile(root) {
   // strictTypes is off because the spec's schemas put `required` in oneOf branches without a type, which is valid JSON
@@ -30,12 +57,11 @@ function compile(root) {
   return ajv;
 }
 
-function readJson(file) {
-  return JSON.parse(readFileSync(file, 'utf8'));
-}
-
-function rel(root, file) {
-  return path.relative(root, file).split(path.sep).join('/');
+function checkSchema(ajv, id, value, file, problems) {
+  const check = ajv.getSchema(`${BASE}${id}`);
+  if (!check(value)) {
+    for (const error of check.errors) problems.push(`${file}: ${error.instancePath || '/'} ${error.message}${error.params?.additionalProperty ? ` (${error.params.additionalProperty})` : ''}`);
+  }
 }
 
 // One YAML mapping; duplicate keys are an error (SPEC.md section 2). CRLF and CR become LF first.
@@ -51,46 +77,16 @@ function parseYaml(text, file, problems) {
   return value;
 }
 
-// YAML front matter between --- fences, then the Markdown body; the file must start with ---.
+// Front matter between two lines that are exactly ---, then the Markdown body; the file must start with ---.
 function parseFrontMatter(text, file, problems) {
   const normal = text.replace(/\r\n?/g, '\n');
-  const match = /^---\n([\s\S]*?)\n?---(?:\n|$)([\s\S]*)$/.exec(normal);
+  const match = /^---\n(?:([\s\S]*?)\n)?---(?:\n([\s\S]*))?$/.exec(normal);
   if (!match) {
-    problems.push(`${file}: must start with --- front matter closed by ---`);
+    problems.push(`${file}: must start with a --- line and close its front matter with a --- line`);
     return null;
   }
-  const data = match[1].trim() === '' ? {} : parseYaml(match[1], file, problems);
-  return data === null ? null : { data, body: match[2] };
-}
-
-function listDirs(dir) {
-  return existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort() : [];
-}
-
-function listFiles(dir, extension) {
-  return existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith(extension)).map((e) => e.name).sort() : [];
-}
-
-function checkSchema(ajv, id, value, file, problems) {
-  const check = ajv.getSchema(`${BASE}${id}`);
-  if (!check(value)) {
-    for (const error of check.errors) problems.push(`${file}: ${error.instancePath || '/'} ${error.message}${error.params?.additionalProperty ? ` (${error.params.additionalProperty})` : ''}`);
-  }
-}
-
-// Every x-local value, wherever it appears, against the $defs entry for that place.
-function checkLocal(ajv, kind, value, file, where, problems) {
-  if (value === undefined) return;
-  checkSchema(ajv, `x-local.schema.json#/$defs/${kind}`, value, `${file} ${where} x-local`, problems);
-}
-
-function noSymlinks(dir, root, problems) {
-  if (!existsSync(dir)) return;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (lstatSync(full).isSymbolicLink()) problems.push(`${rel(root, full)}: symbolic links are not followed (SPEC.md section 2)`);
-    else if (entry.isDirectory()) noSymlinks(full, root, problems);
-  }
+  const data = (match[1] ?? '').trim() === '' ? {} : parseYaml(match[1], file, problems);
+  return data === null ? null : { data, body: match[2] ?? '' };
 }
 
 // The vendored spec files must match the SHA-256 table in their SOURCE.md, file for file.
@@ -110,21 +106,28 @@ function checkVendored(root, problems) {
   for (const name of recorded.keys()) if (!present.includes(name)) problems.push(`${SPEC}/${name}: listed in SOURCE.md but missing`);
 }
 
-function loadFactory(root, ajv, problems) {
-  const dir = path.join(root, 'factory');
-  const file = 'factory/factory.yaml';
-  if (!existsSync(path.join(dir, 'factory.yaml'))) {
-    problems.push(`${file}: missing; a factory has exactly one factory.yaml at its root`);
-    return null;
-  }
-  for (const entry of readdirSync(dir)) if (!LAYOUT.has(entry)) problems.push(`factory/${entry}: not part of the factory layout (SPEC.md section 2)`);
-  noSymlinks(dir, root, problems);
-  const factory = parseYaml(readFileSync(path.join(dir, 'factory.yaml'), 'utf8'), file, problems);
-  if (factory) checkSchema(ajv, 'factory.schema.json', factory, file, problems);
-  return factory;
+// Every file under factory/ must have a place in the layout; links are not followed (SPEC.md section 2).
+function checkLayout(root, problems) {
+  const walk = (dir, prefix) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const rel = prefix + entry.name;
+      if (lstatSync(path.join(dir, entry.name)).isSymbolicLink()) problems.push(`factory/${rel}: symbolic links are not followed (SPEC.md section 2)`);
+      else if (entry.isDirectory()) walk(path.join(dir, entry.name), `${rel}/`);
+      else {
+        const unsupported = UNSUPPORTED.find(([pattern]) => pattern.test(rel));
+        if (unsupported) problems.push(`factory/${rel}: ${unsupported[1]} are not supported by this runtime (ADR-0046)`);
+        else if (!ALLOWED.some((pattern) => pattern.test(rel))) problems.push(`factory/${rel}: not part of the factory layout (SPEC.md section 2)`);
+      }
+    }
+  };
+  walk(path.join(root, 'factory'), '');
 }
 
-function loadMarkdownResources(root, ajv, folder, fileName, schema, problems) {
+function listDirs(dir) {
+  return existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort() : [];
+}
+
+function loadMarkdown(root, ajv, folder, fileName, schema, problems) {
   const out = new Map();
   for (const name of listDirs(path.join(root, 'factory', folder))) {
     const file = `factory/${folder}/${name}/${fileName}`;
@@ -135,6 +138,7 @@ function loadMarkdownResources(root, ajv, folder, fileName, schema, problems) {
     const parsed = parseFrontMatter(readFileSync(path.join(root, file), 'utf8'), file, problems);
     if (!parsed) continue;
     checkSchema(ajv, schema, parsed.data, file, problems);
+    if (parsed.body.trim() === '') problems.push(`${file}: the body must not be empty: it is the prompt or the rubric`);
     out.set(name, { ...parsed, file });
   }
   return out;
@@ -142,15 +146,42 @@ function loadMarkdownResources(root, ajv, folder, fileName, schema, problems) {
 
 function loadRunners(root, ajv, problems) {
   const out = new Map();
-  for (const name of listFiles(path.join(root, 'factory/runners'), '.yaml')) {
+  const dir = path.join(root, 'factory/runners');
+  for (const name of existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.yaml')).sort() : []) {
     const file = `factory/runners/${name}`;
     const data = parseYaml(readFileSync(path.join(root, file), 'utf8'), file, problems);
     if (!data) continue;
     checkSchema(ajv, 'runner.schema.json', data, file, problems);
-    checkLocal(ajv, 'runner', data['x-local'], file, '/', problems);
-    out.set(name.replace(/\.yaml$/, ''), data);
+    out.set(name.replace(/\.yaml$/, ''), { data, file });
   }
   return out;
+}
+
+// Every x- key, wherever it is: only x-local, only where x-local.schema.json defines it, and valid there.
+function checkExtensions(ajv, value, file, kindAt, problems) {
+  const walk = (node, pointer) => {
+    if (Array.isArray(node)) node.forEach((item, index) => walk(item, `${pointer}/${index}`));
+    else if (node && typeof node === 'object') {
+      for (const [key, child] of Object.entries(node)) {
+        if (!key.startsWith('x-')) walk(child, `${pointer}/${key}`);
+        else if (key !== 'x-local') problems.push(`${file}: ${pointer || '/'}: ${key} is not used by this runtime; only x-local is`);
+        else {
+          const kind = kindAt(pointer);
+          if (!kind) problems.push(`${file}: ${pointer || '/'}: x-local is not defined here (factory/schemas/x-local.schema.json)`);
+          else checkSchema(ajv, `x-local.schema.json#/$defs/${kind}`, child, `${file} ${pointer || '/'} x-local`, problems);
+        }
+      }
+    }
+  };
+  walk(value, '');
+}
+
+function factoryKind(pointer) {
+  if (pointer === '') return 'factory';
+  if (/^\/blueprint(\/stages\/[^/]+)+$/.test(pointer)) return 'stage';
+  if (/^\/blueprint(\/stages\/[^/]+)+\/to\/\d+$/.test(pointer)) return 'edge';
+  if (/^\/blueprint(\/stages\/[^/]+)+\/gates\/[^/]+$/.test(pointer)) return 'gate';
+  return null;
 }
 
 function edgeTargets(to) {
@@ -158,35 +189,36 @@ function edgeTargets(to) {
   return Array.isArray(to) ? to : [];
 }
 
-// SPEC.md section 5.3 plus this repository's rules: every stage reachable, every list edge has a distinct outcome.
+// SPEC.md section 5.3, plus: every stage reachable, every list edge a distinct outcome, every gate an x-local trigger.
 function checkBlueprint(ctx) {
-  const { factory, workers, root, ajv, problems } = ctx;
+  const { factory, workers, root, problems } = ctx;
   const blueprint = factory.blueprint;
   const file = 'factory/factory.yaml';
+  const stages = new Map();
+  const used = new Set();
+  const prompts = new Set();
   if (!blueprint) {
     problems.push(`${file}: /blueprint is required; the blueprint is this repository's only pipeline (ADR-0046)`);
-    return new Set();
+    return { stages, used };
   }
   const foreman = [...workers].find(([, w]) => w.data.workerRole === 'foreman')?.[0];
   if (blueprint.worker !== foreman) problems.push(`${file}: /blueprint/worker must be the foreman (${foreman ?? 'none'}), not ${blueprint.worker}`);
-  const names = new Set();
-  const used = new Set();
-  const prompts = new Set();
-  const walk = (scope, where) => {
-    const stages = scope.stages ?? {};
-    const siblings = new Set(Object.keys(stages));
+  const walk = (scope, where, nested) => {
+    const own = scope.stages ?? {};
+    const siblings = new Set(Object.keys(own));
+    if (nested && scope.worker === foreman) problems.push(`${file}: ${where}: the foreman cannot staff a nested scope (SPEC.md section 5.3)`);
     for (const target of edgeTargets(scope.start?.to)) {
       if (target.stage === 'end') problems.push(`${file}: ${where}/start/to must name a stage, not end`);
       else if (!siblings.has(target.stage)) problems.push(`${file}: ${where}/start/to names ${target.stage}, which is not a stage in this scope`);
     }
     const graph = new Map();
-    for (const [name, stage] of Object.entries(stages)) {
+    for (const [name, stage] of Object.entries(own)) {
       const at = `${where}/stages/${name}`;
-      if (names.has(name)) problems.push(`${file}: ${at}: stage names must be unique across the blueprint`);
-      if (RESERVED.has(name) || name.includes('/')) problems.push(`${file}: ${at}: stage name is reserved or contains /`);
-      names.add(name);
-      checkLocal(ajv, 'stage', stage['x-local'], file, at, problems);
-      for (const [gate, value] of Object.entries(stage.gates ?? {})) checkLocal(ajv, 'gate', value['x-local'], file, `${at}/gates/${gate}`, problems);
+      if (stages.has(name)) problems.push(`${file}: ${at}: stage names must be unique across the blueprint`);
+      stages.set(name, stage);
+      for (const [gate, value] of Object.entries(stage.gates ?? {})) {
+        if (value['x-local'] === undefined) problems.push(`${file}: ${at}/gates/${gate}: a gate needs x-local.opensWhen, so the runtime decides when it opens`);
+      }
       if (stage.worker) {
         used.add(stage.worker);
         if (!workers.has(stage.worker)) problems.push(`${file}: ${at}/worker: no worker factory/workers/${stage.worker}/worker.md`);
@@ -198,24 +230,20 @@ function checkBlueprint(ctx) {
         else if (!existsSync(full)) problems.push(`${file}: ${at}/prompt/file: factory/${prompt} does not exist`);
         prompts.add(prompt);
       }
-      const edges = edgeTargets(stage.to);
       if (Array.isArray(stage.to)) {
         const outcomes = new Set();
         for (const [index, edge] of stage.to.entries()) {
-          checkLocal(ajv, 'edge', edge['x-local'], file, `${at}/to/${index}`, problems);
           const outcome = edge['x-local']?.outcome;
           if (outcome === undefined) problems.push(`${file}: ${at}/to/${index}: a conditional edge needs x-local.outcome, so the runtime decides from a recorded outcome`);
           else if (outcomes.has(outcome)) problems.push(`${file}: ${at}/to/${index}: outcome ${outcome} appears twice`);
           outcomes.add(outcome);
         }
       }
-      for (const edge of edges) {
-        if (edge.stage !== 'end' && !siblings.has(edge.stage)) problems.push(`${file}: ${at}/to names ${edge.stage}, which is not a sibling stage or end`);
-      }
+      const edges = edgeTargets(stage.to);
+      for (const edge of edges) if (edge.stage !== 'end' && !siblings.has(edge.stage)) problems.push(`${file}: ${at}/to names ${edge.stage}, which is not a sibling stage or end`);
       graph.set(name, edges.map((e) => e.stage));
-      if (stage.stages) walk(stage, at);
+      if (stage.stages) walk(stage, at, true);
     }
-    // every stage reachable from start, and end reachable from start (SPEC.md section 5.3)
     const seen = new Set();
     const queue = edgeTargets(scope.start?.to).map((e) => e.stage);
     while (queue.length > 0) {
@@ -227,74 +255,141 @@ function checkBlueprint(ctx) {
     if (![...seen].some((name) => graph.get(name).includes('end'))) problems.push(`${file}: ${where}: end is not reachable from start`);
     for (const name of siblings) if (!seen.has(name)) problems.push(`${file}: ${where}/stages/${name} is not reachable from start`);
   };
-  walk(blueprint, '/blueprint');
-  for (const prompt of listFiles(path.join(root, 'factory/stages'), '.md')) {
-    if (!prompts.has(`stages/${prompt}`)) problems.push(`factory/stages/${prompt}: no stage uses this prompt`);
+  walk(blueprint, '/blueprint', false);
+  const dir = path.join(root, 'factory/stages');
+  for (const prompt of existsSync(dir) ? readdirSync(dir) : []) if (!prompts.has(`stages/${prompt}`)) problems.push(`factory/stages/${prompt}: no stage uses this prompt`);
+  return { stages, used };
+}
+
+// The founder's pipeline: passing order, deterministic stages, failures back to implement, the founder's gates.
+function checkPipeline(ctx, stages) {
+  const { factory, workers, problems } = ctx;
+  const file = 'factory/factory.yaml';
+  const top = factory.blueprint.stages ?? {};
+  const local = (name) => top[name]?.['x-local'] ?? {};
+  const passPath = [];
+  let next = edgeTargets(factory.blueprint.start?.to)[0]?.stage;
+  while (next && next !== 'end' && !passPath.includes(next)) {
+    passPath.push(next);
+    const to = top[next]?.to;
+    next = typeof to === 'string' ? to : edgeTargets(to).find((e) => e['x-local']?.outcome === 'pass')?.stage;
   }
-  return used;
+  const expected = PIPELINE.map((s) => s.name);
+  if (passPath.join(' > ') !== expected.join(' > ') || next !== 'end') problems.push(`${file}: /blueprint: a passing task must go ${expected.join(' > ')} > end, but goes ${passPath.join(' > ')} > ${next ?? 'nowhere'}`);
+  for (const step of PIPELINE) {
+    const stage = top[step.name];
+    if (!stage) continue;
+    if ((local(step.name).deterministic === true) !== Boolean(step.deterministic)) problems.push(`${file}: /blueprint/stages/${step.name}: x-local.deterministic must be ${Boolean(step.deterministic)}`);
+    if (step.role && workers.get(stage.worker)?.data.workerRole !== step.role) problems.push(`${file}: /blueprint/stages/${step.name}: its worker must have workerRole ${step.role}`);
+  }
+  for (const name of RETURNS_TO_IMPLEMENT) {
+    if (top[name] && !edgeTargets(top[name].to).some((e) => e['x-local']?.outcome === 'fail' && e.stage === 'implement')) problems.push(`${file}: /blueprint/stages/${name}: a failure must return to implement`);
+  }
+  for (const [name, stage] of stages) {
+    for (const edge of edgeTargets(stage.to)) {
+      const outcome = edge['x-local']?.outcome;
+      if (outcome === 'fail' && edge.stage !== 'implement') problems.push(`${file}: /blueprint/stages/${name}: a fail edge must go to implement, not ${edge.stage}`);
+      if (outcome === 'revise' && edge.stage !== 'implement' && edge.stage !== name) problems.push(`${file}: /blueprint/stages/${name}: a revise edge must go to implement or back to ${name}`);
+    }
+  }
+  if (!local('verify').gates) problems.push(`${file}: /blueprint/stages/verify: x-local.gates must select the gates it runs`);
+  if (local('review').provider !== 'differs-from-builder-when-sensitive') problems.push(`${file}: /blueprint/stages/review: x-local.provider must be differs-from-builder-when-sensitive`);
+  if (local('e2e').requiresApp !== true) problems.push(`${file}: /blueprint/stages/e2e: x-local.requiresApp must be true`);
+  const gate = (stage, name, opens, paths) => {
+    const value = top[stage]?.gates?.[name]?.['x-local'];
+    if (!value || !opens.every((o) => value.opensWhen?.includes(o)) || value.paths !== paths) problems.push(`${file}: /blueprint/stages/${stage}: needs gate ${name} opening on ${opens.join(' and ')} for ${paths} paths`);
+  };
+  gate('plan', 'founder_plan', ['codeowners', 'openQuestions'], 'planned');
+  gate('merge', 'founder_merge', ['codeowners'], 'changed');
+}
+
+// verify runs real commands: the selection is not empty and needs no pull request, staged files or placeholder.
+function checkVerifyGates(ctx) {
+  const { factory, root, problems } = ctx;
+  const select = factory.blueprint?.stages?.verify?.['x-local']?.gates;
+  const catalogue = factory['x-local']?.gates;
+  if (!select || typeof catalogue !== 'string' || !existsSync(path.join(root, catalogue))) return;
+  const gates = parseYaml(readFileSync(path.join(root, catalogue), 'utf8'), catalogue, problems)?.gates ?? [];
+  const chosen = gates.filter((g) => (g.when ?? []).includes(select.when) && g.status === select.status && (select.ciJobs ?? []).includes(g.ci_job));
+  if (chosen.length === 0) problems.push(`factory/factory.yaml: /blueprint/stages/verify: x-local.gates selects no gate from ${catalogue}`);
+  for (const g of chosen) if (PLACEHOLDER.test(g.command)) problems.push(`factory/factory.yaml: /blueprint/stages/verify: gate ${g.id} (${g.command}) cannot run before a pull request exists; it belongs to a CI job verify does not select`);
+}
+
+function checkHookList(ctx, hooks, where) {
+  const { factory, root, problems } = ctx;
+  const attached = new Set((factory.repositories ?? []).map((r) => `${r.owner}/${r.name}`));
+  for (const [index, hook] of (hooks ?? []).entries()) {
+    const at = `${where}/hooks/${index}`;
+    const expected = HOOK_FORMATS[hook.format];
+    if (!expected) {
+      problems.push(`${at}: format ${hook.format} is not supported; this runtime supports ${Object.keys(HOOK_FORMATS).join(', ')}`);
+      continue;
+    }
+    if (!hook.repository || !attached.has(`${hook.repository.owner}/${hook.repository.name}`)) problems.push(`${at}: repository must name an attached repository, so path is inside it`);
+    if (`${hook.path}/${path.basename(expected)}` !== expected) problems.push(`${at}: format ${hook.format} reads ${expected}, so path must be ${path.dirname(expected)}`);
+    else if (!existsSync(path.join(root, expected))) problems.push(`${at}: ${expected} does not exist`);
+    if (hook.strict !== true) problems.push(`${at}: strict must be true, so a failing hook denies the action`);
+  }
+}
+
+function checkRepositories(ctx) {
+  const { factory, workers, problems } = ctx;
+  const forges = factory.codeForges ?? [];
+  const attached = new Set((factory.repositories ?? []).map((r) => `${r.owner}/${r.name}`));
+  for (const [index, repo] of (factory.repositories ?? []).entries()) {
+    if (forges.length > 1 && !repo.codeForge) problems.push(`factory/factory.yaml: /repositories/${index}: codeForge is required when codeForges has more than one entry`);
+    if (repo.codeForge && !forges.includes(repo.codeForge)) problems.push(`factory/factory.yaml: /repositories/${index}: codeForge ${repo.codeForge} is not in codeForges`);
+  }
+  const required = [['factory/factory.yaml /workerDefaults', factory.workerDefaults?.requiredRepos], ...[...workers.values()].map((w) => [w.file, w.data.requiredRepos])];
+  for (const [where, repos] of required) for (const repo of repos ?? []) if (!attached.has(`${repo.owner}/${repo.name}`)) problems.push(`${where}: requiredRepos names ${repo.owner}/${repo.name}, which is not an attached repository`);
 }
 
 function checkWorkers(ctx, used, runners) {
   const { factory, workers, problems } = ctx;
   const foremen = [...workers].filter(([, w]) => w.data.workerRole === 'foreman');
   if (foremen.length !== 1) problems.push(`factory/workers: exactly one worker must have workerRole: foreman, found ${foremen.length}`);
+  const harnesses = factory['x-local']?.harnesses ?? {};
   const defaultRunner = factory.workerDefaults?.runner;
   if (defaultRunner && !runners.has(defaultRunner)) problems.push(`factory/factory.yaml: /workerDefaults/runner: no factory/runners/${defaultRunner}.yaml`);
+  const defaultHarness = factory.workerDefaults?.harness?.type;
+  if (defaultHarness && !harnesses[defaultHarness]) problems.push(`factory/factory.yaml: /workerDefaults/harness/type ${defaultHarness} has no entry in /x-local/harnesses`);
+  checkHookList(ctx, factory.workerDefaults?.hooks, 'factory/factory.yaml: /workerDefaults');
   for (const [name, worker] of workers) {
     if (worker.data.spawnableBy !== undefined && factory.blueprint) problems.push(`${worker.file}: spawnableBy must not be declared when a blueprint exists`);
     if (worker.data.runner && !runners.has(worker.data.runner)) problems.push(`${worker.file}: runner ${worker.data.runner} has no factory/runners/${worker.data.runner}.yaml`);
-    if (worker.body.trim() === '') problems.push(`${worker.file}: the body is the worker's system prompt and must not be empty`);
+    if (worker.data.harness?.type && !harnesses[worker.data.harness.type]) problems.push(`${worker.file}: harness ${worker.data.harness.type} has no entry in factory.yaml /x-local/harnesses`);
+    checkHookList(ctx, worker.data.hooks, worker.file);
     if (!used.has(name) && worker.data.workerRole !== 'foreman') problems.push(`${worker.file}: no blueprint stage uses this worker`);
   }
 }
 
-function checkScorers(ctx, scorers, stageNames) {
-  const { problems } = ctx;
+function checkScorers(ctx, scorers, stages) {
+  const { workers, problems } = ctx;
   const names = new Set();
-  for (const [, scorer] of scorers) {
-    const { data, file } = scorer;
+  for (const { data, file } of scorers.values()) {
     if (names.has(data.name)) problems.push(`${file}: scorer name ${data.name} is used twice`);
     names.add(data.name);
-    const values = (data.labels ?? []).map((l) => l.value);
-    if (new Set(values).size !== values.length) problems.push(`${file}: label values must be unique`);
-    const scores = (data.labels ?? []).map((l) => l.score);
-    if (!scores.some((s) => s >= data.passingScore) || !scores.some((s) => s < data.passingScore)) problems.push(`${file}: needs at least one passing and one failing label for passingScore ${data.passingScore}`);
-    for (const stage of data.stages ?? []) if (!stageNames.has(stage)) problems.push(`${file}: stage ${stage} is not in the blueprint`);
-    if (scorer.body.trim() === '') problems.push(`${file}: the body is the rubric and must not be empty`);
+    const labels = data.labels ?? [];
+    if (new Set(labels.map((l) => l.value)).size !== labels.length) problems.push(`${file}: label values must be unique`);
+    if (!labels.some((l) => l.score >= data.passingScore) || !labels.some((l) => l.score < data.passingScore)) problems.push(`${file}: needs at least one passing and one failing label for passingScore ${data.passingScore}`);
+    for (const stage of data.stages ?? []) if (!stages.has(stage)) problems.push(`${file}: stage ${stage} is not in the blueprint`);
+    for (const worker of data.workers ?? []) if (!workers.has(worker)) problems.push(`${file}: worker ${worker} has no factory/workers/${worker}/worker.md`);
   }
 }
 
-function checkAutomations(ctx, automations, stageNames) {
+function checkAutomations(ctx, automations, stages) {
   const { workers, problems } = ctx;
-  for (const [, automation] of automations) {
-    const { data, file } = automation;
-    if (data.stage && !stageNames.has(data.stage)) problems.push(`${file}: stage ${data.stage} is not in the blueprint`);
+  for (const { data, file } of automations.values()) {
+    if (data.stage && !stages.has(data.stage)) problems.push(`${file}: stage ${data.stage} is not in the blueprint`);
     if (data.worker && !workers.has(data.worker)) problems.push(`${file}: worker ${data.worker} has no factory/workers/${data.worker}/worker.md`);
-    if (automation.body.trim() === '') problems.push(`${file}: the body is the run prompt and must not be empty`);
+    const unnamed = (data.triggers ?? []).filter((t) => t.schedule && !t.schedule.name).length;
+    if (unnamed > 1) problems.push(`${file}: at most one schedule may omit name`);
   }
-}
-
-function checkHooks(ctx) {
-  const { factory, root, problems } = ctx;
-  for (const [index, hook] of (factory.hooks ?? []).entries()) {
-    const at = `factory/factory.yaml: /hooks/${index}`;
-    const expected = HOOK_FORMATS[hook.format];
-    if (!expected) {
-      problems.push(`${at}: format ${hook.format} is not supported; this runtime supports ${Object.keys(HOOK_FORMATS).join(', ')}`);
-      continue;
-    }
-    if (`${hook.path}/${path.basename(expected)}` !== expected) problems.push(`${at}: format ${hook.format} reads ${expected}, so path must be ${path.dirname(expected)}`);
-    else if (!existsSync(path.join(root, expected))) problems.push(`${at}: ${expected} does not exist`);
-    if (hook.strict !== true) problems.push(`${at}: strict must be true, so a failing hook denies the action`);
-  }
-  const formats = new Set((factory.hooks ?? []).map((h) => h.format));
-  for (const format of Object.keys(HOOK_FORMATS)) if (!formats.has(format)) problems.push(`factory/factory.yaml: /hooks has no ${format} source; every harness runs the agent guard`);
 }
 
 function checkLocalFactory(ctx) {
-  const { factory, root, ajv, problems } = ctx;
+  const { factory, root, problems } = ctx;
   const local = factory['x-local'];
-  checkLocal(ajv, 'factory', local, 'factory/factory.yaml', '/', problems);
   if (!local) {
     problems.push('factory/factory.yaml: /x-local is required by the local runtime');
     return;
@@ -306,37 +401,38 @@ function checkLocalFactory(ctx) {
   if (typeof local.runRecords === 'string' && !ignore.some((line) => line.replace(/^\/|\/$/g, '') === local.runRecords.replace(/\/$/, ''))) {
     problems.push(`factory/factory.yaml: /x-local/runRecords: ${local.runRecords} must be listed in .gitignore`);
   }
-  const harness = factory.workerDefaults?.harness?.type;
-  if (harness && local.harnesses && !local.harnesses[harness]) problems.push(`factory/factory.yaml: /workerDefaults/harness/type ${harness} has no entry in /x-local/harnesses`);
+  const formats = new Set((factory.hooks ?? []).map((h) => h.format));
+  for (const format of Object.keys(HOOK_FORMATS)) if (!formats.has(format)) problems.push(`factory/factory.yaml: /hooks has no ${format} source; every harness runs the agent guard`);
 }
 
 export function validate(root) {
   const problems = [];
   checkVendored(root, problems);
   if (problems.length > 0) return { problems, summary: null };
+  if (!existsSync(path.join(root, 'factory/factory.yaml'))) return { problems: ['factory/factory.yaml: missing; a factory has exactly one factory.yaml at its root'], summary: null };
+  checkLayout(root, problems);
   const ajv = compile(root);
-  const factory = loadFactory(root, ajv, problems);
+  const factory = parseYaml(readFileSync(path.join(root, 'factory/factory.yaml'), 'utf8'), 'factory/factory.yaml', problems);
   if (!factory) return { problems, summary: null };
-  const workers = loadMarkdownResources(root, ajv, 'workers', 'worker.md', 'worker.schema.json', problems);
-  const scorers = loadMarkdownResources(root, ajv, 'scorers', 'scorer.md', 'scorer.schema.json', problems);
-  const automations = loadMarkdownResources(root, ajv, 'automations', 'automation.md', 'automation.schema.json', problems);
+  checkSchema(ajv, 'factory.schema.json', factory, 'factory/factory.yaml', problems);
+  checkExtensions(ajv, factory, 'factory/factory.yaml', factoryKind, problems);
+  const workers = loadMarkdown(root, ajv, 'workers', 'worker.md', 'worker.schema.json', problems);
+  const scorers = loadMarkdown(root, ajv, 'scorers', 'scorer.md', 'scorer.schema.json', problems);
+  const automations = loadMarkdown(root, ajv, 'automations', 'automation.md', 'automation.schema.json', problems);
   const runners = loadRunners(root, ajv, problems);
-  const ctx = { factory, workers, root, ajv, problems };
-  const used = checkBlueprint(ctx);
-  const stageNames = new Set();
-  const collect = (scope) => {
-    for (const [name, stage] of Object.entries(scope?.stages ?? {})) {
-      stageNames.add(name);
-      collect(stage);
-    }
-  };
-  collect(factory.blueprint);
+  for (const { data, file } of [...workers.values(), ...scorers.values(), ...automations.values()]) checkExtensions(ajv, data, file, () => null, problems);
+  for (const { data, file } of runners.values()) checkExtensions(ajv, data, file, (pointer) => (pointer === '' ? 'runner' : null), problems);
+  const ctx = { factory, workers, root, problems };
+  const { stages, used } = checkBlueprint(ctx);
+  if (factory.blueprint) checkPipeline(ctx, stages);
+  checkVerifyGates(ctx);
+  checkHookList(ctx, factory.hooks, 'factory/factory.yaml: ');
+  checkRepositories(ctx);
   checkWorkers(ctx, used, runners);
-  checkScorers(ctx, scorers, stageNames);
-  checkAutomations(ctx, automations, stageNames);
-  checkHooks(ctx);
+  checkScorers(ctx, scorers, stages);
+  checkAutomations(ctx, automations, stages);
   checkLocalFactory(ctx);
-  return { problems, summary: `${workers.size} workers, ${stageNames.size} stages, ${scorers.size} scorers, ${automations.size} automations, ${runners.size} runners` };
+  return { problems, summary: `${workers.size} workers, ${stages.size} stages, ${scorers.size} scorers, ${automations.size} automations, ${runners.size} runners` };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

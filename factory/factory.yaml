@@ -56,10 +56,10 @@ blueprint:
         file: stages/plan.md
       gates:
         founder_plan:
-          when: The plan changes a file covered by .github/CODEOWNERS, or an open question needs a human.
+          when: The plan will change a file covered by .github/CODEOWNERS, or it has an open question.
           prompt: Read the plan and its open questions. Approve it, or say what to change.
           outputs: "'approved', or 'revise' with what to change."
-          x-local: { opensWhen: codeowners, paths: planned }
+          x-local: { opensWhen: [codeowners, openQuestions], paths: planned }
       to:
         - stage: plan
           when: The founder answered 'revise', or the plan scorer did not pass.
@@ -77,20 +77,36 @@ blueprint:
       to: verify
     verify:
       worker: foreman
-      description: Run every hook and pull-request gate that exists, directly, and read the exit codes. No agent judgement.
+      description: The runtime runs the local gates of three CI jobs on the head commit and reads exit codes. No agent judgement.
       inputs: The head commit of the task branch.
       outputs: Each gate's command, exit code and log for that commit.
       prompt:
         file: stages/verify.md
       x-local:
         deterministic: true
-        gates: { when: [hook, pr], status: exists }
+        gates: { when: pr, status: exists, ciJobs: [tools-gate, docs-gate, workspace-gate] }
       to:
         - stage: implement
           when: Any gate failed.
           x-local: { outcome: fail }
-        - stage: audit-tests
+        - stage: publish
           when: Every gate passed.
+          x-local: { outcome: pass }
+    publish:
+      worker: foreman
+      description: The runtime pushes the branch, opens or updates the pull request from the agent account, and waits for CI on the head commit.
+      inputs: The verified head commit and the plan.
+      outputs: The pull request number and every required check's result for the head commit.
+      prompt:
+        file: stages/publish.md
+      x-local:
+        deterministic: true
+      to:
+        - stage: implement
+          when: The push was refused or a required check failed on the head commit.
+          x-local: { outcome: fail }
+        - stage: audit-tests
+          when: Every required check passed on the head commit.
           x-local: { outcome: pass }
     audit-tests:
       worker: test-auditor
@@ -136,31 +152,36 @@ blueprint:
           when: A user flow failed or exploration broke the change.
           x-local: { outcome: fail }
         - stage: merge
-          when: Every flow passed and exploration found nothing, or no app exists and the change is docs or tooling only.
+          when: Every flow passed and exploration found nothing, or no runnable app exists under apps/ yet.
           x-local: { outcome: pass }
     merge:
-      worker: merger
-      description: Land exactly the reviewed commit once every required check on it is green.
+      worker: foreman
+      description: The runtime lands exactly the reviewed commit when every required check on it is green, under the merge rule in ADR-0046.
       inputs: The approved commit SHA, its review verdict and its check results.
       outputs: The merge commit SHA, or the reason the merge waits.
       prompt:
         file: stages/merge.md
+      x-local:
+        deterministic: true
       gates:
         founder_merge:
           when: The change touches a file covered by .github/CODEOWNERS.
           prompt: The pull request, its review verdict and its green checks are ready. Approve it on GitHub, or say what to change.
           outputs: "'approved', or 'revise' with what to change."
-          x-local: { opensWhen: codeowners, paths: changed }
+          x-local: { opensWhen: [codeowners], paths: changed }
       to:
         - stage: implement
           when: The founder answered 'revise'.
           x-local: { outcome: revise }
+        - stage: implement
+          when: The pull request's head is not the reviewed commit, or a required check is not green on it; the run goes back through every check.
+          x-local: { outcome: fail }
         - stage: handoff
           when: The reviewed commit is merged.
           x-local: { outcome: pass }
     handoff:
       worker: foreman
-      description: Check the Definition of Done on the merged commit and record what comes next.
+      description: The runtime checks the Definition of Done on the merged commit and records what comes next.
       inputs: The merge commit and the run record.
       outputs: The Definition of Done result for the merged commit and a handover note in the run record.
       prompt:
