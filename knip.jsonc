@@ -6,7 +6,10 @@
       "entry": ["tools/**/*.mjs", "tests/**/*.mjs"],
       "project": ["tools/**/*.mjs", "tests/**/*.mjs"],
       // tests/hooks/hooks.test.mjs finds git with the Windows `where` command, which is not an npm package.
-      "ignoreBinaries": ["where"]
+      "ignoreBinaries": ["where"],
+      // @typescript/native is TypeScript 7 under an alias and provides `tsc` for every package's typecheck script
+      // (ADR-0045). Knip links `tsc` to the `typescript` package name, so it cannot see the alias being used.
+      "ignoreDependencies": ["@typescript/native"]
     }
   }
 }

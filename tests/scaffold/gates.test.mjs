@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const BIN = {
   biome: 'node_modules/@biomejs/biome/bin/biome',
-  tsc: 'node_modules/typescript/bin/tsc',
+  tsc: 'node_modules/@typescript/native/bin/tsc',
   eslint: 'node_modules/eslint/bin/eslint.js',
   knip: 'node_modules/knip/bin/knip.js',
   jscpd: 'node_modules/jscpd/run-jscpd.js',
@@ -212,6 +212,13 @@ test('G-008: a function over 50 lines fails', () => {
 const pkgJson = (name) => ({ [`packages/${name}/package.json`]: JSON.stringify({ name, private: true, type: 'module' }) });
 // ESLint fixtures have no node_modules, so they drop the base's Node.js types; the G-009 fixture keeps them.
 const TSCONFIG = JSON.stringify({ extends: '../config-ts/base.json', compilerOptions: { types: [] }, include: ['src'] });
+
+test('G-009: tsc is TypeScript 7, and the typescript package left for lint tools is the TypeScript 6 API (ADR-0045)', () => {
+  assert.match(run('tsc', ['--version'], ROOT).out, /^Version 7\./);
+  const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).devDependencies;
+  assert.match(manifest['@typescript/native'], /^npm:typescript@7\.\d+\.\d+$/);
+  assert.match(manifest.typescript, /^npm:@typescript\/typescript6@6\.\d+\.\d+$/);
+});
 
 test('G-009: the strict flag set accepts clean code and rejects an implicit any and an unchecked index', () => {
   const tsconfig = JSON.stringify({ extends: '../config-ts/base.json', include: ['src'] });

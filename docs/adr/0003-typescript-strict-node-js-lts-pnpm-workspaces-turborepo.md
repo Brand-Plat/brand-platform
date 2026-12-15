@@ -1,11 +1,11 @@
 # ADR-0003: TypeScript strict, Node.js LTS, pnpm workspaces, Turborepo
 
-Status: Accepted
+Status: Superseded
 Stage: 0
 Date: 2026-11-26
 Owner: Repository owner
 Supersedes: None
-Superseded by: None
+Superseded by: ADR-0045
 RFC/Issue: None
 
 ## Context

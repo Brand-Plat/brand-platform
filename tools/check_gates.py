@@ -3,6 +3,7 @@
 
     python3 -I tools/check_gates.py            # verify
     python3 -I tools/check_gates.py --write    # regenerate docs/testing/QUALITY_GATES.md
+    python3 -I tools/check_gates.py --require-installed    # after pnpm install: every pnpm exec command must resolve
 
 Checks on docs/testing/quality-gates.yaml:
 1. every gate has the required fields with valid values; ids match G-NNN and are unique;
@@ -55,7 +56,7 @@ def load(root: Path) -> list[dict]:
     return data["gates"]
 
 
-def check_gates(gates: list[dict], root: Path) -> list[str]:
+def check_gates(gates: list[dict], root: Path, require_installed: bool = False) -> list[str]:
     errors: list[str] = []
     tasks = task_ids(root)
     seen: set[str] = set()
@@ -95,7 +96,7 @@ def check_gates(gates: list[dict], root: Path) -> list[str]:
             command = str(gate.get("command", ""))
             paths = [t for t in command.split() if PATH_TOKEN.match(t)]
             pnpm = pnpm_heads(command)
-            errors += [f"{label}: {e}" for e in pnpm_errors(pnpm, root)]
+            errors += [f"{label}: {e}" for e in pnpm_errors(pnpm, root, require_installed)]
             if not paths and not pnpm:
                 errors.append(f"{label}: status exists but the command names no file in the repository")
             for token in paths:
@@ -127,8 +128,33 @@ def runs_head(runs: str, head: str) -> bool:
     return False
 
 
-def pnpm_errors(heads: list[str], root: Path) -> list[str]:
-    """A pnpm head resolves when its script is in the root package.json or its tool is a dev dependency there."""
+# `pnpm exec` commands whose name is not a dependency's name and could not be resolved because nothing is installed.
+# The workspace CI job installs the workspace and runs this checker with --require-installed, which resolves them.
+DEFERRED: list[str] = []
+
+
+def installed_bins(root: Path, deps: dict) -> set[str] | None:
+    """Command names that the installed root dependencies declare in their `bin` field; None when not installed."""
+    modules = root / "node_modules"
+    if not modules.is_dir():
+        return None
+    bins: set[str] = set()
+    for name in deps:
+        try:
+            manifest = json.loads((modules / name / "package.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        declared = manifest.get("bin")
+        if isinstance(declared, str):
+            bins.add(str(manifest.get("name", name)).split("/")[-1])
+        elif isinstance(declared, dict):
+            bins.update(declared)
+    return bins
+
+
+def pnpm_errors(heads: list[str], root: Path, require_installed: bool = False) -> list[str]:
+    """A pnpm head resolves when its script is in the root package.json, or its tool is a root dependency's name or
+    a command that a root dependency declares (`pnpm exec tsc` comes from the `typescript` package's `bin`)."""
     if not heads:
         return []
     try:
@@ -138,12 +164,21 @@ def pnpm_errors(heads: list[str], root: Path) -> list[str]:
     scripts = manifest.get("scripts", {})
     deps = {**manifest.get("dependencies", {}), **manifest.get("devDependencies", {})}
     errors = []
+    bins: set[str] | None | bool = False  # read once, only when a command is not a dependency's name
     for head in heads:
         words = head.split()
         if words[1] == "exec":
             tool = words[2]
-            if not any(name == tool or name.endswith(f"/{tool}") for name in deps):
-                errors.append(f"{head}: {tool} is not a dependency of the root package.json")
+            if any(name == tool or name.endswith(f"/{tool}") for name in deps):
+                continue
+            if bins is False:
+                bins = installed_bins(root, deps)
+            if bins is None and require_installed:
+                errors.append(f"{head}: node_modules is missing, so {tool} cannot be resolved; run pnpm install first")
+            elif bins is None:
+                DEFERRED.append(head)
+            elif tool not in bins:
+                errors.append(f"{head}: {tool} is neither a root dependency nor a command one of them declares")
         elif words[1] not in scripts:
             errors.append(f"{head}: the root package.json has no script {words[1]}")
     return errors
@@ -250,7 +285,10 @@ def render(gates: list[dict]) -> str:
 def main(argv: list[str]) -> int:
     write = "--write" in argv
     gates = load(ROOT)
-    errors = check_gates(gates, ROOT) + check_infra(gates, ROOT) + check_ci(gates, ROOT)
+    errors = check_gates(gates, ROOT, "--require-installed" in argv) + check_infra(gates, ROOT) + check_ci(gates, ROOT)
+    if DEFERRED:
+        print(f"note: {len(DEFERRED)} pnpm exec command(s) need node_modules to resolve; the workspace-gate job checks them: "
+              + ", ".join(sorted(set(DEFERRED))))
     if errors:
         for error in errors:
             print(f"ERROR {error}")

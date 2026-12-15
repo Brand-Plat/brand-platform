@@ -96,6 +96,12 @@ jobs:
       - name: Every gate above fails on its fixture
         run: node --test tests/scaffold/gates.test.mjs
 
+      - name: Every pnpm exec command in the gate catalogue resolves against the installed workspace
+        run: |
+          python3 -m venv .tmp-gates-venv
+          .tmp-gates-venv/bin/python -m pip install --disable-pip-version-check -r tools/requirements.txt
+          .tmp-gates-venv/bin/python -I tools/check_gates.py --require-installed
+
   docs-gate:
     name: Documentation gate
     runs-on: ubuntu-latest
