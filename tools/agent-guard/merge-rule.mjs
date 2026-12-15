@@ -97,12 +97,12 @@ const isPut = (args) => args.some((a, k) =>
   (/^(-X|--method|--request)$/i.test(a) && /^put$/i.test(args[k + 1] ?? "")) || /^(-XPUT|-X=PUT|--method=PUT|--request=PUT)$/i.test(a));
 
 // A review call that writes: a method other than GET, a field, a data flag or a body read from a file.
-const writes = (args) => args.some((a, k) =>
+const writes = (args) => !args.some((a, k) => (/^(-X|--method|--request)$/i.test(a) && /^get$/i.test(args[k + 1] ?? "")) || /^(-XGET|-X=GET|--method=GET|--request=GET)$/i.test(a)) && args.some((a, k) =>
   (/^(-X|--method|--request)$/i.test(a) && !/^get$/i.test(args[k + 1] ?? "")) || /^(-X|--method=|--request=)(?!GET$)\w+$/i.test(a) ||
   /^(-f|-F|--field|--raw-field|--input|-d|--data|--data-raw|--data-binary|--json|-Body)$/i.test(a) || /^(-f|-F|--field|--raw-field|-d|--data)=?.+/.test(a) || /=@/.test(a));
 // It approves unless its event is given literally as a comment or a change request, and nothing in it says approve.
 const approvingReview = (args, text) =>
-  /\/pulls\/[^/\s]+\/reviews\b/.test(text) && writes(args) && (/approve|\$|=@|--input/i.test(text) || !/\bevent["']?\s*[=:]\s*["']?(COMMENT|REQUEST_CHANGES)\b/.test(text));
+  /\/pulls\/[^/\s]+\/reviews\b/.test(text) && writes(args) && (/event["']?\s*[=:]\s*["']?approve|\$|=@|--input/i.test(text) || !/\bevent["']?\s*[=:]\s*["']?(COMMENT|REQUEST_CHANGES)\b/.test(text));
 
 /** The payload a shell runs from its arguments: "inspect" (text), "encoded", "stdin" or null (a script file). */
 function shellPayload(program, args) {
@@ -176,7 +176,9 @@ function mergesIn(words, depth, ctx) {
       if (args[k] === "status" && args.slice(k + 1).some((x) => /^(-t|--show-token)(=|$)/.test(x) || /^-[a-zA-Z]*t[a-zA-Z]*$/.test(x))) return true;
     }
     if (args.includes("api") && approves) return true;
-    if (args[0] === "alias" && /\bmerge\b/.test(text)) return true;
+    // an alias can hide any command, so an agent sets none; reading the stored token through gh config is refused
+    if (args[0] === "alias" && (args[1] === "set" || args[1] === "import" || /\bmerge\b/.test(text))) return true;
+    if (args[0] === "config" && args[1] === "get" && /token/i.test(args.slice(2).join(" "))) return true;
     if (args.includes("api")) {
       const put = isPut(args) || args.some((a, k) => /^(-X|--method)$/i.test(a) && /\$/.test(args[k + 1] ?? "")); // a method in a variable
       if (put && (mergePath || args.some((a) => a.includes("$")))) return true; // a path in a variable may be the merge path
@@ -188,9 +190,11 @@ function mergesIn(words, depth, ctx) {
   if (HTTP.has(program) && approves) return true;
   // git's credential helper prints the stored token; git -c credential.helper=... fetch uses it without printing it
   if (program === "git") {
-    const c = args.indexOf("credential");
-    if (c !== -1 && args.slice(0, c).every((x, i, all) => /^-/.test(x) || /^-c$/.test(all[i - 1] ?? "")) && ["fill", "approve"].includes(args[c + 1])) return true;
+    // git [any global options] credential fill|approve, or the credential manager asked for a secret
+    const c = args.findIndex((x, i) => (x === "credential" || x === "credential-manager") && ["fill", "approve", "get", "store"].includes(args[i + 1]));
+    if (c !== -1) return true;
   }
+  if (program === "git-credential-manager" && ["get", "fill", "store"].includes(args[0])) return true;
   if (HTTP.has(program) && mergePath) return isPut(args) || psMethodIsPut(args) || ((program === "http" || program === "https") && /^put$/i.test(args[0] ?? ""));
   return false;
 }

@@ -6,7 +6,7 @@ A path must match a pattern in .github/CODEOWNERS when it is:
   - any tracked file under CHECK_ROOTS (tools, tests, workflows, git hooks, the shared tsconfig, the factory), so a
     config that no gate names, such as a new test runner's, is owned from its first commit;
   - any tracked file at the repository root, except ROOT_ALLOWED;
-  - an agent instruction file (AGENTS.md or CLAUDE.md anywhere), or under .claude/, .codex/ or .agents/;
+  - an agent instruction file (AGENTS.md or CLAUDE.md anywhere), or under docs/process/, .claude/, .codex/ or .agents/;
   - one of the files in CONFIG (the gate catalogue, the Definition of Done, the Python tool requirements);
   - check code or configuration named in a gate's tool, command or proof in docs/testing/quality-gates.yaml, or in
     a `run:` step of a workflow in .github/workflows/.
@@ -28,7 +28,7 @@ CONFIG = ["docs/testing/quality-gates.yaml", "docs/testing/DEFINITION_OF_DONE.md
 # root files that define no check and give no agent instructions
 ROOT_ALLOWED = {"README.md", ".gitmessage"}
 CHECK_ROOTS = ("tools/", "tests/", ".github/", ".githooks/", "packages/config-ts/", "factory/")
-INSTRUCTION_DIRS = ("factory/", ".claude/", ".codex/", ".agents/")
+INSTRUCTION_DIRS = ("docs/process/", "factory/", ".claude/", ".codex/", ".agents/")
 INSTRUCTION_NAMES = ("AGENTS.md", "CLAUDE.md")
 TOKEN = re.compile(r"[A-Za-z0-9_.@/-]+")
 

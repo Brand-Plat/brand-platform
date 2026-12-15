@@ -21,7 +21,7 @@ CI = """jobs:
       - name: SQL
         run: bash tests/sql/run.sh
 """
-FILES = ["tests/money/money.test.mjs", "tests/sql/run.sh", "docs/architecture/MONEY.md", "docs/modules/search/AGENTS.md", "CLAUDE.md", "factory/factory.yaml", ".gitleaks.toml", "apps/web/page.ts", "eslint.config.mjs", "packages/config-ts/base.json", "tools/new-check.mjs", "README.md"]
+FILES = ["tests/money/money.test.mjs", "tests/sql/run.sh", "docs/architecture/MONEY.md", "docs/modules/search/AGENTS.md", "CLAUDE.md", "factory/factory.yaml", ".gitleaks.toml", "apps/web/page.ts", "eslint.config.mjs", "packages/config-ts/base.json", "tools/new-check.mjs", "README.md", "docs/process/ENGINEERING_WORKFLOW.md"]
 
 
 def repo(codeowners: str) -> list[str]:
@@ -33,7 +33,7 @@ def repo(codeowners: str) -> list[str]:
         return owners.check(root, FILES + ["docs/testing/quality-gates.yaml", ".github/workflows/ci.yml", ".github/CODEOWNERS"])
 
 
-ALL = "/tests/ @o\n/.github/ @o\n/docs/testing/ @o\n**/AGENTS.md @o\n/CLAUDE.md @o\n/factory/ @o\n/.gitleaks.toml @o\n/eslint.config.mjs @o\n/packages/config-ts/ @o\n/tools/ @o\n"
+ALL = "/tests/ @o\n/.github/ @o\n/docs/testing/ @o\n**/AGENTS.md @o\n/CLAUDE.md @o\n/factory/ @o\n/.gitleaks.toml @o\n/eslint.config.mjs @o\n/packages/config-ts/ @o\n/tools/ @o\n/docs/process/ @o\n"
 
 
 class Patterns(unittest.TestCase):
@@ -79,6 +79,9 @@ class Required(unittest.TestCase):
 
     def test_the_gate_catalogue_must_be_owned(self):
         self.assertEqual([e.split(":")[0] for e in repo(ALL.replace("/docs/testing/ @o\n", ""))], ["docs/testing/quality-gates.yaml"])
+
+    def test_the_process_docs_must_be_owned(self):
+        self.assertEqual([e.split(":")[0] for e in repo(ALL.replace("/docs/process/ @o\n", ""))], ["docs/process/ENGINEERING_WORKFLOW.md"])
 
     def test_the_readme_is_not_required(self):
         self.assertNotIn("README.md", " ".join(repo(ALL)))
