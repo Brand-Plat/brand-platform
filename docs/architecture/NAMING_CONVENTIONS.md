@@ -23,7 +23,7 @@ The decision and the layer table are in [ADR-0034](../adr/0034-naming-convention
 | Notification template keys | lowercase, dotted | `order.shipped.no_tracking` |
 | Analytics event names (values; their properties are camelCase) | lowercase `snake_case` | `product_viewed` |
 | Redis keys | colon-delimited lowercase `snake_case` segments `<module>:<purpose>:<id>`, matching `^[a-z][a-z0-9_]*(:[a-z0-9_-]+)+$` | `rate_limit:user:123` |
-| BullMQ queue and job names | `kebab-case` (BullMQ does not allow `:` in a queue name; confirm in T0-033) | `payment-verification` |
+| Queue and job names | `kebab-case` (confirm the chosen library's allowed characters in T0-033) | `payment-verification` |
 | HTTP headers | `Hyphenated-Pascal-Case` | `Idempotency-Key` |
 
 ## Files and folders

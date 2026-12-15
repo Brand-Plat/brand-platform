@@ -26,7 +26,7 @@
 3. Apply migrations (illustrative: `pnpm db:migrate`) with a lock timeout; stop if it waits more than the configured limit.
 4. Deploy the new server image to one instance; wait for readiness; watch error rate and p95 for 10 minutes.
 5. Shift traffic gradually (10%, 50%, 100%) through Caddy upstream weights; watch the payment success rate and order rate at each step.
-6. Deploy workers last, one at a time, so in-flight jobs finish (graceful shutdown drains BullMQ jobs).
+6. Deploy workers last, one at a time, so in-flight jobs finish (graceful shutdown drains in-flight jobs).
 7. Record the release in the release log with commit, migration ids and who.
 
 ## Verification

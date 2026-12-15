@@ -171,7 +171,7 @@ class Readiness(unittest.TestCase):
 
     def test_the_real_register_parses(self):
         register = check.screens(ROOT)
-        self.assertEqual(register["BO-006"], ["0", "B"])
+        self.assertEqual(register["BO-006"], ["A", "B"])
         self.assertEqual(len(register), 50)
 
     def test_a_task_over_six_requirements_needs_a_split_or_a_size_note(self):

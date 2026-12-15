@@ -40,7 +40,7 @@ Expect one to three database-affecting incidents in Year 1 (mostly short) and tw
 ## Degradation modes [A]
 | Failure | Behaviour |
 |---|---|
-| Redis down | Rate limiting falls back to a safe local default; caches miss; BullMQ pauses; the sweeper still releases reservations; correctness unaffected |
+| Redis down | Rate limiting falls back to a safe local default; caches miss; jobs are unaffected; the sweeper still releases reservations; correctness unaffected |
 | Search down | Category browsing from PostgreSQL; search page shows a degraded notice |
 | Payment provider down | Router fails over (Stage B) or shows retry or another method; no cash option |
 | Fiscal system down | Queue and retry; policy decides whether dispatch waits |

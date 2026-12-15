@@ -32,7 +32,7 @@ Until T0-003, T0-004 and T0-022 exist, `python3 -I tools/trace_seed.py`, `python
 | Piece | Rule |
 |---|---|
 | PostgreSQL | Testcontainers starts one PostgreSQL per test run at the version pinned in `.squawk.toml`. Migrations run once into a template database; each test file clones the template. Tests never share a database across files and never use mocks for SQL. |
-| Redis | One Redis per run; keys are prefixed per test file; flushed after the file. BullMQ queues are named per file. |
+| Redis | One Redis per run; keys are prefixed per test file; flushed after the file. Job queues are named per file. |
 | Clock | All domain code takes a `Clock`. Tests use a fake clock set in Africa/Addis_Ababa with UTC storage; no test reads the wall clock. Local-time boundaries (order cutoff, quiet hours, scheduled publish) have fixtures at 00:00, 15:00 and DST-free midnight edges. |
 | Ids | A deterministic UUIDv7 generator seeded per test; production code receives it by injection (ADR-0015). |
 | Outbox and workers | A helper drains the outbox and runs queued jobs to completion inside a test, so an assertion never races a worker. |
