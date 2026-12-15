@@ -62,6 +62,7 @@ test('the vendored spec files are exactly the recorded ones', () => {
   expect(withFactory((d) => put(d, 'factory/schemas/0.2.0/extra.schema.json', '{}')), /extra\.schema\.json: not in SOURCE\.md/);
   expect(withFactory((d) => rmSync(join(d, 'factory/schemas/0.2.0/webhook.schema.json'))), /webhook\.schema\.json: listed in SOURCE\.md but missing/);
   expect(withFactory((d) => rmSync(join(d, 'factory/schemas/0.2.0/SOURCE.md'))), /SOURCE\.md: missing; it records the SHA-256/);
+  expect(withFactory((d) => put(d, 'factory/schemas/x-local.schema.json', '{')), /factory\/schemas\/0\.2\.0: the schemas cannot be loaded/);
 });
 
 test('a factory has one factory.yaml holding one mapping without duplicate keys', () => {
@@ -141,9 +142,11 @@ test('the blueprint belongs to the foreman and its stages name real workers, sib
   expect(withFactory((d) => edit(d, FACTORY, 'blueprint:\n  worker: foreman', 'blueprint:\n  worker: planner')), /\/blueprint\/worker must be the foreman \(foreman\), not planner/);
   expect(withFactory((d) => edit(d, FACTORY, 'worker: implementer', 'worker: builder')), /\/stages\/implement\/worker: no worker factory\/workers\/builder\/worker\.md/);
   expect(withFactory((d) => edit(d, FACTORY, '      to: verify', '      to: verfy')), /\/stages\/implement\/to names verfy, which is not a sibling stage or end/);
-  expect(withFactory((d) => edit(d, FACTORY, 'file: stages/merge.md', 'file: stages/missing.md')), /prompt\/file: factory\/stages\/missing\.md does not exist/);
+  expect(withFactory((d) => edit(d, FACTORY, 'file: stages/merge.md', 'file: stages/missing.md')), /prompt\/file: factory\/stages\/missing\.md is not a file/);
   expect(withFactory((d) => edit(d, FACTORY, 'file: stages/merge.md', 'file: ../README.md')), /prompt\/file must be a forward-slash path inside factory\/$/);
   expect(withFactory((d) => edit(d, FACTORY, 'file: stages/merge.md', 'file: stages\\merge.md')), /prompt\/file must be a forward-slash path inside factory\/$/);
+  expect(withFactory((d) => edit(d, FACTORY, 'file: stages/merge.md', 'file: stages')), /prompt\/file: factory\/stages is not a file/);
+  assert.deepEqual(withFactory((d) => edit(d, FACTORY, 'file: stages/merge.md', 'file: ./stages/merge.md')), [], 'an equivalent path names the same prompt');
   expect(withFactory((d) => put(d, 'factory/stages/spare.md', '# spare\n')), /factory\/stages\/spare\.md: no stage uses this prompt/);
 });
 
@@ -155,6 +158,19 @@ test('nested scopes keep names unique and never staff the foreman', () => {
   };
   expect(withFactory(nested('foreman', 'wrapup')), /\/blueprint\/stages\/handoff: the foreman cannot staff a nested scope/);
   expect(withFactory(nested('implementer', 'plan')), /\/blueprint\/stages\/handoff\/stages\/plan: stage names must be unique across the blueprint/);
+  // the foreman as a leaf inside a nested scope, and a worker inside a scope it already staffs
+  const inner = (worker) => (d) => {
+    nested('implementer', 'wrapup')(d);
+    edit(d, FACTORY, '        wrapup:\n          worker: implementer', `        wrapup:\n          worker: ${worker}\n          start: { to: deep }\n          stages:\n            deep:\n              worker: test-auditor\n              prompt: Check.\n              to: end`);
+  };
+  expect(withFactory(inner('implementer')), /\/stages\/handoff\/stages\/wrapup: worker implementer already staffs a scope above; containment must be acyclic/);
+  expect(
+    withFactory((d) => {
+      nested('implementer', 'wrapup')(d);
+      edit(d, FACTORY, '        wrapup:\n          worker: implementer', '        wrapup:\n          worker: foreman');
+    }),
+    /\/stages\/handoff\/stages\/wrapup: the foreman cannot be staffed inside a nested scope/,
+  );
 });
 
 test('start leads to a stage, every stage is reachable and end can be reached', () => {
@@ -177,9 +193,32 @@ test('a passing task takes the founder pipeline, in order', () => {
   expect(withFactory((d) => edit(d, FACTORY, '      worker: e2e-explorer', '      worker: implementer')), /\/stages\/e2e: its worker must have workerRole verify/);
 });
 
+test('a deterministic stage is one leaf stage of the foreman, so no agent decides it', () => {
+  expect(withFactory((d) => edit(d, FACTORY, '      worker: foreman\n      description: The runtime lands', '      worker: implementer\n      description: The runtime lands')), /\/stages\/merge: a deterministic stage is one leaf stage of the foreman/);
+  expect(
+    withFactory((d) => {
+      edit(d, FACTORY, '      prompt:\n        file: stages/verify.md\n', '      start: { to: lgtm }\n      stages:\n        lgtm:\n          worker: reviewer\n          prompt:\n            file: stages/verify.md\n          to: end\n');
+      edit(d, FACTORY, '      worker: foreman\n      description: The runtime runs the local gates', '      worker: implementer\n      description: The runtime runs the local gates');
+    }),
+    /\/stages\/verify: a deterministic stage is one leaf stage of the foreman/,
+  );
+});
+
+test('the founder gates and the verify selection read the real files', () => {
+  expect(withFactory((d) => edit(d, FACTORY, 'sensitivePaths: .github/CODEOWNERS', 'sensitivePaths: docs/empty-owners')), /\/ x-local: \/sensitivePaths must be equal to constant/);
+  expect(withFactory((d) => edit(d, FACTORY, 'gates: docs/testing/quality-gates.yaml', 'gates: docs/g.yaml')), /\/ x-local: \/gates must be equal to constant/);
+  expect(withFactory((d) => edit(d, FACTORY, 'ciJobs: [tools-gate, docs-gate, workspace-gate]', 'ciJobs: [docs-gate]')), /\/stages\/verify x-local: \/gates\/ciJobs must NOT have fewer than 3 items/);
+  expect(withFactory((d) => edit(d, FACTORY, 'backlog: docs/product/tasks.yaml', 'backlog: ../../../tasks.yaml')), /\/ x-local: \/backlog must match pattern/);
+  expect(withFactory((d) => edit(d, FACTORY, 'skills: .claude/skills', 'skills: C:/skills')), /\/ x-local: \/skills must match pattern/);
+  expect(withFactory((d) => edit(d, 'factory/runners/local-windows.yaml', 'worktreeRoot: ../brand-platform-worktrees', 'worktreeRoot: C:/')), /local-windows\.yaml \/ x-local: \/worktreeRoot must match pattern/);
+});
+
 test('every failure returns to the coding agent, and the founder gates stay', () => {
   expect(withFactory((d) => edit(d, FACTORY, '        - stage: implement\n          when: A test is missing', '        - stage: audit-tests\n          when: A test is missing')), /\/stages\/audit-tests: a failure must return to implement/, /\/stages\/audit-tests: a fail edge must go to implement, not audit-tests/);
-  expect(withFactory((d) => edit(d, FACTORY, "        - stage: implement\n          when: The founder answered 'revise'.", "        - stage: review\n          when: The founder answered 'revise'.")), /\/stages\/merge: a revise edge must go to implement or back to merge/);
+  expect(withFactory((d) => edit(d, FACTORY, "        - stage: implement\n          when: The founder answered 'revise'.", "        - stage: review\n          when: The founder answered 'revise'.")), /\/stages\/merge: a revise edge must go to implement, not review/);
+  expect(withFactory((d) => edit(d, FACTORY, "        - stage: implement\n          when: The founder answered 'revise'.", "        - stage: merge\n          when: The founder answered 'revise'.")), /\/stages\/merge: a revise edge must go to implement, not merge/);
+  // a stage without a founder gate cannot loop on revise, so an agent cannot retry itself until it approves
+  expect(withFactory((d) => edit(d, FACTORY, '        - stage: e2e\n          when: The verdict is APPROVE', "        - stage: review\n          when: Try again.\n          x-local: { outcome: revise }\n        - stage: e2e\n          when: The verdict is APPROVE")), /\/stages\/review: only a stage with a founder gate may have a revise edge/);
   expect(withFactory((d) => edit(d, FACTORY, '        gates: { when: pr, status: exists, ciJobs: [tools-gate, docs-gate, workspace-gate] }\n', '')), /\/stages\/verify: x-local\.gates must select the gates it runs/);
   expect(withFactory((d) => edit(d, FACTORY, '        provider: differs-from-builder-when-sensitive\n', '        requiresApp: false\n')), /\/stages\/review: x-local\.provider must be differs-from-builder-when-sensitive/);
   expect(withFactory((d) => edit(d, FACTORY, '        requiresApp: true', '        requiresApp: false')), /\/stages\/e2e: x-local\.requiresApp must be true/);

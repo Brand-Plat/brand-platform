@@ -726,7 +726,7 @@ gates:
     proof: tests/factory/validate.test.mjs (each test breaks rules on a copy of the real factory and expects their problems; the real factory passes); G-068 proves every rule has a failing test
     source: docs/adr/0046-software-factory-on-the-open-factory-spec-run-locally.md
   - id: G-068
-    gate: Factory validator mutation check - removing any single rule from tools/factory/validate.mjs makes tests/factory/validate.test.mjs fail
+    gate: Factory validator mutation check - deleting any single rule's report (problems.push) from tools/factory/validate.mjs makes a tests/factory/validate.test.mjs assertion fail; weakened conditions are not tried
     tool: tools/factory/mutate.mjs
     command: pnpm factory:mutate
     when: [pr]
@@ -735,4 +735,15 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: the unchanged validator passes the tests first; each mutant runs in its own copy of the files, so the working tree is never changed
+    source: docs/adr/0046-software-factory-on-the-open-factory-spec-run-locally.md
+  - id: G-069
+    gate: Check code is code-owned - every script, test and configuration a gate or a CI step runs, every agent instruction file and the factory match a pattern in .github/CODEOWNERS, so the merge stage cannot land a weakened check without the founder
+    tool: tools/check_codeowners_gates.py
+    command: python3 -I tools/check_codeowners_gates.py
+    when: [pr]
+    blocking: "yes"
+    owner: T0-094
+    status: exists
+    ci_job: docs-gate
+    proof: tools/test_check_codeowners_gates.py (a gate command, a CI step script, an instruction file, the factory and a configuration file each fail when unowned; the data a check runs against is not required)
     source: docs/adr/0046-software-factory-on-the-open-factory-spec-run-locally.md

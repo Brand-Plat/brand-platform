@@ -66,7 +66,7 @@ Req: INV-001, INV-002
 - **External review:** [`.github/workflows/ocr-review.yml`](../../.github/workflows/ocr-review.yml) runs OpenCodeReview on every pull request from this repository and posts one advisory summary comment. It uses a model the founder configures (secrets `OCR_LLM_URL`, `OCR_LLM_AUTH_TOKEN`; variables `OCR_LLM_MODEL`, `OCR_LLM_USE_ANTHROPIC`); a provider other than the builder's gives the independent view. It is not a required check and does not replace the agent review or the founder's approval. Pull requests from forks are skipped, so outside code never runs next to the key.
 - The machine identity is the GitHub account `MakeMoneyOnly` (write access, not a code owner). Its commits use its GitHub no-reply address; no personal e-mail address is committed.
 - The reviewing agent receives the diff, the task row, the requirement text and the definition of done. It does not receive the author's reasoning. Its findings are written to the PR as one comment; the status check passes only when no blocking finding is open.
-- No agent merges. The agent account has write access, so the ruleset's required approval and the agent guard (which refuses `gh pr merge` and the merge API calls to every agent) keep it from merging. The factory's `merge` stage is the runtime's own code, not an agent (ADR-0046): it approves and squash-merges the exact reviewed commit on the founder's account when every required check passed and no changed path is in `.github/CODEOWNERS`; otherwise the founder approves and merges.
+- No agent merges. The agent account has write access, so the ruleset's required approval and the agent guard (which refuses `gh pr merge` and the merge API calls to every agent) keep it from merging. The factory's `merge` stage is the runtime's own code, not an agent (ADR-0046): it approves and squash-merges the exact reviewed commit on the founder's account when every required check passed and no changed path is in `.github/CODEOWNERS` (a status-only change to `docs/product/tasks.yaml` and its two generated files does not count); otherwise the founder approves and merges.
 
 ## 5. Versions and changelog
 | Artifact | Identity | Where it comes from |
@@ -106,7 +106,7 @@ The hook files are committed executable (`git update-index --chmod=+x .githooks/
 2. Branch `type/t0-xxx-slug` from an up-to-date `main`.
 3. Implement the smallest change; run the verification commands from the task.
 4. Open the pull request from the template; paste verification output; request `agent-review`.
-5. Fix findings; push. The founder reviews and merges anything touching `.github/CODEOWNERS` paths; the factory's merge stage squash-merges the rest once the reviewed commit is green (ADR-0046).
+5. Fix findings; push. The founder reviews and merges anything touching `.github/CODEOWNERS` paths; the factory's merge stage squash-merges the rest once the reviewed commit is green, a status-only change to `docs/product/tasks.yaml` included (ADR-0046).
 6. The release job tags and deploys to staging (ENVIRONMENTS.md); promotion to production is a separate, human-triggered step.
 
 ## 10. Open items

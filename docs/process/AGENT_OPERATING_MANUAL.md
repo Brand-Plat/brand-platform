@@ -8,7 +8,7 @@ Each role is a separate session with fresh context. The founder runs them from T
 | Role | Does | Never |
 |---|---|---|
 | Founder | Decides; approves and merges every pull request that touches a path in `.github/CODEOWNERS` | — |
-| Merge stage (runtime code, not an agent) | Squash-merges the reviewed commit on the founder's account when every required check is green and no changed path is in `.github/CODEOWNERS` (ADR-0046) | Any agent running `gh pr merge` (the guard refuses it) |
+| Merge stage (runtime code, not an agent) | Squash-merges the reviewed commit on the founder's account when every required check is green and no changed path is in `.github/CODEOWNERS`, a status-only `tasks.yaml` change excepted (ADR-0046) | Any agent merging, approving, or reading or switching the GitHub login (the guard refuses it) |
 | Builder | One task on one branch: tests first, then the smallest change (AGENTS.md) | Reviews its own work; merges |
 | Reviewer | Reviews the diff against the task, the spec and [DEFINITION_OF_DONE.md](../testing/DEFINITION_OF_DONE.md); does not see the builder's reasoning | Edits the code under review |
 

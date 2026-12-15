@@ -64,3 +64,14 @@
 /tests/scaffold/                        @Inactionisaslowdeath
 /.claude/skills/                        @Inactionisaslowdeath
 /.agents/skills/                        @Inactionisaslowdeath
+/tests/                                 @Inactionisaslowdeath
+/docs/testing/                          @Inactionisaslowdeath
+/docs/modules/                          @Inactionisaslowdeath
+/CLAUDE.md                              @Inactionisaslowdeath
+**/AGENTS.md                            @Inactionisaslowdeath
+/.claude/                               @Inactionisaslowdeath
+/.agents/                               @Inactionisaslowdeath
+/.gitleaks.toml                         @Inactionisaslowdeath
+/.gitattributes                         @Inactionisaslowdeath
+/.gitignore                             @Inactionisaslowdeath
+/skills-lock.json                       @Inactionisaslowdeath

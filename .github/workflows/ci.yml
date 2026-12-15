@@ -153,6 +153,8 @@ jobs:
           .tmp-docs-venv/bin/python -I tools/test_check_commit.py
           .tmp-docs-venv/bin/python -I tools/test_naming.py
           .tmp-docs-venv/bin/python -I tools/test_check_pr_scope.py
+          .tmp-docs-venv/bin/python -I tools/check_codeowners_gates.py
+          .tmp-docs-venv/bin/python -I tools/test_check_codeowners_gates.py
 
       - name: Verify isolated trace seed and generated freshness
         run: |

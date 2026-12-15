@@ -1,5 +1,6 @@
-// Does a shell command merge a pull request? The founder merges; an agent never does
-// (docs/process/ENGINEERING_WORKFLOW.md section 4). The command is split the way a shell would:
+// Does a shell command land a pull request? No agent merges or approves one, or reads or switches the GitHub
+// login that could (docs/process/ENGINEERING_WORKFLOW.md section 4, ADR-0046): only the founder and the factory's
+// merge stage, which is the runtime's code, do. The command is split the way a shell would:
 // quotes are respected, so text inside a commit message or a PR title is an argument, not a command.
 // Command substitution ($(...) and backticks, also inside double quotes), subshells, wrappers such
 // as sudo or env, and `bash -c` / `pwsh -Command` payloads are unwrapped and checked too.
@@ -147,13 +148,25 @@ function mergesIn(words, depth, ctx) {
   }
   const text = args.join(" ");
   const mergePath = /\/pulls\/[^/\s]+\/merge\/?(?:[?#\s]|$)/.test(text);
+  // an approving review through the REST API (event=APPROVE) or GraphQL
+  const approves = (/\/pulls\/[^/\s]+\/reviews\b/.test(text) && /approve|\$/i.test(text)) || /addPullRequestReview|submitPullRequestReview/.test(text);
   if (program === "gh") {
     const p = args.indexOf("pr");
     if (p !== -1) {
       let k = p + 1;
       while (k < args.length && /^-/.test(args[k])) k += /^(-R|--repo)$/.test(args[k]) ? 2 : 1;
       if (args[k] === "merge") return true;
+      // gh pr review --approve, -a, or a flag held in a variable
+      if (args[k] === "review" && args.slice(k + 1).some((a) => /^--approve(=|$)/.test(a) || /^-[a-zA-Z]*a[a-zA-Z]*$/.test(a) || /\$/.test(a))) return true;
     }
+    const a = args.indexOf("auth");
+    if (a !== -1) {
+      let k = a + 1;
+      while (k < args.length && /^-/.test(args[k])) k += /^(-h|--hostname|-u|--user)$/.test(args[k]) ? 2 : 1;
+      // printing a token, or changing which account gh acts as; status and git-credential stay allowed
+      if (["token", "switch", "login", "refresh"].includes(args[k]) || /\$/.test(args[k] ?? "")) return true;
+    }
+    if (args.includes("api") && approves) return true;
     if (args[0] === "alias" && /\bmerge\b/.test(text)) return true;
     if (args.includes("api")) {
       const put = isPut(args) || args.some((a, k) => /^(-X|--method)$/i.test(a) && /\$/.test(args[k + 1] ?? "")); // a method in a variable
@@ -163,6 +176,7 @@ function mergesIn(words, depth, ctx) {
     }
     return false;
   }
+  if (HTTP.has(program) && approves) return true;
   if (HTTP.has(program) && mergePath) return isPut(args) || psMethodIsPut(args) || ((program === "http" || program === "https") && /^put$/i.test(args[0] ?? ""));
   return false;
 }

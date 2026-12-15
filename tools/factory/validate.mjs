@@ -5,7 +5,7 @@
 //   node tools/factory/validate.mjs [--root <repository root>]
 // Exit code 0 when the factory is valid, 1 with one line per problem otherwise.
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
@@ -203,10 +203,13 @@ function checkBlueprint(ctx) {
   }
   const foreman = [...workers].find(([, w]) => w.data.workerRole === 'foreman')?.[0];
   if (blueprint.worker !== foreman) problems.push(`${file}: /blueprint/worker must be the foreman (${foreman ?? 'none'}), not ${blueprint.worker}`);
-  const walk = (scope, where, nested) => {
+  // chain: the workers of the scopes above, root first; containment must be acyclic (SPEC.md section 5.3)
+  const walk = (scope, where, chain) => {
     const own = scope.stages ?? {};
     const siblings = new Set(Object.keys(own));
+    const nested = chain.length > 0;
     if (nested && scope.worker === foreman) problems.push(`${file}: ${where}: the foreman cannot staff a nested scope (SPEC.md section 5.3)`);
+    else if (nested && chain.includes(scope.worker)) problems.push(`${file}: ${where}: worker ${scope.worker} already staffs a scope above; containment must be acyclic (SPEC.md section 5.3)`);
     for (const target of edgeTargets(scope.start?.to)) {
       if (target.stage === 'end') problems.push(`${file}: ${where}/start/to must name a stage, not end`);
       else if (!siblings.has(target.stage)) problems.push(`${file}: ${where}/start/to names ${target.stage}, which is not a stage in this scope`);
@@ -219,6 +222,7 @@ function checkBlueprint(ctx) {
       for (const [gate, value] of Object.entries(stage.gates ?? {})) {
         if (value['x-local'] === undefined) problems.push(`${file}: ${at}/gates/${gate}: a gate needs x-local.opensWhen, so the runtime decides when it opens`);
       }
+      if (nested && !stage.stages && stage.worker === foreman) problems.push(`${file}: ${at}: the foreman cannot be staffed inside a nested scope (SPEC.md section 5.3)`);
       if (stage.worker) {
         used.add(stage.worker);
         if (!workers.has(stage.worker)) problems.push(`${file}: ${at}/worker: no worker factory/workers/${stage.worker}/worker.md`);
@@ -227,8 +231,8 @@ function checkBlueprint(ctx) {
         const prompt = stage.prompt.file;
         const full = path.resolve(root, 'factory', prompt);
         if (prompt.includes('\\') || !full.startsWith(path.join(root, 'factory') + path.sep)) problems.push(`${file}: ${at}/prompt/file must be a forward-slash path inside factory/`);
-        else if (!existsSync(full)) problems.push(`${file}: ${at}/prompt/file: factory/${prompt} does not exist`);
-        prompts.add(prompt);
+        else if (!existsSync(full) || !statSync(full).isFile()) problems.push(`${file}: ${at}/prompt/file: factory/${prompt} is not a file`);
+        prompts.add(path.relative(path.join(root, 'factory'), full).split(path.sep).join('/'));
       }
       if (Array.isArray(stage.to)) {
         const outcomes = new Set();
@@ -242,7 +246,7 @@ function checkBlueprint(ctx) {
       const edges = edgeTargets(stage.to);
       for (const edge of edges) if (edge.stage !== 'end' && !siblings.has(edge.stage)) problems.push(`${file}: ${at}/to names ${edge.stage}, which is not a sibling stage or end`);
       graph.set(name, edges.map((e) => e.stage));
-      if (stage.stages) walk(stage, at, true);
+      if (stage.stages) walk(stage, at, [...chain, scope.worker]);
     }
     const seen = new Set();
     const queue = edgeTargets(scope.start?.to).map((e) => e.stage);
@@ -255,7 +259,7 @@ function checkBlueprint(ctx) {
     if (![...seen].some((name) => graph.get(name).includes('end'))) problems.push(`${file}: ${where}: end is not reachable from start`);
     for (const name of siblings) if (!seen.has(name)) problems.push(`${file}: ${where}/stages/${name} is not reachable from start`);
   };
-  walk(blueprint, '/blueprint', false);
+  walk(blueprint, '/blueprint', []);
   const dir = path.join(root, 'factory/stages');
   for (const prompt of existsSync(dir) ? readdirSync(dir) : []) if (!prompts.has(`stages/${prompt}`)) problems.push(`factory/stages/${prompt}: no stage uses this prompt`);
   return { stages, used };
@@ -280,6 +284,7 @@ function checkPipeline(ctx, stages) {
     const stage = top[step.name];
     if (!stage) continue;
     if ((local(step.name).deterministic === true) !== Boolean(step.deterministic)) problems.push(`${file}: /blueprint/stages/${step.name}: x-local.deterministic must be ${Boolean(step.deterministic)}`);
+    if (step.deterministic && (stage.stages || stage.extends || stage.worker !== factory.blueprint.worker)) problems.push(`${file}: /blueprint/stages/${step.name}: a deterministic stage is one leaf stage of the foreman, with no nested stages, extends or other worker, so no agent decides it`);
     if (step.role && workers.get(stage.worker)?.data.workerRole !== step.role) problems.push(`${file}: /blueprint/stages/${step.name}: its worker must have workerRole ${step.role}`);
   }
   for (const name of RETURNS_TO_IMPLEMENT) {
@@ -289,7 +294,8 @@ function checkPipeline(ctx, stages) {
     for (const edge of edgeTargets(stage.to)) {
       const outcome = edge['x-local']?.outcome;
       if (outcome === 'fail' && edge.stage !== 'implement') problems.push(`${file}: /blueprint/stages/${name}: a fail edge must go to implement, not ${edge.stage}`);
-      if (outcome === 'revise' && edge.stage !== 'implement' && edge.stage !== name) problems.push(`${file}: /blueprint/stages/${name}: a revise edge must go to implement or back to ${name}`);
+      if (outcome === 'revise' && Object.keys(stage.gates ?? {}).length === 0) problems.push(`${file}: /blueprint/stages/${name}: only a stage with a founder gate may have a revise edge`);
+      else if (outcome === 'revise' && !(edge.stage === 'implement' || (edge.stage === name && name === 'plan'))) problems.push(`${file}: /blueprint/stages/${name}: a revise edge must go to implement${name === 'plan' ? ' or back to plan' : ''}, not ${edge.stage}`);
     }
   }
   if (!local('verify').gates) problems.push(`${file}: /blueprint/stages/verify: x-local.gates must select the gates it runs`);
@@ -411,7 +417,13 @@ export function validate(root) {
   if (problems.length > 0) return { problems, summary: null };
   if (!existsSync(path.join(root, 'factory/factory.yaml'))) return { problems: ['factory/factory.yaml: missing; a factory has exactly one factory.yaml at its root'], summary: null };
   checkLayout(root, problems);
-  const ajv = compile(root);
+  let ajv;
+  try {
+    ajv = compile(root);
+  } catch (error) {
+    problems.push(`${SPEC}: the schemas cannot be loaded: ${error.message.split('\n')[0]}`);
+    return { problems, summary: null };
+  }
   const factory = parseYaml(readFileSync(path.join(root, 'factory/factory.yaml'), 'utf8'), 'factory/factory.yaml', problems);
   if (!factory) return { problems, summary: null };
   checkSchema(ajv, 'factory.schema.json', factory, 'factory/factory.yaml', problems);
