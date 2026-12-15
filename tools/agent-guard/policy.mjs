@@ -126,10 +126,13 @@ export function canonicalPath(file, root = ROOT) {
   // Forms Windows resolves to the same file: device prefixes (\\?\ and \\.\), administrative shares on any
   // host, Git Bash drive folders such as /c, a drive letter with no slash (relative to that drive), and names
   // ending in dots or spaces, which Windows drops.
+  raw = raw.replace(/^[/]{2}[?.][/]UNC[/]/i, "//");
   raw = raw.replace(/^[/]{2}[?.][/]/, "");
   raw = raw.replace(/^[/]{2}[^/]+[/]([A-Za-z])\$[/]/, "$1:/");
   if (/^[A-Za-z]:[/]/.test(top)) raw = raw.replace(/^[/]([A-Za-z])([/]|$)/, "$1:/");
   raw = raw.replace(/^[A-Za-z]:(?![/])/, "");
+  // a rooted path with no drive is on the drive of the repository
+  if (/^[A-Za-z]:[/]/.test(top) && /^[/](?![/])/.test(raw)) raw = top.slice(0, 2) + raw;
   raw = raw.split("/").map((s) => (s === "." || s === ".." ? s : s.replace(/[. ]+$/, ""))).join("/");
   const absolute = raw.startsWith("/") || /^[A-Za-z]:[/]/.test(raw);
   const relative = absolute ? path.posix.relative(top.toLowerCase(), raw.toLowerCase()) : raw;

@@ -411,8 +411,8 @@ RETIRED = {
     "HANDOFF.md": "superseded by docs/process/current-status.md",
     "pnpm validate": "no such script; use the gates in docs/testing/quality-gates.yaml",
 }
-INDEX_COUNT = re.compile(r"(?<!Stage )(?<!RFC )(?<!HTTP )(?<!ADR )\b(?:all )?\d+ (?:[\w-]+ ){0,3}?(?:routes|events|modules|permissions|roles|links|files|runbooks|"
-                         r"documents|operations|tables|screens|schemas|ADRs|tasks|skills|drills)\b")
+INDEX_COUNT = re.compile(r"(?<!stage )(?<!rfc )(?<!http )(?<!adr )\b(?:all )?\d+ (?:[\w-]+ ){0,3}?(?:routes|events|modules|permissions|roles|links|files|runbooks|"
+                         r"documents|operations|tables|screens|schemas|ADRs|tasks|skills|drills)\b", re.I)
 TOOL_REF = re.compile(r"(?:(?:python3?|node)\s+(?:-I\s+)?|`)((?:tools|tests)/[\w./-]+\.(?:py|mjs))")
 for f, lines in current_text_files():
     for n, line in enumerate(lines, 1):

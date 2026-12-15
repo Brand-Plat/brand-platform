@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 import * as policy from "../../tools/agent-guard/policy.mjs"
 import { GENERATED, decideCommand, decidePath, patchTargets, stripHeredocs, stripQuoted, writeTargets } from "../../tools/agent-guard/policy.mjs"
-import { relativeToRoot, stopOutput, testQualityGateCanRun } from "../../tools/agent-guard/hook.mjs"
+import { decide, stopOutput, testQualityGateCanRun } from "../../tools/agent-guard/hook.mjs"
 
 const shell = (command) => decideCommand(command)?.decision ?? "allow"
 const file = (p) => decidePath(p)?.decision ?? "allow"
@@ -260,6 +260,23 @@ describe("protected path guard", () => {
     assert.equal(canonicalPath("/c/Users/u/bp/notes.md", "/home/r/bp"), null)
   })
 
+  it("decides edits through the hook for every path form, not only shell writes (review round 2)", async () => {
+    const root = process.cwd()
+    const win = /^[A-Za-z]:/.test(root)
+    const forms = [`${root}/.claude/settings.local.json`, ".claude/settings.local.json.", "x/../.env"]
+    if (win) {
+      const bs = root.replaceAll("/", "\\")
+      forms.push(`\\\\?\\${bs}\\.claude\\settings.local.json`, `\\\\localhost\\${bs[0]}$${bs.slice(2)}\\.env`,
+        `\\\\?\\UNC\\localhost\\${bs[0]}$${bs.slice(2)}\\.env`, `${bs.slice(2)}\\.env`)
+    }
+    for (const f of forms) {
+      assert.equal(decide("claude", { tool_name: "Write", tool_input: { file_path: f }, cwd: root })?.decision, "deny", f)
+      const patch = `*** Begin Patch\n*** Add File: ${f}\n+x\n*** End Patch`
+      assert.equal(decide("codex", { tool_name: "apply_patch", tool_input: { command: patch }, cwd: root })?.decision, "deny", f)
+    }
+    assert.equal(decide("claude", { tool_name: "Write", tool_input: { file_path: "../elsewhere/.env" }, cwd: root }), null)
+  })
+
   it("checks shell writes to absolute and dotted paths", () => {
     const root = process.cwd()
     assert.equal(decideCommand(`Set-Content -Path '${root}\\.claude\\settings.local.json' -Value '{}'`)?.decision, "deny")
@@ -272,8 +289,9 @@ describe("protected path guard", () => {
   })
 
   it("resolves paths against the event's working directory and ignores files outside the repository", () => {
-    assert.equal(relativeToRoot("../product/TASKS.md", `${process.cwd()}/docs/process`), "docs/product/TASKS.md")
-    assert.equal(relativeToRoot("/elsewhere/x.md", process.cwd()), null)
+    const write = (file_path, cwd) => decide("claude", { tool_name: "Write", tool_input: { file_path }, cwd })?.decision ?? "allow"
+    assert.equal(write("../product/TASKS.md", `${process.cwd()}/docs/process`), "deny")
+    assert.equal(write("/elsewhere/x.md", process.cwd()), "allow")
   })
 
   it("reads every file an apply_patch envelope touches", () => {

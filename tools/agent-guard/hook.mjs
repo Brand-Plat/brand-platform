@@ -43,18 +43,15 @@ function required(value, name) {
   return value;
 }
 
-/** Path relative to the repository root, or null when it is outside the repository. */
-export function relativeToRoot(file, cwd = ROOT, root = ROOT) {
-  const relative = path.relative(root, path.resolve(cwd, file)).replaceAll("\\", "/");
-  return relative.startsWith("..") || path.isAbsolute(relative) ? null : relative;
-}
-
 export function decide(harness, event) {
   const what = action(harness, event);
   const cwd = event.cwd || ROOT;
   if (what.command !== undefined) return decideCommand(what.command);
   if (what.unreadPatch) return { decision: "ask", reason: "The guard could not read which files this patch changes." };
-  return strictest(what.paths.map((p) => relativeToRoot(p, cwd)).filter((p) => p !== null).map(decidePath));
+  // A plain relative path is joined to the event's folder; any other form (drive, UNC, device, rooted) goes to
+  // decidePath whole, which folds it and decides whether it is inside the repository.
+  const plain = (p) => !/^([/\\]|[A-Za-z]:)/.test(p)
+  return strictest(what.paths.map((p) => decidePath(plain(p) ? path.resolve(cwd, p) : p)));
 }
 
 /** The harness's output for a decision before a tool runs: { stdout, exitCode }. */
