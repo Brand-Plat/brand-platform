@@ -326,12 +326,12 @@ tasks:
 - id: T0-039
   kind: task
   stage: '0'
-  title: Move saved boards from the device to the server (archived prototype ADR 0045, earlier repository)
+  title: Move saved boards from the device to the server (a decision of the earlier prototype repository)
   status: retired
   depends:
   - T0-034
   depends_note: 'Retired 2026-12-14 (founder): Saved boards are Stage C (TC-002, TE-007); this moved the prototype''s device boards.'
-  description: 'Move saved boards from the device to the server (archived prototype ADR 0045, earlier repository): import the device-local snapshot (`toPersonalBoardDemoSnapshot`) once, then read and write boards through the server'
+  description: 'Move saved boards from the device to the server (a decision of the earlier prototype repository): import the device-local snapshot (`toPersonalBoardDemoSnapshot`) once, then read and write boards through the server'
   acceptance: A board made on the device appears in the account after sign-in; importing twice changes nothing; a damaged snapshot is refused without losing server boards
   verification: Tests
 - id: T0-053
@@ -354,7 +354,7 @@ tasks:
   depends:
   - T0-027
   depends_note: 'Retired 2026-12-14 (founder): Board pages are Stage C; this fixed the prototype''s board pages.'
-  description: 'Board pages fetch their products by id instead of scanning the catalogue: `/your-boards` and `/myprofile` ask the catalogue source for the products a board holds or recommends, and `listAllEditorialBoardCandidates` with its ten-page bound is removed (archived prototype ADR 0045, earlier repository). The bound already hides 35 of the 1,035 mock products from every board. Boards chosen by category or from all products, and the recommendations on `/your-boards`, need a catalogue query that returns their ids; saved boards on the device hold slugs and variant ids'
+  description: 'Board pages fetch their products by id instead of scanning the catalogue: `/your-boards` and `/myprofile` ask the catalogue source for the products a board holds or recommends, and `listAllEditorialBoardCandidates` with its ten-page bound is removed (a decision of the earlier prototype repository). The bound already hides 35 of the 1,035 mock products from every board. Boards chosen by category or from all products, and the recommendations on `/your-boards`, need a catalogue query that returns their ids; saved boards on the device hold slugs and variant ids'
   acceptance: A saved product past the first 1,000 appears on its board; a board page requests only the products it shows; no board code pages through the whole catalogue
   verification: Tests with a catalogue of more than 1,000 products
 - id: T0-055

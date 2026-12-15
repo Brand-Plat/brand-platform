@@ -28,7 +28,7 @@ The data model uses model, colour and size, while storefront contracts (bag, wis
    - Variant read `GET /product-colours/{variantId}` and `GET /product-colours/by-slug/{slug}` returns one variant with `variantId`, `productId`, price, `offers[]` and sibling variants. The slug route exists only to turn a public URL into ids; a slug is never accepted as a reference anywhere else.
    - Bulk resolution `POST /offers:resolve` and `POST /variants:resolve`.
    - Bag lines use `offerId`; saved items use `variantId`; recommendations return `productId` and `variantId`, never an `offerId`.
-   - There is no combined id-or-slug route. A client that needs another shape keeps an alias on its own side; the platform API has no alias.
+   - There is no combined id-or-slug route. If the storefront calls another shape, it keeps a one-release alias on its own side; the platform API has no alias.
 
 ## Consequences
 Physical column names stay as they are (`size_id`, `colour_id`); only the API and the glossary use the new names. New requirements CAT-012 to CAT-017 and error codes CATALOGUE_OFFER_NOT_FOUND and CATALOGUE_OFFER_UNAVAILABLE. Exact HTTP response field shapes are still to be verified against the live adapter during the storefront baseline audit (T0-001).

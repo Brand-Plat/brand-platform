@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Governing index and lifecycle rules for Architecture Decision Records (ADRs) and Requests for Comments (RFCs). Existing ADR numbers are permanent and must never be renumbered.
+Governing index and lifecycle rules for Architecture Decision Records (ADRs) and Requests for Comments (RFCs). Existing ADR numbers are permanent and must never be renumbered. The one exception was the founder-approved reset of 2026-12-15 (entry in `docs/testing/VERIFICATION_LOG.md`), which removed superseded ADRs and renumbered the rest; it cannot be repeated.
 
 ## Contents
 
@@ -34,7 +34,7 @@ Every ADR/RFC file (`docs/adr/0*.md`) must include:
 1. **Draft (`Proposed`):** Open a new sequentially numbered file (`docs/adr/NNNN-<kebab-case-slug>.md`, never renumbering existing ADRs) with `Status: Proposed`, all required headers, `Superseded by: None`, and a concrete `## Revisit trigger`. Link the motivating task or issue in `RFC/Issue:`.
 2. **Review:** Affected domain owners and an independent agent reviewer (`agent-review` per [`ENGINEERING_WORKFLOW.md`](../process/ENGINEERING_WORKFLOW.md)) evaluate context, alternatives, consequences, and stage/compliance alignment. Decisions touching contracts, privacy, compliance, payments, ledger, permissions, authentication, or migrations require explicit repository-owner (human) review.
 3. **Decision outcome:**
-   - **Accept (`Proposed` → `Accepted`):** Repository owner approves; update `Status:` to `Accepted` and `Date:` to the acceptance date. Once accepted, `## Context`, `## Decision`, and `## Consequences` are immutable in place (enforced by `tools/check_adr_immutable.py`, gate G-063, which fails a pull request that changes them).
+   - **Accept (`Proposed` → `Accepted`):** Repository owner approves; update `Status:` to `Accepted` and `Date:` to the acceptance date. Once accepted, `## Context`, `## Decision`, and `## Consequences` are immutable in place (enforced by `tools/check_adr_immutable.py`, gate G-063, which fails a pull request that changes them; its only exception was the one-time founder reset, which no later change can use).
    - **Reject (`Proposed` → `Rejected`):** Repository owner declines; record rationale in `## Decision` / `## Consequences`.
    - **Withdraw (`Proposed` → `Withdrawn`):** Author withdraws the proposal prior to acceptance.
 4. **Supersede or deprecate (`Accepted` → `Superseded` / `Deprecated`):** Never edit an accepted ADR's semantic meaning in place. Author a new numbered ADR with `Supersedes: ADR-XXXX`; once accepted, update only the old ADR's header (`Status: Superseded` and `Superseded by: ADR-YYYY`, or `Status: Deprecated` with a replacement pointer) and update this index.

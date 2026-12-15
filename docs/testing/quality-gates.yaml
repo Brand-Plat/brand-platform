@@ -663,7 +663,7 @@ gates:
     proof: tools/test_icm_walk_test.py (a missing path, a missing lookup document and an over-budget module that is not the first of its type all fail; the live repository passes strictly)
     source: docs/process/context-routing-manifest.yaml
   - id: G-063
-    gate: Accepted ADRs are immutable - the Context, Decision and Consequences sections of an accepted ADR never change; a change of mind is a superseding ADR. Historical records are append-only
+    gate: Accepted ADRs are immutable - the Context, Decision and Consequences sections of an accepted ADR never change; a change of mind is a superseding ADR; the one-time founder reset of 2026-12-15 was the only exception. Historical records are append-only
     tool: tools/check_adr_immutable.py
     command: python3 -I tools/check_adr_immutable.py --base origin/main
     when: [pr]

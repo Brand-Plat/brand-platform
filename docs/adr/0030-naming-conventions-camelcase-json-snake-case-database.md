@@ -36,7 +36,7 @@ Rules that make this work:
 5. **No version segment.** ADR-0013's no-URL-versioning rule stands. The `/api` prefix is a gateway prefix only.
 6. **Third parties keep their own shape.** Payloads we receive from providers (Chapa, delivery partners, the fiscal provider) are parsed at the edge by a schema and mapped to our names; their field names never travel further in.
 7. **Headers** stay `Hyphenated-Pascal-Case` (`Idempotency-Key`, `Trace-Id`), as HTTP expects.
-8. **Imported code is renamed mechanically.** The storefront built outside this repository is renamed to these rules by a codemod when T0-017 imports it into `apps/storefront`. New code under `apps/` and `packages/` follows the rules from its first commit.
+8. **Imported code keeps its file names until a mechanical rename.** The storefront built outside this repository keeps its current file names when T0-017 imports it into `apps/storefront`; T0-017 renames the files mechanically in a separate commit. New code under `apps/` and `packages/` follows the rules from its first commit.
 
 ## Consequences
 - Route contracts, event schemas, the error catalogue (including `clientAction`), log fields and notification placeholders use camelCase.

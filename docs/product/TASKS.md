@@ -43,7 +43,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-036 | task | Feature flags, remote config, app-version gate | planned | T0-023, T0-030, T0-027 | CFG-001..003 |
 | T0-037 | task | Visual regression tests for the storefront | retired | T0-027 | — |
 | T0-038 | task | Per-response CSP nonce for the storefront | planned | T0-025, T0-001, T0-027 | docs/security/SECURITY_TESTING.md#5-security-headers-and-content-security-policy |
-| T0-039 | task | Move saved boards from the device to the server (archived prototype ADR 0045, earlier repository) | retired | T0-034 | — |
+| T0-039 | task | Move saved boards from the device to the server (a decision of the earlier prototype repository) | retired | T0-034 | — |
 | T0-040 | task | Catalogue minimal | planned | T0-030, T0-023, T0-031, T0-027 | CAT-001, CAT-003, CAT-004, CAT-013, CAT-014 |
 | T0-041 | task | Inventory ledger and reservation with TTL; conditional update | planned | T0-033, T0-027, T0-064 | INV-001..004 |
 | T0-042 | task | Cart and checkout transaction with idempotency | planned | T0-080, T0-041, T0-032, T0-034, T0-065, T0-069, T0-079, T0-027, T0-086, T0-064 | CHK-001..005 |

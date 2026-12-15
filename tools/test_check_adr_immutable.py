@@ -62,7 +62,8 @@ class FounderReset(unittest.TestCase):
         self.dir = pathlib.Path(tempfile.mkdtemp())
         for a in (("init", "-q"), ("config", "user.email", "t@example.invalid"), ("config", "user.name", "t")):
             subprocess.run(["git", *a], cwd=self.dir, check=True, capture_output=True)
-        self.write("docs/testing/VERIFICATION_LOG.md", "# Log\n\n")
+        self.write("docs/process/authority.md", HistoricalAppendOnly.AUTH)
+        self.write("docs/testing/VERIFICATION_LOG.md", "# Log\n\n- 2026-12-01 T0-001: passed\n")
         self.write("docs/adr/0001-pick-a-queue.md", ADR.format(status="Accepted", decision="Use PostgreSQL."))
         self.commit()
 
@@ -81,14 +82,14 @@ class FounderReset(unittest.TestCase):
         return subprocess.run([sys.executable, "-I", str(TOOL), "--base", "HEAD~1"], cwd=self.dir, capture_output=True, text=True)
 
     def test_rewrite_and_delete_pass_with_a_new_reset_entry(self):
-        self.write("docs/testing/VERIFICATION_LOG.md", "# Log\n\n" + self.ENTRY)
+        self.write("docs/testing/VERIFICATION_LOG.md", "# Log\n\n- 2026-12-01 T0-001: passed\n" + self.ENTRY)
         (self.dir / "docs/adr/0001-pick-a-queue.md").unlink()
         self.write("docs/adr/0001-use-postgresql.md", ADR.format(status="Accepted", decision="Use PostgreSQL only."))
         self.commit()
         self.assertEqual(self.run_check().returncode, 0)
 
     def test_an_old_reset_entry_does_not_open_a_later_change(self):
-        self.write("docs/testing/VERIFICATION_LOG.md", "# Log\n\n" + self.ENTRY)
+        self.write("docs/testing/VERIFICATION_LOG.md", "# Log\n\n- 2026-12-01 T0-001: passed\n" + self.ENTRY)
         self.commit()
         self.write("docs/adr/0001-pick-a-queue.md", ADR.format(status="Accepted", decision="Use Redis."))
         self.commit()
@@ -96,8 +97,24 @@ class FounderReset(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("'## Decision' of an accepted ADR changed", r.stdout)
 
+    def test_a_second_reset_entry_is_refused(self):
+        self.write("docs/testing/VERIFICATION_LOG.md", "# Log\n\n- 2026-12-01 T0-001: passed\n" + self.ENTRY)
+        self.commit()
+        self.write("docs/testing/VERIFICATION_LOG.md", "# Log\n\n- 2026-12-01 T0-001: passed\n" + self.ENTRY + self.ENTRY)
+        self.write("docs/adr/0001-pick-a-queue.md", ADR.format(status="Accepted", decision="Use Redis."))
+        self.commit()
+        self.assertEqual(self.run_check().returncode, 1)
+
+    def test_the_reset_does_not_open_the_historical_record(self):
+        self.write("docs/testing/VERIFICATION_LOG.md", "# Log\n\n- 2026-12-01 T0-001: failed\n" + self.ENTRY)
+        self.write("docs/adr/0001-pick-a-queue.md", ADR.format(status="Accepted", decision="Use Redis."))
+        self.commit()
+        r = self.run_check()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("historical record changed", r.stdout)
+
     def test_an_entry_without_the_exact_wording_does_not_open_it(self):
-        self.write("docs/testing/VERIFICATION_LOG.md", "# Log\n\n- **2026-12-15 — founder approves a reset.**\n")
+        self.write("docs/testing/VERIFICATION_LOG.md", "# Log\n\n- 2026-12-01 T0-001: passed\n- **2026-12-15 — founder approves a reset.**\n")
         self.write("docs/adr/0001-pick-a-queue.md", ADR.format(status="Accepted", decision="Use Redis."))
         self.commit()
         self.assertEqual(self.run_check().returncode, 1)

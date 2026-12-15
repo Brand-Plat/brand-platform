@@ -2,9 +2,9 @@
 A change of mind is a new ADR that supersedes the old one; only the old ADR's header may change.
 Historical records (docs/process/authority.md, class historical) are append-only: an existing file only
 grows at its end, and is never rewritten or deleted.
-One exception: a pull request that itself appends a founder-approved ADR reset entry to the verification log
-may rewrite, delete and renumber accepted ADRs. docs/adr is a code-owner path, so the founder
-reviews that entry before it can merge.
+One exception, usable once: the pull request that appends the first founder-approved ADR reset entry to the
+verification log may rewrite, delete and renumber accepted ADRs. Once that entry is on the base branch, no
+later change can use it. Historical records stay append-only during the reset.
 Run: python3 -I tools/check_adr_immutable.py --base origin/main"""
 
 import argparse, re, subprocess, sys
@@ -74,9 +74,9 @@ def check_historical(base):
 
 
 def founder_reset(base):
-    """True when this change appends a founder-approved ADR reset entry that the base did not have."""
+    """True only for the one change that adds the first founder-approved ADR reset entry."""
     old, new = git("show", f"{base}:{LOG}").stdout, git("show", f"HEAD:{LOG}").stdout
-    return len(RESET.findall(new)) > len(RESET.findall(old))
+    return not RESET.findall(old) and len(RESET.findall(new)) == 1
 
 
 def check(base):
