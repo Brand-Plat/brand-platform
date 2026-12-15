@@ -70,6 +70,16 @@ class Content(unittest.TestCase):
         authored = repo({"a.md": "x\n"}, email=gh)
         self.assertIn(f"identity {gh} is not a no-reply address", "\n".join(gf_ready.content(authored)))
 
+    def test_only_the_listed_commits_are_exempt(self):
+        root = repo({"a.md": "x\n"}, email=PERSONAL)
+        sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip()
+        self.assertIn("is not a no-reply address", "\n".join(gf_ready.content(root)))
+        gf_ready.KEPT_HISTORY.add(sha)
+        try:
+            self.assertNotIn("is not a no-reply address", "\n".join(gf_ready.content(root)))
+        finally:
+            gf_ready.KEPT_HISTORY.discard(sha)
+
     @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks is not installed")
     def test_a_planted_secret_fails_in_the_tree_and_the_history(self):
         key = "ghp_" + "Ab3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dF3hJ5"
