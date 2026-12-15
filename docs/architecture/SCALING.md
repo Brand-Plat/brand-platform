@@ -24,7 +24,7 @@ Planning figures live in ../STAGES.md. This file defines triggers, bottlenecks a
 Checkout touches only: idempotency row, stock rows, order rows, intent row. No search, analytics or personalisation calls in the transaction. Stock rows are locked in id order. Campaign mode: feature flags disable heavy features (recommendations, live facets) before checkout degrades ("protect checkout").
 
 ## Capacity tests
-Each stage begins with a k6 test at 3× its design peak: browse and search mix, add-to-cart, checkout with simulated provider, webhook storm (including duplicates), SMS burst; pass criteria: error rate below 0.5%, p95 targets met, no oversell, queue drains within 5 minutes after the burst, no connection exhaustion. Failure injection runs alongside: replica loss, Redis loss, provider timeout.
+Each stage from A on ends with a k6 test at 3× its design peak (docs/STAGES.md rule 4): browse and search mix, add-to-cart, checkout with simulated provider, webhook storm (including duplicates), SMS burst; pass criteria: error rate below 0.5%, p95 targets met, no oversell, queue drains within 5 minutes after the burst, no connection exhaustion. Failure injection runs alongside: replica loss, Redis loss, provider timeout.
 
 ## Cost drivers to watch
 Bandwidth (images), SMS count per order, payment fees per order, backup storage, observability retention.

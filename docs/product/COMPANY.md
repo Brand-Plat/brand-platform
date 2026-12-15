@@ -1,6 +1,6 @@
 # Company
 
-- **Status:** DRAFT, written by an agent from the founder's earlier statements and **not yet approved**. Until the founder approves it, treat every line marked *TO DECIDE* as open and never guess it.
+- **Status:** APPROVED by the founder on 2026-12-15 (docs/testing/VERIFICATION_LOG.md). Every line marked *TO DECIDE* is still open: never guess it.
 - **Owner:** founder. Review at every stage gate.
 - **Class:** canonical (see [authority](../process/authority.md)). Product constraints live in [AGENTS.md](../../AGENTS.md) and are not repeated here.
 
