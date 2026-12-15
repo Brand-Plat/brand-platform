@@ -82,6 +82,13 @@ class TestIcmWalkTest(unittest.TestCase):
             self.assertTrue(any("module:demo(large)" in e and "exceeds 500-token" in e for e in errs))
             self.assertTrue(any("Lookup document missing: docs/absent.md" in e for e in errs))
 
+    def test_whole_route_is_reported_for_every_module(self) -> None:
+        routes = icm.route_tokens(icm.ROOT)
+        self.assertIn("checkout", routes)
+        # the whole route counts the module triplet and COMPANY.md on top of the task bundle
+        task_only = icm.run_walk_test(icm.ROOT)[2]["task:module-implementation"]
+        self.assertGreater(routes["checkout"], task_only)
+
     def test_live_repo_walk_test_passes(self) -> None:
         rc = icm.main(["--root", str(icm.ROOT), "--strict-budget"])
         self.assertEqual(rc, 0)

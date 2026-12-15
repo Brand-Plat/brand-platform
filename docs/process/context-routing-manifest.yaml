@@ -26,8 +26,11 @@ prescribed_read_order:
 - step: 4
   paths:
   - docs/process/current-status.md
-  - docs/product/TASKS.md
-  purpose: Current project state, next executable task, and owning task acceptance criteria.
+  - docs/product/tasks.yaml
+  purpose: >-
+    Current project state and the next executable task; then the task's own row in tasks.yaml, found by
+    its id (for example rg -n -A30 "id: T0-041"), which holds its acceptance, verification, requirements
+    and dependencies. TASKS.md is a generated summary without them.
 - step: 5
   path: docs/process/context-routing-manifest.yaml
   purpose: Select the minimal documents for the task and module type, plus conditional additions.
@@ -40,8 +43,9 @@ prescribed_read_order:
   when: Before opening a pull request.
   purpose: Final completion and verification checklist.
 
-# minimal_documents are read whole before work starts and must fit the context budget
-# (tools/icm_walk_test.py --strict-budget, 8000 tokens). lookup_documents are catalogues and matrices:
+# minimal_documents are read whole before work starts. The context budget (tools/icm_walk_test.py
+# --strict-budget, 8000 tokens) applies to each reading phase separately: one task-type bundle, one
+# module-type bundle. The whole route for one module is larger; the walk test reports it. lookup_documents are catalogues and matrices:
 # search them for the id, key or heading you need (rg), never read them whole. A module bundle is
 # measured for every module of its type. conditional_additions are added only when their trigger applies.
 task_types:
@@ -55,7 +59,7 @@ task_types:
     - docs/architecture/TECH_STACK.md
     - docs/testing/DEFINITION_OF_DONE.md
     lookup_documents:
-    - docs/product/TASKS.md
+    - docs/product/tasks.yaml
     module_bundle_template:
     - docs/modules/<module>/AGENTS.md
     - docs/modules/<module>/SPEC.md

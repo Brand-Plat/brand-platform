@@ -98,6 +98,62 @@ class Readiness(unittest.TestCase):
         t = load.load(tmp)[0]
         self.assertEqual((t["owner"], t["approver"]), ("builder agent", "someone"))
 
+    def test_a_verification_command_needs_the_task_that_creates_it(self):
+        scaffold, stack = self.ready("T0-010", requirements=["X"]), self.ready("T0-027", requirements=["X"])
+        stack["depends"] = ["T0-010"]
+        uses = self.ready("T0-041", requirements=["INV-001"], verification="`pnpm test -- inventory` passes")
+        self.assertEqual(check.readiness([scaffold, stack, uses], "0"),
+                         ["T0-041: its verification needs the pnpm workspace, so it must depend on T0-010",
+                          "T0-041: its verification needs the test stack, so it must depend on T0-027"])
+        uses["depends"] = ["T0-027"]  # the scaffold comes through the test stack
+        self.assertEqual(check.readiness([scaffold, stack, uses], "0"), [])
+
+    def test_the_harness_rule_reads_every_command_and_pnpm_flags(self):
+        scaffold, stack = self.ready("T0-010", requirements=["X"]), self.ready("T0-027", requirements=["X"])
+        stack["depends"] = ["T0-010"]
+        for v in ("`pnpm install && pnpm test` passes", "`pnpm -r test` passes", "`pnpm --filter web test` passes",
+                  "`pnpm vitest run` passes", "`pnpm exec vitest` passes"):
+            uses = {**self.ready("T0-041", requirements=["INV-001"], verification=v), "depends": ["T0-010"]}
+            self.assertEqual(check.readiness([scaffold, stack, uses], "0"),
+                             ["T0-041: its verification needs the test stack, so it must depend on T0-027"], v)
+        uses = {**self.ready("T0-041", requirements=["INV-001"], verification="`pnpm testing-library-check` passes"),
+                "depends": ["T0-010"]}
+        self.assertEqual(check.readiness([scaffold, stack, uses], "0"), [])
+
+    def test_a_stage_has_one_exit_task(self):
+        a, b, c = self.ready("T0-001"), self.ready("T0-002"), self.ready("T0-050")
+        self.assertEqual(check.exit_errors([a, b, c], "0"),
+                         ["stage 0 has 3 tasks nothing depends on (T0-001, T0-002, T0-050); "
+                          "the exit task must depend on every other task of the stage"])
+        c["depends"] = ["T0-001", "T0-002"]
+        self.assertEqual(check.exit_errors([a, b, c], "0"), [])
+
+    def test_an_unreadable_screen_stage_is_an_error(self):
+        import tempfile
+        tmp = pathlib.Path(tempfile.mkdtemp())
+        (tmp / "docs/ux").mkdir(parents=True)
+        (tmp / "docs/ux/BACKOFFICE_SCREENS.md").write_text(
+            "| BO-001 | Sign in | x | y | z | IDN | 0 |\n| BO-002 | Dash | x | y | z | ORD | 0 and A |\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "cannot read the stage of BO-002"):
+            check.screens(tmp)
+
+    def test_screens_belong_to_the_stage_the_register_gives_them(self):
+        register = {"BO-001": ["0"], "BO-002": ["0", "A"], "BO-003": ["B"]}
+        a = self.ready("TA-001", requirements=["BO-001..003"])
+        a["stage"] = "A"
+        errs = check.screen_errors([a], "0", register)
+        self.assertIn("TA-001: BO-001 is tagged 0, not stage A", errs)
+        self.assertIn("TA-001: BO-003 is tagged B, not stage A", errs)
+        self.assertNotIn("TA-001: BO-002 is tagged 0 / A, not stage A", errs)
+        self.assertIn("BO-001: first tagged for stage 0, but no stage 0 task lists it in its requirements", errs)
+        zero = self.ready("T0-081", requirements=["BO-001", "BO-002"])
+        self.assertEqual(check.screen_errors([zero], "0", register), [])
+
+    def test_the_real_register_parses(self):
+        register = check.screens(ROOT)
+        self.assertEqual(register["BO-006"], ["0", "B"])
+        self.assertEqual(len(register), 50)
+
     def test_a_task_over_six_requirements_needs_a_split_or_a_size_note(self):
         big = self.ready("T0-001", requirements=["PAY-001..007"])
         self.assertEqual(check.readiness([big], "0"), ["T0-001: 7 requirements is over 6; split it or record a size_note"])

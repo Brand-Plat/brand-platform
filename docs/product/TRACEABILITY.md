@@ -53,7 +53,7 @@ Stage 0 requirements are mostly built by the T0-0xx slices, which cite requireme
 | CHK-002 | [0] | checkout | T0-042, T0-049 | `CHK-002` in test title | not started |
 | CHK-003 | [0] | checkout | T0-042, T0-049 | `CHK-003` in test title | not started |
 | CHK-004 | [0] | checkout | T0-042, T0-049 | `CHK-004` in test title | not started |
-| CHK-005 | [0] | checkout | T0-032, T0-042 | `CHK-005` in test title | not started |
+| CHK-005 | [0] | checkout | T0-032, T0-086, T0-042 | `CHK-005` in test title | not started |
 | CHK-006 | [A] | checkout | TA-010 | `CHK-006` in test title | not started |
 | CHK-007 | [A] | checkout | TA-010 | `CHK-007` in test title | not started |
 | CHK-008 | [A] | checkout | TA-010 | `CHK-008` in test title | not started |
