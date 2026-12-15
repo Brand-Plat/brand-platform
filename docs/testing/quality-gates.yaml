@@ -86,9 +86,11 @@ gates:
     when: [hook]
     blocking: "yes"
     owner: T0-010
-    status: planned
-    proof: fixtures with a PascalCase file name, a userID identifier and a snake_case property each fail (T0-010 acceptance)
+    status: exists
+    ci_job: workspace-gate
+    proof: fixtures with a PascalCase file name, a userID identifier and a snake_case property each fail (tests/scaffold/gates.test.mjs)
     source: docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
+    note: covers apps/, packages/ and the root configuration files until T0-093 widens it to every file
   - id: G-008
     gate: Format, lint, naming and complexity limits over the repository
     tool: Biome
@@ -96,9 +98,11 @@ gates:
     when: [pr]
     blocking: "yes"
     owner: T0-010
-    status: planned
-    proof: fixtures above plus a function over the cognitive-complexity limit (T0-010 acceptance)
+    status: exists
+    ci_job: workspace-gate
+    proof: fixtures above, a function over the cognitive-complexity limit in every strict-zone path, and a function over 50 lines (tests/scaffold/gates.test.mjs)
     source: docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
+    note: covers apps/, packages/ and the root configuration files until T0-093 widens it to every file
   - id: G-009
     gate: Type checking with the strict flag set
     tool: tsc
@@ -106,7 +110,8 @@ gates:
     when: [hook, pr]
     blocking: "yes"
     owner: T0-010
-    status: planned
+    status: exists
+    ci_job: workspace-gate
     proof: a fixture with an implicit any and an unchecked index access fails
     source: docs/adr/0003-typescript-strict-node-js-lts-pnpm-workspaces-turborepo.md
   - id: G-010
@@ -116,7 +121,8 @@ gates:
     when: [pr]
     blocking: "yes"
     owner: T0-010
-    status: planned
+    status: exists
+    ci_job: workspace-gate
     proof: fixtures with a floating promise, a misused promise and an any cast inside the zone fail; the same code outside the zone is not linted
     source: docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
   - id: G-011
@@ -148,7 +154,8 @@ gates:
     when: [pr]
     blocking: "yes"
     owner: T0-010
-    status: planned
+    status: exists
+    ci_job: workspace-gate
     proof: fixtures with an unused export, an unused file and an unlisted import fail
     source: docs/adr/0033-code-quality-gates-for-agent-written-code.md
   - id: G-014
@@ -158,7 +165,8 @@ gates:
     when: [pr]
     blocking: "yes"
     owner: T0-010
-    status: planned
+    status: exists
+    ci_job: workspace-gate
     proof: a fixture with a copied block over the minimum size fails
     source: docs/adr/0033-code-quality-gates-for-agent-written-code.md
   # ---- architecture, contracts, data
@@ -502,9 +510,9 @@ gates:
     blocking: "no"
     owner: T0-019
     status: planned
-    proof: needs a pnpm line that supports the command (Q-016)
+    proof: the pinned pnpm 12.29.0 has the command (ADR-0045); T0-019 schedules the nightly run
     source: docs/security/SUPPLY_CHAIN.md
-    note: advisory until Q-016 is decided
+    note: advisory until the first clean nightly run (T0-019)
   - id: G-048
     gate: SBOM generated, image signed, attestation attached
     tool: Syft and cosign
@@ -616,7 +624,7 @@ gates:
     blocking: "yes"
     owner: T0-027
     status: planned
-    proof: needs the typescript package, which arrives with the workspace (T0-010); not run in this repository yet
+    proof: runs in the pre-commit hook and the agent stop hook once `pnpm install` has run (since T0-010); T0-027 adds it to CI
     source: docs/testing/test-quality-rules.md
   - id: G-059
     gate: Rule register and agent skills are consistent - every rule names its source, its enforcing gate or review checklist and its skills; every skill has a valid header and a project binding

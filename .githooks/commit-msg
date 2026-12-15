@@ -1,6 +1,6 @@
 #!/bin/sh
 # commit-msg hook: subject format and the Task and Req trailers ("no ID, no change").
-# Enabled by: git config core.hooksPath .githooks   (T0-010 sets it from a prepare script)
+# Enabled by: git config core.hooksPath .githooks   (T0-018 sets it from a prepare script)
 set -eu
 root=$(git rev-parse --show-toplevel)
 cd "$root"

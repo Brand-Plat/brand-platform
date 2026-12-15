@@ -87,8 +87,8 @@ export function stopOutput(harness, reason) {
 
 function stopReason(event) {
   if (event.stop_hook_active) return null;
-  // The gate needs the TypeScript compiler, which T0-010 installs. Until then G-058 is planned, not
-  // failing: blocking here would push every agent towards installing a dependency without approval.
+  // The gate needs the TypeScript compiler from `pnpm install`. In a checkout without it, G-058 cannot run,
+  // and blocking would push the agent towards installing dependencies without approval.
   if (!testQualityGateCanRun()) return null;
   const result = spawnSync(process.execPath, ["tools/check-test-quality.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 60_000 });
   if (result.status === 0) return null;

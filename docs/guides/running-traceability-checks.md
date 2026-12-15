@@ -21,7 +21,7 @@ This guide explains how to run the repository's documentation, contract, event, 
 ## Prerequisites
 
 - Python 3.10+ with pinned dependencies installed from `tools/requirements.txt` (`PyYAML==6.0.2`).
-- Node.js 22 and `pnpm` 10.34.3 installed.
+- pnpm 12 installed; it downloads the Node.js version that the root `package.json` pins in `devEngines` (ADR-0045).
 - **Windows local reproduction:** create `.tmp-docs-venv` (`python -m venv .tmp-docs-venv && .tmp-docs-venv/Scripts/python.exe -m pip install -r tools/requirements.txt`) and run `.tmp-docs-venv/Scripts/python.exe -I ...`, because `python3 -I` on Windows excludes user-site packages.
 - **Linux / macOS / CI reproduction:** create `.tmp-docs-venv` (`python3 -m venv .tmp-docs-venv && .tmp-docs-venv/bin/python -m pip install -r tools/requirements.txt`) and run `.tmp-docs-venv/bin/python -I ...` (or `python3 -I ...` when `tools/requirements.txt` is installed in that Python environment).
 - **CI-only network exceptions:** all documentation gate validators run offline against repository files; only CI setup and dependency/audit steps (`pip install -r tools/requirements.txt`, `pnpm install --frozen-lockfile`, `pnpm audit --prod --json`, and GitHub Action setup) use network access in `.github/workflows/ci.yml`.

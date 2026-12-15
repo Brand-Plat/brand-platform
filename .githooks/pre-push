@@ -1,5 +1,5 @@
 #!/bin/sh
-# pre-push hook: typecheck and tests once the monorepo scaffold exists (T0-010).
+# pre-push hook: typecheck and tests on the pnpm workspace.
 set -eu
 root=$(git rev-parse --show-toplevel)
 cd "$root"

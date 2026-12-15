@@ -4,7 +4,7 @@ Status: mixed specification and current-state record. Some tooling described bel
 
 ## Contents
 - [1. Command contracts](#1-command-contracts)
-- [2. Shared harness](#2-shared-harness-a-test-support-package-whose-name-and-location-t0-010-fixes-each-later-task-extends-it)
+- [2. Shared harness](#2-shared-harness-a-test-support-package-whose-name-and-location-t0-027-fixes-each-later-task-extends-it)
 - [3. Fixture catalogue](#3-fixture-catalogue)
 - [4. Traceability directions that `check:trace` verifies](#4-traceability-directions-that-checktrace-verifies)
 - [5. CI job graph](#5-ci-job-graph)
@@ -28,7 +28,7 @@ Each command is run from the repository root, writes nothing outside its stated 
 
 Until T0-003, T0-004 and T0-022 exist, `python3 -I tools/trace_seed.py`, `python3 -I tools/check_docs.py` and `python3 -I tools/check_contracts.py` and `python3 -I tools/check_events.py` and `python3 -I tools/check_naming.py` stand in for the documentation half of these checks; `python3 -I tools/check_gates.py` keeps this document's commands in step with the gate catalogue.
 
-## 2. Shared harness (a test-support package whose name and location T0-010 fixes; each later task extends it)
+## 2. Shared harness (a test-support package whose name and location T0-027 fixes; each later task extends it)
 | Piece | Rule |
 |---|---|
 | PostgreSQL | Testcontainers starts one PostgreSQL per test run at the version pinned in `.squawk.toml`. Migrations run once into a template database; each test file clones the template. Tests never share a database across files and never use mocks for SQL. |

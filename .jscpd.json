@@ -1,0 +1,22 @@
+{
+  "threshold": 3,
+  "minLines": 5,
+  "minTokens": 50,
+  "format": ["typescript", "javascript", "tsx", "jsx"],
+  "ignore": [
+    "**/node_modules/**",
+    "**/generated/**",
+    "**/*.gen.ts",
+    "**/migrations/**",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/test/**",
+    "**/tests/**",
+    "**/fixtures/**"
+  ],
+  "ignorePattern": ["^\\s*import\\s.*$", "^\\s*export\\s+\\*\\s+from\\s.*$"],
+  "gitignore": true,
+  "reporters": ["console"],
+  "path": ["."],
+  "pattern": "{apps,packages,tools}/**/*.{ts,tsx,js,jsx,mjs}"
+}

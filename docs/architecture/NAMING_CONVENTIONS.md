@@ -60,7 +60,7 @@ The imported storefront keeps its file names when task T0-017 moves it into `app
 | Generated OpenAPI file | `tools/lint/spectral.naming.yaml` | CI contract job |
 | Redis key shape | a single `redisKey()` builder in `packages/` that asserts the pattern above; unit-tested | unit tests |
 
-The Biome, strict ESLint and Spectral rule sets were written from each tool's documentation and could not be run where this repository was prepared (no package installs). T0-010 runs them against fixtures that must fail (a PascalCase file name, `userID`, a snake_case property, a snake_case path) and passes only when each fixture is rejected; adjust the rule options there if a tool version differs.
+The Biome and strict ESLint rule sets are proven by `tests/scaffold/gates.test.mjs` (T0-010): a PascalCase file name, `userID` and a snake_case property each fail, and CI runs the test on every pull request. The Spectral rule set and its snake_case path fixture are proven the same way by the task that adds them (T0-022).
 
 ## Adding a new case
 Change ADR-0030 first, then this document, then the gate that enforces it, then the code. A case that no gate enforces does not count as a convention.

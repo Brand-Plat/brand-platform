@@ -18,9 +18,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The application jobs (install, typecheck, lint, unit and end-to-end tests, build, budgets, audit) arrive with
-  # the workspace in T0-010 and T0-012. Until then this workflow runs only what exists (quality-gates.yaml,
-  # ci_job), and tools/check_gates.py fails if a gate marked "exists" is not run here.
+  # This workflow runs only the gates that exist (quality-gates.yaml, ci_job); tools/check_gates.py fails if a gate
+  # marked "exists" is not run here. Unit and end-to-end tests, build, budgets and audit arrive with T0-012 and T0-027.
+  # Node and pnpm versions come from devEngines in the root package.json (ADR-0045).
   tools-gate:
     name: Repository tools and agent guard
     runs-on: ubuntu-latest
@@ -28,12 +28,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version-file: package.json
 
       - name: Hygiene, tsconfig, naming and skill-mirror checks
         run: |
@@ -54,6 +54,48 @@ jobs:
           tests/agent-skills/sync.test.mjs
           tests/tsconfig/check-tsconfig.test.mjs
 
+  workspace-gate:
+    name: Workspace format, lint, types and quality gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: pnpm
+
+      - name: Install the workspace
+        run: pnpm install --frozen-lockfile
+
+      - name: Format, lint and naming, then type-aware rules on the strict zone (G-007, G-008, G-010)
+        run: |
+          pnpm exec biome ci
+          pnpm lint:strict
+
+      - name: The combined lint command developers run (Biome, file names and the strict zone)
+        run: pnpm lint
+
+      - name: Type checking and tests (G-009)
+        run: |
+          pnpm typecheck
+          pnpm test
+
+      - name: Unused code and duplication (G-013, G-014)
+        run: |
+          pnpm knip
+          pnpm jscpd
+
+      - name: Every gate above fails on its fixture
+        run: node --test tests/scaffold/gates.test.mjs
+
   docs-gate:
     name: Documentation gate
     runs-on: ubuntu-latest
@@ -61,7 +103,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -124,7 +166,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Run database integrity tests
         env:
@@ -139,7 +181,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -185,7 +227,7 @@ jobs:
 
   gates:
     name: gates
-    needs: [tools-gate, docs-gate, sql-gate, pr-checks]
+    needs: [tools-gate, workspace-gate, docs-gate, sql-gate, pr-checks]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -6,7 +6,9 @@
 // The shared base packages/config-ts/base.json defines the required flag set. Every other tsconfig under apps/ and
 // packages/ must reach the base through its extends chain and must not weaken any required flag. The decorator
 // flags are allowed only below apps/server. Before the monorepo exists (no tsconfig under apps/ or packages/) the
-// check reports that and passes; once one exists the base is required.
+// check reports that and passes; once one exists the base is required. A package with TypeScript files needs a
+// package.json, a tsconfig.json and a typecheck script that runs tsc: `pnpm typecheck` (turbo) silently skips a
+// package without the script.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -119,6 +121,34 @@ function effective(root, rel, packages, seen = new Set()) {
   return { options, reachesBase, external, cycle: false };
 }
 
+function hasTypeScript(root, dir) {
+  let entries;
+  try { entries = readdirSync(path.join(root, dir), { withFileTypes: true }); } catch { return false; }
+  return entries.some((entry) => (entry.isDirectory()
+    ? !SKIP.has(entry.name) && !entry.name.startsWith('.') && hasTypeScript(root, path.posix.join(dir, entry.name))
+    : /\.tsx?$/.test(entry.name)));
+}
+
+function checkTypecheckScripts(root, problems) {
+  for (const top of ['apps', 'packages']) {
+    if (!existsSync(path.join(root, top))) continue;
+    for (const name of readdirSync(path.join(root, top))) {
+      const dir = `${top}/${name}`;
+      if (!hasTypeScript(root, dir)) continue;
+      const manifestFile = path.join(root, dir, 'package.json');
+      if (!existsSync(manifestFile)) {
+        problems.push({ file: dir, message: 'has TypeScript files but no package.json, so the workspace never type-checks it' });
+        continue;
+      }
+      if (!existsSync(path.join(root, dir, 'tsconfig.json'))) problems.push({ file: dir, message: 'has TypeScript files but no tsconfig.json' });
+      const script = JSON.parse(readFileSync(manifestFile, 'utf8')).scripts?.typecheck ?? '';
+      if (!script.split('&&').some((part) => /^tsc(\s|$)/.test(part.trim()))) {
+        problems.push({ file: `${dir}/package.json`, message: 'has TypeScript files but no typecheck script that runs tsc, so pnpm typecheck skips it' });
+      }
+    }
+  }
+}
+
 export function check(root) {
   const problems = [];
   const files = [];
@@ -150,6 +180,7 @@ export function check(root) {
       if (result.options[flag] && !rel.startsWith('apps/server/')) problems.push({ file: rel, message: `${flag} is allowed only in apps/server` });
     }
   }
+  checkTypecheckScripts(root, problems);
   return { problems };
 }
 

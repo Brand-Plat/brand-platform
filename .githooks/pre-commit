@@ -1,12 +1,12 @@
 #!/bin/sh
-# pre-commit hook: hygiene, secrets, then Biome once the monorepo scaffold exists.
+# pre-commit hook: hygiene, secrets, then Biome on staged files.
 # A missing tool is an error, never a silent skip (docs/process/ENGINEERING_WORKFLOW.md section 8).
 set -eu
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 fail() { echo "pre-commit: $1" >&2; exit 1; }
 
-command -v node >/dev/null 2>&1 || fail "node is not installed (versions are pinned in .mise.toml)"
+command -v node >/dev/null 2>&1 || fail "node is not installed (the version is pinned in package.json devEngines)"
 node tools/check-hygiene.mjs --staged || fail "hygiene check failed"
 node tools/sync-agent-skills.mjs --check || fail "agent skill mirror is out of date (run node tools/sync-agent-skills.mjs)"
 # The test-quality gate (G-058) needs the TypeScript compiler, which T0-010 installs. Until then it is planned,
@@ -17,11 +17,11 @@ else
   echo "pre-commit: TypeScript not installed yet (T0-010); the test-quality gate is not run" >&2
 fi
 
-command -v gitleaks >/dev/null 2>&1 || fail "gitleaks is not installed (T0-025 adds it to .mise.toml; install it, do not skip the hook)"
+command -v gitleaks >/dev/null 2>&1 || fail "gitleaks is not installed (T0-025 pins it; install it, do not skip the hook)"
 gitleaks git --pre-commit --staged --redact --no-banner || fail "gitleaks found a possible secret"
 
 if [ -f biome.json ] || [ -f biome.jsonc ]; then
-  command -v pnpm >/dev/null 2>&1 || fail "pnpm is not installed (versions are pinned in .mise.toml)"
+  command -v pnpm >/dev/null 2>&1 || fail "pnpm is not installed (install pnpm 12; it switches to the version pinned in package.json devEngines)"
   pnpm exec biome check --staged --no-errors-on-unmatched || fail "biome check failed"
 else
   echo "pre-commit: biome.json not present yet (T0-010); format and lint are not checked" >&2

@@ -54,7 +54,7 @@ tasks:
   kind: task
   stage: '0'
   title: Monorepo scaffold
-  status: planned
+  status: done
   depends: []
   description: 'Monorepo scaffold: pnpm, Turborepo, tsconfig strict, Biome format and lint with git hooks (ADR-0031); choose the current Node.js LTS line and pnpm major (decision A5), record them in a new ADR, Proposed for the founder, and pin them in one version file that the README, TECH_STACK.md and CI all read (the repository now has `.mise.toml` while the docs name `.tool-versions`; settle on one; if it is not `.tool-versions`, the new ADR supersedes ADR-0003 on where versions are pinned); naming rules from ADR-0030 in Biome (`tools/lint/biome.naming.json`) plus `node tools/lint-names.mjs`; strict ESLint zone from `tools/lint/eslint.strict.mjs` with its globs fixed'
   acceptance: '`pnpm install && pnpm typecheck && pnpm lint` succeed on empty packages; fixtures with a PascalCase file name, a `userID` identifier and a snake_case property each fail lint; fixtures with a floating promise, a misused promise and an `any` cast inside the strict zone fail ESLint; the same code outside the zone is not linted by ESLint; CI reads the Node and pnpm versions from the version file, and the version ADR is Proposed'
@@ -149,8 +149,8 @@ tasks:
   - T0-010
   - T0-012
   - T0-027
-  description: 'Import the new storefront, built outside this repository, into `apps/storefront` in three ordered pull requests, each squash-merged and each with its own green checks, none mixed with feature work: (1) copy it in with no content change, after it passes the public-repository content check (no third-party images or brand names, no secrets, no personal data, licences checked), build green; (2) move its formatting and linting to Biome (ADR-0031) and apply formatting only; (3) rename files and folders to the naming conventions with `git mv` and an import-rewriting codemod, component names unchanged. A follow-up pull request lists the squash commits of (2) and (3) in `.git-blame-ignore-revs`'
-  acceptance: Typecheck, lint, tests and the storefront build pass after each pull request; `node tools/lint-names.mjs` passes on `apps/storefront`; no formatter or linter other than Biome remains; the content check is recorded in docs/testing/VERIFICATION_LOG.md; the squash commits of the formatting and renaming pull requests are listed in `.git-blame-ignore-revs` by a follow-up pull request
+  description: 'Import the new storefront, built outside this repository, into `apps/storefront` in three ordered pull requests, each squash-merged and each with its own green checks, none mixed with feature work: (1) copy it in with no content change, after it passes the public-repository content check (no third-party images or brand names, no secrets, no personal data, licences checked), build green; (2) move its formatting and linting to Biome (ADR-0031), check that Biome''s React, accessibility and Next.js rule groups cover the hook and accessibility rules its previous linter enforced and enable any that are missing, and apply formatting only; (3) rename files and folders to the naming conventions with `git mv` and an import-rewriting codemod, component names unchanged. A follow-up pull request lists the squash commits of (2) and (3) in `.git-blame-ignore-revs`'
+  acceptance: Typecheck, lint, tests and the storefront build pass after each pull request; `node tools/lint-names.mjs` passes on `apps/storefront`; no formatter or linter other than Biome remains, and every hook and accessibility rule the previous linter enforced has a Biome rule turned on; the content check is recorded in docs/testing/VERIFICATION_LOG.md; the squash commits of the formatting and renaming pull requests are listed in `.git-blame-ignore-revs` by a follow-up pull request
   verification: '`pnpm typecheck && pnpm lint && pnpm test && pnpm --filter storefront build` exit 0 on each of the three pull requests'
   requirements:
   - docs/architecture/NAMING_CONVENTIONS.md
@@ -1032,6 +1032,18 @@ tasks:
   - 'docs/architecture/ROLE_PERMISSION_MATRIX.md'
   - 'docs/architecture/IDENTITY_AND_SESSIONS.md'
   verification: '`pnpm test -- staff-cli` passes the success and permission-denied case of every listed action'
+- id: T0-093
+  kind: task
+  stage: '0'
+  title: Bring the repository tooling under Biome
+  status: planned
+  depends:
+  - T0-010
+  description: 'T0-010 limits Biome to `apps/`, `packages/` and the root configuration files, because the existing tooling (`tools/`, `tests/` and the agent hook and settings files) was not written to Biome''s rules: at T0-010 Biome reported 402 findings there (305 formatting, 61 naming, 20 cognitive complexity, 16 other). Reformat in one mechanical commit, then fix the naming and complexity findings in separate commits, then widen `files.includes` in `biome.json` to the whole repository as ADR-0031 decision 1 requires. The agent guard and git hooks keep their tests green at every commit.'
+  acceptance: '`pnpm exec biome ci` over the whole repository passes with no exclusion except generated and vendored files; every tooling test passes; no behaviour of a tool changes'
+  requirements:
+  - docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
+  verification: '`pnpm exec biome ci` and the tools-gate and docs-gate test suites pass in CI'
 - id: T0-050
   kind: task
   stage: '0'
@@ -1082,6 +1094,7 @@ tasks:
   - T0-087
   - T0-088
   - T0-092
+  - T0-093
   acceptance: 'Every Stage 0 exit gate in docs/STAGES.md has a dated result in docs/testing/VERIFICATION_LOG.md; every staff step of the slice runs through the staff command-line tool (T0-092), and the storefront matches its baseline (T0-002); `pnpm check:trace` reports no orphan requirement, test or task; the founder approves the move to Stage A'
   requirements:
   - docs/STAGES.md#stage-definitions

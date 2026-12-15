@@ -1,0 +1,36 @@
+{
+  "name": "brand-platform",
+  "private": true,
+  "type": "module",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "26.15.0",
+      "onFail": "download"
+    },
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.29.0",
+      "onFail": "download"
+    }
+  },
+  "scripts": {
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "biome ci && node tools/lint-names.mjs && pnpm lint:strict",
+    "lint:strict": "eslint --max-warnings 0",
+    "format": "biome format --write",
+    "knip": "knip",
+    "jscpd": "jscpd && jscpd --config .jscpd.strict.json"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "26.6.12",
+    "eslint": "10.17.0",
+    "jscpd": "5.4.3",
+    "knip": "6.55.0",
+    "turbo": "2.11.14",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
+  }
+}
