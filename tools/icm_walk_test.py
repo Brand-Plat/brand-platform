@@ -153,6 +153,21 @@ def run_walk_test(
     return errors, warnings, bundle_tokens
 
 
+def route_tokens(root: pathlib.Path) -> dict[str, int]:
+    """The whole read for implementing one module, as an agent walks it: COMPANY.md, the module-implementation
+    task bundle, the module's own AGENTS/SPEC/TESTS and its module-type bundle, each file counted once.
+    Reported, not budgeted: the budget applies to each reading phase (see the manifest)."""
+    manifest = yaml.safe_load((root / MANIFEST_PATH).read_text(encoding="utf-8")) or {}
+    task = (manifest.get("task_types") or {}).get("module-implementation") or {}
+    out = {}
+    for spec in (manifest.get("module_types") or {}).values():
+        for mod in (spec or {}).get("modules") or []:
+            docs = ["docs/product/COMPANY.md", *(task.get("minimal_documents") or []),
+                    *(task.get("module_bundle_template") or []), *(spec.get("minimal_documents") or [])]
+            out[mod] = _measure_bundle(root, [d.replace("<module>", mod) for d in docs])[0]
+    return out
+
+
 def check_gate_dir(gate_dir: pathlib.Path) -> tuple[bool, str]:
     """Validate <gate_dir>/check.md per ICM invariant #6 (first line 'pass' or 'fail: <why>')."""
     gate_file = gate_dir / "check.md"
@@ -230,6 +245,11 @@ def main(argv: list[str] | None = None) -> int:
     for k, tok in sorted(bundles.items()):
         flag = " [OVER BUDGET]" if tok > args.max_tokens else ""
         print(f"  - {k}: ~{tok} tokens{flag}")
+    routes = route_tokens(args.root.resolve())
+    if routes:
+        top = sorted(routes.items(), key=lambda kv: -kv[1])[:5]
+        print("Whole module-implementation route, largest five (reported, not budgeted): "
+              + ", ".join(f"{m} ~{t}" for m, t in top))
     for w in warnings:
         print(f"WARN: {w}")
     for e in errors:

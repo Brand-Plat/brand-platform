@@ -98,6 +98,33 @@ class Readiness(unittest.TestCase):
         t = load.load(tmp)[0]
         self.assertEqual((t["owner"], t["approver"]), ("builder agent", "someone"))
 
+    def test_a_verification_command_needs_the_task_that_creates_it(self):
+        scaffold, stack = self.ready("T0-010", requirements=["X"]), self.ready("T0-027", requirements=["X"])
+        stack["depends"] = ["T0-010"]
+        uses = self.ready("T0-041", requirements=["INV-001"], verification="`pnpm test -- inventory` passes")
+        self.assertEqual(check.readiness([scaffold, stack, uses], "0"),
+                         ["T0-041: its verification needs the pnpm workspace, so it must depend on T0-010",
+                          "T0-041: its verification needs the test stack, so it must depend on T0-027"])
+        uses["depends"] = ["T0-027"]  # the scaffold comes through the test stack
+        self.assertEqual(check.readiness([scaffold, stack, uses], "0"), [])
+
+    def test_screens_belong_to_the_stage_the_register_gives_them(self):
+        register = {"BO-001": ["0"], "BO-002": ["0", "A"], "BO-003": ["B"]}
+        a = self.ready("TA-001", requirements=["BO-001..003"])
+        a["stage"] = "A"
+        errs = check.screen_errors([a], "0", register)
+        self.assertIn("TA-001: BO-001 is tagged 0, not stage A", errs)
+        self.assertIn("TA-001: BO-003 is tagged B, not stage A", errs)
+        self.assertNotIn("TA-001: BO-002 is tagged 0 / A, not stage A", errs)
+        self.assertIn("BO-001: first tagged for stage 0, but no stage 0 task lists it in its requirements", errs)
+        zero = self.ready("T0-081", requirements=["BO-001", "BO-002"])
+        self.assertEqual(check.screen_errors([zero], "0", register), [])
+
+    def test_the_real_register_parses(self):
+        register = check.screens(ROOT)
+        self.assertEqual(register["BO-006"], ["0", "B"])
+        self.assertEqual(len(register), 50)
+
     def test_a_task_over_six_requirements_needs_a_split_or_a_size_note(self):
         big = self.ready("T0-001", requirements=["PAY-001..007"])
         self.assertEqual(check.readiness([big], "0"), ["T0-001: 7 requirements is over 6; split it or record a size_note"])

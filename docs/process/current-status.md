@@ -3,8 +3,8 @@
 # Current status
 
 - **Stage:** 0 (see [STAGES.md](../STAGES.md)).
-- **Stage tasks by status:** planned 79, done 1, retired 8.
+- **Stage tasks by status:** planned 85, done 1, retired 8.
 - **In progress:** none.
-- **Next ready task:** T0-070 Make the server-stack spike decide, and fix the storefront and runtime rules.
+- **Next ready task:** T0-010 Monorepo scaffold.
 
 Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md). Compliance gates: [COMPLIANCE_REGISTER.md](../ethiopia/COMPLIANCE_REGISTER.md).

@@ -674,7 +674,7 @@ gates:
     proof: tools/test_check_adr_immutable.py (a changed Decision fails; a header-only change and a Proposed ADR pass; a deleted accepted ADR fails; an edited or deleted historical record fails and an appended entry passes)
     source: docs/guides/updating-an-adr.md
   - id: G-064
-    gate: Backlog - docs/product/tasks.yaml matches its schema, ids are unique, dependencies exist and form no cycle, no task is done while a dependency is not, and the generated task index and current status are fresh
+    gate: Backlog - docs/product/tasks.yaml matches its schema, ids are unique, dependencies exist and form no cycle, no task is done while a dependency is not, every open task of the current stage meets the Definition of Ready (owner, approver, acceptance, runnable verification, requirements, a dependency on the task that creates its verification command, back-office screens owned by their register stage), and the generated task index and current status are fresh
     tool: tools/tasks/check.py
     command: python3 -I tools/tasks/check.py
     when: [pr]
@@ -682,7 +682,7 @@ gates:
     owner: T0-012
     status: exists
     ci_job: docs-gate
-    proof: tools/tasks/test_tasks.py (one failing case per rule; stale index reported; the selector's tie-break)
+    proof: tools/tasks/test_tasks.py (one failing case per rule, including readiness, the harness dependency and screen ownership; stale index reported; the selector's tie-break)
     source: docs/product/tasks.yaml
   - id: G-065
     gate: Money, authentication and security pull requests - the tests and spec merge before the code that they check, and a different provider reviews the change than the one that built it
