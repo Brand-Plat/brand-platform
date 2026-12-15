@@ -24,10 +24,10 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-017 | task | Import the new storefront into `apps/storefront` in three ordered pull requests, none mixed with feature work | planned | T0-010, T0-012, T0-027 | docs/architecture/NAMING_CONVENTIONS.md |
 | T0-018 | task | Engineering workflow tooling | planned | T0-010 | — |
 | T0-019 | task | Supply-chain checks in CI (ADR-0037) | planned | T0-010, T0-012, T0-068, T0-073, T0-027 | — |
-| T0-020 | task | `packages/domain-et` | planned | T0-010, T0-027, T0-064 | — |
+| T0-020 | task | `packages/domain-et` | planned | T0-010, T0-027, T0-090 | — |
 | T0-021 | task | `packages/errors` | planned | T0-010, T0-027 | — |
 | T0-022 | task | `packages/contracts` | planned | S-001, T0-010, T0-027 | — |
-| T0-023 | task | `packages/db` | planned | S-005, T0-064, T0-065, T0-010 | — |
+| T0-023 | task | `packages/db` | planned | S-005, T0-065, T0-010, T0-064 | — |
 | T0-024 | task | `packages/telemetry` | planned | T0-010, T0-027 | docs/architecture/OBSERVABILITY.md#logging-rules, docs/security/SECURITY_COMPLIANCE.md#6-logging-analytics-error-reports |
 | T0-025 | task | Security-testing pipeline (ADR-0038) | planned | T0-012, T0-068, T0-073, T0-027 | — |
 | T0-026 | task | Gate catalogue in CI: run `python3 -I tools/check_gates.py` as a pull-request gate | planned | — | — |
@@ -45,14 +45,14 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-038 | task | Per-response CSP nonce for the storefront | planned | T0-025, T0-001, T0-027 | docs/security/SECURITY_TESTING.md#5-security-headers-and-content-security-policy |
 | T0-039 | task | Move saved boards from the device to the server (archived prototype ADR 0045, earlier repository) | retired | T0-034 | — |
 | T0-040 | task | Catalogue minimal | planned | T0-030, T0-023, T0-031, T0-027 | CAT-001, CAT-003, CAT-004, CAT-013, CAT-014 |
-| T0-041 | task | Inventory ledger and reservation with TTL; conditional update | planned | T0-033, T0-064, T0-027 | INV-001..004 |
-| T0-042 | task | Cart and checkout transaction with idempotency | planned | T0-080, T0-041, T0-032, T0-034, T0-064, T0-065, T0-069, T0-079, T0-027, T0-086 | CHK-001..005 |
-| T0-043 | task | Payments | planned | S-003, T0-042, T0-064, T0-078, T0-027, T0-086 | PAY-001..006, PAY-008 |
-| T0-044 | task | Orders state machine with derived status | planned | T0-043, T0-064, T0-027, T0-086 | ORD-001..005 |
-| T0-045 | task | Ledger | planned | T0-020, T0-044, T0-064, T0-066, T0-027 | LED-001..005 |
-| T0-046 | task | Fiscal stub with gap-free numbering and credit note | planned | T0-045, T0-064, T0-066, T0-067, T0-027 | FIS-001..005 |
+| T0-041 | task | Inventory ledger and reservation with TTL; conditional update | planned | T0-033, T0-027, T0-064 | INV-001..004 |
+| T0-042 | task | Cart and checkout transaction with idempotency | planned | T0-080, T0-041, T0-032, T0-034, T0-065, T0-069, T0-079, T0-027, T0-086, T0-064 | CHK-001..005 |
+| T0-043 | task | Payments | planned | S-003, T0-042, T0-078, T0-027, T0-086, T0-064, T0-089 | PAY-001..006, PAY-008 |
+| T0-044 | task | Orders state machine with derived status | planned | T0-043, T0-027, T0-086, T0-064 | ORD-001..005 |
+| T0-045 | task | Ledger | planned | T0-020, T0-044, T0-066, T0-027, T0-090 | LED-001..005 |
+| T0-046 | task | Fiscal stub with gap-free numbering and credit note | planned | T0-045, T0-066, T0-067, T0-027, T0-090 | FIS-001..005 |
 | T0-047 | task | Delivery adapter stub and delivery code | planned | T0-044, T0-027 | DEL-001..002 |
-| T0-048 | task | Refund path with approval and ledger reversal and credit note | planned | T0-045, T0-046, T0-035, T0-064, T0-072, T0-027 | PAY-007, LED-003 (refund posting), FIS-004 (credit note) |
+| T0-048 | task | Refund path with approval and ledger reversal and credit note | planned | T0-045, T0-046, T0-035, T0-072, T0-027, T0-089, T0-090 | PAY-007, LED-003 (refund posting), FIS-004 (credit note) |
 | T0-049 | task | Wire storefront screens of this slice to the real API; fill missing states | planned | T0-001, T0-069, T0-027, T0-080, T0-042, T0-043 | docs/STAGES.md#stage-definitions, CAT-002, CAT-015, CHK-001..004 |
 | T0-050 | task | End-to-end test, failure-injection run, restore drill, deploy and rollback proven | planned | T0-080, T0-041, T0-042, T0-043, T0-044, T0-045, T0-046, T0-047, T0-048, T0-049, T0-012, T0-014, T0-027, T0-029, T0-034, T0-019, T0-025, T0-068, T0-069, T0-075, T0-077, T0-079, T0-002, T0-003, T0-004, T0-036, T0-051, T0-081, T0-082, T0-083, T0-084, S-004, S-007, S-009, T0-016, T0-018, T0-026, T0-038, T0-056, T0-058, T0-060, T0-061, T0-074, T0-076, T0-085, T0-087, T0-088 | docs/STAGES.md#stage-definitions, docs/architecture/CONSISTENCY_AND_SAGAS.md#10-failure-matrix-to-test-s-003-s-006-t0-050, docs/architecture/RELIABILITY_AND_DR.md#drills |
 | T0-051 | task | Threat-model review and ASVS checklist (ADR-0038) | planned | T0-025 | — |
@@ -68,7 +68,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-061 | task | Stop a hand-raised test-quality baseline | planned | T0-027 | docs/testing/test-quality-rules.md#the-ratchet |
 | T0-062 | task | The command guard refuses read-only git configuration reads | done | — | — |
 | T0-063 | task | Bring gate `G-040` up to date | retired | T0-012, T0-027 | — |
-| T0-064 | task | Make the checkout, payment, order, ledger and refund specs implementable | planned | T0-066 | docs/architecture/PAYMENTS_AND_LEDGER.md, docs/architecture/CONSISTENCY_AND_SAGAS.md, docs/architecture/STATE_MACHINES.md, docs/architecture/sql/stage0_integrity.sql |
+| T0-064 | task | Make the reservation, checkout and order specs implementable | planned | — | docs/architecture/CONSISTENCY_AND_SAGAS.md, docs/architecture/STATE_MACHINES.md, docs/architecture/DATA_SCHEMA.md, docs/architecture/sql/stage0_integrity.sql |
 | T0-065 | task | Keep checkout independent of the key manager and design erasure end to end | planned | — | docs/adr/0011-secrets-and-key-custody-in-openbao-onshore.md, docs/adr/0041-checkout-transaction-coordinator-and-caller-owned-transaction.md, docs/security/PRIVACY_AND_RETENTION.md, docs/architecture/IDENTITY_AND_SESSIONS.md |
 | T0-066 | task | Accountant brief and provisional finance rules | planned | — | docs/architecture/PAYMENTS_AND_LEDGER.md, docs/ethiopia/TAX_VAT.md, docs/ethiopia/LEDGER_ET.md |
 | T0-067 | task | Bring the Ethiopian legal baseline up to date with the primary texts | planned | — | docs/ethiopia/COMPLIANCE_REGISTER.md, docs/ethiopia/E_INVOICING.md, docs/ethiopia/CONSUMER_PROTECTION_ET.md, docs/ethiopia/DATA_PROTECTION_ET.md |
@@ -93,6 +93,8 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-086 | task | Order and payment-intent creation facades that join the checkout transaction | planned | T0-023, T0-027, T0-030, T0-064 | CHK-005, docs/architecture/CONSISTENCY_AND_SAGAS.md |
 | T0-087 | task | Check the managed-database and object-lock claims against the hosting quotes | planned | T0-068, X-008 | docs/adr/0007-managed-vs-self-managed-postgresql-decided-by-a-telecloud-te.md |
 | T0-088 | task | Adapt the storefront image ADR to the imported storefront | planned | T0-001 | docs/adr/0044-storefront-images-self-hosted-through-next-image-no-offshore-image-service.md |
+| T0-089 | task | Make the payment, webhook and refund specs implementable | planned | — | docs/architecture/PAYMENTS_AND_LEDGER.md, docs/modules/payments/SPEC.md, docs/architecture/sql/stage0_integrity.sql |
+| T0-090 | task | Make the ledger, allocation and fiscal specs implementable | planned | T0-066, T0-067 | docs/architecture/PAYMENTS_AND_LEDGER.md, docs/ethiopia/MONEY_AND_ROUNDING.md, docs/adr/0042-fiscal-immutable-corrections-and-credit-note-states.md, docs/architecture/sql/stage0_integrity.sql |
 | S-001 | spike | NestJS + Fastify + nestjs-zod v5 + Zod v4 → OpenAPI 3.1 → client | planned | T0-070 | — |
 | S-002 | spike | Telecloud | planned | — | — |
 | S-003 | spike | Chapa sandbox | planned | — | — |
