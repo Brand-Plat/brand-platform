@@ -112,13 +112,33 @@ class Readiness(unittest.TestCase):
         scaffold, stack = self.ready("T0-010", requirements=["X"]), self.ready("T0-027", requirements=["X"])
         stack["depends"] = ["T0-010"]
         for v in ("`pnpm install && pnpm test` passes", "`pnpm -r test` passes", "`pnpm --filter web test` passes",
-                  "`pnpm vitest run` passes", "`pnpm exec vitest` passes"):
+                  "`pnpm vitest run` passes", "`pnpm exec vitest` passes", "`pnpm run test` passes",
+                  "`pnpm turbo run test` passes", "`pnpm --filter web run test` passes", "`pnpm run -r test` passes",
+                  "`pnpm exec turbo run test` passes"):
             uses = {**self.ready("T0-041", requirements=["INV-001"], verification=v), "depends": ["T0-010"]}
             self.assertEqual(check.readiness([scaffold, stack, uses], "0"),
                              ["T0-041: its verification needs the test stack, so it must depend on T0-027"], v)
         uses = {**self.ready("T0-041", requirements=["INV-001"], verification="`pnpm testing-library-check` passes"),
                 "depends": ["T0-010"]}
         self.assertEqual(check.readiness([scaffold, stack, uses], "0"), [])
+
+    def test_a_requirement_is_an_id_or_an_existing_path(self):
+        import tempfile
+        tmp = pathlib.Path(tempfile.mkdtemp())
+        (tmp / "docs").mkdir()
+        (tmp / "docs/schema.sql").write_text("select 1;\n", encoding="utf-8")
+        rows = [{**task("T0-001"), "requirements": ["INV-001", "LED-003 (refund posting)", "CAT-001..004", "docs/schema.sql"]}]
+        self.assertEqual(load.doc_ref_errors(tmp, rows), [])
+        rows = [{**task("T0-001"), "requirements": ["'docs/schema.sql'", "docs/gone.sql"]}]
+        self.assertEqual(load.doc_ref_errors(tmp, rows), [
+            "T0-001: requirement \"'docs/schema.sql'\" is neither a requirement ID nor a path under docs/",
+            "T0-001: requirement docs/gone.sql: no such file"])
+
+    def test_a_merge_note_lists_exactly_the_waiting_tasks(self):
+        doc = {**task("T0-064"), "depends_note": "Documentation task: it must merge before T0-041, which depends on it."}
+        self.assertEqual(check.note_errors([doc, task("T0-041", ["T0-064"])]), [])
+        self.assertEqual(check.note_errors([doc, task("T0-041", ["T0-064"]), task("T0-042", ["T0-064"])]),
+                         ["T0-064: depends_note lists the tasks that wait for it, but they are T0-041, T0-042"])
 
     def test_a_stage_has_one_exit_task(self):
         a, b, c = self.ready("T0-001"), self.ready("T0-002"), self.ready("T0-050")

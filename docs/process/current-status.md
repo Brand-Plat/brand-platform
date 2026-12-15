@@ -3,7 +3,7 @@
 # Current status
 
 - **Stage:** 0 (see [STAGES.md](../STAGES.md)).
-- **Stage tasks by status:** planned 87, done 1, retired 8.
+- **Stage tasks by status:** planned 90, done 1, retired 8.
 - **In progress:** none.
 - **Next ready task:** T0-010 Monorepo scaffold.
 

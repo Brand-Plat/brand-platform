@@ -503,7 +503,7 @@ tasks:
   depends:
   - T0-010
   - T0-027
-  - T0-064
+  - T0-091
   depends_note: Only the final rounding rule needs X-010 (accountant); until then the Q-004 default (half-up) applies.
   description: '`packages/domain-et`: santim money (add, subtract, allocate, VAT decomposition with the agreed rounding rule), `+251` phone normalisation, Ethiopia bounds, Ethiopian calendar helpers, East Africa Time conversion, explicit-slot helpers. Until the accountant answers (T0-076), VAT decomposition uses the documented provisional rule (half-up, MONEY_AND_ROUNDING.md)'
   acceptance: Known-answer vectors pass; property tests for allocation and decomposition; browser-safe
@@ -554,9 +554,9 @@ tasks:
   status: planned
   depends:
   - S-005
-  - T0-064
   - T0-065
   - T0-010
+  - T0-064
   description: '`packages/db`: dbmate setup, Squawk config, `tools/lint-migrations`, `tools/check-migrations`, migration ledger, kysely-codegen with `--camel-case` and a Kysely instance using `CamelCasePlugin({ maintainNestedObjectKeys: true })`; `lint-migrations` also enforces snake_case identifiers; base schemas (`market`, `idempotency_keys`, `outbox`, `inbox`, `audit_log`, `feature_flags`, `config_values`)'
   acceptance: Bad migrations fixtures fail; types regenerate
   verification: '`pnpm db:lint && pnpm db:migrate && pnpm db:codegen` exit 0, and the bad-migration fixtures fail `pnpm db:lint`'
@@ -745,8 +745,8 @@ tasks:
   status: planned
   depends:
   - T0-033
-  - T0-064
   - T0-027
+  - T0-064
   description: Inventory ledger and reservation with TTL; conditional update; sweeper
   ui_status: not started
   acceptance: Concurrent last-unit test never oversells
@@ -779,12 +779,12 @@ tasks:
   - T0-041
   - T0-032
   - T0-034
-  - T0-064
   - T0-065
   - T0-069
   - T0-079
   - T0-027
   - T0-086
+  - T0-064
   description: Cart and checkout transaction with idempotency; price recheck
   ui_status: not started
   acceptance: Duplicate submit yields one order
@@ -799,10 +799,11 @@ tasks:
   depends:
   - S-003
   - T0-042
-  - T0-064
   - T0-078
   - T0-027
   - T0-086
+  - T0-064
+  - T0-089
   description: 'Payments: `PaymentProvider` interface; Chapa sandbox adapter; verify twice; `unknown` state'
   ui_status: not started
   acceptance: Late, duplicate, out-of-order webhooks handled
@@ -818,9 +819,9 @@ tasks:
   status: planned
   depends:
   - T0-043
-  - T0-064
   - T0-027
   - T0-086
+  - T0-064
   ui_status: not started
   acceptance: Illegal transitions rejected
   requirements:
@@ -834,9 +835,9 @@ tasks:
   depends:
   - T0-020
   - T0-044
-  - T0-064
   - T0-066
   - T0-027
+  - T0-090
   description: 'Ledger: accounts, posting rules (payment captured, delivered, refund), invariant jobs'
   acceptance: Property tests on balance and idempotent posting
   requirements:
@@ -849,10 +850,10 @@ tasks:
   status: planned
   depends:
   - T0-045
-  - T0-064
   - T0-066
   - T0-067
   - T0-027
+  - T0-090
   acceptance: Concurrency numbering test
   requirements:
   - FIS-001..005
@@ -879,9 +880,10 @@ tasks:
   - T0-045
   - T0-046
   - T0-035
-  - T0-064
   - T0-072
   - T0-027
+  - T0-089
+  - T0-090
   ui_status: not started
   acceptance: Refund never exceeds captured
   requirements:
@@ -2295,19 +2297,64 @@ tasks:
 - id: T0-064
   kind: task
   stage: '0'
-  title: Make the checkout, payment, order, ledger and refund specs implementable
+  title: Make the reservation, checkout and order specs implementable
   status: planned
   depends: []
-  depends_note: 'Documentation task: it must merge before T0-023, T0-041, T0-042, T0-043, T0-044, T0-045, T0-046, T0-048, which depend on it.'
-  description: 'Documentation only, before any Stage 0 money code. Close the gaps that stop the slice being built as written: (1) ledger events carry the amounts every posting rule needs, and every posting rule names the event that triggers it; (2) a late payment success after expiry has legal state-machine transitions and an index consistent with them; (3) stock is reserved at order placement, and the payment deadline is a config key; (4) a replayed `placeOrder` returns the stored response after provider initiation, or a redirect that can be fetched again; (5) refunds have an UNKNOWN state with reconciliation, and the database cap counts every non-terminal and unknown refund status, with a per-line limit; (6) fiscal drafts are unnumbered (ADR-0042), with grants and the refund-to-credit-note path; (7) webhook dedupe uses a raw-body hash plus the provider reference, the body is stored as received, and a webhook that arrives before its attempt row is handled; (8) the transaction isolation
-    level of every money write is stated, with a counter column where an aggregate trigger would be unsafe; (9) one allocation path; (10) the money type mapping between bigint, JSON and TypeScript; (11) the PII fields sent to and received from the payment provider; (12) partial fulfilment, return and cancel rules; (13) the period lock, credit-note bound and gap-free numbering are enforced in the database, not only in the application; (14) the Chapa API version is pinned in the adapter contract.'
-  acceptance: Each of the 14 points is answered in the cited documents or the DDL, with a test title in the owning module TESTS.md; two-session SQL tests cover the refund cap and numbering under concurrency; the founder approves
-  verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+  depends_note: 'Documentation task: it must merge before T0-023, T0-041, T0-042, T0-043, T0-044, T0-086, which depend on it.'
+  description: 'Documentation only, before the reservation, checkout and order code. (1) Stock is reserved at order placement by moving quantity from free to reserved atomically on the exact size and location row, respecting safety stock, with one stable lock order, and the payment deadline is a config key; (2) a late payment success after expiry has legal order and line transitions and an index consistent with them: the spec separates recording funds received from deciding which payment fulfils the order, and defines what happens to a duplicate capture, without simply dropping the uniqueness the index gives; (3) a replayed `placeOrder` returns the stored response after provider initiation, or a redirect that can be fetched again: durable initiation and result states, the deduplication scope, recovery after an ambiguous provider outcome, and one idempotency-retention table per operation (checkout, payments, refunds); (4) the transaction isolation level of every money write is stated, with a counter column where an aggregate trigger would be unsafe; (5) the money type mapping between bigint, JSON and TypeScript, with safe integer bounds; (6) partial fulfilment and cancel rules for orders and lines; (7) stock locations carry the market column the conventions require, or the conventions say why not'
+  acceptance: Each point is answered in the cited documents or the DDL, with a test title in the owning module TESTS.md. SQL tests on the documented DDL show that two sequential reservations of the last unit leave one refused, that two concurrent ones do the same, that reservations at two locations stay on their own rows, and that an expired reservation returns its quantity. Test titles exist for a crash just before and just after provider initiation and for a replay on the second day. The founder approves every changed state machine
+  verification: '`bash tests/sql/run.sh`, `python3 -I tools/check_docs.py` and `python3 -I tools/tasks/check.py` exit 0, with the new SQL cases in the suite; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - 'docs/architecture/CONSISTENCY_AND_SAGAS.md'
+  - 'docs/architecture/STATE_MACHINES.md'
+  - 'docs/architecture/DATA_SCHEMA.md'
+  - 'docs/architecture/sql/stage0_integrity.sql'
+- id: T0-089
+  kind: task
+  stage: '0'
+  title: Make the payment, webhook and refund specs implementable
+  status: planned
+  depends: []
+  description: 'Documentation only, before the payment and refund code. (1) Refunds have an UNKNOWN state with reconciliation, and the database cap counts every refund from which money can still leave: at least every non-terminal status, including UNKNOWN, MANUAL_REQUIRED and any status from which a manual retry can still succeed, such as FAILED; the spec lists which statuses release capacity and why, and sets per-line and per-tender limits; (2) the spec says how a refund''s payment reference is protected after creation, either fixed or revalidated on every change of it or of a status; (3) webhook dedupe keys are chosen against the verified provider contract, including events without an id, reserialised bodies, deliveries that arrive before their attempt row and when to acknowledge; the raw body is used only transiently to verify the signature, and only a digest and the approved fields are stored (no raw payload with personal data); (4) the PII fields sent to and received from the payment provider; (5) the Chapa API version is pinned in the adapter contract; (6) the refund approval matrix (amount boundary, mode, reason, manual fallback, one-person operation) is one rule the founder decides, and any exception to maker-checker is removed unless the founder approves and specifies it'
+  acceptance: 'Each point is answered in the cited documents or the DDL, with a test title in the owning module TESTS.md. SQL tests on the documented DDL show that changing an approved refund''s payment reference cannot raise the refunded total past the cap, that a failed refund keeps its capacity until it can no longer succeed, and that two sessions cannot both pass the cap. Test titles exist for the approval matrix at, just below and just above the threshold. The founder approves the approval matrix and every changed state machine'
   requirements:
   - docs/architecture/PAYMENTS_AND_LEDGER.md
-  - docs/architecture/CONSISTENCY_AND_SAGAS.md
-  - docs/architecture/STATE_MACHINES.md
+  - docs/modules/payments/SPEC.md
   - docs/architecture/sql/stage0_integrity.sql
+  - 'docs/architecture/DATA_SCHEMA.md'
+  verification: '`bash tests/sql/run.sh`, `python3 -I tools/check_docs.py` and `python3 -I tools/tasks/check.py` exit 0, with the new SQL cases in the suite; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+  depends_note: 'Documentation task: it must merge before T0-043, T0-048, which depend on it.'
+- id: T0-090
+  kind: task
+  stage: '0'
+  title: Make the ledger and fiscal specs implementable
+  status: planned
+  depends:
+  - T0-066
+  - T0-067
+  - T0-091
+  description: 'Documentation only, before the ledger and fiscal code; allocation is T0-091. (1) Ledger events carry the amounts every posting rule needs, and every posting rule is bound to exactly one triggering event and one immutable source (for example `payment.succeeded`, not a `payment.captured` label), with unearned refunds kept apart from recognised returns; (2) fiscal drafts are unnumbered (ADR-0042), with state-dependent constraints, grants and the refund-to-credit-note path; numbers are assigned atomically at the point the fiscal flow from T0-067 fixes, and where that changes the transitions the founder owns the reconciling ADR; (3) the period lock, credit-note bound and gap-free numbering are enforced in the database, not only in the application: a posting checks that its period is open and its date belongs to it, serialised against period close, and a correction goes into an open period; (4) a refund before any invoice exists: the spec states a provisional rule, marked provisional until the accountant (X-010) and the e-invoicing answers (X-006, open questions Q-005 and Q-020) confirm it, and the question is in the accountant brief; (5) return rules for delivered orders'
+  acceptance: Each point is answered in the cited documents or the DDL, with a test title in the owning module TESTS.md. SQL tests on the documented DDL show that a backdated posting into a locked period is refused, that a posting and a period close in two sessions cannot both commit into the closed period, and that issuing rolls back without using a number and two concurrent issues get consecutive numbers. Test titles exist for a discounted delivery, a cancellation and a post-delivery refund checked through account balances, and for both refund paths, with and without an invoice. The founder approves every changed state machine and records which rules stay provisional
+  requirements:
+  - docs/architecture/PAYMENTS_AND_LEDGER.md
+  - docs/ethiopia/MONEY_AND_ROUNDING.md
+  - docs/adr/0042-fiscal-immutable-corrections-and-credit-note-states.md
+  - docs/architecture/sql/stage0_integrity.sql
+  - 'docs/architecture/DATA_SCHEMA.md'
+  verification: '`bash tests/sql/run.sh`, `python3 -I tools/check_docs.py` and `python3 -I tools/tasks/check.py` exit 0, with the new SQL cases in the suite; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+  depends_note: 'Documentation task: it must merge before T0-045, T0-046, T0-048, which depend on it.'
+- id: T0-091
+  kind: task
+  stage: '0'
+  title: Make the allocation and proration rule safe for every amount
+  status: planned
+  depends: []
+  description: 'Documentation only, before `packages/domain-et`. One allocation path, whose proration never produces a negative amount and handles a zero paid amount, conserving net, VAT and gross at every prefix (docs/ethiopia/MONEY_AND_ROUNDING.md); or a narrower domain that the spec states and the code enforces. The published vector stays unless the accountant revises it'
+  acceptance: 'An exhaustive small-value test of the proration formula finds no negative amount and no division by zero, and the published vector still passes; the founder approves'
+  requirements:
+  - 'docs/ethiopia/MONEY_AND_ROUNDING.md'
+  verification: '`node --test tests/money/money.test.mjs` passes, including the exhaustive proration case; `python3 -I tools/check_docs.py` and `python3 -I tools/tasks/check.py` exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+  depends_note: 'Documentation task: it must merge before T0-020, T0-090, which depend on it.'
 - id: T0-065
   kind: task
   stage: '0'
@@ -2315,8 +2362,8 @@ tasks:
   status: planned
   depends: []
   depends_note: 'Documentation task: it must merge before T0-023, T0-033, T0-034, T0-042, which depend on it.'
-  description: 'Documentation only. (1) Checkout makes no synchronous OpenBao call while it holds stock locks: a cached data-key wrap or a snapshot written after commit, with a degradation row for a sealed vault that also covers dispatch address reads; (2) the readiness check does not turn a Redis or OpenBao loss into a total outage; (3) how data keys are stored, which keys are not derived, the phone_hash policy, and append-only tables (audit log, case notes, approval payloads) hold no plaintext personal data, only references; (4) a retention bound for backups and OpenBao snapshots, with erasure replayed on restore; (5) erasure against fiscal buyer data the law requires us to keep; (6) the key inventory, rotation and recovery dependencies; (7) the unseal and recovery-key policy for one operator (manual unseal at Stage A is accepted).'
-  acceptance: ADR-0011 and ADR-0041 are amended by a new ADR; an erasure walk-through names every store of a customer's data and how each is erased or retained with its legal reason; the founder approves
+  description: 'Documentation only. (1) Checkout makes no synchronous OpenBao call while it holds stock locks: a cached data-key wrap or a snapshot written after commit, with a degradation row for a sealed vault that also covers dispatch address reads; (2) the readiness check does not turn a Redis or OpenBao loss into a total outage; (3) how data keys are stored, which keys are not derived, the phone_hash policy, and append-only tables (audit log, case notes, approval payloads, contact snapshots, fiscal payloads) hold no plaintext personal data, only references; (4) a retention bound for backups and OpenBao snapshots, with erasure replayed on restore before the restored system serves anyone; (5) erasure against fiscal buyer data the law requires us to keep; (6) the key inventory, rotation and recovery dependencies; (7) the unseal and recovery-key policy for one operator (manual unseal at Stage A is accepted); (8) a per-store map of keys and retention: destroying a data key alone does not retire the phone lookup hash or device hashes, so each store says how it is unlinked, what a legal hold does, and what happens when the same number registers again'
+  acceptance: 'ADR-0011 and ADR-0041 are superseded by a new ADR; an erasure walk-through names every store of a customer''s data and how each is erased, unlinked or retained with its legal reason; a test title exists for erase, then restore from backup, then replay before serving; the founder approves'
   verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
   requirements:
   - docs/adr/0011-secrets-and-key-custody-in-openbao-onshore.md
@@ -2329,8 +2376,8 @@ tasks:
   title: Accountant brief and provisional finance rules
   status: planned
   depends: []
-  depends_note: 'Documentation task: it must merge before T0-045, T0-046, which depend on it.'
-  description: 'Documentation only. One brief for the accountant (X-010) covering: the revenue trigger; the VAT tax point for prepaid orders (the payment date); the cost method (weighted average) and its snapshot; COGS measured at allocation and recognised at delivery; inbound and FX postings; rounding; withholding tax, which applies now rather than from Stage B; settlement reporting and how payments are reconciled without a documented provider report; retention of fiscal records. Update PAYMENTS_AND_LEDGER.md with the provisional answers, each marked provisional until the accountant confirms it. Building does not wait for the answers; the ledger task uses the provisional rules.'
+  depends_note: 'Documentation task: it must merge before T0-045, T0-046, T0-090, which depend on it.'
+  description: 'Documentation only. One brief for the accountant (X-010) covering: the revenue trigger; the VAT tax point for prepaid orders (the payment date); the cost method (weighted average) and its snapshot; COGS measured at allocation and recognised at delivery; inbound and FX postings; rounding; withholding tax, which applies now rather than from Stage B; settlement reporting and how payments are reconciled without a documented provider report; retention of fiscal records; how a refund is documented when no invoice was issued yet. Update PAYMENTS_AND_LEDGER.md with the provisional answers, each marked provisional until the accountant confirms it. Building does not wait for the answers; the ledger task uses the provisional rules.'
   acceptance: The brief exists and is sent; every rule it touches is marked provisional or confirmed with a source; the founder approves
   verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
   requirements:
@@ -2343,7 +2390,7 @@ tasks:
   title: Bring the Ethiopian legal baseline up to date with the primary texts
   status: planned
   depends: []
-  depends_note: 'Documentation task: it must merge before T0-046, which depend on it.'
+  depends_note: 'Documentation task: it must merge before T0-046, T0-090, which depend on it.'
   description: Documentation only. (1) Add the obligations of Proclamation 813/2013 and of Directive 1142/2026 to the compliance register, with articles; (2) redesign the fiscal adapter contract as clearance before issue, with the offline fallback the directive allows; (3) mark stored value as gated on a National Bank opinion; (4) data-protection specifics from the primary text (breach notice to the data subject, and the rest); (5) the e-commerce licensing chain; (6) advertising-law obligations for paid creator content; (7) the local-content question; (8) one questions document each for counsel, the accountant and the National Bank. Record the source quality of each text read (official portal or secondary).
   acceptance: Every obligation has an article, a source and an owning requirement or open question; the fiscal adapter contract is clearance-first; the founder approves
   verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
@@ -2358,7 +2405,7 @@ tasks:
   title: Choose mature tools for deploy, backup, pooling and scanning instead of building them
   status: planned
   depends: []
-  depends_note: 'Documentation task: it must merge before T0-013, T0-019, T0-025, T0-029, T0-050, which depend on it.'
+  depends_note: 'Documentation task: it must merge before T0-013, T0-019, T0-025, T0-029, T0-050, T0-073, T0-087, which depend on it.'
   description: 'Documentation only. (1) Replace the custom pull-based deploy agent with Compose and a deploy script, and write the script''s contract (signing, migrations, traffic switch, rollback); (2) name the backup and point-in-time-recovery tool and the connection pooler, and replace the hand-written promotion script; (3) one procedure for how migrations and traffic switch during a deploy, used by both the runbook and the environment spec; (4) the migration ledger is generated, not edited by the deploy job; (5) the scanner set, its gates and exceptions (ADR-0037, ADR-0038), without overlap; (6) a paging tool; (7) the operations register: licence text, telemetry off, version pin and admin access for every operations tool; (8) record the tools considered and rejected, with reasons.'
   acceptance: Each tool decision is an ADR or an amendment with a licence and telemetry check; the Stage 0 exit gate (deploy, rollback, restore drill) can be met with the named tools; the founder approves
   verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
@@ -2388,7 +2435,7 @@ tasks:
   title: Make the server-stack spike decide, and fix the storefront and runtime rules
   status: planned
   depends: []
-  depends_note: 'Documentation task: it must merge before S-001, which depend on it.'
+  depends_note: 'Documentation task: it must merge before S-001, which depends on it.'
   description: 'Documentation only. (1) S-001 becomes a two-arm spike (NestJS with Fastify against plain Fastify) with pass criteria, and checks whether nestjs-zod supports the current NestJS major. Its benchmark is relative, so it needs no hosting: both arms run in containers on one recorded reference machine, with the load generator in a separate container, a fixed seeded dataset reset before each run, a warm-up phase, 3 to 5 runs per arm and p95 and p99 latency reported; the thresholds come from docs/testing/TESTING_GUIDE.md and T0-069, and absolute capacity and cost per request wait for the hosting choice (S-002). (2) New ADRs, written as proposals for the founder to approve: the storefront is presentation-only and holds no business rules; one runtime language for product code (TypeScript on Node), with repository tooling in Python pinned by `.python-version`; no experimental framework features in production, where experimental means a feature its vendor marks experimental, unstable or preview, and the TypeScript decorator flags that ADR-0039 allows in apps/server are not counted; the storefront framework is ratified with stated criteria rather than because code exists. (3) ADR-0004 and ADR-0005 are accepted, so they are not edited: if the spike changes either decision, a successor ADR supersedes it (docs/adr/README.md, lifecycle step 4); if it confirms them, the spike result is recorded and they stand.'
   acceptance: 'S-001 has two arms, pass criteria and the relative benchmark plan above; the three new ADRs are written as Proposed; no accepted ADR is edited; the founder approves the ADRs and the definitions of experimental and of the runtime-language scope'
   verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
@@ -2401,9 +2448,9 @@ tasks:
   title: 'Customer sign-in safety: recycled numbers, OTP abuse and session rules'
   status: planned
   depends: []
-  depends_note: 'Documentation task: it must merge before T0-034, which depend on it.'
-  description: 'Documentation only. (1) A recycled or SIM-swapped phone number must not inherit an account: a dormancy and number-change policy, and a step-up that is not the same factor; (2) an OTP limiter that fails closed when Redis is down, with an SMS spend cap; (3) SMS pumping and bot controls, naming the tool that decides; (4) the missing session design details; (5) a quality gate that owns the personal-data controls (no PII in logs, events, errors, URLs); (6) a disclosure channel and incident runbooks beyond privacy breaches. Write the identity TESTS.md titles for each rule. The threat-model review and ASVS checklist stay in T0-051.'
-  acceptance: Each rule has a requirement ID and a test title; the OTP limiter and spend cap have config keys with defaults; the founder approves
+  depends_note: 'Documentation task: it must merge before T0-034, which depends on it.'
+  description: 'Documentation only. (1) A recycled or SIM-swapped phone number must not inherit an account: a dormancy and number-change policy, and a step-up that is not the same factor (a second OTP to the same number after a wait is not independent proof), with the read and write allowlist of a limited session; (2) an OTP limiter that fails closed when Redis is down, with an SMS spend cap and a keyed per-device policy; (3) SMS pumping and bot controls, naming the tool that decides; (4) the missing session design details; (5) a quality gate that owns the personal-data controls (no PII in logs, events, errors, URLs); (6) a disclosure channel and incident runbooks beyond privacy breaches; (7) staff sessions as their own subject, not a customer row: issued only after both factors, with expiry and revocation; the stage of the staff network restriction is reconciled between IDENTITY_AND_SESSIONS.md and IDN-008/IDN-014 by the founder, without silently moving a Stage A rule into Stage 0. Write the identity TESTS.md titles for each rule. The threat-model review and ASVS checklist stay in T0-051.'
+  acceptance: 'Each rule has a requirement ID and a test title, including recycled-number access after the cooldown, limiter loss and the spend cap; the OTP limiter and spend cap have config keys with defaults; staff sessions have their own table in DATA_SCHEMA.md; the founder approves'
   verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
   requirements:
   - docs/architecture/IDENTITY_AND_SESSIONS.md
@@ -2443,7 +2490,7 @@ tasks:
   depends:
   - T0-068
   depends_note: 'Documentation task: it must merge before T0-019, T0-025, which depend on it.'
-  description: Documentation only. (1) Define what "Accepted (spike gate)" binds, and use the status words consistently; (2) decide ADR-0007, ADR-0010, ADR-0031, ADR-0037 and ADR-0038 (with T0-068), or keep each Proposed with an explicit decision gate and the tasks it blocks.
+  description: Documentation only. (1) Define what "Accepted (spike gate)" binds, and use the status words consistently; (2) decide ADR-0007, ADR-0010, ADR-0031, ADR-0037 and ADR-0038 (with T0-068), or keep each Proposed with an explicit decision gate and the tasks it blocks; ADR-0007 (managed or self-managed PostgreSQL) stays Proposed with T0-087, the check against the hosting quotes, as its decision gate.
   acceptance: No ADR is Proposed without a decision gate and its blocked tasks; check_adr_immutable passes; the founder approves
   verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
   requirements:

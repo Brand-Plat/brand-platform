@@ -115,13 +115,13 @@ Stage 0 requirements are mostly built by the T0-0xx slices, which cite requireme
 | IDN-005 | [0] | identity | T0-034 | `IDN-005` in test title | not started |
 | IDN-006 | [A] | identity | TA-025 | `IDN-006` in test title | not started |
 | IDN-007 | [A] | identity | TA-025 | `IDN-007` in test title | not started |
-| IDN-008 | [A] | identity | TA-025 | `IDN-008` in test title | not started |
+| IDN-008 | [A] | identity | TA-025, T0-071 | `IDN-008` in test title | not started |
 | IDN-009 | [A] | identity | TA-025 | `IDN-009` in test title | not started |
 | IDN-010 | [B] | identity | TB-018 | `IDN-010` in test title | not started |
 | IDN-011 | [C] | identity | TC-006 | `IDN-011` in test title | not started |
 | IDN-012 | [C] | identity | TC-006 | `IDN-012` in test title | not started |
 | IDN-013 | [C] | identity | TC-006 | `IDN-013` in test title | not started |
-| IDN-014 | [0] | identity | T0-034 | `IDN-014` in test title | not started |
+| IDN-014 | [0] | identity | T0-034, T0-071 | `IDN-014` in test title | not started |
 | INV-001 | [0] | inventory | T0-041 | `INV-001` in test title | not started |
 | INV-002 | [0] | inventory | T0-041 | `INV-002` in test title | not started |
 | INV-003 | [0] | inventory | T0-033, T0-041 | `INV-003` in test title | not started |

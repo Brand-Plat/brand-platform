@@ -9,8 +9,8 @@
 ## Money [ALL]
 - Integer minor units (santim). Column suffix `_minor`, type `bigint`, with `CHECK (... >= 0)` unless the column legitimately carries signed ledger amounts.
 - Currency column `currency char(3) NOT NULL DEFAULT 'ETB'` next to every monetary column or on the parent row.
-- No floating point, no `numeric` for money, no decimals in APIs. API field: `amount_minor` (integer) with `currency`.
-- All arithmetic through `packages/domain-et` (rounding and allocation rules in [../ethiopia/MONEY_AND_ROUNDING.md](../ethiopia/MONEY_AND_ROUNDING.md); tax-rounding confirmation tracked under `Q-011` / `C-011`).
+- No floating point, no `numeric` for money, no decimals in APIs. API field: `amountMinor` (integer) with `currency` (ADR-0034: camelCase in JSON, snake_case in the database).
+- All arithmetic through `packages/domain-et` (rounding and allocation rules in [../ethiopia/MONEY_AND_ROUNDING.md](../ethiopia/MONEY_AND_ROUNDING.md); the rounding rule awaits the accountant under `Q-004` in [OPEN_QUESTIONS.md](../process/OPEN_QUESTIONS.md), applied by T0-076).
 - Prices shown to customers are VAT-inclusive; invoices decompose into net and VAT per line.
 
 ## Time [ALL]
