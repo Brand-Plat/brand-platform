@@ -35,6 +35,8 @@ class CheckGates(unittest.TestCase):
         (self.root / "docs/testing/TEST_INFRASTRUCTURE.md").write_text(INFRA, encoding="utf-8")
         (self.root / "tools").mkdir()
         (self.root / "tools/real.py").write_text("print()\n", encoding="utf-8")
+        (self.root / "docs/adr").mkdir()
+        (self.root / "docs/adr/0035.md").write_text("# ADR\n", encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -107,6 +109,12 @@ class CheckGates(unittest.TestCase):
             self.assertEqual(cg.check_gates([tsc], self.root, require_installed=require), [])
             self.assertEqual(cg.check_gates([spectral], self.root, require_installed=require),
                              ["G-001: pnpm exec spectral: spectral is neither a root dependency nor a command one of them declares"])
+
+    def test_source_must_be_an_existing_file_with_forward_slashes(self):
+        self.assertEqual(self.errors(GATE), [])
+        for source in ("docs/adr\\0035.md", "docs/adr/0099.md"):
+            self.assertEqual(self.errors({**GATE, "source": source}),
+                             [f"G-001: source {source} is not a repository file path with forward slashes"])
 
     def test_replaced_by_must_name_a_gate(self):
         self.assertEqual(self.errors({**GATE, "replacedBy": "G-002"}, ARCH), [])

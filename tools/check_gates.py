@@ -72,6 +72,9 @@ def check_gates(gates: list[dict], root: Path, require_installed: bool = False) 
         for key in gate:
             if key not in REQUIRED + OPTIONAL:
                 errors.append(f"{label}: unknown field {key}")
+        source = str(gate.get("source") or "")
+        if source and ("\\" in source or not (root / source).is_file()):
+            errors.append(f"{label}: source {source} is not a repository file path with forward slashes")
         gid = gate.get("id", "")
         if not ID.match(str(gid)):
             errors.append(f"{label}: id must look like G-001")
