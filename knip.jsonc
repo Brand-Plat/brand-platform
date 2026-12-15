@@ -1,0 +1,12 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      // Repository tools and their tests run directly with node; each file is an entry point.
+      "entry": ["tools/**/*.mjs", "tests/**/*.mjs"],
+      "project": ["tools/**/*.mjs", "tests/**/*.mjs"],
+      // tests/hooks/hooks.test.mjs finds git with the Windows `where` command, which is not an npm package.
+      "ignoreBinaries": ["where"]
+    }
+  }
+}

@@ -74,7 +74,19 @@ class CheckGates(unittest.TestCase):
         good = {**GATE, "status": "exists", "command": "python3 -I tools/real.py"}
         self.assertEqual(self.errors(good), [])
         self.assertTrue(any("tools/missing.py does not exist" in e for e in self.errors({**good, "command": "python3 -I tools/missing.py"})))
-        self.assertTrue(any("names no file" in e for e in self.errors({**good, "command": "pnpm test"})))
+        self.assertTrue(any("names no file" in e for e in self.errors({**good, "command": "echo ok"})))
+        self.assertEqual(self.errors({**good, "command": "pnpm test"}), ["G-001: pnpm test needs a root package.json"])
+
+    def test_existing_pnpm_gate_must_resolve_in_the_root_package_json(self):
+        (self.root / "package.json").write_text(
+            '{"scripts": {"lint": "biome ci", "knip": "knip"}, "devDependencies": {"@biomejs/biome": "2.6.10"}}', encoding="utf-8")
+        exists = {**GATE, "status": "exists"}
+        self.assertEqual(self.errors({**exists, "command": "pnpm exec biome ci"}), [])
+        self.assertEqual(self.errors({**exists, "command": "pnpm lint && pnpm knip"}), [])
+        self.assertEqual(self.errors({**exists, "command": "pnpm exec spectral lint"}),
+                         ["G-001: pnpm exec spectral: spectral is not a dependency of the root package.json"])
+        self.assertEqual(self.errors({**exists, "command": "pnpm lint && pnpm db:lint"}),
+                         ["G-001: pnpm db:lint: the root package.json has no script db:lint"])
 
     def test_replaced_by_must_name_a_gate(self):
         self.assertEqual(self.errors({**GATE, "replacedBy": "G-002"}, ARCH), [])
@@ -107,6 +119,17 @@ class CheckGates(unittest.TestCase):
         self.assertEqual(self.ci({**real, "ci_job": "nope"}), ["G-001: ci_job nope is not a job in .github/workflows/ci.yml"])
         self.assertEqual(self.ci({**real, "ci_job": "orphan"}), ["G-001: ci_job orphan is not required by the gates job"])
         self.assertEqual(self.ci({**real, "ci_job": "docs", "command": "python3 -I tools/other.py"}), ["G-001: ci_job docs does not run tools/other.py"])
+
+    def test_existing_pnpm_gate_must_run_its_head_in_the_job(self):
+        (self.root / ".github/workflows").mkdir(parents=True, exist_ok=True)
+        (self.root / ".github/workflows/ci.yml").write_text(
+            "jobs:\n  ws:\n    steps:\n      - run: |\n          pnpm exec biome ci\n          pnpm typecheck\n"
+            "  gates:\n    needs: [ws]\n    steps:\n      - run: echo\n", encoding="utf-8")
+        hook = {**GATE, "status": "exists", "when": ["hook"], "ci_job": "ws"}
+        # the staged-files hook is repeated in CI by the same tool over the whole repository
+        self.assertEqual(cg.check_ci([{**hook, "command": "pnpm exec biome check --staged"}], self.root), [])
+        self.assertEqual(cg.check_ci([{**hook, "command": "pnpm typecheck"}], self.root), [])
+        self.assertEqual(cg.check_ci([{**hook, "command": "pnpm knip"}], self.root), ["G-001: ci_job ws does not run pnpm knip"])
 
     def test_planned_gate_names_no_job_and_only_advisory_hook_gates_need_none(self):
         self.assertEqual(self.ci({**GATE, "ci_job": "docs"}), ["G-001: a planned gate does not run in CI yet, so it names no ci_job"])

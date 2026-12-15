@@ -323,6 +323,12 @@ function checkPins(root, problems) {
     if (engine) note(nodeMajors, engine[1], 'package.json engines.node');
     const pm = /^pnpm@(\d+\.\d+\.\d+)/.exec(json.packageManager ?? '');
     if (pm) note(pnpmVersions, pm[1], 'package.json packageManager');
+    const runtime = json.devEngines?.runtime;
+    const runtimeNode = [runtime].flat().find((r) => r?.name === 'node');
+    const devNode = /(\d+)/.exec(runtimeNode?.version ?? '');
+    if (devNode) note(nodeMajors, devNode[1], 'package.json devEngines.runtime');
+    const devPm = json.devEngines?.packageManager;
+    if (devPm?.name === 'pnpm' && /^\d+\.\d+\.\d+$/.test(devPm.version ?? '')) note(pnpmVersions, devPm.version, 'package.json devEngines.packageManager');
   }
   const workflowDir = path.join(root, '.github/workflows');
   if (existsSync(workflowDir)) {

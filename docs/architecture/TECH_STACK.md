@@ -43,7 +43,7 @@ Status key: **D** decided, **R** recommended pending a spike, **O** open. Stage 
 6. Licence gate for any runtime dependency: MIT, BSD, Apache-2.0, ISC, MPL-2.0 allowed. GPL, AGPL, SSPL, BUSL, FSL and unknown licences are not allowed in product runtime. Copyleft tools (for example Metabase's open edition, AGPL) are allowed only as separate internal operations tools.
 7. Before adding a runtime dependency: record licence, maintainer health (last release, number of maintainers), size, and why it is not replaceable by a few lines of our code. Dependencies with a single maintainer need an isolation layer (see nestjs-zod in ADR-0005).
 8. Lockfile committed; installs are frozen in CI; dependency, licence and secret scans run in CI; an SBOM is produced per release. Details, tools and the procedure for adding a package: docs/security/SUPPLY_CHAIN.md and docs/architecture/DEPENDENCY_REGISTER.md.
-9. Versions are pinned in `.tool-versions` and `package.json`; upgrades happen on a schedule, one at a time, with the full suite.
+9. Node.js and pnpm versions are pinned in the root `package.json` `devEngines` field, and every dependency to an exact version (ADR-0045, Proposed); upgrades happen on a schedule, one at a time, with the full suite.
 
 ## Offshore services allowed
 Source hosting, CI with synthetic data, preview deployments with synthetic data, design tools. Nothing that receives personal data.

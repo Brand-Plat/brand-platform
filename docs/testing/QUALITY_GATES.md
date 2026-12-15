@@ -14,14 +14,14 @@ When a gate runs: **hook** (local git hook), **pull request** (required status c
 | G-004 | Sensitive paths need founder review | GitHub code owners with branch protection | `CODEOWNERS plus the setting require review from code owners` | pull request | yes | T0-018 | planned | a test pull request touching packages/fiscal cannot merge without the founder's approval |
 | G-005 | Hygiene - task-ID TODOs, commented-out code, suppressions, undeclared imports, dependency register, exotic dependency sources, runtime-version drift | tools/check-hygiene.mjs | `node tools/check-hygiene.mjs` | hook, pull request | yes | T0-018 | exists | tests/hygiene/check-hygiene.test.mjs |
 | G-006 | TypeScript flag set cannot be weakened | tools/check-tsconfig.mjs | `node tools/check-tsconfig.mjs` | pull request | yes | T0-010 | exists | tests/tsconfig/check-tsconfig.test.mjs |
-| G-007 | Format, lint, import order and identifier and file naming on staged files | Biome | `pnpm exec biome check --staged` | hook | yes | T0-010 | planned | fixtures with a PascalCase file name, a userID identifier and a snake_case property each fail (T0-010 acceptance) |
-| G-008 | Format, lint, naming and complexity limits over the repository | Biome | `pnpm exec biome ci` | pull request | yes | T0-010 | planned | fixtures above plus a function over the cognitive-complexity limit (T0-010 acceptance) |
-| G-009 | Type checking with the strict flag set | tsc | `pnpm typecheck` | hook, pull request | yes | T0-010 | planned | a fixture with an implicit any and an unchecked index access fails |
-| G-010 | Type-aware rules on money and state code (floating and misused promises, unnecessary conditions, unsafe any) | typescript-eslint strictTypeChecked | `pnpm lint:strict` | pull request | yes | T0-010 | planned | fixtures with a floating promise, a misused promise and an any cast inside the zone fail; the same code outside the zone is not linted |
+| G-007 | Format, lint, import order and identifier and file naming on staged files | Biome | `pnpm exec biome check --staged` | hook | yes | T0-010 | exists | fixtures with a PascalCase file name, a userID identifier and a snake_case property each fail (T0-010 acceptance) |
+| G-008 | Format, lint, naming and complexity limits over the repository | Biome | `pnpm exec biome ci` | pull request | yes | T0-010 | exists | fixtures above plus a function over the cognitive-complexity limit (T0-010 acceptance) |
+| G-009 | Type checking with the strict flag set | tsc | `pnpm typecheck` | hook, pull request | yes | T0-010 | exists | a fixture with an implicit any and an unchecked index access fails |
+| G-010 | Type-aware rules on money and state code (floating and misused promises, unnecessary conditions, unsafe any) | typescript-eslint strictTypeChecked | `pnpm lint:strict` | pull request | yes | T0-010 | exists | fixtures with a floating promise, a misused promise and an any cast inside the zone fail; the same code outside the zone is not linted |
 | G-011 | Identifier and file-name rules on JavaScript sources | tools/lint-names.mjs | `node tools/lint-names.mjs` | pull request | yes | T0-010 | exists | tests/naming/lint-names.test.mjs |
 | G-012 | Naming in contracts, events, documents and environment files | tools/check_naming.py | `python3 -I tools/check_naming.py` | pull request | yes | T0-012 | exists | tools/test_naming.py |
-| G-013 | Unused files, exports and dependencies; unlisted dependencies | Knip | `pnpm knip` | pull request | yes | T0-010 | planned | fixtures with an unused export, an unused file and an unlisted import fail |
-| G-014 | Duplicated code over the repository threshold | jscpd | `pnpm jscpd` | pull request | yes | T0-010 | planned | a fixture with a copied block over the minimum size fails |
+| G-013 | Unused files, exports and dependencies; unlisted dependencies | Knip | `pnpm knip` | pull request | yes | T0-010 | exists | fixtures with an unused export, an unused file and an unlisted import fail |
+| G-014 | Duplicated code over the repository threshold | jscpd | `pnpm jscpd` | pull request | yes | T0-010 | exists | a fixture with a copied block over the minimum size fails |
 | G-015 | Module and layer boundaries | dependency-cruiser | `pnpm test:arch` | pull request | yes | T0-011 | planned | tests/fixtures/arch/violations |
 | G-016 | Stage tags present and not later than the current stage | pnpm check:stages | `pnpm check:stages` | pull request | yes | T0-004 | planned | tests/fixtures/stages |
 | G-017 | Requirement, task, API, table, event and test traceability | pnpm check:trace | `pnpm check:trace` | pull request | yes | T0-003 | planned | tests/fixtures/trace |
@@ -75,7 +75,7 @@ When a gate runs: **hook** (local git hook), **pull request** (required status c
 | G-065 | Money, authentication and security pull requests - the tests and spec merge before the code that they check, and a different provider reviews the change than the one that built it | tools/check_pr_scope.py | `python3 -I tools/check_pr_scope.py --base origin/main --pr-body FILE` | pull request | yes | T0-012 | exists | tools/test_check_pr_scope.py (code with its own tests or spec fails; missing, unknown and same-provider declarations fail; CODEOWNERS covers every sensitive path) |
 | G-066 | Public-repository references - no tracked prototype folder, and no tracked file names a prototype path, an old governance id, the archived context folder or the real retailer's name outside the reasons listed in the tool | tools/gf_ready.py | `python3 -I tools/gf_ready.py --references` | pull request | yes | T0-012 | exists | tools/test_gf_ready.py (each kind fails outside its allowance; an allowance covers only its own kind; the live tree passes) |
 
-66 gates; 64 block; 22 exist today and 44 are planned.
+66 gates; 64 block; 28 exist today and 38 are planned.
 
 ## Rules
 1. A new check is a new row. A check that is not in this table is not a gate and may not be cited as one.

@@ -7,13 +7,15 @@
 Checks on docs/testing/quality-gates.yaml:
 1. every gate has the required fields with valid values; ids match G-NNN and are unique;
 2. every owner is a task in docs/product/tasks.yaml;
-3. a gate whose status is "exists" names a file that exists in the repository;
+3. a gate whose status is "exists" names a file that exists in the repository, or runs `pnpm <script>` for a script
+   of the root package.json or `pnpm exec <tool>` for one of its dev dependencies;
 4. a gate that blocks has a non-empty proof, and replacedBy names a gate that exists;
 5. every `pnpm` command in the command table of docs/testing/TEST_INFRASTRUCTURE.md section 1 is in the catalogue;
 6. docs/testing/QUALITY_GATES.md equals the table generated from the catalogue;
 7. a gate that exists and runs on pull requests names its job in .github/workflows/ci.yml (ci_job), that job
    runs the gate's command and the aggregate `gates` job needs it; a planned gate names no job.
 """
+import json
 import re
 import sys
 from pathlib import Path
@@ -90,8 +92,11 @@ def check_gates(gates: list[dict], root: Path) -> list[str]:
         elif owner not in tasks:
             errors.append(f"{label}: owner {owner} is not a task in docs/product/tasks.yaml")
         if gate.get("status") == "exists":
-            paths = [t for t in str(gate.get("command", "")).split() if PATH_TOKEN.match(t)]
-            if not paths:
+            command = str(gate.get("command", ""))
+            paths = [t for t in command.split() if PATH_TOKEN.match(t)]
+            pnpm = pnpm_heads(command)
+            errors += [f"{label}: {e}" for e in pnpm_errors(pnpm, root)]
+            if not paths and not pnpm:
                 errors.append(f"{label}: status exists but the command names no file in the repository")
             for token in paths:
                 if not (root / token).exists():
@@ -99,6 +104,38 @@ def check_gates(gates: list[dict], root: Path) -> list[str]:
         replaced = gate.get("replacedBy")
         if replaced is not None and replaced not in ids:
             errors.append(f"{label}: replacedBy {replaced} is not a gate")
+    return errors
+
+
+def pnpm_heads(command: str) -> list[str]:
+    """The `pnpm <script>` and `pnpm exec <tool>` heads of each `&&` part of a command, in order."""
+    heads = []
+    for part in command.split("&&"):
+        words = part.split()
+        if words[:1] == ["pnpm"] and len(words) > 1:
+            heads.append(" ".join(words[:3] if words[1] == "exec" and len(words) > 2 else words[:2]))
+    return heads
+
+
+def pnpm_errors(heads: list[str], root: Path) -> list[str]:
+    """A pnpm head resolves when its script is in the root package.json or its tool is a dev dependency there."""
+    if not heads:
+        return []
+    try:
+        manifest = json.loads((root / "package.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return [f"{heads[0]} needs a root package.json"]
+    scripts = manifest.get("scripts", {})
+    deps = {**manifest.get("dependencies", {}), **manifest.get("devDependencies", {})}
+    errors = []
+    for head in heads:
+        words = head.split()
+        if words[1] == "exec":
+            tool = words[2]
+            if not any(name == tool or name.endswith(f"/{tool}") for name in deps):
+                errors.append(f"{head}: {tool} is not a dependency of the root package.json")
+        elif words[1] not in scripts:
+            errors.append(f"{head}: the root package.json has no script {words[1]}")
     return errors
 
 
@@ -130,6 +167,10 @@ def check_ci(gates: list[dict], root: Path) -> list[str]:
         for token in str(gate.get("command", "")).split():
             if PATH_TOKEN.match(token) and token != WORKFLOW.as_posix() and token not in runs:
                 errors.append(f"{label}: ci_job {job} does not run {token}")
+        # A hook gate is repeated in CI by the same tool over the whole repository, so the head is what must match.
+        for head in pnpm_heads(str(gate.get("command", ""))):
+            if head not in runs:
+                errors.append(f"{label}: ci_job {job} does not run {head}")
     return errors
 
 

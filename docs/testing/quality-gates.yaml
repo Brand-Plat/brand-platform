@@ -86,7 +86,8 @@ gates:
     when: [hook]
     blocking: "yes"
     owner: T0-010
-    status: planned
+    status: exists
+    ci_job: workspace-gate
     proof: fixtures with a PascalCase file name, a userID identifier and a snake_case property each fail (T0-010 acceptance)
     source: docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
   - id: G-008
@@ -96,7 +97,8 @@ gates:
     when: [pr]
     blocking: "yes"
     owner: T0-010
-    status: planned
+    status: exists
+    ci_job: workspace-gate
     proof: fixtures above plus a function over the cognitive-complexity limit (T0-010 acceptance)
     source: docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
   - id: G-009
@@ -106,7 +108,8 @@ gates:
     when: [hook, pr]
     blocking: "yes"
     owner: T0-010
-    status: planned
+    status: exists
+    ci_job: workspace-gate
     proof: a fixture with an implicit any and an unchecked index access fails
     source: docs/adr/0003-typescript-strict-node-js-lts-pnpm-workspaces-turborepo.md
   - id: G-010
@@ -116,7 +119,8 @@ gates:
     when: [pr]
     blocking: "yes"
     owner: T0-010
-    status: planned
+    status: exists
+    ci_job: workspace-gate
     proof: fixtures with a floating promise, a misused promise and an any cast inside the zone fail; the same code outside the zone is not linted
     source: docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
   - id: G-011
@@ -148,7 +152,8 @@ gates:
     when: [pr]
     blocking: "yes"
     owner: T0-010
-    status: planned
+    status: exists
+    ci_job: workspace-gate
     proof: fixtures with an unused export, an unused file and an unlisted import fail
     source: docs/adr/0033-code-quality-gates-for-agent-written-code.md
   - id: G-014
@@ -158,7 +163,8 @@ gates:
     when: [pr]
     blocking: "yes"
     owner: T0-010
-    status: planned
+    status: exists
+    ci_job: workspace-gate
     proof: a fixture with a copied block over the minimum size fails
     source: docs/adr/0033-code-quality-gates-for-agent-written-code.md
   # ---- architecture, contracts, data

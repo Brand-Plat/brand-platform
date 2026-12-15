@@ -78,10 +78,10 @@ One small mock server, `infra/mocks/`, started by the dev compose stack and by p
 The mock listens on localhost only, never on a public interface, and refuses to start when `APP_ENV` is `staging` or `production`. A test proves both.
 
 ## 7. Runtime versions
-Node.js 22 reaches end of life on 2027-04-30 and is already in maintenance (Verified: nodejs.org release schedule and endoflife.date, read 2026-12-04). A new build should not start on it. Node.js 24 is in maintenance with end of life on 2028-04-30; Node.js 26 became Active LTS in October 2026 with end of life on 2029-04-30 (Verified: NodeSource, July 2026, a projection that endoflife.date's October 2026 dates agree with). The repository currently pins 22 in `.mise.toml` and the storefront CI. Which line to pin is Q-015; T0-010 decides it after checking that NestJS, Expo's tooling and Next.js support it, and then sets `.mise.toml`, CI, container base images and `engines` together. The pin is one number in one place per artifact; a drift check is part of `tools/check-hygiene.mjs` (QUALITY_GATES.md).
+Node.js 26 is Active LTS (2026-10-28) with end of life on 2029-04-30; 24 and 22 are in maintenance (Verified: nodejs.org release index and schedule, 2026-12-15). NestJS 12.7, Next.js 16.5 and Expo 58.1 support it (npm `engines`, 2026-12-15). The root `package.json` `devEngines` field pins Node.js 26.15.0 and pnpm 12.29.0, and pnpm, Turborepo and CI read it (ADR-0045, Proposed). Container base images use the same major when they arrive. The pin is one number in one place per artifact; a drift check is part of `tools/check-hygiene.mjs` (QUALITY_GATES.md).
 
 ## 8. Open items
-- Q-015 (Node.js line); `<PREVIEW_DOMAIN>`, `<DOMAIN>` (PLACEHOLDERS.md).
+- Q-015 (Node.js line, proposed in ADR-0045); `<PREVIEW_DOMAIN>`, `<DOMAIN>` (PLACEHOLDERS.md).
 - Where previews run (offshore host not chosen) and which mobile build service is used (S-009).
 - The onshore runner, registry and mirror do not exist until ADR-0041 is accepted and X-008 quotes are in; until then CI runs on GitHub-hosted runners with synthetic data only, and no image is deployed anywhere.
 - AppRole versus another OpenBao auth method per service: S-008.

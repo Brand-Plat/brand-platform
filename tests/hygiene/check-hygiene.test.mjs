@@ -151,6 +151,28 @@ test('a missing register fails when a runtime dependency exists', () => {
   try { assert.deepEqual(rules(root), ['register-missing']); } finally { rmSync(root, { recursive: true }); }
 });
 
+test('devEngines pins in the root package.json join the comparison', () => {
+  const devEngines = (node, pnpm) => ({
+    runtime: { name: 'node', version: node, onFail: 'download' },
+    packageManager: { name: 'pnpm', version: pnpm, onFail: 'download' },
+  });
+  const ok = repo({
+    'package.json': JSON.stringify({ name: 'root', devEngines: devEngines('26.15.0', '12.29.0') }),
+    '.github/workflows/ci.yml': 'jobs:\n  a:\n    steps:\n      - uses: actions/setup-node@v7\n        with:\n          node-version-file: package.json\n',
+  });
+  const drift = repo({
+    'package.json': JSON.stringify({ name: 'root', devEngines: devEngines('26.15.0', '12.29.0'), packageManager: 'pnpm@12.28.0' }),
+    '.github/workflows/ci.yml': 'jobs:\n  a:\n    steps:\n      - uses: actions/setup-node@v7\n        with:\n          node-version: 22\n',
+  });
+  try {
+    assert.deepEqual(rules(ok), []);
+    const messages = run(drift).problems.map((p) => p.message).join('\n');
+    assert.match(messages, /26 in package\.json devEngines\.runtime/);
+    assert.match(messages, /22 in \.github\/workflows\/ci\.yml/);
+    assert.match(messages, /12\.29\.0 in package\.json devEngines\.packageManager/);
+  } finally { rmSync(ok, { recursive: true }); rmSync(drift, { recursive: true }); }
+});
+
 test('runtime pins must agree', () => {
   const ok = repo({
     '.mise.toml': '[tools]\nnode = "24"\n"npm:pnpm" = "11.1.0"\n',

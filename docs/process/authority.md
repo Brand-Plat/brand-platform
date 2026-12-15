@@ -77,6 +77,8 @@ Patterns are matched against repository-relative paths, top to bottom; the first
 | `docs/**/*.sql` | canonical |
 | `tests/**` | canonical |
 | `tools/**` | canonical |
+| `pnpm-lock.yaml` | generated |
+| `pnpm-workspace.yaml` | canonical |
 
 Classes:
 - **canonical:** current facts, governed by the rules above.
