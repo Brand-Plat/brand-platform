@@ -45,6 +45,7 @@ def ancestors(index, task_id):
     return seen
 
 
+IMPLEMENTATION_READY = ("0", "A")  # docs/STAGES.md rule 5: these stages are planned to the task
 MERGE_NOTE = re.compile(r"it must merge before (.+?), which depends? on it", re.I)
 
 
@@ -167,6 +168,12 @@ def critical_path(tasks, stage):
     return max((longest(i) for i in sorted(members)), key=len, default=[])
 
 
+def stage_errors(tasks, stage, root):
+    """Readiness and screens for the current stage; one exit task for it and for every stage planned to the task."""
+    exits = [e for s in dict.fromkeys((stage, *IMPLEMENTATION_READY)) for e in exit_errors(tasks, s)]
+    return readiness(tasks, stage, gate_owners(root)) + exits + screen_errors(tasks, stage, screens(root))
+
+
 def current_stage(root):
     """CURRENT_STAGE from docs/STAGES.md, or None when the file is absent (test fixtures)."""
     path = pathlib.Path(root) / "docs/STAGES.md"
@@ -186,7 +193,7 @@ def main(root=".", argv=()):
     # the Definition of Ready holds for the current stage on every run, so CI enforces it
     stage = argv[argv.index("--stage") + 1] if "--stage" in argv else current_stage(root)
     if not errs and stage is not None:
-        errs = readiness(tasks, stage, gate_owners(root)) + exit_errors(tasks, stage) + screen_errors(tasks, stage, screens(root))
+        errs = stage_errors(tasks, stage, root)
         if "--ready" in argv:
             print(f"critical path, stage {stage}: {' -> '.join(critical_path(tasks, stage))}")
     print("\n".join(errs) if errs else f"tasks OK: {len(tasks)} tasks")

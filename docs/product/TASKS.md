@@ -37,7 +37,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-030 | task | `apps/server` NestJS + Fastify bootstrap with HTTP and worker entrypoints | planned | S-001, T0-011, T0-015, T0-021, T0-022, T0-024, T0-027 | docs/architecture/ARCHITECTURE.md#modules-names-are-final-tags-show-first-stage, docs/architecture/ARCHITECTURE.md#seams-interfaces-that-must-exist-from-the-stage-shown |
 | T0-031 | task | Global validation filter → 422 problem+json with `traceId` | planned | T0-021, T0-022, T0-030, T0-027 | docs/api/API_GUIDELINES.md#problem-details-shape |
 | T0-032 | task | Idempotency middleware (header, store, replay response) | planned | T0-023, T0-030, T0-027 | docs/architecture/CONSISTENCY_AND_SAGAS.md#9-idempotency-store, CHK-005 |
-| T0-033 | task | Outbox relay → BullMQ; inbox dedupe | planned | S-006, T0-023, T0-030, T0-065, T0-027 | docs/architecture/ARCHITECTURE.md#consistency-and-events-all, docs/architecture/CONSISTENCY_AND_SAGAS.md#3-reservation-expiry-sweeper-0, INV-003 |
+| T0-033 | task | Outbox relay to the PostgreSQL job queue; inbox dedupe | planned | S-006, T0-023, T0-030, T0-065, T0-027 | docs/architecture/ARCHITECTURE.md#consistency-and-events-all, docs/architecture/CONSISTENCY_AND_SAGAS.md#3-reservation-expiry-sweeper-0, INV-003 |
 | T0-034 | task | Auth skeleton | planned | T0-015, T0-030, T0-023, S-008, T0-065, T0-071, T0-027 | IDN-001..005, IDN-014 |
 | T0-035 | task | Permissions skeleton | planned | T0-023, T0-030, T0-072, T0-027 | PRM-001..004 |
 | T0-036 | task | Feature flags, remote config, app-version gate | planned | T0-023, T0-030, T0-027 | CFG-001..003 |
@@ -54,7 +54,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-047 | task | Delivery adapter stub and delivery code | planned | T0-044, T0-027 | DEL-001..002 |
 | T0-048 | task | Refund path with approval and ledger reversal and credit note | planned | T0-045, T0-046, T0-035, T0-072, T0-027, T0-089, T0-090 | PAY-007, LED-003 (refund posting), FIS-004 (credit note) |
 | T0-049 | task | Wire storefront screens of this slice to the real API; fill missing states | planned | T0-001, T0-069, T0-027, T0-080, T0-042, T0-043 | docs/STAGES.md#stage-definitions, CAT-002, CAT-015, CHK-001..004 |
-| T0-050 | task | End-to-end test, failure-injection run, restore drill, deploy and rollback proven | planned | T0-080, T0-041, T0-042, T0-043, T0-044, T0-045, T0-046, T0-047, T0-048, T0-049, T0-012, T0-014, T0-027, T0-029, T0-034, T0-019, T0-025, T0-068, T0-069, T0-075, T0-077, T0-079, T0-002, T0-003, T0-004, T0-036, T0-051, T0-081, T0-082, T0-083, T0-084, S-004, S-007, S-009, T0-016, T0-018, T0-026, T0-038, T0-056, T0-058, T0-060, T0-061, T0-074, T0-076, T0-085, T0-087, T0-088 | docs/STAGES.md#stage-definitions, docs/architecture/CONSISTENCY_AND_SAGAS.md#10-failure-matrix-to-test-s-003-s-006-t0-050, docs/architecture/RELIABILITY_AND_DR.md#drills |
+| T0-050 | task | End-to-end test, failure-injection run, restore drill, deploy and rollback proven | planned | T0-080, T0-041, T0-042, T0-043, T0-044, T0-045, T0-046, T0-047, T0-048, T0-049, T0-012, T0-014, T0-027, T0-029, T0-034, T0-019, T0-025, T0-068, T0-069, T0-075, T0-077, T0-079, T0-002, T0-003, T0-004, T0-036, T0-051, S-004, S-007, S-009, T0-016, T0-018, T0-026, T0-038, T0-056, T0-058, T0-060, T0-061, T0-074, T0-076, T0-085, T0-087, T0-088, T0-092 | docs/STAGES.md#stage-definitions, docs/architecture/CONSISTENCY_AND_SAGAS.md#10-failure-matrix-to-test-s-003-s-006-t0-050, docs/architecture/RELIABILITY_AND_DR.md#drills |
 | T0-051 | task | Threat-model review and ASVS checklist (ADR-0038) | planned | T0-025 | — |
 | T0-052 | task | Documentation governance housekeeping (old prototype) | retired | T0-003, T0-018 | — |
 | T0-053 | task | Newsletter sign-up for more than one instance | retired | T0-023, T0-025 | — |
@@ -85,23 +85,24 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-078 | task | Payment provider mock | planned | T0-028, S-003, T0-027 | docs/architecture/ENVIRONMENTS.md#6-local-provider-mocks-t0-028 |
 | T0-079 | task | Pricing minimal | planned | T0-040, T0-027, T0-020 | PRC-001..004 |
 | T0-080 | task | Catalogue public reads | planned | T0-040, T0-079, T0-027 | CAT-002, CAT-012, CAT-015, CAT-016 |
-| T0-081 | task | Back-office shell, staff sign-in and administration | planned | T0-010, T0-027, T0-034, T0-035, T0-036, T0-041, T0-043, T0-044, T0-046 | BO-001, BO-002, BO-033, BO-034, BO-037 |
-| T0-082 | task | Back-office orders, approvals, payments and refunds | planned | T0-081, T0-043, T0-044, T0-048, T0-047 | BO-003, BO-004, BO-005, BO-006, BO-007 |
-| T0-083 | task | Back-office catalogue, pricing, stock and delivery | planned | T0-081, T0-040, T0-079, T0-041, T0-047 | BO-008, BO-012, BO-017, BO-019 |
-| T0-084 | task | Back-office fiscal documents and journal | planned | T0-081, T0-045, T0-046 | BO-021, BO-022 |
+| T0-081 | task | Back-office shell, staff sign-in and administration | retired | T0-010, T0-027, T0-034, T0-035, T0-036, T0-041, T0-043, T0-044, T0-046 | BO-001, BO-002, BO-033, BO-034, BO-037 |
+| T0-082 | task | Back-office orders, approvals, payments and refunds | retired | T0-081, T0-043, T0-044, T0-048, T0-047 | BO-003, BO-004, BO-005, BO-006, BO-007 |
+| T0-083 | task | Back-office catalogue, pricing, stock and delivery | retired | T0-081, T0-040, T0-079, T0-041, T0-047 | BO-008, BO-012, BO-017, BO-019 |
+| T0-084 | task | Back-office fiscal documents and journal | retired | T0-081, T0-045, T0-046 | BO-021, BO-022 |
 | T0-085 | task | Agent guard follows the shell working folder | planned | — | docs/process/AGENT_OPERATING_MANUAL.md#enforcement |
 | T0-086 | task | Order and payment-intent creation facades that join the checkout transaction | planned | T0-023, T0-027, T0-030, T0-064 | CHK-005, docs/architecture/CONSISTENCY_AND_SAGAS.md |
 | T0-087 | task | Check the managed-database and object-lock claims against the hosting quotes | planned | T0-068, X-008 | docs/adr/0007-managed-vs-self-managed-postgresql-decided-by-a-telecloud-te.md |
-| T0-088 | task | Adapt the storefront image ADR to the imported storefront | planned | T0-001 | docs/adr/0044-storefront-images-self-hosted-through-next-image-no-offshore-image-service.md |
+| T0-088 | task | Check the storefront ADRs against the imported storefront | planned | T0-001 | docs/adr/0034-naming-conventions-camelcase-json-snake-case-database.md, docs/adr/0035-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md, docs/adr/0036-test-strategy-vitest-playwright-maestro-fast-check-stryker.md, docs/adr/0044-storefront-images-self-hosted-through-next-image-no-offshore-image-service.md |
 | T0-089 | task | Make the payment, webhook and refund specs implementable | planned | — | docs/architecture/PAYMENTS_AND_LEDGER.md, docs/modules/payments/SPEC.md, docs/architecture/sql/stage0_integrity.sql, docs/architecture/DATA_SCHEMA.md |
 | T0-090 | task | Make the ledger and fiscal specs implementable | planned | T0-066, T0-067, T0-091 | docs/architecture/PAYMENTS_AND_LEDGER.md, docs/ethiopia/MONEY_AND_ROUNDING.md, docs/adr/0042-fiscal-immutable-corrections-and-credit-note-states.md, docs/architecture/sql/stage0_integrity.sql, docs/architecture/DATA_SCHEMA.md |
 | T0-091 | task | Make the allocation and proration rule safe for every amount | planned | — | docs/ethiopia/MONEY_AND_ROUNDING.md |
+| T0-092 | task | Staff command-line tool for the Stage 0 slice | planned | T0-010, T0-027, T0-034, T0-035, T0-040, T0-041, T0-043, T0-044, T0-046, T0-047, T0-048, T0-079 | docs/architecture/ROLE_PERMISSION_MATRIX.md, docs/architecture/IDENTITY_AND_SESSIONS.md |
 | S-001 | spike | NestJS + Fastify + nestjs-zod v5 + Zod v4 → OpenAPI 3.1 → client | planned | T0-070 | — |
 | S-002 | spike | Telecloud | planned | — | — |
 | S-003 | spike | Chapa sandbox | planned | — | — |
 | S-004 | spike | Maps pilot | planned | X-012 | — |
 | S-005 | spike | Squawk + dbmate | planned | — | — |
-| S-006 | spike | Redis + BullMQ | planned | — | — |
+| S-006 | spike | PostgreSQL job queue: choose the library and test it | planned | — | docs/adr/0045-background-jobs-on-a-postgresql-queue-redis-only-on-measured-need.md |
 | S-007 | spike | Caddy | planned | — | — |
 | S-008 | spike | OpenBao | planned | — | — |
 | S-009 | spike | Expo + pnpm monorepo | planned | — | — |
@@ -140,9 +141,13 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | TA-024 | task | Analytics events | planned | T0-030 | ANL-001..007 |
 | TA-025 | task | Privacy requests and legal holds | planned | T0-034, S-008 | IDN-006..009 |
 | TA-026 | task | Config and permissions depth | planned | T0-036, T0-035 | CFG-004..005, PRM-005..007 |
-| TA-027 | task | Back-office screens for Stage A | planned | T0-081 | BO-008, BO-009, BO-010, BO-011, BO-012, BO-013, BO-014, BO-015, BO-016, BO-017, BO-018, BO-019, BO-020, BO-022, BO-023, BO-024, BO-025, BO-027, BO-028, BO-029, BO-030, BO-031, BO-032, BO-036, BO-038, BO-039 |
-| TA-028 | task | Load test, failure injection and restore drill | planned | TA-001, TA-002, TA-003, TA-004, TA-005, TA-006, TA-007, TA-008, TA-009, TA-010, TA-011, TA-012, TA-013, TA-014, TA-015, TA-016, TA-017, TA-018, TA-019, TA-020, TA-021, TA-022, TA-023, TA-024, TA-025, TA-026, TA-027 | — |
+| TA-027 | task | Back-office screens for Stage A | planned | TA-030 | BO-009, BO-010, BO-011, BO-013, BO-014, BO-015, BO-016, BO-018, BO-020, BO-023, BO-024, BO-025, BO-027, BO-028, BO-029, BO-030, BO-031, BO-032, BO-036, BO-038, BO-039 |
+| TA-028 | task | Load test, failure injection and restore drill | planned | TA-001, TA-002, TA-003, TA-004, TA-005, TA-006, TA-007, TA-008, TA-009, TA-010, TA-011, TA-012, TA-013, TA-014, TA-015, TA-016, TA-017, TA-018, TA-019, TA-020, TA-021, TA-022, TA-023, TA-024, TA-025, TA-026, TA-027, TA-030, TA-031, TA-032, TA-033 | — |
 | TA-029 | task | Security gate | planned | TA-001, TA-002, TA-003, TA-004, TA-005, TA-006, TA-007, TA-008, TA-009, TA-010, TA-011, TA-012, TA-013, TA-014, TA-015, TA-016, TA-017, TA-018, TA-019, TA-020, TA-021, TA-022, TA-023, TA-024, TA-025, TA-026, TA-027, TA-028 | — |
+| TA-030 | task | Back-office shell, staff sign-in and administration | planned | T0-010, T0-027, T0-034, T0-035, T0-036, T0-041, T0-043, T0-044, T0-046 | BO-001, BO-002, BO-033, BO-034, BO-037 |
+| TA-031 | task | Back-office orders, approvals, payments and refunds | planned | TA-030, T0-043, T0-044, T0-048, T0-047 | BO-003, BO-004, BO-005, BO-006, BO-007 |
+| TA-032 | task | Back-office catalogue, pricing, stock and delivery | planned | TA-030, T0-040, T0-079, T0-041, T0-047 | BO-008, BO-012, BO-017, BO-019 |
+| TA-033 | task | Back-office fiscal documents and journal | planned | TA-030, T0-045, T0-046 | BO-021, BO-022 |
 | X-001 | external | Legal entity, bank account | planned | — | — |
 | X-002 | external | Trade licence, e-commerce operator registration | planned | — | — |
 | X-003 | external | Payment aggregator merchant onboarding | planned | — | — |

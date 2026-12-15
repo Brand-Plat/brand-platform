@@ -1,6 +1,6 @@
 # ADR-0017: Single error catalogue with stable codes
 
-Status: Accepted
+Status: Accepted; the problem field is spelled `traceId` per ADR-0034
 Stage: 0
 Date: 2026-11-26
 Owner: Repository owner

@@ -171,7 +171,7 @@ class Readiness(unittest.TestCase):
 
     def test_the_real_register_parses(self):
         register = check.screens(ROOT)
-        self.assertEqual(register["BO-006"], ["0", "B"])
+        self.assertEqual(register["BO-006"], ["A", "B"])
         self.assertEqual(len(register), 50)
 
     def test_a_task_over_six_requirements_needs_a_split_or_a_size_note(self):
@@ -214,6 +214,16 @@ class Selector(unittest.TestCase):
 class RealRepository(unittest.TestCase):
     def test_backlog_is_valid_and_generated_files_are_fresh(self):
         self.assertEqual(check.main(str(ROOT)), 0)
+
+    def test_an_orphan_in_a_later_planned_stage_fails_the_current_stage_run(self):
+        tasks = load.load(ROOT)
+        self.assertEqual(check.stage_errors(tasks, "0", ROOT), [])
+        stray_a = {**task("TA-990", stage="A"), "depends": ["T0-010"]}
+        errs = check.stage_errors(tasks + [stray_a], "0", ROOT)
+        self.assertEqual(len(errs), 1)
+        self.assertRegex(errs[0], r"^stage A has 2 tasks nothing depends on \(.*TA-990.*\)")
+        stray_b = {**task("TB-990", stage="B"), "depends": ["T0-010"]}
+        self.assertEqual(check.stage_errors(tasks + [stray_b], "0", ROOT), [])
 
     def test_commit_hook_ids_equal_the_backlog_ids(self):
         self.assertEqual(load.index_ids(ROOT), load.task_ids(ROOT))

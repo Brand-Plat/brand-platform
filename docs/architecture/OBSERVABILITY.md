@@ -14,7 +14,7 @@ Structured JSON. Required fields: `ts`, `level`, `service`, `env`, `traceId`, `r
 | Payments | intents by status, attempt outcomes by provider and method, verify latency, webhook lag, UNKNOWN count and age, late successes, amount mismatches, refund states and age, refund reserve balance |
 | Inventory | reservations active and expired, stock below zero (must be 0), low-stock count, movement rate |
 | Orders | orders by status, time in status, SLA breaches, exceptions queue depth |
-| Queue | BullMQ depth, lag, failures, dead letters, outbox unpublished age |
+| Queue | Job queue depth, lag, failures, dead letters, outbox unpublished age |
 | Fiscal | queue depth, oldest item age, rejections, registration latency |
 | Delivery | status counts, failed attempts, code-confirmation rate |
 | Database | connections, replication lag, WAL archive freshness, last successful backup age, slow queries, table and disk growth |

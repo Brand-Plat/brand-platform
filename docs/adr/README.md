@@ -39,6 +39,9 @@ Every ADR/RFC file (`docs/adr/0*.md`) must include:
    - **Withdraw (`Proposed` → `Withdrawn`):** Author withdraws the proposal prior to acceptance.
 4. **Supersede or deprecate (`Accepted` → `Superseded` / `Deprecated`):** Never edit an accepted ADR's semantic meaning in place. Author a new numbered ADR with `Supersedes: ADR-XXXX`; once accepted, update only the old ADR's header (`Status: Superseded` and `Superseded by: ADR-YYYY`, or `Status: Deprecated` with a replacement pointer) and update this index.
 
+## Historical references
+ADRs accepted before this repository existed cite audit IDs (`DA-007`, `DA-008`) and two validation scripts from the archived prototype repository. They are historical and do not exist here; the checks now live in `tools/`. Module paths such as `src/modules/<name>` are relative to `apps/server`.
+
 ## Decision register
 
 | ADR | Title | Status | Stage | Owner | Date | Supersedes | Superseded by | RFC/Issue |
@@ -50,7 +53,7 @@ Every ADR/RFC file (`docs/adr/0*.md`) must include:
 | [0005](0005-zod-v4-as-contract-source-openapi-generated-nestjs-zod-v5-br.md) | Zod v4 as contract source; OpenAPI generated; nestjs-zod v5 bridge | Accepted (spike S-001 gate) | 0 | Repository owner | 2026-11-26 | None | None | S-001 |
 | [0006](0006-postgresql-with-kysely-dbmate-and-kysely-codegen-forward-onl.md) | PostgreSQL with Kysely, dbmate and kysely-codegen; forward-only migrations; Squawk in CI | Accepted | 0 | Repository owner | 2026-11-26 | None | None | None |
 | [0007](0007-managed-vs-self-managed-postgresql-decided-by-a-telecloud-te.md) | Managed vs self-managed PostgreSQL decided by a Telecloud test | Proposed (spike S-002) | 0 | Repository owner | 2026-11-26 | None | None | S-002 |
-| [0008](0008-redis-with-bullmq-fed-by-a-transactional-outbox-timers-backe.md) | Redis with BullMQ, fed by a transactional outbox; timers backed by the database | Accepted (spike S-006) | 0 | Repository owner | 2026-11-26 | None | None | S-006 |
+| [0008](0008-redis-with-bullmq-fed-by-a-transactional-outbox-timers-backe.md) | Redis with BullMQ, fed by a transactional outbox; timers backed by the database | Superseded | 0 | Repository owner | 2026-11-26 | None | ADR-0045 | S-006 |
 | [0009](0009-search-starts-on-postgresql-full-text-behind-searchindex-ope.md) | Search starts on PostgreSQL full-text behind SearchIndex; OpenSearch on triggers | Accepted | A | Repository owner | 2026-11-26 | None | None | None |
 | [0010](0010-object-storage-telecloud-obs-first-immutable-store-for-backu.md) | Object storage: Telecloud OBS first; immutable store for backups, audit and fiscal records | Proposed (spike S-002) | A | Repository owner | 2026-11-26 | None | None | S-002 |
 | [0011](0011-secrets-and-key-custody-in-openbao-onshore.md) | Secrets and key custody in OpenBao, onshore | Accepted | 0 | Repository owner | 2026-11-26 | None | None | None |
@@ -59,7 +62,7 @@ Every ADR/RFC file (`docs/adr/0*.md`) must include:
 | [0014](0014-money-integer-santim-bigint-in-the-ledger-central-rounding-r.md) | Money: integer santim, bigint in the ledger, central rounding rules | Accepted; JSON spelling `amountMinor` per ADR-0034 (database column suffix `_minor` unchanged) | 0 | Repository owner | 2026-11-26 | None | None | None |
 | [0015](0015-identifiers-uuidv7-keys-separate-human-numbers-gap-free-fisc.md) | Identifiers: UUIDv7 keys, separate human numbers, gap-free fiscal numbering | Accepted | 0 | Repository owner | 2026-11-26 | None | None | None |
 | [0016](0016-api-style-follows-zalando-s-published-guidelines-no-url-vers.md) | API style follows Zalando's published guidelines; no URL versioning | Accepted; the spelling of JSON properties and query parameters is superseded by ADR-0034 (camelCase) | 0 | Repository owner | 2026-11-26 | None | None | None |
-| [0017](0017-single-error-catalogue-with-stable-codes.md) | Single error catalogue with stable codes | Accepted | 0 | Repository owner | 2026-11-26 | None | None | None |
+| [0017](0017-single-error-catalogue-with-stable-codes.md) | Single error catalogue with stable codes | Accepted; the problem field is spelled `traceId` per ADR-0034 | 0 | Repository owner | 2026-11-26 | None | None | None |
 | [0018](0018-hosting-mode-1-at-launch-previews-offshore-with-synthetic-da.md) | Hosting mode 1 at launch; previews offshore with synthetic data only | Accepted | A | Repository owner | 2026-11-26 | None | None | None |
 | [0019](0019-caddy-as-edge-proxy-with-certificate-renewal-safeguards.md) | Caddy as edge proxy with certificate-renewal safeguards | Accepted (spike S-007) | A | Repository owner | 2026-11-26 | None | None | S-007 |
 | [0020](0020-observability-stack-and-label-rules.md) | Observability stack and label rules | Accepted | A | Repository owner | 2026-11-26 | None | None | None |
@@ -87,3 +90,4 @@ Every ADR/RFC file (`docs/adr/0*.md`) must include:
 | [0042](0042-fiscal-immutable-corrections-and-credit-note-states.md) | Fiscal immutable corrections and credit-note states | Accepted | 0 | Repository owner | 2026-12-04 | None | None | DA-007 |
 | [0043](0043-cart-line-quantity-limit-and-ddl-safety-ceiling.md) | Cart line quantity limit and DDL safety ceiling | Accepted | 0 | Repository owner | 2026-12-04 | None | None | DA-007 |
 | [0044](0044-storefront-images-self-hosted-through-next-image-no-offshore-image-service.md) | Storefront images are self-hosted through next/image; no offshore image service | Proposed | 0 | Repository owner | 2026-12-06 | None | None | T0-017 |
+| [0045](0045-background-jobs-on-a-postgresql-queue-redis-only-on-measured-need.md) | Background jobs on a PostgreSQL queue; Redis only on measured need | Accepted | 0 | Repository owner | 2026-12-15 | ADR-0008 | None | S-006 |

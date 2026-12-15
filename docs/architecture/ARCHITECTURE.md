@@ -37,7 +37,7 @@ flowchart TB
     API[apps/server HTTP entrypoint]
     WRK[apps/server worker entrypoint]
     PG[(PostgreSQL primary + replica)]
-    RD[(Redis: cache, rate limits, locks, BullMQ)]
+    RD[(Redis-compatible store: cache, rate limits, locks)]
     OBJ[(Telecloud OBS)]
     OBS[Observability: Prometheus, Grafana, Loki, GlitchTip]
     BAO[OpenBao]
@@ -101,7 +101,7 @@ flowchart TB
 ## Consistency and events [ALL]
 - Checkout is one database transaction orchestrated by the `checkout` module's `CheckoutOrderPlacementCoordinator` (`checkout/infra`) using an explicit caller-owned `TransactionContext` (`tx`) passed to participating module facades (`inventory`, `orders`, `identity`, `payments`, and `core` idempotency/outbox) without exposing tables or using ambient transaction state (ADR-0041): re-price, validate promotions, reserve stock conditionally (`WHERE available >= qty`), create the order in `pending_payment`, create the encrypted order-contact snapshot, create the payment intent, and write outbox events. Idempotency key required; external provider initiation runs strictly after commit.
 - Payment confirmation: verified twice (signed webhook or lookup, then provider verify call). Amount and currency must match. Late success after reservation expiry re-reserves or refunds automatically. An `unknown` payment state holds stock only up to `PAYMENT_UNKNOWN_HOLD_MAX_MINUTES` and per-customer limits.
-- Business change and event intent commit in the same transaction (`outbox`). A relay enqueues to BullMQ. Consumers are idempotent (`inbox` dedupe). Reservation expiry is stored in the database; a sweeper reconciles, so Redis loss cannot leak stock.
+- Business change and event intent commit in the same transaction (`outbox`). A relay enqueues to the PostgreSQL job queue (ADR-0045). Consumers are idempotent (`inbox` dedupe). Reservation expiry is stored in the database; a sweeper reconciles, so Redis loss cannot leak stock.
 - Long flows (payment confirmation, refund, return) are persisted state machines, resumable after crashes.
 
 ## Data residency map [ALL]

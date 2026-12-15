@@ -10,8 +10,8 @@ Status key: **D** decided, **R** recommended pending a spike, **O** open. Stage 
 | Contracts and validation | Zod v4 in `packages/contracts`; `nestjs-zod` v5 bridge for OpenAPI 3.1; generated clients | 0 | R (spike S-001) | 0005 |
 | Database | PostgreSQL (managed on Telecloud if it passes S-002, else self-managed) | 0 | R | 0006, 0007 |
 | DB access and migrations | Kysely, dbmate (plain SQL), kysely-codegen, Squawk in CI, forward-only, expand/contract | 0 | D | 0006 |
-| Cache, rate limits, locks | Redis (or Valkey after licence review) | 0 | R (S-006) | 0008 |
-| Background jobs | BullMQ on Redis, fed by a PostgreSQL transactional outbox; timers backed by DB state | 0 | R (S-006) | 0008 |
+| Cache, rate limits, locks | Redis (or Valkey after licence review) | 0 | R (S-006) | 0019, 0045 |
+| Background jobs | A PostgreSQL job queue (library chosen in S-006), fed by the transactional outbox; timers backed by DB state | 0 | R (S-006) | 0045 |
 | Search | PostgreSQL full-text + trigram behind `SearchIndex`; OpenSearch when triggers hit | A → C | D | 0009 |
 | Object storage | Telecloud OBS (S3-compatible), separate buckets and credentials; independent immutable store for backups/audit/fiscal if OBS lacks object lock | A (B for the full immutable cluster) | R (S-002) | 0010 |
 | Secrets and key custody | OpenBao (transit engine, envelope encryption, audit device); onshore | 0 | D | 0011 |

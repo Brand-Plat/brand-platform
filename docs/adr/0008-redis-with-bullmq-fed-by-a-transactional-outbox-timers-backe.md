@@ -1,11 +1,11 @@
 # ADR-0008: Redis with BullMQ, fed by a transactional outbox; timers backed by the database
 
-Status: Accepted (spike S-006)
+Status: Superseded
 Stage: 0
 Date: 2026-11-26
 Owner: Repository owner
 Supersedes: None
-Superseded by: None
+Superseded by: ADR-0045
 RFC/Issue: S-006
 
 ## Context

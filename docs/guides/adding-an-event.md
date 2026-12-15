@@ -58,7 +58,7 @@ Stage 0 target checks (not yet implemented in `package.json`):
 
 - **`check_events.py` reports a missing schema or orphan consumer:** Every published event must have a schema in [`docs/architecture/EVENT_SCHEMAS.md`](../architecture/EVENT_SCHEMAS.md) and every consumed event must have a producer in [`docs/architecture/EVENTS.md`](../architecture/EVENTS.md) and the module specs.
 - **`check_naming.py` reports snake_case payload fields:** Rename the `data` payload keys to `camelCase`.
-- **Accidental PII in an event schema:** Replace the PII field with a pseudonymous UUIDv7 reference before merging; never log or publish PII to BullMQ.
+- **Accidental PII in an event schema:** Replace the PII field with a pseudonymous UUIDv7 reference before merging; never log or publish PII to the job queue.
 
 ## Canonical sources
 

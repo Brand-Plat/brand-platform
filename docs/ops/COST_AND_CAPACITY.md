@@ -34,7 +34,7 @@ Database growth is small (tens of GB per year at Year 1), so one primary with a 
 |---|---|---|---|
 | Application servers (HTTP and workers) | peak requests/s, 2+ instances for rolling deploys | X-008 quotes | blank |
 | PostgreSQL primary + replica (or managed) | database size, IOPS, memory for working set | X-008, spike S-002 | blank |
-| Redis | queue depth, memory | X-008 | blank |
+| Redis | memory | X-008 | blank |
 | Object storage (media, backups) | GB stored, egress GB/month | X-008 (Telecloud OBS terms) | blank |
 | Edge, DDoS, certificates | traffic, provider terms | X-008 | blank |
 | Observability stack | log and metric volume | self-hosted: compute and storage only | blank |

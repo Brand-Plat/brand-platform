@@ -14,7 +14,7 @@
   "data": { }
 }
 ```
-Rules: names are `domain.past_tense`, lowercase with dots; payloads are additive-only; never contain personal data (use pseudonymous ids); consumers are idempotent (inbox keyed by `eventId` and consumer name); per-entity ordering uses `entity.version`; a consumer that sees a gap waits then reconciles from the source tables. Events are written to `core.outbox` in the same transaction as the state change and relayed to BullMQ by the worker.
+Rules: names are `domain.past_tense`, lowercase with dots; payloads are additive-only; never contain personal data (use pseudonymous ids); consumers are idempotent (inbox keyed by `eventId` and consumer name); per-entity ordering uses `entity.version`; a consumer that sees a gap waits then reconciles from the source tables. Events are written to `core.outbox` in the same transaction as the state change and relayed to the job queue by the worker.
 
 Payload schemas for every event below are in [EVENT_SCHEMAS.md](EVENT_SCHEMAS.md).
 
