@@ -96,6 +96,13 @@ jobs:
       - name: Every gate above fails on its fixture
         run: node --test tests/scaffold/gates.test.mjs
 
+      - name: The software factory definition is valid, and each validator rule fails on its fixture (G-067)
+        run: |
+          pnpm factory:validate
+          node --test tests/factory/validate.test.mjs
+      - name: Every factory validator rule has a test that fails without it (G-068)
+        run: pnpm factory:mutate
+
       - name: Every pnpm exec command in the gate catalogue resolves against the installed workspace
         run: |
           python3 -m venv .tmp-gates-venv
@@ -146,6 +153,8 @@ jobs:
           .tmp-docs-venv/bin/python -I tools/test_check_commit.py
           .tmp-docs-venv/bin/python -I tools/test_naming.py
           .tmp-docs-venv/bin/python -I tools/test_check_pr_scope.py
+          .tmp-docs-venv/bin/python -I tools/check_codeowners_gates.py
+          .tmp-docs-venv/bin/python -I tools/test_check_codeowners_gates.py
 
       - name: Verify isolated trace seed and generated freshness
         run: |

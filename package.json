@@ -21,17 +21,21 @@
     "lint:strict": "eslint --max-warnings 0",
     "format": "biome format --write",
     "knip": "knip",
-    "jscpd": "jscpd && jscpd --config .jscpd.strict.json"
+    "jscpd": "jscpd && jscpd --config .jscpd.strict.json",
+    "factory:validate": "node tools/factory/validate.mjs",
+    "factory:mutate": "node tools/factory/mutate.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "@types/node": "26.6.12",
     "@typescript/native": "npm:typescript@7.0.2",
+    "ajv": "8.20.0",
     "eslint": "10.17.0",
     "jscpd": "5.4.3",
     "knip": "6.55.0",
     "turbo": "2.11.14",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "typescript-eslint": "8.75.0"
+    "typescript-eslint": "8.75.0",
+    "yaml": "2.9.1"
   }
 }

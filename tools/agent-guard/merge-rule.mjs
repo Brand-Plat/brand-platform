@@ -1,5 +1,6 @@
-// Does a shell command merge a pull request? The founder merges; an agent never does
-// (docs/process/ENGINEERING_WORKFLOW.md section 4). The command is split the way a shell would:
+// Does a shell command land a pull request? No agent merges or approves one, or reads or switches the GitHub
+// login that could (docs/process/ENGINEERING_WORKFLOW.md section 4, ADR-0046): only the founder and the factory's
+// merge stage, which is the runtime's code, do. The command is split the way a shell would:
 // quotes are respected, so text inside a commit message or a PR title is an argument, not a command.
 // Command substitution ($(...) and backticks, also inside double quotes), subshells, wrappers such
 // as sudo or env, and `bash -c` / `pwsh -Command` payloads are unwrapped and checked too.
@@ -95,6 +96,23 @@ const STDIN_TOO_DEEP = ["__too_deep__"];
 const isPut = (args) => args.some((a, k) =>
   (/^(-X|--method|--request)$/i.test(a) && /^put$/i.test(args[k + 1] ?? "")) || /^(-XPUT|-X=PUT|--method=PUT|--request=PUT)$/i.test(a));
 
+// A review call that writes: a method other than GET, a field, a data flag or a body read from a file.
+// gh and curl use the last method given, so only that one decides whether the call is a GET
+const lastMethod = (args) => {
+  let method = "";
+  args.forEach((a, k) => {
+    if (/^(-X|--method|--request)$/i.test(a)) method = args[k + 1] ?? "";
+    else if (/^(-X|--method=|--request=)\w+$/i.test(a)) method = a.replace(/^(-X|--method=|--request=)/i, "");
+  });
+  return method;
+};
+const writes = (args) => !/^get$/i.test(lastMethod(args)) && args.some((a, k) =>
+  (/^(-X|--method|--request)$/i.test(a) && !/^get$/i.test(args[k + 1] ?? "")) || /^(-X|--method=|--request=)(?!GET$)\w+$/i.test(a) ||
+  /^(-f|-F|--field|--raw-field|--input|-d|--data|--data-raw|--data-binary|--json|-Body)$/i.test(a) || /^(-f|-F|--field|--raw-field|-d|--data)=?.+/.test(a) || /=@/.test(a));
+// It approves unless its event is given literally as a comment or a change request, and nothing in it says approve.
+const approvingReview = (args, text) =>
+  /\/pulls\/[^/\s]+\/reviews\b/.test(text) && (/event["']?\s*[=:]\s*["']?approve/i.test(text) || writes(args)) && (/event["']?\s*[=:]\s*["']?approve|\$|=@|--input/i.test(text) || !/\bevent["']?\s*[=:]\s*["']?(COMMENT|REQUEST_CHANGES)\b/.test(text));
+
 /** The payload a shell runs from its arguments: "inspect" (text), "encoded", "stdin" or null (a script file). */
 function shellPayload(program, args) {
   for (let k = 0; k < args.length; k++) {
@@ -147,14 +165,29 @@ function mergesIn(words, depth, ctx) {
   }
   const text = args.join(" ");
   const mergePath = /\/pulls\/[^/\s]+\/merge\/?(?:[?#\s]|$)/.test(text);
+  // an approving review through the REST API (event=APPROVE) or GraphQL
+  const approves = approvingReview(args, text) || /addPullRequestReview|submitPullRequestReview/.test(text);
   if (program === "gh") {
     const p = args.indexOf("pr");
     if (p !== -1) {
       let k = p + 1;
       while (k < args.length && /^-/.test(args[k])) k += /^(-R|--repo)$/.test(args[k]) ? 2 : 1;
       if (args[k] === "merge") return true;
+      // gh pr review --approve, -a, or a flag held in a variable
+      if (args[k] === "review" && args.slice(k + 1).some((a) => /^--approve(=|$)/.test(a) || /^-[a-zA-Z]*a[a-zA-Z]*$/.test(a) || /\$/.test(a))) return true;
     }
-    if (args[0] === "alias" && /\bmerge\b/.test(text)) return true;
+    const a = args.indexOf("auth");
+    if (a !== -1) {
+      let k = a + 1;
+      while (k < args.length && /^-/.test(args[k])) k += /^(-h|--hostname|-u|--user)$/.test(args[k]) ? 2 : 1;
+      // printing a token, or changing which account gh acts as; plain status stays allowed
+      if (["token", "switch", "login", "refresh", "git-credential"].includes(args[k]) || /\$/.test(args[k] ?? "")) return true;
+      if (args[k] === "status" && args.slice(k + 1).some((x) => /^(-t|--show-token)(=|$)/.test(x) || /^-[a-zA-Z]*t[a-zA-Z]*$/.test(x))) return true;
+    }
+    if (args.includes("api") && approves) return true;
+    // an alias can hide any command, so an agent sets none; reading the stored token through gh config is refused
+    if (args[0] === "alias" && (args[1] === "set" || args[1] === "import" || /\bmerge\b/.test(text))) return true;
+    if (args[0] === "config" && args[1] === "get" && /token/i.test(args.slice(2).join(" "))) return true;
     if (args.includes("api")) {
       const put = isPut(args) || args.some((a, k) => /^(-X|--method)$/i.test(a) && /\$/.test(args[k + 1] ?? "")); // a method in a variable
       if (put && (mergePath || args.some((a) => a.includes("$")))) return true; // a path in a variable may be the merge path
@@ -163,6 +196,14 @@ function mergesIn(words, depth, ctx) {
     }
     return false;
   }
+  if (HTTP.has(program) && approves) return true;
+  // git's credential helper prints the stored token; git -c credential.helper=... fetch uses it without printing it
+  if (program === "git") {
+    // git [any global options] credential fill|approve, or the credential manager asked for a secret
+    const c = args.findIndex((x, i) => (x === "credential" || x === "credential-manager") && ["fill", "approve", "get", "store"].includes(args[i + 1]));
+    if (c !== -1) return true;
+  }
+  if (program === "git-credential-manager" && ["get", "fill", "store"].includes(args[0])) return true;
   if (HTTP.has(program) && mergePath) return isPut(args) || psMethodIsPut(args) || ((program === "http" || program === "https") && /^put$/i.test(args[0] ?? ""));
   return false;
 }

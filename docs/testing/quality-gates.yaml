@@ -714,3 +714,36 @@ gates:
     ci_job: docs-gate
     proof: tools/test_gf_ready.py (each kind fails outside its allowance; an allowance covers only its own kind; the live tree passes)
     source: docs/process/authority.md
+  - id: G-067
+    gate: Software factory definition - every file under factory/ matches the Open Factory Spec 0.2.0 schemas, the spec's semantic rules and the local-runtime rules in factory/schemas/x-local.schema.json
+    tool: tools/factory/validate.mjs
+    command: pnpm factory:validate
+    when: [pr]
+    blocking: "yes"
+    owner: T0-094
+    status: exists
+    ci_job: workspace-gate
+    proof: tests/factory/validate.test.mjs (each test breaks rules on a copy of the real factory and expects their problems; the real factory passes); G-068 proves every rule has a failing test
+    source: docs/adr/0046-software-factory-on-the-open-factory-spec-run-locally.md
+  - id: G-068
+    gate: Factory validator mutation check - deleting any single rule's report (problems.push) from tools/factory/validate.mjs makes a tests/factory/validate.test.mjs assertion fail; weakened conditions are not tried
+    tool: tools/factory/mutate.mjs
+    command: pnpm factory:mutate
+    when: [pr]
+    blocking: "yes"
+    owner: T0-094
+    status: exists
+    ci_job: workspace-gate
+    proof: the unchanged validator passes the tests first; each mutant runs in its own copy of the files, so the working tree is never changed
+    source: docs/adr/0046-software-factory-on-the-open-factory-spec-run-locally.md
+  - id: G-069
+    gate: Check code is code-owned - every file under tools/, tests/, .github/, .githooks/, packages/config-ts/ and factory/, every root configuration file, the gate catalogue, the Definition of Done and every agent instruction file match a pattern in .github/CODEOWNERS, so the merge stage cannot land a weakened check without the founder
+    tool: tools/check_codeowners_gates.py
+    command: python3 -I tools/check_codeowners_gates.py
+    when: [pr]
+    blocking: "yes"
+    owner: T0-094
+    status: exists
+    ci_job: docs-gate
+    proof: tools/test_check_codeowners_gates.py (a gate command, a CI step script, an instruction file, the factory and a configuration file each fail when unowned; the data a check runs against is not required)
+    source: docs/adr/0046-software-factory-on-the-open-factory-spec-run-locally.md

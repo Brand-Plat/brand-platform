@@ -33,4 +33,6 @@ Repository tools declared in the root `package.json`, in the register's format. 
 | `turbo` 2.11.14 | dev | MIT | Vercel; 2026-12-06 | Workspace task runner and cache (ADR-0045) | T0-010 | approved |
 | `@typescript/native` (`npm:typescript@7.0.2`) | dev | Apache-2.0 | Microsoft; 2026-07-08 | The TypeScript 7 compiler: provides `tsc` for every type check (ADR-0045) | T0-010 | approved |
 | `typescript` (`npm:@typescript/typescript6@6.0.2`, bringing `typescript` 6.0.3) | dev | Apache-2.0 | Microsoft; 2026-07-06 | The TypeScript 6.0 API for `typescript-eslint` and `tools/check-test-quality.mjs`, which TypeScript 7.0 does not ship (ADR-0045) | T0-010 | approved |
+| `ajv` 8.20.0 | dev | MIT | ajv-validator organisation, two npm maintainers; 2026-04-24 | Validates the factory files against the Open Factory Spec's JSON Schema 2020-12 schemas (ADR-0046) | T0-094 | approved |
 | `typescript-eslint` 8.75.0 | dev | MIT | typescript-eslint project; 2026-12-07 | Type-aware rules for the strict zone (ADR-0031) | T0-010 | approved |
+| `yaml` 2.9.1 | dev | ISC | one maintainer (eemeli), no dependencies; 2026-09-11 | Parses the factory's YAML and rejects duplicate keys, which the Open Factory Spec requires and PyYAML does not (ADR-0046) | T0-094 | review |

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "x-local extension keys for this repository's local factory runtime (ADR-0046)",
+  "description": "The Open Factory Spec allows x- keys and does not check them. tools/factory/validate.mjs checks each x-local value against the $defs entry for where it appears.",
+  "$defs": {
+    "path": { "type": "string", "minLength": 1, "pattern": "^(?![A-Za-z]:|/)(?!(?:.*/)?\\.\\.(?:/|$))[^\\\\]+$", "description": "A repository-relative path with forward slashes: not absolute, no drive letter, no .. segment." },
+    "factory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["skills", "backlog", "gates", "sensitivePaths", "runRecords", "loopLimit", "harnesses"],
+      "properties": {
+        "skills": { "$ref": "#/$defs/path", "description": "Directory holding the skills every worker can use." },
+        "backlog": { "$ref": "#/$defs/path", "description": "The task backlog the foreman takes tasks from." },
+        "gates": { "const": "docs/testing/quality-gates.yaml", "description": "The quality-gate catalogue the verify stage runs." },
+        "sensitivePaths": { "const": ".github/CODEOWNERS", "description": "CODEOWNERS file; a covered path opens the founder gates." },
+        "runRecords": { "$ref": "#/$defs/path", "description": "Git-ignored directory for run records." },
+        "loopLimit": { "type": "integer", "minimum": 1, "maximum": 5, "description": "Returns to implement before the foreman stops and asks the founder." },
+        "harnesses": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["provider", "command"],
+            "properties": {
+              "provider": { "enum": ["anthropic", "openai", "google"] },
+              "command": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+            }
+          }
+        }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deterministic": { "type": "boolean", "description": "The runtime runs the stage itself; no agent judges the outcome." },
+        "gates": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["when", "status", "ciJobs"],
+          "description": "Selects the gates the stage runs from the gate catalogue: those whose when includes this value, with this status, in one of these CI jobs.",
+          "properties": {
+            "when": { "const": "pr" },
+            "status": { "const": "exists" },
+            "ciJobs": { "type": "array", "minItems": 3, "uniqueItems": true, "items": { "enum": ["tools-gate", "docs-gate", "workspace-gate"] }, "description": "All three CI jobs whose gates run before a pull request exists." }
+          }
+        },
+        "provider": { "enum": ["differs-from-builder-when-sensitive"] },
+        "requiresApp": { "type": "boolean" }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome"],
+      "properties": { "outcome": { "enum": ["pass", "fail", "revise"] } }
+    },
+    "gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["opensWhen", "paths"],
+      "properties": {
+        "opensWhen": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["codeowners", "openQuestions"] } },
+        "paths": { "enum": ["planned", "changed"] }
+      }
+    },
+    "runner": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "worktreeRoot": { "type": "string", "pattern": "^\\.\\./[A-Za-z0-9_-][A-Za-z0-9_.-]*$", "description": "A sibling directory of the repository, ../name, that holds the task worktrees." },
+        "python": { "$ref": "#/$defs/path" }
+      }
+    }
+  }
+}
