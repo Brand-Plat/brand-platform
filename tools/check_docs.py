@@ -328,8 +328,8 @@ for f in live:
             errs.append(f"{f.relative_to(root).as_posix()}: says {m.group(1)} codes, actual {len(codes)}")
 # 11. retired wording must not reappear outside history
 bad = {
-    "id_or_slug": "combined id-or-slug route (ADR-0032)",
-    "Offer — Not used": "old glossary wording (ADR-0032)",
+    "id_or_slug": "combined id-or-slug route (ADR-0028)",
+    "Offer — Not used": "old glossary wording (ADR-0028)",
 }
 for md in root.glob("docs/**/*.md"):
     if "context" in md.parts:
@@ -342,7 +342,7 @@ for md in root.glob("docs/**/*.md"):
         "DATA_SCHEMA.md",
         "DATA_SCHEMA_STAGE_A.md",
         "DATA_SCHEMA_STAGE_B_TO_E.md",
-        "0032-canonical-catalogue-identifiers-productid-variantid-offerid.md",
+        "0028-canonical-catalogue-identifiers-productid-variantid-offerid.md",
         "INVENTORY_AND_STOCK.md",
     ):
         errs.append(

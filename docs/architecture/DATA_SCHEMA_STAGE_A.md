@@ -2,7 +2,7 @@
 
 Companion to [DATA_SCHEMA.md](DATA_SCHEMA.md). That file holds the Stage 0 DDL and the table list per stage; this file holds the Stage A DDL, written from the module specs. Same conventions: UUIDv7 keys supplied by the application, money in `*_minor bigint`, times `timestamptz` UTC, monthly `RANGE` partitioning on `occurred_at` (`timestamptz NOT NULL`, included in the composite primary key), status values `UPPER_SNAKE_CASE` with CHECK constraints, no foreign keys across module schemas (references to other modules are plain `uuid` columns named for what they hold), and `COMMENT ON COLUMN ... IS 'PII:<class>'` on every column in executable migrations (allowed classes: `identity`, `contact`, `location`, `financial`, `device`, `behavioural`, `none`, per [DATA_CONVENTIONS.md](DATA_CONVENTIONS.md) and [SECURITY_COMPLIANCE.md](../security/SECURITY_COMPLIANCE.md); unannotated columns in this reference DDL default to `PII:none`).
 
-Physical column names `colour_id` and `size_id` in these tables hold `variantId` and `offerId` (ADR-0032). Application code and the API use `variantId` and `offerId` only.
+Physical column names `colour_id` and `size_id` in these tables hold `variantId` and `offerId` (ADR-0028). Application code and the API use `variantId` and `offerId` only.
 
 This file is validated by `tests/sql/run.sh`, which loads every ```sql block in DATA_SCHEMA.md, then every ```sql block in this file, then the integrity layer. If you change a block, run the script.
 

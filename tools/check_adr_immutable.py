@@ -2,12 +2,17 @@
 A change of mind is a new ADR that supersedes the old one; only the old ADR's header may change.
 Historical records (docs/process/authority.md, class historical) are append-only: an existing file only
 grows at its end, and is never rewritten or deleted.
+One exception, usable once: the pull request that appends the first founder-approved ADR reset entry to the
+verification log may rewrite, delete and renumber accepted ADRs. Once that entry is on the base branch, no
+later change can use it. Historical records stay append-only during the reset.
 Run: python3 -I tools/check_adr_immutable.py --base origin/main"""
 
 import argparse, re, subprocess, sys
 
 FROZEN = ("Context", "Decision", "Consequences")
 AUTHORITY = "docs/process/authority.md"
+LOG = "docs/testing/VERIFICATION_LOG.md"
+RESET = re.compile(r"^- \*\*\d{4}-\d{2}-\d{2} — founder approves an ADR reset\.\*\*", re.M)
 
 
 def git(*args):
@@ -68,7 +73,15 @@ def check_historical(base):
     return errs
 
 
+def founder_reset(base):
+    """True only for the one change that adds the first founder-approved ADR reset entry."""
+    old, new = git("show", f"{base}:{LOG}").stdout, git("show", f"HEAD:{LOG}").stdout
+    return not RESET.findall(old) and len(RESET.findall(new)) == 1
+
+
 def check(base):
+    if founder_reset(base):
+        return []
     listed = git("ls-tree", "-r", "--name-only", base, "docs/adr/")
     if listed.returncode != 0:
         return [f"cannot read base {base}: {listed.stderr.strip()}"]

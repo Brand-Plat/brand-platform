@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Repository hygiene gate (ADR-0039, docs/process/ENGINEERING_WORKFLOW.md). No dependencies.
+// Repository hygiene gate (ADR-0033, docs/process/ENGINEERING_WORKFLOW.md). No dependencies.
 //
 //   node tools/check-hygiene.mjs [--root DIR] [--staged] [--files a.ts b.ts]
 //

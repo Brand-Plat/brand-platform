@@ -48,7 +48,7 @@ test('commented-out code is rejected, prose is not', () => {
   assert.deepEqual(commentRules('// await queue.add(job)\n'), ['commented-out-code']);
   assert.deepEqual(commentRules('//   }\n'), ['commented-out-code']);
   assert.deepEqual(commentRules('// The total is the sum of the lines, rounded once.\n'), []);
-  assert.deepEqual(commentRules('// Reservations expire after the configured ttl (see ADR-0008).\n'), []);
+  assert.deepEqual(commentRules('// Reservations expire after the configured ttl (see ADR-0038).\n'), []);
   assert.deepEqual(commentRules('/**\n * @example\n * const x = add(1, 2);\n */\n'), []);
 });
 

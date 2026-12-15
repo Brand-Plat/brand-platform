@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// TypeScript flag-set gate (ADR-0039). No dependencies.
+// TypeScript flag-set gate (ADR-0033). No dependencies.
 //
 //   node tools/check-tsconfig.mjs [--root DIR]
 //

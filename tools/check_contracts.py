@@ -69,7 +69,7 @@ for f in sorted(glob.glob(str(root / "docs/api/contracts/*.md"))):
                         errs.append(f"{where}: error code {c} not in catalogue")
             for fld in re.findall(r"^\| `([^`]+)` \|", lines[j]):
                 if not re.fullmatch(r"[a-z][a-z0-9]*([A-Z][a-z0-9]+)*", fld):
-                    errs.append(f"{where}: field {fld} is not camelCase (ADR-0034)")
+                    errs.append(f"{where}: field {fld} is not camelCase (ADR-0030)")
 surface = (root / "docs/api/API_SURFACE.md").read_text(encoding="utf-8").split("## Routes with full contracts")[-1]
 listed = set()
 for m in re.finditer(r"^\| ([A-Z]+ /\S+) \| ([a-z-]+) \| .*? \| \S* \| ([0-9A-E]) \| \[([^\]]+)\]", surface, re.M):

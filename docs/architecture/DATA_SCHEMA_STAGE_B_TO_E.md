@@ -2,7 +2,7 @@
 
 Companion to [DATA_SCHEMA.md](DATA_SCHEMA.md) and [DATA_SCHEMA_STAGE_A.md](DATA_SCHEMA_STAGE_A.md). Same conventions, including explicit `COMMENT ON COLUMN ... IS 'PII:<class>'` tags on every column in executable migrations (allowed classes: `identity`, `contact`, `location`, `financial`, `device`, `behavioural`, `none`, per [DATA_CONVENTIONS.md](DATA_CONVENTIONS.md) and [SECURITY_COMPLIANCE.md](../security/SECURITY_COMPLIANCE.md); unannotated columns in this reference DDL default to `PII:none`). Blocks are grouped by the stage that first needs them; later stages add tables or columns with `ALTER TABLE`, never by changing a block that shipped. Append-only triggers for the tables marked append-only are in `docs/architecture/sql/stage_a_to_e_integrity.sql`.
 
-Identifiers follow ADR-0032: `colour_id` holds a variantId and `size_id` an offerId (physical names only here).
+Identifiers follow ADR-0028: `colour_id` holds a variantId and `size_id` an offerId (physical names only here).
 
 ## Contents
 

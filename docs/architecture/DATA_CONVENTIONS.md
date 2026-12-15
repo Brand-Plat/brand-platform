@@ -9,7 +9,7 @@
 ## Money [ALL]
 - Integer minor units (santim). Column suffix `_minor`, type `bigint`, with `CHECK (... >= 0)` unless the column legitimately carries signed ledger amounts.
 - Currency column `currency char(3) NOT NULL DEFAULT 'ETB'` next to every monetary column or on the parent row.
-- No floating point, no `numeric` for money, no decimals in APIs. API field: `amountMinor` (integer) with `currency` (ADR-0034: camelCase in JSON, snake_case in the database).
+- No floating point, no `numeric` for money, no decimals in APIs. API field: `amountMinor` (integer) with `currency` (ADR-0030: camelCase in JSON, snake_case in the database).
 - All arithmetic through `packages/domain-et` (rounding and allocation rules in [../ethiopia/MONEY_AND_ROUNDING.md](../ethiopia/MONEY_AND_ROUNDING.md); the rounding rule awaits the accountant under `Q-004` in [OPEN_QUESTIONS.md](../process/OPEN_QUESTIONS.md), applied by T0-076).
 - Prices shown to customers are VAT-inclusive; invoices decompose into net and VAT per line.
 
@@ -35,7 +35,7 @@ Every column has a comment `PII:<class>` where class is one of `identity`, `cont
 - Status columns are `text` with a `CHECK` constraint listing allowed values, mirrored by generated TypeScript unions. State transitions are validated in the domain layer and recorded in an events table.
 - High-volume tables (orders, order events, stock movements, analytics events, ledger lines) are partitioned by month on `created_at` from creation; BRIN index on the timestamp.
 - Constraints over code: uniqueness, non-negative stock, non-negative money, one open payment intent per order and balanced journal entries are enforced in the database where possible.
-- Names: snake_case, plural table names, singular column names, `_id` for references, `_minor` for money, `_at` for timestamps. Code and JSON see the same names in camelCase through `kysely-codegen --camel-case` and `CamelCasePlugin` (ADR-0034, NAMING_CONVENTIONS.md); `tests/sql/naming.test.sql` fails on any other identifier shape.
+- Names: snake_case, plural table names, singular column names, `_id` for references, `_minor` for money, `_at` for timestamps. Code and JSON see the same names in camelCase through `kysely-codegen --camel-case` and `CamelCasePlugin` (ADR-0030, NAMING_CONVENTIONS.md); `tests/sql/naming.test.sql` fails on any other identifier shape.
 
 ## Core tables required at Stage 0
 `market`, `idempotency_keys`, `outbox`, `inbox`, `audit_log`, `feature_flags`, `config_values`, plus the walking-skeleton tables for catalogue, inventory, cart, orders, payments, ledger, invoices and delivery.

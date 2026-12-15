@@ -66,7 +66,7 @@ gates:
     status: exists
     ci_job: tools-gate
     proof: tests/hygiene/check-hygiene.test.mjs
-    source: docs/adr/0039-code-quality-gates-for-agent-written-code.md
+    source: docs/adr/0033-code-quality-gates-for-agent-written-code.md
   - id: G-006
     gate: TypeScript flag set cannot be weakened
     tool: tools/check-tsconfig.mjs
@@ -77,7 +77,7 @@ gates:
     status: exists
     ci_job: tools-gate
     proof: tests/tsconfig/check-tsconfig.test.mjs
-    source: docs/adr/0039-code-quality-gates-for-agent-written-code.md
+    source: docs/adr/0033-code-quality-gates-for-agent-written-code.md
   # ---- format, lint, types
   - id: G-007
     gate: Format, lint, import order and identifier and file naming on staged files
@@ -88,7 +88,7 @@ gates:
     owner: T0-010
     status: planned
     proof: fixtures with a PascalCase file name, a userID identifier and a snake_case property each fail (T0-010 acceptance)
-    source: docs/adr/0035-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
+    source: docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
   - id: G-008
     gate: Format, lint, naming and complexity limits over the repository
     tool: Biome
@@ -98,7 +98,7 @@ gates:
     owner: T0-010
     status: planned
     proof: fixtures above plus a function over the cognitive-complexity limit (T0-010 acceptance)
-    source: docs/adr/0035-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
+    source: docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
   - id: G-009
     gate: Type checking with the strict flag set
     tool: tsc
@@ -118,7 +118,7 @@ gates:
     owner: T0-010
     status: planned
     proof: fixtures with a floating promise, a misused promise and an any cast inside the zone fail; the same code outside the zone is not linted
-    source: docs/adr/0035-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
+    source: docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
   - id: G-011
     gate: Identifier and file-name rules on JavaScript sources
     tool: tools/lint-names.mjs
@@ -140,7 +140,7 @@ gates:
     status: exists
     ci_job: docs-gate
     proof: tools/test_naming.py
-    source: docs/adr/0034-naming-conventions-camelcase-json-snake-case-database.md
+    source: docs/adr/0030-naming-conventions-camelcase-json-snake-case-database.md
   - id: G-013
     gate: Unused files, exports and dependencies; unlisted dependencies
     tool: Knip
@@ -150,7 +150,7 @@ gates:
     owner: T0-010
     status: planned
     proof: fixtures with an unused export, an unused file and an unlisted import fail
-    source: docs/adr/0039-code-quality-gates-for-agent-written-code.md
+    source: docs/adr/0033-code-quality-gates-for-agent-written-code.md
   - id: G-014
     gate: Duplicated code over the repository threshold
     tool: jscpd
@@ -160,7 +160,7 @@ gates:
     owner: T0-010
     status: planned
     proof: a fixture with a copied block over the minimum size fails
-    source: docs/adr/0039-code-quality-gates-for-agent-written-code.md
+    source: docs/adr/0033-code-quality-gates-for-agent-written-code.md
   # ---- architecture, contracts, data
   - id: G-015
     gate: Module and layer boundaries
@@ -221,7 +221,7 @@ gates:
     owner: T0-022
     status: planned
     proof: an OpenAPI fixture with a snake_case property fails
-    source: docs/adr/0034-naming-conventions-camelcase-json-snake-case-database.md
+    source: docs/adr/0030-naming-conventions-camelcase-json-snake-case-database.md
   - id: G-021
     gate: API operations match the written contracts
     tool: pnpm test:contract
@@ -329,7 +329,7 @@ gates:
     owner: T0-027
     status: planned
     proof: a deliberately wrong money allocation fails a property test
-    source: docs/adr/0036-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
+    source: docs/adr/0032-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
   - id: G-031
     gate: Money known-answer vectors
     tool: node --test
@@ -370,7 +370,7 @@ gates:
     owner: T0-027
     status: planned
     proof: removing a test from the strict zone drops coverage below the floor and fails
-    source: docs/adr/0036-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
+    source: docs/adr/0032-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
   - id: G-035
     gate: Mutation score on domain packages (weekly, advisory)
     tool: StrykerJS
@@ -380,7 +380,7 @@ gates:
     owner: T0-027
     status: planned
     proof: not yet run in this repository. The earlier storefront baselines were left behind with the prototype
-    source: docs/adr/0036-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
+    source: docs/adr/0032-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
     note: becomes blocking after the first clean weekly run
   - id: G-036
     gate: Web end-to-end journeys with accessibility checks
@@ -401,7 +401,7 @@ gates:
     owner: S-009
     status: planned
     proof: decided with the build service in S-009; Stage B
-    source: docs/adr/0036-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
+    source: docs/adr/0032-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
   - id: G-038
     gate: Load at three times stage peak
     tool: k6
@@ -663,7 +663,7 @@ gates:
     proof: tools/test_icm_walk_test.py (a missing path, a missing lookup document and an over-budget module that is not the first of its type all fail; the live repository passes strictly)
     source: docs/process/context-routing-manifest.yaml
   - id: G-063
-    gate: Accepted ADRs are immutable - the Context, Decision and Consequences sections of an accepted ADR never change; a change of mind is a superseding ADR. Historical records are append-only
+    gate: Accepted ADRs are immutable - the Context, Decision and Consequences sections of an accepted ADR never change; a change of mind is a superseding ADR; the one-time founder reset of 2026-12-15 was the only exception. Historical records are append-only
     tool: tools/check_adr_immutable.py
     command: python3 -I tools/check_adr_immutable.py --base origin/main
     when: [pr]

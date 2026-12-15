@@ -17,7 +17,7 @@ Status: OK (designed and verified), DESIGNED (in docs, not built), TO CONFIRM (n
 | C-009 | Complaints to the Ministry; contract terms cannot waive consumer rights | Proclamation 1205/2020 Art. 33-34 | LEG-001 | Complaint handling and records | A | DESIGNED | Operations | — |
 | C-010 | Platform-operator duties (seller verification, dispute mechanism) | Proclamation 1205/2020 Art. 41-42 | LEG-001 | Likely not applicable to a first-party seller | — | TO CONFIRM | Counsel | Q-018 |
 | C-011 | Operator registration and trade licence | Ministry practice | LEG-003 | Corporate setup | A | GATE (X-002) | Founder | Q-019 |
-| C-012 | Electronic invoices registered with the tax system; credit notes; cancellation window; offline rules | Directive 1142/2026 | LEG-004 | FiscalAdapter | 0/A | GATE (X-006) | Accountant | Q-005, Q-020, ADR-0042 |
+| C-012 | Electronic invoices registered with the tax system; credit notes; cancellation window; offline rules | Directive 1142/2026 | LEG-004 | FiscalAdapter | 0/A | GATE (X-006) | Accountant | Q-005, Q-020, ADR-0036 |
 | C-013 | Marketplace-operator invoicing track does not apply to a first-party seller | Directive 1142/2026 Art. 6 | LEG-004 | — | A | TO CONFIRM | Counsel | Q-021 |
 | C-014 | VAT 15%; registration threshold ETB 2 million turnover (compulsory) | VAT law (summaries) | LEG-005 | VAT lines; own VAT status | A | TO CONFIRM | Accountant | Q-022 |
 | C-015 | Withholding tax on supplier and creator payments (3% above ETB 20,000 for goods and ETB 10,000 for services; 30% with no TIN) and whether we are a withholding agent | Income tax amendment 2025 (summaries) | LEG-006 | Configurable withholding hook, off by default | B | TO CONFIRM | Accountant | Q-023 |

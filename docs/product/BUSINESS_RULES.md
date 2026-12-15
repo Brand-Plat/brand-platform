@@ -33,7 +33,7 @@ Rules have stable IDs, a stage tag, one owning module and the configuration keys
 ## Cart and checkout
 | ID | Rule | Stage | Owner | Config | Status |
 |---|---|---|---|---|---|
-| BR-CHK-001 | Quantity per size per cart is 1 to the configured maximum (allowed config range 1..20; hard DDL safety ceiling 20 per ADR-0043) | 0 | checkout | CART_MAX_QTY_PER_LINE | PROPOSED |
+| BR-CHK-001 | Quantity per size per cart is 1 to the configured maximum (allowed config range 1..20; hard DDL safety ceiling 20 per ADR-0037) | 0 | checkout | CART_MAX_QTY_PER_LINE | PROPOSED |
 | BR-CHK-002 | Price, promotion and stock are re-validated on every cart change and at checkout; a changed total requires confirmation (`CART_PRICE_CHANGED`) | 0 | checkout | — | PROPOSED |
 | BR-CHK-003 | Stock is reserved for a short time at checkout and converted only on verified payment | 0 | checkout | CHECKOUT_RESERVATION_TTL_MINUTES | PROPOSED |
 | BR-CHK-004 | An order-review step precedes payment (customer can correct or withdraw) | 0 | checkout | — | PROPOSED |

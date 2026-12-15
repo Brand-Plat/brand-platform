@@ -120,7 +120,7 @@ INSERT INTO inventory.stock_locations VALUES ('00000000-0000-0000-0000-000000000
 SELECT pg_temp.expect_fail($x$ INSERT INTO inventory.stock_levels(size_id,location_id,available) VALUES (gen_random_uuid(),'00000000-0000-0000-0000-0000000000aa',-1) $x$, '23514', 'negative available stock rejected');
 SELECT pg_temp.expect_fail($x$ INSERT INTO pricing.prices(id,colour_id,amount_minor,compare_at_minor,valid_from) VALUES (gen_random_uuid(),gen_random_uuid(),5000,5000,now()) $x$, '23514', 'compare_at must exceed price');
 SELECT pg_temp.expect_fail($x$ INSERT INTO pricing.prices(id,colour_id,amount_minor,valid_from,valid_to) VALUES (gen_random_uuid(),gen_random_uuid(),5000,now(),now()-interval '1 day') $x$, '23514', 'valid_to must follow valid_from');
--- the database holds the hard ceiling of 20 (ADR-0043); the configured limit of 10 is the application's
+-- the database holds the hard ceiling of 20 (ADR-0037); the configured limit of 10 is the application's
 INSERT INTO checkout.carts(id,status) VALUES ('00000000-0000-0000-0000-0000000000ca','ACTIVE');
 INSERT INTO checkout.cart_lines(id,cart_id,size_id,qty) VALUES (gen_random_uuid(),'00000000-0000-0000-0000-0000000000ca',gen_random_uuid(),20);
 SELECT pg_temp.ok(true, 'cart line qty at the ceiling of 20 accepted');

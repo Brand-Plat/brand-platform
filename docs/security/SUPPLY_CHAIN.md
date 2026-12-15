@@ -1,6 +1,6 @@
 # Software supply chain
 
-Stage: `[0]` rules and configuration, `[A]` signing and SBOM in the release pipeline. Decision record: ADR-0037. Built by T0-019 (with T0-010 for the package-manager settings and T0-012 for CI). Extends TECH_STACK.md "Dependency policy" and SECURITY_COMPLIANCE.md section 4; it does not replace them.
+Stage: `[0]` rules and configuration, `[A]` signing and SBOM in the release pipeline. Decision record: ADR-0042. Built by T0-019 (with T0-010 for the package-manager settings and T0-012 for CI). Extends TECH_STACK.md "Dependency policy" and SECURITY_COMPLIANCE.md section 4; it does not replace them.
 
 Evidence labels: **Decided**, **Verified** (documentation read 2026-12-04, not executed here), **Proposed**. Every setting below that a tool reads is written from documentation; T0-019 runs each one against a deliberately bad fixture and records the result in VERIFICATION_LOG.md.
 
@@ -17,7 +17,7 @@ A malicious or hijacked version of a package we depend on; a typo-squatted or in
 | No exotic transitive sources | `blockExoticSubdeps: true` (no git or tarball URLs below the top level) | Verified: since v10.26.0 |
 | Install scripts off by default | `strictDepBuilds: true` and an explicit allow-list of packages whose build scripts may run, each with a reason in `pnpm-workspace.yaml` comments | Verified that the settings exist; the exact allow-list key name differs between pnpm lines and is confirmed against the pinned version in T0-010 |
 | Direct dependencies from the registry only | A direct dependency whose version is a git URL, a tarball URL or a `file:` path outside the workspace fails the hygiene check | Proposed |
-| One registry | `.npmrc` points to the onshore mirror (Verdaccio, ADR-0031) once it exists, and to the public registry before that; no per-package registry overrides | Proposed |
+| One registry | `.npmrc` points to the onshore mirror (Verdaccio, ADR-0041) once it exists, and to the public registry before that; no per-package registry overrides | Proposed |
 | Signature check | `pnpm audit signatures` verifies registry signatures against the lockfile integrity; it needs pnpm 11.1.0 or later (Verified). The repository pins 10.34.3, so the pnpm line is Q-016. A mirror that does not publish signing keys is skipped by the command, so the nightly job also runs it against the upstream registry. | Verified (command); Proposed (use) |
 
 ## 3. Adding a dependency (agents and humans)
@@ -60,7 +60,7 @@ A finding is handled by the rules in SECURITY_TESTING.md section 6 (severity, ti
 |---|---|---|
 | SBOM | Syft (Apache-2.0) generates a CycloneDX JSON SBOM per container image at release; the SBOM for each release is stored with the release record in the onshore registry or artefact store (SECURITY_COMPLIANCE.md: SBOM per release) | Verified: Syft emits CycloneDX and SPDX |
 | Signing | cosign signs each image digest and attaches the SBOM as an attestation. The key never leaves OpenBao: cosign addresses it as an `openbao://` key (a `hashivault://` URI is also accepted by cosign's KMS support) | Verified that the URI schemes exist; Proposed that OpenBao's transit engine satisfies cosign's key requirements, to be proven in S-008 |
-| No public transparency log | Signing runs with `--tlog-upload=false` so no signature or image name goes to a public service; the trade-off is that verification relies on our own key and not on a public log | Verified: the flag exists; Decided in ADR-0037 |
+| No public transparency log | Signing runs with `--tlog-upload=false` so no signature or image name goes to a public service; the trade-off is that verification relies on our own key and not on a public log | Verified: the flag exists; Decided in ADR-0042 |
 | Verification | The pull-based deploy agent verifies the signature and the SBOM attestation before it starts any image, in staging and in production; an unsigned or mismatched image is refused and an alert fires | Proposed (T0-050 proves it) |
 | Build provenance | The build runs on the onshore runner from the merged commit; the release record lists commit SHA, lockfile hash, runner id and the image digest. A formal SLSA attestation is not claimed. | Proposed |
 | Private npm packages | We publish nothing to npm. Workspace packages are private and linked by `workspace:*`, so npm provenance for our own packages does not apply. For packages we consume, `trustPolicy` and `pnpm audit signatures` are the equivalent checks. | Decided |

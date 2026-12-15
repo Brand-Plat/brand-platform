@@ -30,7 +30,7 @@ This guide explains how to register a new domain event or extend an existing eve
    - Tag the event with its first active stage (`0`..`E`) and ensure the producer module owns the state change.
 2. **Design an additive, PII-free `camelCase` payload:**
    - Follow the standard envelope (`eventId`, `type`, `schemaVersion`, `occurredAt`, `marketId`, `entity`, `actor`, `traceId`, `data`) in [`docs/architecture/EVENTS.md`](../architecture/EVENTS.md).
-   - Use `camelCase` for all payload fields ([`docs/adr/0034-naming-conventions-camelcase-json-snake-case-database.md`](../adr/0034-naming-conventions-camelcase-json-snake-case-database.md)).
+   - Use `camelCase` for all payload fields ([`docs/adr/0030-naming-conventions-camelcase-json-snake-case-database.md`](../adr/0030-naming-conventions-camelcase-json-snake-case-database.md)).
    - Never include personal data (names, phone numbers, addresses, raw IPs, or payment identifiers); use pseudonymous UUIDv7 identifiers instead.
    - Evolve existing schemas additively only; never remove or rename a shipped field.
 3. **Register the event in all canonical places:**

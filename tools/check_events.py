@@ -51,7 +51,7 @@ for line in schemas.splitlines():
     if line.startswith("| ") and "`data` fields" not in line and not line.startswith("|---"):
         for fld in re.findall(r"`([a-z][A-Za-z0-9_]*)`:", line):
             if not re.fullmatch(r"[a-z][a-z0-9]*([A-Z][a-z0-9]+)*", fld):
-                errs.append(f"EVENT_SCHEMAS.md: field {fld} is not camelCase (ADR-0034)")
+                errs.append(f"EVENT_SCHEMAS.md: field {fld} is not camelCase (ADR-0030)")
             if re.search(r"phone|email|firstName|lastName|address|msisdn|otp|token$", fld):
                 errs.append(f"EVENT_SCHEMAS.md: field {fld} looks like personal data")
 print(f"events with schemas: {len(defined)} | published by modules: {len(pub_expanded)}")

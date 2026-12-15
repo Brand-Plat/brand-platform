@@ -19,8 +19,8 @@ These files define, field by field, the routes that [../API_SURFACE.md](../API_S
 | [stage-d-and-e.md](stage-d-and-e.md) | Creator tiers, dashboards, look imports, campaigns, forecasts, archive, stock locations, transfers, sites |
 
 ## Field notation
-- Names are `camelCase` (ADR-0034): properties, query parameters and path parameters. Enum values are `UPPER_SNAKE_CASE`; event types, permissions and configuration flags keep their own forms. A `Required: no` field may be omitted; unknown fields are rejected on requests and tolerated by clients on responses.
-- `id` is a UUIDv7 string (ADR-0015). Product references follow ADR-0032: `productId`, `variantId`, `offerId`; a request never accepts a slug where an id is named.
+- Names are `camelCase` (ADR-0030): properties, query parameters and path parameters. Enum values are `UPPER_SNAKE_CASE`; event types, permissions and configuration flags keep their own forms. A `Required: no` field may be omitted; unknown fields are rejected on requests and tolerated by clients on responses.
+- `id` is a UUIDv7 string (ADR-0012). Product references follow ADR-0028: `productId`, `variantId`, `offerId`; a request never accepts a slug where an id is named.
 - `money` is `{ "amountMinor": integer, "currency": "ETB" }`.
 - `timestamp` is ISO 8601 UTC. `enum(...)` values are `UPPER_SNAKE_CASE`.
 - `T|null` means the field is always present and may be null.

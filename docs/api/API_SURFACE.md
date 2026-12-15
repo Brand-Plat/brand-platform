@@ -1,6 +1,6 @@
 # API surface (inventory)
 
-Paths follow API_GUIDELINES.md (kebab-case plural, no verbs where avoidable, no URL versioning; every route sits under the `/api` gateway prefix, which is not repeated below; JSON names are camelCase, ADR-0034). `I` = Idempotency-Key required. Auth: P public, C customer session, S staff session (+ permission), W warehouse device session, H provider webhook (signature or lookup), K service. Stage = first stage.
+Paths follow API_GUIDELINES.md (kebab-case plural, no verbs where avoidable, no URL versioning; every route sits under the `/api` gateway prefix, which is not repeated below; JSON names are camelCase, ADR-0030). `I` = Idempotency-Key required. Auth: P public, C customer session, S staff session (+ permission), W warehouse device session, H provider webhook (signature or lookup), K service. Stage = first stage.
 
 ## Contents
 

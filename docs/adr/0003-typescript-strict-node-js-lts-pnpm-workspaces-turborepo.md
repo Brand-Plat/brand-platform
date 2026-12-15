@@ -15,7 +15,7 @@ One language across storefront, mobile, back-office, backend and tooling lets ag
 TypeScript in strict mode on the current Node.js LTS. pnpm workspaces. Turborepo for task caching. Versions pinned in .tool-versions.
 
 ## Consequences
-npm supply chain exposure; mitigated by lockfile, frozen installs, scans and a mirror (ADR-0031).
+npm supply chain exposure; mitigated by lockfile, frozen installs, scans and a mirror (ADR-0041).
 
 ## Revisit trigger
 Node LTS changes yearly; upgrade on schedule.
