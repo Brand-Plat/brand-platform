@@ -1,20 +1,23 @@
 #!/usr/bin/env node
-// The factory's merge stage, run in GitHub by .github/workflows/factory-merge.yml (ADR-0047). It lands exactly one
-// reviewed commit, and only when the rules in ADR-0046 item 6 hold for it:
-//   - the pull request is open against main, was opened by the account that posted the verdicts, and its head is
-//     the requested SHA;
-//   - every check run on that SHA has finished green, the `gates` check among them;
-//   - the factory's verdict comment records audit-tests PASS, review APPROVE and e2e PASS or NO-APP for that SHA;
+// The `decide` job of the factory's merge (.github/workflows/factory-merge.yml, ADR-0047). With the workflow's own
+// read-only token, and no access to the founder's, it decides whether one reviewed commit may land:
+//   - the pull request is open against main and up to date with it, and its head is the requested SHA;
+//   - every check run on that SHA has finished green, and the `gates` check succeeded;
+//   - the pull request author's verdict comment records, for that SHA, audit-tests PASS, review APPROVE, and e2e
+//     PASS or NO-APP;
 //   - no changed file needs the founder (CODEOWNERS on main, with the status-only backlog exception).
-// It then approves with the founder's token and squash-merges with the SHA pinned, so a newer push cannot land.
-//   node tools/factory/merge-gate.mjs --pr <number> --sha <full SHA> [--dry-run]
-// Environment: FOUNDER_TOKEN (the factory-merge environment's secret), GITHUB_REPOSITORY (owner/name).
+// When every rule holds it sets the step output `ok=true`, and the `land` job (tools/factory/land.mjs) merges.
+// It fails closed: anything it cannot read refuses the merge.
+//   node tools/factory/merge-gate.mjs --pr <number> --sha <full SHA>
+// Environment: GITHUB_TOKEN, GITHUB_REPOSITORY (owner/name), and GITHUB_OUTPUT when run in Actions.
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { founderFiles } from './runtime/codeowners.mjs';
+import { founderFiles, ownedPatterns } from './runtime/codeowners.mjs';
 
 const GREEN = new Set(['success', 'skipped', 'neutral']);
 const REQUIRED_CHECK = 'gates';
+// GitHub lists at most this many files of a pull request
+const FILE_LIMIT = 3000;
 
 /** The lines the runtime posts in its verdict comment, one per judgement stage. */
 export function verdictLines(sha) {
@@ -27,98 +30,108 @@ export function verdictLines(sha) {
 
 /**
  * Whether the commit may land. Pure: every input is what GitHub returned.
- * @returns {{ok: boolean, reasons: string[]}}
+ * `kind` says who can fix a refusal: `commit` (back to implement), `behind` (the runtime updates the branch),
+ * `founder` (the founder decides) or `setup` (the founder fixes the repository's configuration).
+ * @returns {{ok: boolean, kind?: string, reasons: string[]}}
  */
 export function decide({ sha, pr, files, codeowners, tasksBase, tasksHead, taskId, checkRuns, comments }) {
-  const reasons = [];
-  if (!/^[0-9a-f]{40}$/.test(sha)) return { ok: false, reasons: [`'${sha}' is not a full commit SHA`] };
-  if (pr.state !== 'open') reasons.push(`the pull request is ${pr.state}`);
-  if (pr.draft) reasons.push('the pull request is a draft');
-  if (pr.base?.ref !== 'main') reasons.push(`the pull request targets ${pr.base?.ref}, not main`);
-  if (pr.head?.sha !== sha) reasons.push(`the head is ${pr.head?.sha}, not the reviewed ${sha}`);
-  if (!taskId) reasons.push('the pull request body has no Task: line');
+  if (!/^[0-9a-f]{40}$/.test(sha)) return { ok: false, kind: 'setup', reasons: [`'${sha}' is not a full commit SHA`] };
+  if (!ownedPatterns(codeowners ?? '').length) return { ok: false, kind: 'setup', reasons: ['CODEOWNERS on main could not be read or owns nothing'] };
+  const reasons = { commit: [], behind: [], founder: [], setup: [] };
+  if (pr.state !== 'open') reasons.setup.push(`the pull request is ${pr.state}`);
+  if (pr.draft) reasons.setup.push('the pull request is a draft');
+  if (pr.base?.ref !== 'main') reasons.setup.push(`the pull request targets ${pr.base?.ref}, not main`);
+  if (pr.head?.sha !== sha) reasons.commit.push(`the head is ${pr.head?.sha}, not the reviewed ${sha}`);
+  if (pr.mergeable_state === 'behind') reasons.behind.push('the branch is behind main');
+  if (!taskId) reasons.commit.push('the pull request body has no Task: line');
+  if (files.count !== pr.changed_files || pr.changed_files >= FILE_LIMIT) reasons.setup.push(`GitHub listed ${files.count} of ${pr.changed_files} changed files`);
 
   const runs = checkRuns.filter((r) => r.name !== 'factory-merge');
-  if (!runs.some((r) => r.name === REQUIRED_CHECK)) reasons.push(`the required check '${REQUIRED_CHECK}' has not run on ${sha}`);
+  const gates = runs.filter((r) => r.name === REQUIRED_CHECK);
+  if (!gates.length || !gates.every((r) => r.status === 'completed' && r.conclusion === 'success')) reasons.commit.push(`the required check '${REQUIRED_CHECK}' has not succeeded on ${sha}`);
   for (const r of runs) {
-    if (r.status !== 'completed') reasons.push(`check '${r.name}' is ${r.status}`);
-    else if (!GREEN.has(r.conclusion)) reasons.push(`check '${r.name}' concluded ${r.conclusion}`);
+    if (r.status !== 'completed') reasons.commit.push(`check '${r.name}' is ${r.status}`);
+    else if (!GREEN.has(r.conclusion)) reasons.commit.push(`check '${r.name}' concluded ${r.conclusion}`);
   }
 
   const author = pr.user?.login;
   const own = comments.filter((c) => c.user?.login === author);
   for (const [stage, line] of Object.entries(verdictLines(sha))) {
-    if (!own.some((c) => line.test(c.body ?? ''))) reasons.push(`no ${stage} verdict for ${sha} from ${author}`);
+    if (!own.some((c) => line.test(c.body ?? ''))) reasons.commit.push(`no ${stage} verdict for ${sha} from ${author}`);
   }
 
-  const needFounder = founderFiles({ changed: files, codeowners, taskId, tasksBase, tasksHead });
-  if (needFounder.length) reasons.push(`the founder approves changes to ${needFounder.slice(0, 5).join(', ')}${needFounder.length > 5 ? ` and ${needFounder.length - 5} more` : ''}`);
-  return { ok: reasons.length === 0, reasons };
+  const needFounder = founderFiles({ changed: files.names, codeowners, taskId, tasksBase, tasksHead });
+  if (needFounder.length) reasons.founder.push(`the founder approves changes to ${needFounder.slice(0, 5).join(', ')}${needFounder.length > 5 ? ` and ${needFounder.length - 5} more` : ''}`);
+  // the first kind with a reason decides who acts; every reason is reported
+  const kind = ['setup', 'founder', 'commit', 'behind'].find((k) => reasons[k].length);
+  const all = Object.values(reasons).flat();
+  return kind ? { ok: false, kind, reasons: all } : { ok: true, reasons: [] };
 }
 
 export const taskOf = (body) => /^Task: (T[0-9A-Z]+-\d{3})\s*$/m.exec(body ?? '')?.[1];
 
-async function api(token, method, url, body) {
+async function api(token, url) {
   const res = await fetch(`https://api.github.com${url}`, {
-    method,
     headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'factory-merge' },
-    body: body ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
-  if (!res.ok) throw new Error(`${method} ${url}: ${res.status} ${text.slice(0, 300)}`);
-  return text ? JSON.parse(text) : null;
+  if (!res.ok) throw Object.assign(new Error(`GET ${url}: ${res.status} ${text.slice(0, 300)}`), { status: res.status });
+  return JSON.parse(text);
 }
 
 async function all(token, url, key) {
   const out = [];
   for (let page = 1; ; page++) {
-    const data = await api(token, 'GET', `${url}${url.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
+    const data = await api(token, `${url}${url.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
     const items = key ? data[key] : data;
     out.push(...items);
     if (items.length < 100) return out;
   }
 }
 
+/** A file at a ref, or undefined when it does not exist there (404). Any other failure throws. */
 async function fileAt(token, repo, file, ref) {
   try {
-    const data = await api(token, 'GET', `/repos/${repo}/contents/${file}?ref=${ref}`);
+    const data = await api(token, `/repos/${repo}/contents/${file}?ref=${ref}`);
     return Buffer.from(data.content, 'base64').toString('utf8');
-  } catch {
-    return undefined;
+  } catch (e) {
+    if (e.status === 404) return undefined;
+    throw e;
   }
+}
+
+/** Everything decide() reads, fetched from GitHub. */
+export async function gather(token, repo, prNumber, sha) {
+  const pr = await api(token, `/repos/${repo}/pulls/${prNumber}`);
+  const listed = await all(token, `/repos/${repo}/pulls/${prNumber}/files`);
+  const files = { count: listed.length, names: listed.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean)) };
+  // the rules come from main, never from the change under review
+  const codeowners = await fileAt(token, repo, '.github/CODEOWNERS', pr.base.sha);
+  const tasks = 'docs/product/tasks.yaml';
+  const [tasksBase, tasksHead] = files.names.includes(tasks) ? [await fileAt(token, repo, tasks, pr.base.sha), await fileAt(token, repo, tasks, sha)] : [];
+  const checkRuns = await all(token, `/repos/${repo}/commits/${sha}/check-runs`, 'check_runs');
+  const comments = await all(token, `/repos/${repo}/issues/${prNumber}/comments`);
+  return { sha, pr, files, codeowners, tasksBase, tasksHead, taskId: taskOf(pr.body), checkRuns, comments };
+}
+
+function report(result, detail) {
+  // the local runtime reads this line from the run log (tools/factory/runtime/stages.mjs)
+  const line = `FACTORY-MERGE-RESULT: ${result} ${detail}`;
+  console.log(line);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
 }
 
 async function main(argv) {
   const arg = (name) => argv[argv.indexOf(name) + 1];
   const prNumber = Number(arg('--pr'));
   const sha = String(arg('--sha') ?? '');
-  const dryRun = argv.includes('--dry-run');
-  const token = process.env.FOUNDER_TOKEN;
-  const repo = process.env.GITHUB_REPOSITORY;
-  if (!Number.isInteger(prNumber) || prNumber <= 0) throw new Error('--pr must be a pull request number');
-  if (!token) throw new Error('FOUNDER_TOKEN is not set: the factory-merge environment has no secret');
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? '')) throw new Error('GITHUB_REPOSITORY is not owner/name');
-
-  const pr = await api(token, 'GET', `/repos/${repo}/pulls/${prNumber}`);
-  const taskId = taskOf(pr.body);
-  const files = (await all(token, `/repos/${repo}/pulls/${prNumber}/files`)).flatMap((f) => [f.filename, f.previous_filename].filter(Boolean));
-  // the rules come from main, never from the change under review
-  const codeowners = (await fileAt(token, repo, '.github/CODEOWNERS', pr.base.sha)) ?? '';
-  const tasks = 'docs/product/tasks.yaml';
-  const [tasksBase, tasksHead] = files.includes(tasks) ? [await fileAt(token, repo, tasks, pr.base.sha), await fileAt(token, repo, tasks, sha)] : [];
-  const checkRuns = await all(token, `/repos/${repo}/commits/${sha}/check-runs`, 'check_runs');
-  const comments = await all(token, `/repos/${repo}/issues/${prNumber}/comments`);
-  const result = decide({ sha, pr, files, codeowners, tasksBase, tasksHead, taskId, checkRuns, comments });
-
-  const lines = result.ok ? [`Lands ${sha} of #${prNumber}.`] : [`Does not land #${prNumber}:`, ...result.reasons.map((r) => `- ${r}`)];
-  console.log(lines.join('\n'));
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
-  if (!result.ok || dryRun) return result.ok ? 0 : 2;
-
-  const note = `Approved by the factory's merge stage (ADR-0047) for ${sha}: every check on it is green, and the factory's audit, review and e2e verdicts are for this commit. No human read this diff.`;
-  await api(token, 'POST', `/repos/${repo}/pulls/${prNumber}/reviews`, { commit_id: sha, event: 'APPROVE', body: note });
-  const merged = await api(token, 'PUT', `/repos/${repo}/pulls/${prNumber}/merge`, { merge_method: 'squash', sha });
-  console.log(`merged as ${merged.sha}`);
+  const token = process.env.GITHUB_TOKEN;
+  const repo = process.env.GITHUB_REPOSITORY ?? '';
+  if (!Number.isInteger(prNumber) || prNumber <= 0 || !token || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return report('setup', '--pr, GITHUB_TOKEN or GITHUB_REPOSITORY is missing'), 1;
+  const result = decide(await gather(token, repo, prNumber, sha));
+  if (!result.ok) return report(result.kind, result.reasons.join('; ')), 2;
+  report('ok', `${sha} of #${prNumber} may land`);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'ok=true\n');
   return 0;
 }
 
@@ -126,7 +139,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (e) => {
-      console.error(`factory-merge: ${e.message}`);
+      report('setup', e.message);
       process.exit(1);
     },
   );

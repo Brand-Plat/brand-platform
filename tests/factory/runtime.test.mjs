@@ -1,17 +1,19 @@
 // T0-095: the factory's local runtime and its GitHub merge stage (ADR-0046, ADR-0047). Each acceptance case runs
 // the real blueprint in factory/factory.yaml with stub harnesses and a stub GitHub; no network, no real agent.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
+import { branchPolicyOk, landProblem } from '../../tools/factory/land.mjs';
 import { decide, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
-import { codeOwners, credentialProblems, loadFactory, shimTarget } from '../../tools/factory/run.mjs';
+import { codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, shimTarget } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { compileBlueprint, runTask } from '../../tools/factory/runtime/engine.mjs';
-import { agentEnv, chooseHarness, harnessArgs, readPlan, readVerdict, runProcess } from '../../tools/factory/runtime/harness.mjs';
-import { founderMergeGate, founderPlanGate, merge, verifyGates, withPython } from '../../tools/factory/runtime/stages.mjs';
+import { agentEnv, chooseHarness, harnessArgs, READ_TOOLS, readPlan, readVerdict, runProcess } from '../../tools/factory/runtime/harness.mjs';
+import { founderMergeGate, founderPlanGate, merge, mergeResult, verifyGates, waitForChecks, withPython } from '../../tools/factory/runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHA = 'a'.repeat(40);
@@ -112,6 +114,15 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     assert.match(records[0].reason, /split AC-2/);
   });
 
+  it("founder_merge 'approved' runs the merge stage knowing the founder approved", async () => {
+    const gate = (stage, g) => (g.name === 'founder_merge' ? { opened: true, answer: 'approved' } : { opened: false });
+    const { ports } = stubPorts({}, gate);
+    let seen;
+    ports.deterministic.merge = async (ctx) => ((seen = ctx.founderApproved), { outcome: 'pass' });
+    assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports })).status, 'end');
+    assert.equal(seen, true);
+  });
+
   it('founder_merge decides before the merge stage runs, so a waiting merge never starts', async () => {
     const gate = (stage, g) => (g.name === 'founder_merge' ? { opened: true, answer: 'waiting' } : { opened: false });
     const { ports, calls } = stubPorts({}, gate);
@@ -155,8 +166,8 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
   const good = () => ({
     sha: SHA,
     taskId: 'T0-001',
-    pr: { state: 'open', draft: false, base: { ref: 'main' }, head: { sha: SHA }, user: { login: 'agent' } },
-    files: ['apps/web/a.ts'],
+    pr: { state: 'open', draft: false, base: { ref: 'main' }, head: { sha: SHA }, user: { login: 'agent' }, changed_files: 1, mergeable_state: 'clean' },
+    files: { count: 1, names: ['apps/web/a.ts'] },
     codeowners: '/tools/ @f\n',
     checkRuns: [{ name: 'gates', status: 'completed', conclusion: 'success' }, { name: 'post', status: 'completed', conclusion: 'skipped' }],
     comments: [comment('agent')],
@@ -173,7 +184,7 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
     for (const run of [{ name: 'lint', status: 'completed', conclusion: 'failure' }, { name: 'lint', status: 'in_progress', conclusion: null }]) {
       assert.equal(decide({ ...good(), checkRuns: [...good().checkRuns, run] }).ok, false);
     }
-    assert.match(decide({ ...good(), checkRuns: [] }).reasons.join(), /'gates' has not run/);
+    assert.match(decide({ ...good(), checkRuns: [] }).reasons.join(), /'gates' has not succeeded/);
   });
 
   it('refuses verdicts for another commit, or posted by anyone but the pull request author', () => {
@@ -183,8 +194,33 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
     assert.match(decide({ ...good(), comments: [noReview] }).reasons.join(), /no review verdict/);
   });
 
-  it('refuses a change that needs the founder', () => {
-    assert.match(decide({ ...good(), files: ['tools/x.mjs'] }).reasons.join(), /founder approves/);
+  it('refuses a change that needs the founder, and says the founder decides', () => {
+    const result = decide({ ...good(), files: { count: 1, names: ['tools/x.mjs'] } });
+    assert.match(result.reasons.join(), /founder approves/);
+    assert.equal(result.kind, 'founder');
+  });
+
+  it('fails closed when CODEOWNERS on main cannot be read or owns nothing', () => {
+    for (const codeowners of [undefined, '', '# no owners\n']) {
+      const result = decide({ ...good(), codeowners, files: { count: 1, names: ['.github/workflows/ci.yml'] } });
+      assert.deepEqual([result.ok, result.kind], [false, 'setup']);
+    }
+  });
+
+  it('refuses when GitHub listed fewer files than the pull request changes', () => {
+    assert.equal(decide({ ...good(), pr: { ...good().pr, changed_files: 2 } }).kind, 'setup');
+    assert.equal(decide({ ...good(), files: { count: 3000, names: ['a'] }, pr: { ...good().pr, changed_files: 3000 } }).ok, false);
+  });
+
+  it("requires 'gates' to have succeeded, not been skipped", () => {
+    for (const conclusion of ['skipped', 'neutral']) {
+      assert.equal(decide({ ...good(), checkRuns: [{ name: 'gates', status: 'completed', conclusion }] }).ok, false);
+    }
+  });
+
+  it('a branch behind main is the runtime\'s to update, not the implementer\'s', () => {
+    assert.equal(decide({ ...good(), pr: { ...good().pr, mergeable_state: 'behind' } }).kind, 'behind');
+    assert.equal(decide({ ...good(), pr: { ...good().pr, head: { sha: OTHER } } }).kind, 'commit');
   });
 
   it('refuses a closed, draft or non-main pull request, a short SHA and a body with no task', () => {
@@ -196,18 +232,53 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
     assert.equal(taskOf('x\n\nTask: T0-095\n'), 'T0-095');
   });
 
+  it('lands only while the environment admits main alone and the head is still the reviewed SHA', () => {
+    const env = { deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } };
+    const main = [{ name: 'main', type: 'branch' }];
+    assert.ok(branchPolicyOk(env, main));
+    assert.ok(!branchPolicyOk(null, main), 'no environment');
+    assert.ok(!branchPolicyOk({ deployment_branch_policy: null }, []), 'every branch admitted');
+    assert.ok(!branchPolicyOk({ deployment_branch_policy: { protected_branches: true, custom_branch_policies: false } }, []), 'protected branches');
+    assert.ok(!branchPolicyOk(env, [...main, { name: 'feat/*', type: 'branch' }]), 'another branch');
+    assert.ok(!branchPolicyOk(env, [{ name: 'main', type: 'tag' }]), 'a tag');
+    const pr = { state: 'open', head: { sha: SHA } };
+    assert.equal(landProblem({ sha: SHA, pr, environment: env, policies: main }), null);
+    assert.match(landProblem({ sha: SHA, pr: { ...pr, head: { sha: OTHER } }, environment: env, policies: main }), /not the reviewed/);
+    assert.match(landProblem({ sha: SHA, pr, environment: null, policies: [] }), /main alone/);
+  });
+
+  it('the workflow keeps the token in a job that runs only from main, installs nothing and imports nothing', () => {
+    const wf = parse(readFileSync(path.join(ROOT, '.github/workflows/factory-merge.yml'), 'utf8'));
+    assert.deepEqual(Object.keys(wf.on), ['workflow_dispatch']);
+    assert.deepEqual(wf.permissions, {});
+    const { decide: d, land } = wf.jobs;
+    assert.equal(d.environment, undefined, 'decide never sees the secret');
+    assert.ok(!JSON.stringify(d).includes('secrets.'));
+    assert.equal(land.environment, 'factory-merge');
+    assert.deepEqual(land.permissions, {});
+    assert.match(land.if, /github\.ref == 'refs\/heads\/main'/);
+    assert.match(land.if, /needs\.decide\.outputs\.ok == 'true'/);
+    const steps = JSON.stringify(land.steps);
+    assert.doesNotMatch(steps, /install|setup-node|action-setup/, 'no package code runs next to the token');
+    assert.equal(land.steps[0].with['sparse-checkout'], 'tools/factory/land.mjs');
+    for (const job of [d, land]) for (const step of job.steps) assert.doesNotMatch(step.run ?? '', /\$\{\{/, 'inputs reach scripts only through env');
+    const imports = [...readFileSync(path.join(ROOT, 'tools/factory/land.mjs'), 'utf8').matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]);
+    assert.ok(imports.every((m) => m.startsWith('node:')), `land.mjs imports only Node built-ins, not ${imports}`);
+  });
+
   it('accepts only a whole verdict line', () => {
     assert.ok(!verdictLines(SHA).review.test(`review: VERDICT: APPROVE ${SHA}x`));
   });
 });
 
 describe('the local merge stage', () => {
-  const sys = (head, prView) => ({
+  const sys = (head, prView, log = '') => ({
     calls: [],
     async run(cmd, args) {
       this.calls.push([cmd, ...args].join(' '));
       if (cmd === 'git' && args[0] === 'rev-parse') return { code: 0, stdout: `${head}\n`, stderr: '' };
-      if (cmd === 'gh' && args[1] === 'view') return { code: 0, stdout: JSON.stringify(prView), stderr: '' };
+      if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'view') return { code: 0, stdout: JSON.stringify(prView), stderr: '' };
+      if (cmd === 'gh' && args[0] === 'run' && args[1] === 'view') return { code: 0, stdout: log, stderr: '' };
       if (cmd === 'gh' && args[0] === 'run' && args[1] === 'list') return { code: 0, stdout: JSON.stringify([{ databaseId: 1, createdAt: '9999', status: 'completed', conclusion: 'success', url: 'u' }]), stderr: '' };
       return { code: 0, stdout: '', stderr: '' };
     },
@@ -229,9 +300,39 @@ describe('the local merge stage', () => {
     const pass = await merge(merged, { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, verdicts: { 'audit-tests': 'PASS', review: 'APPROVE', e2e: 'NO-APP' }, runId: 'r' });
     assert.equal(pass.outcome, 'pass');
     assert.ok(merged.calls.some((c) => c.includes(`workflow run factory-merge.yml --repo o/r --ref main -f pr=3 -f sha=${SHA}`)));
-    const refused = await merge(sys(SHA, { state: 'OPEN' }), { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, verdicts: {}, runId: 'r' });
     rmSync(dir, { recursive: true, force: true });
-    assert.equal(refused.outcome, 'fail');
+  });
+
+  it('a refusal goes back to implement only when the commit is the problem', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-merge-'));
+    const input = { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, branch: 'feat/t0-001-x', verdicts: {}, runId: 'r' };
+    const open = { state: 'OPEN' };
+    const commit = await merge(sys(SHA, open, 'x\nFACTORY-MERGE-RESULT: commit check lint concluded failure\n'), input);
+    assert.deepEqual([commit.outcome, commit.kind], ['fail', undefined]);
+    for (const kind of ['setup', 'founder', 'blocked']) {
+      assert.equal((await merge(sys(SHA, open, `FACTORY-MERGE-RESULT: ${kind} why\n`), input)).outcome, 'waiting', kind);
+    }
+    assert.equal((await merge(sys(SHA, open, ''), input)).outcome, 'waiting', 'no result line: the workflow did not run its checks');
+    const behind = sys(SHA, open, 'FACTORY-MERGE-RESULT: behind the branch is behind main\n');
+    const updated = await merge(behind, input);
+    rmSync(dir, { recursive: true, force: true });
+    assert.deepEqual([updated.outcome, updated.kind], ['fail', 'behind']);
+    assert.ok(behind.calls.some((c) => c.includes(`pulls/3/update-branch -f expected_head_sha=${SHA}`)));
+    assert.ok(behind.calls.some((c) => c.endsWith('pull --ff-only origin feat/t0-001-x')));
+    assert.deepEqual(mergeResult('FACTORY-MERGE-RESULT: ok a\nFACTORY-MERGE-RESULT: setup b c'), { kind: 'setup', detail: 'b c' });
+  });
+
+  it("publish waits for the 'gates' check, which appears only after every other job", async () => {
+    const pages = [
+      '{"name":"lint","status":"completed","conclusion":"success"}\n',
+      '{"name":"lint","status":"completed","conclusion":"success"}\n{"name":"gates","status":"queued","conclusion":null}\n',
+      '{"name":"lint","status":"completed","conclusion":"success"}\n{"name":"gates","status":"completed","conclusion":"success"}\n',
+    ];
+    let polls = 0;
+    const s = { run: async () => ({ code: 0, stdout: pages[Math.min(polls++, 2)], stderr: '' }), sleep: async () => {} };
+    const runs = await waitForChecks(s, { repo: 'o/r', sha: SHA, pollMs: 0 });
+    assert.equal(polls, 3);
+    assert.ok(runs.some((r) => r.name === 'gates' && r.conclusion === 'success'));
   });
 
   it('founder_merge waits, then follows a founder merge or a change request on the head', async () => {
@@ -298,12 +399,29 @@ describe('agents run without any GitHub credential', () => {
     assert.deepEqual(credentialProblems(status(['agent']), founders, 'agent'), []);
   });
 
-  it('editing agents commit as the agent account, signed, and nothing else gets a git identity', () => {
+  it('editing agents commit as the agent account, signed; read-only agents get no git identity', () => {
     const scratch = mkdtempSync(path.join(os.tmpdir(), 'factory-agent-'));
-    const env = agentEnv({}, scratch, { name: 'agent', email: '1+agent@users.noreply.github.com', signingKey: '~/.ssh/k.pub' });
-    assert.equal(env.GIT_CONFIG_NOSYSTEM, '1');
-    assert.ok(env.GIT_CONFIG_GLOBAL.startsWith(scratch));
+    const edit = agentEnv({}, path.join(scratch, 'edit'), { name: 'agent', email: '1+agent@users.noreply.github.com', signingKey: '~/.ssh/k.pub' });
+    const config = readFileSync(edit.GIT_CONFIG_GLOBAL, 'utf8');
+    for (const line of ['name = agent', 'email = 1+agent@users.noreply.github.com', 'signingkey = ~/.ssh/k.pub', 'format = ssh', 'gpgsign = true', 'helper =']) assert.ok(config.includes(line), line);
+    assert.equal(edit.GIT_CONFIG_NOSYSTEM, '1');
+    const read = readFileSync(agentEnv({}, path.join(scratch, 'read')).GIT_CONFIG_GLOBAL, 'utf8');
     rmSync(scratch, { recursive: true, force: true });
+    assert.doesNotMatch(read, /\[user\]|signingkey/);
+  });
+
+  it("the run refuses while git's credential helper holds a code owner's login", () => {
+    assert.match(gitCredentialProblems('protocol=https\nhost=github.com\nusername=founder\npassword=x\n', ['founder']).join(), /founder/);
+    assert.deepEqual(gitCredentialProblems('protocol=https\nhost=github.com\nusername=agent\npassword=x\n', ['founder']), []);
+    assert.deepEqual(gitCredentialProblems('', ['founder']), []);
+  });
+
+  it('the run refuses unless the factory-merge environment admits main alone', () => {
+    const env = { deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } };
+    assert.deepEqual(environmentProblems(env, [{ name: 'main', type: 'branch' }]), []);
+    assert.equal(environmentProblems(null, []).length, 1);
+    assert.equal(environmentProblems({ deployment_branch_policy: null }, []).length, 1);
+    assert.equal(environmentProblems(env, [{ name: 'main' }, { name: 'dev' }]).length, 1);
   });
 });
 
@@ -337,7 +455,9 @@ describe('stage results', () => {
   it('read-only stages cannot edit, and a harness without a headless mode is refused', () => {
     const ro = harnessArgs('claude-code', { readOnly: true });
     assert.equal(ro[ro.indexOf('--permission-mode') + 1], 'dontAsk');
-    assert.doesNotMatch(ro[ro.indexOf('--allowedTools') + 1], /\b(Edit|Write)\b|git commit/);
+    assert.equal(ro[ro.indexOf('--allowedTools') + 1], READ_TOOLS.join(','));
+    // nothing that runs code or writes a file: no interpreter, package manager, or git command taking --output
+    for (const tool of READ_TOOLS) assert.doesNotMatch(tool, /Edit|Write|node|python|pnpm|npm|npx|git (diff|log|show|commit|add)/, tool);
     assert.deepEqual(harnessArgs('codex', { cwd: '.', readOnly: true, lastMessage: 'm' }).slice(0, 3), ['exec', '--sandbox', 'read-only']);
     assert.throws(() => harnessArgs('antigravity', {}), /no headless mode/);
   });

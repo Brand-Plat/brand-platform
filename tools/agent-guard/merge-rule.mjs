@@ -170,10 +170,17 @@ function mergesIn(words, depth, ctx) {
   const approves = approvingReview(args, text) || /addPullRequestReview|submitPullRequestReview/.test(text);
   // dispatching a workflow starts the factory's merge (ADR-0047); answering founder_plan is the founder's
   if (/\/actions\/workflows\/[^/\s]+\/dispatches\b/.test(text) && (program !== "gh" || writes(args))) return true;
-  if ((program === "pnpm" || program === "npm" || program === "npx") && /\bfactory\b/.test(text) && args.some((a) => a === "approve" || a === "revise")) return true;
-  if (program === "node" && /(^|[\\/])run\.mjs$/.test(args[0] ?? "") && /factory/.test(args[0] ?? "") && ["approve", "revise"].includes(args[1])) return true;
+  // a factory run reaches the merge stage, which dispatches the merge: only the founder starts one; doctor only reads
+  const FACTORY_ACTIONS = ["run", "approve", "revise"];
+  if (["pnpm", "npm", "npx", "yarn"].includes(program)) {
+    const f = args.indexOf("factory");
+    if (f !== -1 && FACTORY_ACTIONS.includes(args[f + 1])) return true;
+    if (/factory[\\/]run\.mjs\s+(run|approve|revise)\b/.test(text)) return true;
+  }
+  if (program === "node" && /factory[\\/]run\.mjs$/.test(args[0] ?? "") && FACTORY_ACTIONS.includes(args[1])) return true;
   if (program === "gh") {
     if (args.includes("workflow") && args[args.indexOf("workflow") + 1] === "run") return true;
+    if (args.includes("run") && args[args.indexOf("run") + 1] === "rerun") return true;
     const p = args.indexOf("pr");
     if (p !== -1) {
       let k = p + 1;

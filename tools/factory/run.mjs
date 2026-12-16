@@ -58,6 +58,42 @@ export function credentialProblems(statusJson, founders, agentLogin) {
   return problems;
 }
 
+/**
+ * The login Git Credential Manager (or any configured helper) would hand out for github.com, read with the user's
+ * own git configuration. A code owner's stored HTTPS token can approve, so the run refuses while one is stored.
+ */
+export function gitCredentialProblems(fillOutput, founders) {
+  const user = /^username=(.*)$/m.exec(fillOutput ?? '')?.[1]?.trim();
+  return user && founders.includes(user) ? [`git's credential helper holds a github.com login for ${user}, who owns code; remove it (git credential-manager github logout ${user}, or delete the Windows credential git:https://github.com)`] : [];
+}
+
+const ENVIRONMENT = 'factory-merge';
+
+/** Why the factory-merge environment does not keep branches from the founder's token, or nothing. */
+export function environmentProblems(environment, policies) {
+  const p = environment?.deployment_branch_policy;
+  const ok = p && p.protected_branches === false && p.custom_branch_policies === true && policies.length === 1 && policies[0].name === 'main' && (policies[0].type ?? 'branch') === 'branch';
+  return ok ? [] : [`the ${ENVIRONMENT} environment must exist and admit the branch main alone, before its FOUNDER_MERGE_TOKEN secret is added (Settings, Environments, ${ENVIRONMENT}, Deployment branches: Selected branches, main)`];
+}
+
+async function preflight(identity, founders) {
+  const problems = credentialProblems((await run('gh', ['auth', 'status', '--json', 'hosts'])).stdout, founders, identity.login);
+  const quiet = { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' };
+  const fill = await run('git', ['credential', 'fill'], { env: quiet, input: 'protocol=https\nhost=github.com\n\n' });
+  problems.push(...gitCredentialProblems(fill.stdout, founders));
+  if (problems.length) return { problems };
+  const token = (await run('gh', ['auth', 'token', '--user', identity.login])).stdout.trim();
+  const ghEnv = { ...process.env, GH_TOKEN: token };
+  const env = await run('gh', ['api', `repos/${REPO}/environments/${ENVIRONMENT}`], { env: ghEnv });
+  const environment = env.code === 0 ? JSON.parse(env.stdout) : null;
+  const list = environment?.deployment_branch_policy?.custom_branch_policies ? await run('gh', ['api', `repos/${REPO}/environments/${ENVIRONMENT}/deployment-branch-policies`], { env: ghEnv }) : null;
+  problems.push(...environmentProblems(environment, list?.code === 0 ? JSON.parse(list.stdout).branch_policies : []));
+  return { problems, ghEnv };
+}
+
+/** The run record directory of a task, in the main checkout. */
+const recordsFor = (factory, taskId) => path.join(ROOT, factory['x-local'].runRecords, taskId);
+
 /** The real executable behind an npm .cmd shim on Windows: claude.exe, or node with codex.js. */
 export function shimTarget(shimText, shimDir) {
   const m = /"%dp0%\\([^"]+\.(exe|js))"/i.exec(shimText);
@@ -157,16 +193,14 @@ async function commandRun(taskId) {
   const { factory, workers, stageText, runner } = loadFactory(ROOT);
   const identity = runner['x-local'].gitIdentity;
   const founders = codeOwners(readFileSync(path.join(ROOT, '.github/CODEOWNERS'), 'utf8'));
-  const status = await run('gh', ['auth', 'status', '--json', 'hosts']);
-  const problems = credentialProblems(status.stdout, founders, identity.login);
+  const { problems, ghEnv } = await preflight(identity, founders);
   if (problems.length) throw new Error(problems.join('\n'));
-  const token = (await run('gh', ['auth', 'token', '--user', identity.login])).stdout.trim();
-  const ghEnv = { ...process.env, GH_TOKEN: token };
 
   const task = loadTask(ROOT, taskId);
   const { dir: cwd, branch } = await prepareWorktree(ROOT, runner, task);
   const python = await resolvePython(cwd);
-  const recordDir = path.join(cwd, factory['x-local'].runRecords, task.id);
+  // in the main checkout, outside the worktree the agents work in
+  const recordDir = recordsFor(factory, task.id);
   mkdirSync(recordDir, { recursive: true });
   const stateFile = path.join(recordDir, 'run.json');
   const state = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : { runId: randomUUID(), task: task.id, branch, steps: [] };
@@ -178,6 +212,8 @@ async function commandRun(taskId) {
   const scratch = path.join(os.tmpdir(), `factory-${state.runId}`);
 
   const agent = async (stage, workerName, ctx) => {
+    // after GitHub merged main into the branch there is nothing to implement; the new head goes through verify
+    if (stage === 'implement' && ctx.lastFailure?.kind === 'behind') return { outcome: 'pass', reason: 'the branch was updated from main' };
     const worker = workers[workerName];
     const sha = await head();
     const changed = await changedFiles(sys, cwd);
@@ -240,7 +276,7 @@ async function commandRun(taskId) {
       merge: async (ctx) => {
         const pub = ctx.history.findLast((h) => h.stage === 'publish') ?? last('publish');
         for (const s of ['audit-tests', 'review', 'e2e']) verdicts[s] ??= (ctx.history.findLast((h) => h.stage === s) ?? last(s))?.verdict;
-        return merge(sys, { cwd, recordDir, repo: REPO, ghEnv, pr: pub.pr, sha: pub.sha, verdicts, runId: state.runId, founderApproved: ctx.founderApproved });
+        return merge(sys, { cwd, recordDir, repo: REPO, ghEnv, pr: pub.pr, sha: pub.sha, branch, verdicts, runId: state.runId, founderApproved: ctx.founderApproved });
       },
       handoff: async (ctx) => handoff(sys, { cwd, recordDir, python, mergeCommit: (ctx.history.findLast((h) => h.stage === 'merge') ?? last('merge'))?.mergeCommit, taskId: task.id }),
     },
@@ -274,8 +310,8 @@ function chooseHarnessSafe(workers, harnesses, builderType) {
 }
 
 function commandAnswer(taskId, answer, note) {
-  const { factory, runner } = loadFactory(ROOT);
-  const dir = path.resolve(ROOT, runner['x-local'].worktreeRoot, taskId.toLowerCase(), factory['x-local'].runRecords, taskId);
+  const { factory } = loadFactory(ROOT);
+  const dir = recordsFor(factory, taskId);
   const planText = readIf(path.join(dir, 'plan.md'));
   if (!planText) throw new Error(`no plan is waiting for ${taskId}`);
   writeFileSync(path.join(dir, 'founder-plan.json'), `${JSON.stringify({ answer, note, planHash: sha256(planText), at: new Date().toISOString() }, null, 2)}\n`);
@@ -286,7 +322,11 @@ function commandAnswer(taskId, answer, note) {
 async function commandDoctor() {
   const { runner } = loadFactory(ROOT);
   const founders = codeOwners(readFileSync(path.join(ROOT, '.github/CODEOWNERS'), 'utf8'));
-  const problems = credentialProblems((await run('gh', ['auth', 'status', '--json', 'hosts'])).stdout, founders, runner['x-local'].gitIdentity.login);
+  const { problems } = await preflight(runner['x-local'].gitIdentity, founders);
+  // an SSH key can push as its owner but cannot approve or merge: reported, not refused
+  const ssh = await run('ssh', ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', 'git@github.com']);
+  const sshLogin = /Hi ([\w-]+)!/.exec(`${ssh.stdout}${ssh.stderr}`)?.[1];
+  if (sshLogin && founders.includes(sshLogin)) console.log(`note: an SSH key here authenticates as ${sshLogin}; an agent program could push branches as that account, though not approve or merge`);
   for (const name of ['claude', 'codex']) {
     try {
       await resolveCommand(name);

@@ -12,7 +12,9 @@ import { parse } from 'yaml';
 export const READ_ONLY = new Set(['plan', 'audit-tests', 'review', 'e2e']);
 // the commands an editing agent may run; everything else is refused by the harness, and the agent guard still applies
 const EDIT_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash(pnpm *)', 'Bash(node *)', 'Bash(python *)', 'Bash(python3 *)', 'Bash(git status*)', 'Bash(git diff*)', 'Bash(git log*)', 'Bash(git show*)', 'Bash(git add *)', 'Bash(git commit *)', 'Bash(git rev-parse*)'];
-const READ_TOOLS = ['Read', 'Grep', 'Glob', 'Bash(git status*)', 'Bash(git diff*)', 'Bash(git log*)', 'Bash(git show*)', 'Bash(git rev-parse*)', 'Bash(pnpm *)', 'Bash(node *)', 'Bash(python *)', 'Bash(python3 *)'];
+// a read-only worker reads files and runs nothing: no interpreter, no package manager, and no git command that
+// takes diff options (`--output` writes a file). The diff and the verify results come in its prompt.
+export const READ_TOOLS = ['Read', 'Grep', 'Glob', 'Bash(git status)', 'Bash(git rev-parse HEAD)'];
 // names that can carry a credential; none of them reaches an agent
 const SECRET_NAME = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|^GH_|^GITHUB_|^GIT_ASKPASS$|^SSH_ASKPASS$|^SSH_AUTH_SOCK$|^GCM_/i;
 

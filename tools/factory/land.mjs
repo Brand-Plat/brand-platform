@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+// The last step of the factory's merge (ADR-0047): approve and squash-merge one commit with the founder's token.
+// It runs in the `land` job of .github/workflows/factory-merge.yml, after the `decide` job (tools/factory/merge-gate.mjs)
+// found the commit may land. This job holds the token, so this file imports nothing but Node's built-ins and the job
+// installs no packages: no dependency's code ever runs next to the token.
+// Before using the token it re-checks two things GitHub could have changed since `decide`: the environment still
+// admits `main` alone, and the pull request's head is still the reviewed SHA.
+//   node tools/factory/land.mjs   (environment: FOUNDER_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, REVIEWED_SHA)
+import { appendFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+export const ENVIRONMENT = 'factory-merge';
+
+/** True only when the environment admits deployments from the branch `main` and nothing else. */
+export function branchPolicyOk(environment, policies) {
+  const p = environment?.deployment_branch_policy;
+  if (!p || p.protected_branches !== false || p.custom_branch_policies !== true) return false;
+  return policies.length === 1 && policies[0].name === 'main' && (policies[0].type ?? 'branch') === 'branch';
+}
+
+/** Why the commit may not land now, or null. */
+export function landProblem({ sha, pr, environment, policies }) {
+  if (!/^[0-9a-f]{40}$/.test(sha)) return `'${sha}' is not a full commit SHA`;
+  if (!branchPolicyOk(environment, policies)) return `the ${ENVIRONMENT} environment must admit the branch main alone (Settings, Environments, Deployment branches: Selected branches, main)`;
+  if (pr.state !== 'open') return `the pull request is ${pr.state}`;
+  if (pr.head?.sha !== sha) return `the head is ${pr.head?.sha}, not the reviewed ${sha}`;
+  return null;
+}
+
+async function api(token, method, url, body) {
+  const res = await fetch(`https://api.github.com${url}`, {
+    method,
+    headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'factory-merge' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  if (!res.ok) throw Object.assign(new Error(`${method} ${url}: ${res.status} ${text.slice(0, 300)}`), { status: res.status });
+  return text ? JSON.parse(text) : null;
+}
+
+function report(result, detail) {
+  // the local runtime reads this line from the run log (tools/factory/runtime/stages.mjs)
+  const line = `FACTORY-MERGE-RESULT: ${result} ${detail}`;
+  console.log(line);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
+}
+
+async function main() {
+  const token = process.env.FOUNDER_TOKEN;
+  const repo = process.env.GITHUB_REPOSITORY ?? '';
+  const pr = Number(process.env.PR_NUMBER);
+  const sha = String(process.env.REVIEWED_SHA ?? '');
+  if (!token) return report('setup', 'the factory-merge environment has no FOUNDER_MERGE_TOKEN secret'), 1;
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !Number.isInteger(pr) || pr <= 0) return report('setup', 'GITHUB_REPOSITORY or PR_NUMBER is malformed'), 1;
+  const environment = await api(token, 'GET', `/repos/${repo}/environments/${ENVIRONMENT}`);
+  const policies = environment?.deployment_branch_policy?.custom_branch_policies
+    ? (await api(token, 'GET', `/repos/${repo}/environments/${ENVIRONMENT}/deployment-branch-policies?per_page=100`)).branch_policies
+    : [];
+  const pull = await api(token, 'GET', `/repos/${repo}/pulls/${pr}`);
+  const problem = landProblem({ sha, pr: pull, environment, policies });
+  if (problem) return report(problem.startsWith('the head') || problem.startsWith('the pull') ? 'commit' : 'setup', problem), 1;
+  const note = `Approved by the factory's merge stage (ADR-0047) for ${sha}: every check on it is green, and the factory's audit, review and e2e verdicts are for this commit. No human read this diff.`;
+  await api(token, 'POST', `/repos/${repo}/pulls/${pr}/reviews`, { commit_id: sha, event: 'APPROVE', body: note });
+  try {
+    const merged = await api(token, 'PUT', `/repos/${repo}/pulls/${pr}/merge`, { merge_method: 'squash', sha });
+    report('landed', merged.sha);
+    return 0;
+  } catch (e) {
+    // 405: not mergeable (branch behind main, unresolved threads); 409: the head moved
+    report(e.status === 409 ? 'commit' : 'blocked', e.message);
+    return 1;
+  }
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  main().then(
+    (code) => process.exit(code),
+    (e) => {
+      report('setup', e.message);
+      process.exit(1);
+    },
+  );
+}

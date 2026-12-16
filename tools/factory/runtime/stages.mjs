@@ -74,17 +74,20 @@ export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv,
   const checks = await waitForChecks(sys, { cwd, env: ghEnv, repo, sha });
   writeFileSync(path.join(recordDir, 'publish.json'), `${JSON.stringify({ pr: number, sha, checks }, null, 2)}\n`);
   const bad = checks.filter((c) => !['success', 'skipped', 'neutral'].includes(c.conclusion));
-  if (!checks.some((c) => c.name === 'gates')) bad.push({ name: 'gates', conclusion: 'missing' });
+  if (!checks.some((c) => c.name === 'gates' && c.conclusion === 'success')) bad.push({ name: 'gates', conclusion: 'not success' });
   return bad.length ? { outcome: 'fail', sha, pr: number, reason: `checks not green on ${sha}: ${bad.map((c) => `${c.name} ${c.conclusion}`).join(', ')}` } : { outcome: 'pass', sha, pr: number };
 }
 
-/** Waits until every check run on `sha` has completed, then returns them. */
+/**
+ * Waits until the `gates` check run on `sha` exists and every check run has completed, then returns them. `gates`
+ * needs every other job, so it appears last: stopping when the existing runs are done would miss it.
+ */
 export async function waitForChecks(sys, { cwd, env, repo, sha, pollMs = 20000, timeoutMs = 3600000 }) {
   const until = Date.now() + timeoutMs;
   for (;;) {
-    const out = await sys.run('gh', ['api', `repos/${repo}/commits/${sha}/check-runs?per_page=100`, '--jq', '[.check_runs[] | {name, status, conclusion}]'], { cwd, env });
-    const runs = out.code === 0 ? JSON.parse(out.stdout || '[]') : [];
-    if (runs.length && runs.every((r) => r.status === 'completed')) return runs;
+    const out = await sys.run('gh', ['api', '--paginate', `repos/${repo}/commits/${sha}/check-runs?per_page=100`, '--jq', '.check_runs[] | {name, status, conclusion}'], { cwd, env });
+    const runs = out.code === 0 ? out.stdout.split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)) : [];
+    if (runs.some((r) => r.name === 'gates') && runs.every((r) => r.status === 'completed')) return runs;
     if (Date.now() > until) return [...runs, { name: 'timeout', status: 'completed', conclusion: 'timed_out' }];
     await sys.sleep(pollMs);
   }
@@ -99,7 +102,7 @@ export function verdictComment(sha, verdicts, runId) {
  * merge: lands the reviewed commit through the factory-merge workflow, or, when the founder approved at
  * founder_merge, confirms the founder merged it. Never merges from this machine.
  */
-export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, verdicts, runId, founderApproved }) {
+export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch, verdicts, runId, founderApproved }) {
   const current = await head(sys, cwd);
   if (current !== sha) return record(recordDir, { outcome: 'fail', reason: `the head is ${current}, not the reviewed ${sha}` });
   if (founderApproved) {
@@ -114,8 +117,24 @@ export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, verdict
   const run = await waitForWorkflow(sys, { cwd, env: ghEnv, repo, since: started });
   const state = await prState(sys, { cwd, env: ghEnv, repo, pr });
   if (state.mergeCommit) return record(recordDir, { outcome: 'pass', sha, mergeCommit: state.mergeCommit, by: 'factory-merge', run: run.url });
-  // the workflow explains why in its log; a head or check problem goes back through every check
-  return record(recordDir, { outcome: 'fail', reason: `factory-merge did not land ${sha} (${run.conclusion})`, log: run.log, run: run.url });
+  const { kind, detail } = mergeResult(run.log);
+  if (kind === 'behind') {
+    // GitHub merges main into the branch; the new head goes through every check again, and implement has nothing to do
+    const update = await sys.run('gh', ['api', '-X', 'PUT', `repos/${repo}/pulls/${pr}/update-branch`, '-f', `expected_head_sha=${sha}`], { cwd, env: ghEnv });
+    if (update.code !== 0) return record(recordDir, { outcome: 'waiting', reason: `the branch is behind main and could not be updated: ${update.stderr.trim()}` });
+    await sys.run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'pull', '--ff-only', 'origin', branch], { cwd, env: ghEnv });
+    return record(recordDir, { outcome: 'fail', kind: 'behind', reason: 'the branch was behind main; GitHub merged main into it, so the new head is checked again', run: run.url });
+  }
+  if (kind === 'commit') return record(recordDir, { outcome: 'fail', reason: `factory-merge did not land ${sha}: ${detail}`, log: run.log, run: run.url });
+  // a founder or setup problem is not the implementer's to fix: the run waits here
+  return record(recordDir, { outcome: 'waiting', reason: `factory-merge did not land ${sha} (${kind ?? run.conclusion}): ${detail ?? 'see the workflow run'}`, run: run.url });
+}
+
+/** The last FACTORY-MERGE-RESULT line in a workflow log: its kind and detail. */
+export function mergeResult(log) {
+  const lines = [...(log ?? '').matchAll(/FACTORY-MERGE-RESULT: (\S+) ?(.*)$/gm)];
+  const last = lines.at(-1);
+  return last ? { kind: last[1], detail: last[2].trim() } : { kind: undefined, detail: undefined };
 }
 
 function record(recordDir, result) {

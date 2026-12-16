@@ -748,7 +748,7 @@ gates:
     proof: tools/test_check_codeowners_gates.py (a gate command, a CI step script, an instruction file, the factory and a configuration file each fail when unowned; the data a check runs against is not required)
     source: docs/adr/0046-software-factory-on-the-open-factory-spec-run-locally.md
   - id: G-070
-    gate: Factory runtime - the engine reaches end on a passing fixture, returns every failure and plan revision to implement and stops after loopLimit, opens founder_plan and founder_merge, lands only the reviewed green commit through factory-merge, runs a sensitive review on another provider, and starts agents with no GitHub credential
+    gate: Factory runtime - the engine reaches end on a passing fixture, returns every failure and plan revision to implement and stops after loopLimit, opens founder_plan and founder_merge, lands only the reviewed green commit through factory-merge (fail-closed decide job, a landing job that installs nothing), runs a sensitive review on another provider, gives read-only stages no interpreter, and starts agents with no GitHub credential
     tool: tests/factory/runtime.test.mjs
     command: node --test tests/factory/runtime.test.mjs
     when: [pr]
@@ -756,5 +756,5 @@ gates:
     owner: T0-095
     status: exists
     ci_job: workspace-gate
-    proof: tests/factory/runtime.test.mjs (each T0-095 acceptance case with stub harnesses and a stub GitHub; a program started in the agent environment finds no token)
+    proof: tests/factory/runtime.test.mjs (each T0-095 acceptance case with stub harnesses, decide() and landProblem() on GitHub's records, the workflow file's structure, and a program started in the agent environment that finds no token)
     source: docs/adr/0047-factory-merges-in-github-and-agents-hold-no-founder-credential.md

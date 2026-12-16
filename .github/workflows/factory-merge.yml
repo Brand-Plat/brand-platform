@@ -1,9 +1,13 @@
 name: factory-merge
 
-# The factory's merge stage (ADR-0047). The local runtime dispatches it after every judgement stage passed; it lands
-# exactly the reviewed commit, or explains why not. The founder's token lives only in the factory-merge environment,
-# which admits workflows from main alone, so no branch can change this file and reach the token, and no agent on the
-# founder's machine holds it. tools/factory/merge-gate.mjs re-checks everything itself: dispatching it is not trusted.
+# The factory's merge stage (ADR-0047). The local runtime dispatches it after every judgement stage passed.
+# Two jobs, so that no package code ever runs next to the founder's token:
+# - decide: installs the workspace and runs tools/factory/merge-gate.mjs with this workflow's read-only token. It
+#   re-checks everything from GitHub's records; dispatching the workflow is not trusted.
+# - land: holds the founder's token from the factory-merge environment, checks out only tools/factory/land.mjs, which
+#   imports nothing, installs nothing, and approves and squash-merges the reviewed SHA.
+# The factory-merge environment must admit the branch main alone: that GitHub setting, not this file, keeps a branch's
+# workflow from the token. pnpm factory doctor and land.mjs refuse when it does not.
 
 on:
   workflow_dispatch:
@@ -24,14 +28,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  merge:
-    name: Land the reviewed commit
+  decide:
+    name: Decide whether the reviewed commit may land
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: factory-merge
     permissions:
       contents: read
+      pull-requests: read
+      checks: read
+      issues: read
+    outputs:
+      ok: ${{ steps.decide.outputs.ok }}
 
     steps:
       - name: Checkout main
@@ -52,9 +60,35 @@ jobs:
       - name: Install the workspace
         run: pnpm install --frozen-lockfile
 
-      - name: Check and land the commit
+      - name: Check the commit against the merge rule
+        id: decide
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr }}
+          REVIEWED_SHA: ${{ inputs.sha }}
+        run: node tools/factory/merge-gate.mjs --pr "$PR_NUMBER" --sha "$REVIEWED_SHA"
+
+  land:
+    name: Land the reviewed commit
+    needs: decide
+    if: github.ref == 'refs/heads/main' && needs.decide.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: factory-merge
+    permissions: {}
+
+    steps:
+      - name: Checkout only the landing script
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: tools/factory/land.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Approve and squash-merge the reviewed SHA
         env:
           FOUNDER_TOKEN: ${{ secrets.FOUNDER_MERGE_TOKEN }}
           PR_NUMBER: ${{ inputs.pr }}
           REVIEWED_SHA: ${{ inputs.sha }}
-        run: node tools/factory/merge-gate.mjs --pr "$PR_NUMBER" --sha "$REVIEWED_SHA"
+        run: node tools/factory/land.mjs
