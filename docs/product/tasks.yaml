@@ -1148,6 +1148,10 @@ tasks:
   - T0-125
   - T0-126
   - T0-127
+  - T0-128
+  - T0-129
+  - T0-130
+  - T0-131
   - T0-080
   - T0-041
   - T0-042
@@ -3091,6 +3095,56 @@ tasks:
   - INV-002..004
   - PAY-002
   - docs/architecture/CONSISTENCY_AND_SAGAS.md
+- id: T0-128
+  kind: task
+  stage: '0'
+  title: Skills adapted from a second set of agent-skill repositories
+  status: in_review
+  depends:
+  - T0-126
+  description: 'Documentation only. Adapt six skills, in our own words and in the stage-aware format, from agent-skill repositories read on 2026-12-16: `vulnerability-review` (Cloudflare security-audit-skill, MIT; attack classes from SnailSploit claude-red, MIT), `factory-loops` (Affaan Mustafa''s ECC, MIT), `completion-evidence` (Jesse Vincent''s superpowers and Julius Brussee''s caveman, MIT), `skill-authoring` (superpowers; Anthropic skill-creator, Apache-2.0), `writing-migrations` (ECC and caveman) and `plan-review` (Google elephant-goldfish-model, Apache-2.0), with the R-VULN, R-LOOP, R-DONE, R-SKILL, R-MIG and R-PLAN rules and R-BLAST-004 in docs/process/rule-register.yaml. Repositories reviewed and not adopted: graphify, ponytail, headroom, the rest of caveman, ECC and claude-red. Our docs win where a source disagrees.'
+  acceptance: 'Every new rule names its source repository and skill, its stage, and a review checklist question; each skill has a `By stage` row for each rule it teaches and a `Project binding` section; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py`, `python3 -I tools/check_docs.py` and `python3 -I tools/check_naming.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids vr-1,fl-1,ce-1,sa-1,wm-1,pr-1` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+- id: T0-129
+  kind: task
+  stage: '0'
+  title: Plan-review stage before the founder_plan gate
+  status: planned
+  depends:
+  - T0-128
+  - T0-010
+  description: 'Founder-owned factory change. Add a read-only `plan-review` stage between plan and the founder_plan gate that runs the two fresh-context readers of the `plan-review` skill (plan only; plan with the code and cited documents) and writes `plan-review.md` with findings tied to plan lines. A finding returns the run to plan; the plan answers it in the plan or in `openQuestions`. The stage is designed against R-LOOP-001 to R-LOOP-003 (machine-decidable verdict, independent readers, counted in loopLimit).'
+  acceptance: 'factory:validate passes with the new stage; a fixture plan whose proof command does not build the changed package is returned with a finding; a clean fixture plan passes to founder_plan'
+  verification: '`pnpm factory:validate` and `node --test tests/factory/` pass, including the two fixture plans'
+  requirements:
+  - docs/process/ENGINEERING_WORKFLOW.md
+- id: T0-130
+  kind: task
+  stage: '0'
+  title: Evaluate Chrome DevTools MCP and Bombadil for verification and performance work
+  status: planned
+  depends:
+  - T0-017
+  - T0-098
+  description: 'Evaluate two tools on the imported storefront. Chrome DevTools MCP (Apache-style licence, Chromium Authors) for performance traces and LCP insights in `web-performance` and `app-verification`: it collects usage statistics and looks up CrUX field data by default, so it may only run with `--no-usage-statistics`, `--no-performance-crux` and `--isolated`, against local or preview hosts with synthetic data. Bombadil (MIT, Antithesis) for property-based exploration of the web UI by the e2e explorer. Record for each: what it found that the Playwright journeys did not, its cost per run, and a recommendation; adopting either is an ADR for the founder.'
+  acceptance: 'A written evaluation in docs/testing/ for each tool with one run on the imported storefront, the flags used, findings and a recommendation'
+  verification: 'Human: the founder reads the evaluation and accepts or rejects each recommendation'
+  requirements:
+  - docs/testing/TESTING_GUIDE.md
+- id: T0-131
+  kind: task
+  stage: '0'
+  title: Make the threat model machine-matchable for diff reviews
+  status: planned
+  depends:
+  - T0-128
+  description: 'Add to docs/security/THREAT_MODEL.md, without renumbering anything: path globs for each trust boundary B1 to B9 so a change''s files map to boundaries mechanically; a Validation section stating what a security finding must show before it is acted on (the six parts of R-VULN-001); and, per boundary, the invariants with the file and function that enforce them once code exists. Accepted risks stay in ACCEPTED_RISKS.md.'
+  acceptance: 'Every boundary row has path globs; the Validation section exists; check_docs passes'
+  verification: '`python3 -I tools/check_docs.py` exits 0. Human: the founder reviews the threat model change'
+  requirements:
+  - docs/security/THREAT_MODEL.md
 - id: TA-034
   kind: task
   stage: 'A'

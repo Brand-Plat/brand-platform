@@ -40,6 +40,10 @@ A finding blocks only if someone can see it fail (R-BLAST-003):
 - **Implementer.** For each finding, first add its test and watch it fail, then fix. A finding you cannot make fail is answered with the attempt (the test you wrote and what it printed), never dropped without a word.
 - **Cross-review.** A second reviewer agreeing is not proof. The failing test is.
 
+## Receiving findings
+
+Check each finding against the code before acting on it (R-BLAST-004). If it is wrong for this codebase, answer with the evidence: the test that passes, the line that already handles it. If it suggests work beyond the task (a "while you're here" feature, extra configurability), record it as a backlog note and leave it out of the change. Never agree to a finding you have not verified, and never apply one you do not understand; ask in the run report instead.
+
 ## By stage
 
 Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGES.md. Apply every row up to it. A later row only tells you what to keep compatible; build nothing from it.

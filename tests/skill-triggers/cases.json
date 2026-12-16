@@ -454,6 +454,13 @@
       ]
     },
     {
+      "id": "pr-1",
+      "prompt": "Add a /health endpoint to apps/server.",
+      "expect": [
+        "production-readiness"
+      ]
+    },
+    {
       "id": "pr-2",
       "prompt": "Plan the load test for the Stage A exit gate.",
       "expect": [
@@ -542,6 +549,13 @@
       "prompt": "How do we follow one payment from the Chapa webhook through the saga to the refund job in our traces?",
       "expect": [
         "instrumentation"
+      ]
+    },
+    {
+      "id": "sa-1",
+      "prompt": "Should we page the owner when CPU on the app host goes above 80%?",
+      "expect": [
+        "slo-alerting"
       ]
     },
     {
@@ -700,6 +714,50 @@
       "prompt": "The checkout integration test fails about one run in five with a stock mismatch and nobody knows why. Find the cause.",
       "expect": [
         "diagnosing-bugs"
+      ]
+    },
+    {
+      "id": "vr-1",
+      "prompt": "Security-review this pull request: it adds GET /orders/{orderId}/receipt for signed-in customers.",
+      "expect": [
+        "vulnerability-review",
+        "account-security"
+      ]
+    },
+    {
+      "id": "fl-1",
+      "prompt": "Add a nightly automation to the factory that picks the next planned task and runs it end to end.",
+      "expect": [
+        "factory-loops"
+      ]
+    },
+    {
+      "id": "ce-1",
+      "prompt": "I think the refund fix is finished. Write the PR summary saying all tests pass.",
+      "expect": [
+        "completion-evidence"
+      ]
+    },
+    {
+      "id": "sa-1",
+      "prompt": "The query-design skill keeps firing on migration prompts. Fix its description and add trigger cases.",
+      "expect": [
+        "skill-authoring"
+      ]
+    },
+    {
+      "id": "wm-1",
+      "prompt": "Write the migration that makes customers.display_name NOT NULL and fills it for existing rows.",
+      "expect": [
+        "writing-migrations",
+        "schema-evolution"
+      ]
+    },
+    {
+      "id": "pr-1",
+      "prompt": "Here's my plan.md for T0-043. Review it with fresh eyes before it goes to the founder.",
+      "expect": [
+        "plan-review"
       ]
     }
   ],

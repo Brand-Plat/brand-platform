@@ -1364,3 +1364,104 @@ rules:
     enforcement: {kind: review, checklist: "Does the fix add a guard where the symptom appeared instead of fixing the state where it went wrong?"}
     stage: "0"
     skills: [diagnosing-bugs]
+  # ---- Second set of agent skill repositories, read on 2026-12-16, ideas adapted in our own words: Cloudflare's
+  # security-audit-skill (MIT, at 0f8d276), Affaan Mustafa's ECC (MIT, at bf100d5), Jesse Vincent's superpowers (MIT, at
+  # 522986d), Julius Brussee's caveman (MIT, at c5fea1e), Anthropic's skills (Apache-2.0, at c82f95b) and Google's
+  # elephant-goldfish-model (Apache-2.0, at c78ce56); SnailSploit's claude-red (MIT, at 6196ba7) only as an attack-class
+  # checklist in vulnerability-review. Our docs win where they disagree.
+  - id: R-BLAST-004
+    rule: "Review feedback is checked against the code before it is applied: a finding that is wrong for this codebase is answered with the evidence (the test or the line that shows it), a suggestion outside the task's scope becomes a backlog note rather than code, and a finding is never agreed to without being verified."
+    source: "superpowers: receiving-code-review"
+    enforcement: {kind: review, checklist: "Did the implementer apply a finding without verifying it, or add scope a finding suggested beyond the task?"}
+    stage: "0"
+    skills: [blast-radius]
+  - id: R-VULN-001
+    rule: "A security finding names the lower-trust principal, the input or action it controls, the control it defeats, the boundary crossed (B1 to B9 in docs/security/THREAT_MODEL.md), the affected asset (A1 to A8) and the concrete result; a missing best practice with no reachable boundary violation is a note, not a finding."
+    source: "Cloudflare security-audit-skill: SKILL.md (Require a boundary and result), diff-review"
+    enforcement: {kind: review, checklist: "Does each security finding name the principal, input, defeated control, boundary, asset and result?"}
+    stage: "0"
+    skills: [vulnerability-review]
+  - id: R-VULN-002
+    rule: "Severity is given only to a finding shown by a source path and a local test or fixture; it cannot exceed the demonstrated impact (critical: unauthenticated takeover or full data access; high: an explicit control fully defeated; medium: a limited boundary violation; low: minor disclosure); a finding that depends on deployment facts the repository does not show is recorded as needs-validation without a severity."
+    source: "Cloudflare security-audit-skill: SKILL.md (Separate priority from certainty)"
+    enforcement: {kind: review, checklist: "Is a severity given to an unshown finding, or set higher than the demonstrated impact?"}
+    stage: "0"
+    skills: [vulnerability-review]
+  - id: R-VULN-003
+    rule: "A security review reads THREAT_MODEL.md and ACCEPTED_RISKS.md from the base branch first, spends its effort on the boundaries and threats the change touches, drops findings that an unexpired record in ACCEPTED_RISKS.md covers (a Critical or High finding is never covered), and reports any statement in the threat model that the code contradicts."
+    source: "Cloudflare security-audit-skill: THREAT-MODEL.md, DIFF-REVIEW.md"
+    enforcement: {kind: review, checklist: "Did the security review start from the base branch threat model and accepted risks, and report threat-model statements the code contradicts?"}
+    stage: "0"
+    skills: [vulnerability-review]
+  - id: R-VULN-004
+    rule: "Security testing runs only against local code, local containers, synthetic data and provider sandboxes; never against staging or production hosts, real accounts, real phone numbers or providers' live endpoints; each confirmed finding names the smallest fix at the last trusted decision point and the regression test that proves it."
+    source: "Cloudflare security-audit-skill: SKILL.md (Universal execution safety, smallest effective fix)"
+    enforcement: {kind: review, checklist: "Was any security test run against a non-local host or real data, or does a confirmed finding lack its fix point and regression test?"}
+    stage: "0"
+    skills: [vulnerability-review]
+  - id: R-LOOP-001
+    rule: "Every factory stage, loop or automation has a done condition a machine can decide (a command's exit status, a verdict line, a reconciliation), stated together with what the run must not do to reach it: change the acceptance criteria, tests, fixtures, gates or thresholds that judge it."
+    source: "ECC: loop-design-check; factory/factory.yaml"
+    enforcement: {kind: review, checklist: "Does the stage or loop have a machine-decidable done condition and a stated boundary that stops it from editing what judges it?"}
+    stage: "0"
+    skills: [factory-loops]
+  - id: R-LOOP-002
+    rule: "The judge of a run is independent of the builder (another worker in a fresh context, or a deterministic check), every loop has a retry cap after which it stops and hands over to the founder, and merge, money, migration and permission decisions stay with a human."
+    source: "ECC: loop-design-check; Pocock: software-factory"
+    enforcement: {kind: review, checklist: "Is any loop judged by the worker that built it, missing a retry cap, or allowed to decide a merge, money, migration or permission change on its own?"}
+    stage: "0"
+    skills: [factory-loops]
+  - id: R-LOOP-003
+    rule: "Before a new trigger or automation is enabled, its design answers: what triggers it, what it reads and writes, what it triggers next, where a human re-enters, and what stops two runs doing the same work; it starts throttled and with human review on every pull request."
+    source: "Pocock: software-factory; ECC: loop-design-check"
+    enforcement: {kind: review, checklist: "Does the new trigger or automation answer the five design questions and start throttled with human review?"}
+    stage: "0"
+    skills: [factory-loops]
+  - id: R-DONE-001
+    rule: "A claim that work is done, fixed or passing is made only with the output of the command that proves it, run in this session at the current commit: tests with their counts, the gate's exit status, the original symptom now passing, the diff showing the change; a previous run, a subagent's report or 'should pass' does not count."
+    source: "superpowers: verification-before-completion; caveman: verify-and-stop"
+    enforcement: {kind: review, checklist: "Does a done, fixed or passing claim rest on a run at the current commit, or only on an earlier run or a report?"}
+    stage: "0"
+    skills: [completion-evidence]
+  - id: R-DONE-002
+    rule: "Each acceptance criterion is reported as pass, fail, not run or blocked, with the command for each; checks that were not run are named, never omitted; once every criterion passes, the work stops without adding scope."
+    source: "caveman: verify-and-stop; factory/stages/plan.md"
+    enforcement: {kind: review, checklist: "Is any acceptance criterion missing from the report, or reported as passing without its command?"}
+    stage: "0"
+    skills: [completion-evidence]
+  - id: R-SKILL-001
+    rule: "A new or changed skill is tested before it is relied on: a trigger case for each situation it should fire on, a case for the nearest neighbouring skill that should stay silent, and, for a skill that changes behaviour, a baseline run of the same scenario without the skill that shows the mistake it prevents."
+    source: "superpowers: writing-skills; Anthropic: skill-creator"
+    enforcement: {kind: review, checklist: "Does the new or changed skill have positive and neighbour trigger cases, and evidence of the mistake it prevents?"}
+    stage: "0"
+    skills: [skill-authoring]
+  - id: R-SKILL-002
+    rule: "A skill's description names only the situations that should load it, one trigger per distinct case, and the skill teaches rules that live in the rule register; it links to the documents that own the facts instead of copying them."
+    source: "Pocock: writing-for-agents; Anthropic: skill-creator"
+    enforcement: {kind: review, checklist: "Does the skill copy facts its linked documents own, or teach a rule that is not in the register?"}
+    stage: "0"
+    skills: [skill-authoring]
+  - id: R-MIG-001
+    rule: "A backfill runs as a job, not in a migration: in batches by key order with a resumable cursor, idempotent on rerun, throttled under the database statement and lock timeouts, and logging rows done and rows left."
+    source: "ECC: database-migrations; docs/architecture/MIGRATIONS.md"
+    enforcement: {kind: review, checklist: "Is a backfill done in a migration, in one statement, or without a resumable cursor and progress?"}
+    stage: "0"
+    skills: [writing-migrations]
+  - id: R-MIG-002
+    rule: "Each migration states the code versions that run against it, and during the deploy the previous code version keeps working against the new schema; a contract migration is preceded by a recorded check that no row and no code path uses the old shape."
+    source: "caveman: migration; docs/architecture/MIGRATIONS.md (Deploy order)"
+    enforcement: {kind: review, checklist: "Would the previous code version break against this migration, or does a contract migration lack the recorded check that the old shape is unused?"}
+    stage: "0"
+    skills: [writing-migrations]
+  - id: R-PLAN-001
+    rule: "Before a plan reaches the founder_plan gate, fresh-context readers that never saw the planning conversation review it: one reads only the plan and flags undefined terms, unstated assumptions and gaps; one reads the plan with the code and docs and flags proofs that would not catch the change (a command that does not build or run the changed part), missing files and decisions left to the implementer."
+    source: "elephant-goldfish-model: agents (comprehension, implementation_readiness, zoom_out)"
+    enforcement: {kind: review, checklist: "Was the plan read by a fresh-context reader for assumptions, and by one with the code for proofs that would not catch the change?"}
+    stage: "0"
+    skills: [plan-review]
+  - id: R-PLAN-002
+    rule: "A plan finding names the plan line, what a reader cannot tell or what would go wrong, and the document or file that settles it; the planner answers each finding by changing the plan or by recording an open question, never by explaining it only in conversation."
+    source: "elephant-goldfish-model: egm-resolve"
+    enforcement: {kind: review, checklist: "Was a plan finding answered only in conversation instead of in the plan or its open questions?"}
+    stage: "0"
+    skills: [plan-review]
