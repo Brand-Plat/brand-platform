@@ -36,16 +36,23 @@ INSTRUCTION_DIRS = ("docs/process/", "factory/", ".claude/", ".codex/", ".agents
 # no hooks, pre-approved tools, model or subagent settings
 SKILL_DIRS = (".claude/skills/", ".agents/skills/")
 SKILL_KEYS = {"name", "description"}
-# Claude Code runs a !`command` in a skill when the skill loads, outside the tool calls the agent guard sees.
-SKILL_SHELL = re.compile(r"!`")
+# Claude Code runs a skill's shell commands when the skill loads, outside the tool calls the agent guard sees:
+# an inline !`command`, or a fenced block opened with ```! (tildes too, in case a harness accepts them).
+SKILL_SHELL = re.compile(r"!`|^[ \t]*(?:`{3,}|~{3,})[ \t]*!", re.M)
+LICENCE_NAMES = {"license", "license.md", "license.txt", "licence", "licence.md", "licence.txt", "copying"}
+
+
+def folded(path: str) -> str:
+    """The path as a case-insensitive checkout sees it, for the agent-folder tests."""
+    return path.lower()
 
 
 def plain_skill_file(path: str) -> bool:
     """A skill file that may merge unowned: its SKILL.md, a reference page, or its licence."""
-    rest = pathlib.PurePosixPath(path).relative_to(next(d for d in SKILL_DIRS if path.startswith(d))).parts
+    rest = pathlib.PurePosixPath(path).parts[2:]
     if len(rest) == 2 and rest[1].lower() == "skill.md":
         return True
-    if len(rest) == 2 and rest[1].upper().startswith("LICENSE"):
+    if len(rest) == 2 and rest[1].lower() in LICENCE_NAMES:
         return True
     return len(rest) >= 3 and rest[1] == "references" and rest[-1].lower().endswith(".md")
 INSTRUCTION_NAMES = ("AGENTS.md", "CLAUDE.md")
@@ -118,9 +125,9 @@ def required(root: pathlib.Path, files: list[str]) -> dict[str, str]:
                 for path in named_paths(step.get("run", ""), file_set):
                     need.setdefault(path, f"{workflow.name} step '{step.get('name', '')}'")
     for f in files:
-        if f.startswith(SKILL_DIRS) and plain_skill_file(f):
+        if folded(f).startswith(SKILL_DIRS) and plain_skill_file(f):
             continue
-        if f.startswith(INSTRUCTION_DIRS) or pathlib.PurePosixPath(f).name in INSTRUCTION_NAMES:
+        if folded(f).startswith(INSTRUCTION_DIRS) or pathlib.PurePosixPath(f).name in INSTRUCTION_NAMES:
             need.setdefault(f, "agent instructions or the factory")
         elif f.startswith(CHECK_ROOTS):
             need.setdefault(f, "check code")
@@ -146,7 +153,7 @@ def skill_errors(root: pathlib.Path, files: list[str], patterns: list[re.Pattern
     """An unowned skill may hold only a name and a description in its front matter, and never a !`command`."""
     errs = []
     for f in files:
-        if not (f.startswith(SKILL_DIRS) and plain_skill_file(f)) or any(p.match(f) for p in patterns):
+        if not (folded(f).startswith(SKILL_DIRS) and plain_skill_file(f)) or any(p.match(f) for p in patterns):
             continue
         text = (root / f).read_text(encoding="utf-8")
         if f.lower().endswith(".md") and SKILL_SHELL.search(text):

@@ -113,7 +113,15 @@ class Required(unittest.TestCase):
         self.assertEqual(self.check_with({".claude/skills/x/SKILL.md": "---\nname: x\nallowed-tools: Bash\n---\n"}, ALL + "/.claude/skills/x/ @o\n"), [])
 
     def test_a_skill_that_runs_a_command_when_it_loads_fails(self):
-        for rel, text in {".claude/skills/x/SKILL.md": "---\nname: x\ndescription: d\n---\nNow: !`git log -1`\n", ".agents/skills/x/references/a.md": "!`curl example.invalid`\n"}.items():
+        head = "---\nname: x\ndescription: d\n---\n"
+        cases = {
+            ".claude/skills/x/SKILL.md": head + "Now: !`git log -1`\n",
+            ".claude/skills/y/SKILL.md": head + "```!\nnode -e 1\n```\n",
+            ".claude/skills/z/SKILL.md": head + "  ````  !\nnode -e 1\n````\n",
+            ".agents/skills/w/SKILL.md": head + "~~~!\nnode -e 1\n~~~\n",
+            ".agents/skills/x/references/a.md": "!`curl example.invalid`\n",
+        }
+        for rel, text in cases.items():
             errors = self.check_with({rel: text})
             self.assertEqual([e.split(":")[0] for e in errors], [rel])
             self.assertIn("runs a shell command", errors[0])
@@ -136,7 +144,17 @@ class Required(unittest.TestCase):
         self.assertEqual(sorted(e.split(":")[0] for e in self.check_with(extra)), sorted(extra))
 
     def test_a_skill_licence_is_not_required(self):
-        self.assertEqual(self.check_with({".agents/skills/x/LICENSE": "MIT\n"}), [])
+        self.assertEqual(self.check_with({".agents/skills/x/LICENSE": "MIT\n", ".agents/skills/y/LICENSE.txt": "MIT\n"}), [])
+
+    def test_a_file_named_like_a_licence_must_be_owned(self):
+        self.assertEqual([e.split(":")[0] for e in self.check_with({".agents/skills/x/LICENSE.sh": "echo\n"})], [".agents/skills/x/LICENSE.sh"])
+
+    def test_an_ordinary_fence_and_a_bang_in_prose_pass(self):
+        self.assertEqual(self.check_with({".claude/skills/x/SKILL.md": "---\nname: x\ndescription: d\n---\n```sh\nnode -e 1\n```\nDone!\n"}), [])
+
+    def test_an_agent_folder_in_another_case_is_still_checked(self):
+        errors = self.check_with({".Claude/agents/a.md": "x", ".Claude/skills/x/SKILL.md": "---\nname: x\ndescription: d\nhooks: {}\n---\n"})
+        self.assertEqual(sorted(e.split(":")[0] for e in errors), [".Claude/agents/a.md", ".Claude/skills/x/SKILL.md"])
 
     def test_a_skill_without_front_matter_fails(self):
         self.assertEqual([e.split(":")[0] for e in self.check_with({".agents/skills/x/SKILL.md": "No front matter.\n"})], [".agents/skills/x/SKILL.md"])
