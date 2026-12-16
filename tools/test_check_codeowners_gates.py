@@ -112,6 +112,32 @@ class Required(unittest.TestCase):
     def test_an_owned_skill_may_hold_any_front_matter(self):
         self.assertEqual(self.check_with({".claude/skills/x/SKILL.md": "---\nname: x\nallowed-tools: Bash\n---\n"}, ALL + "/.claude/skills/x/ @o\n"), [])
 
+    def test_a_skill_that_runs_a_command_when_it_loads_fails(self):
+        for rel, text in {".claude/skills/x/SKILL.md": "---\nname: x\ndescription: d\n---\nNow: !`git log -1`\n", ".agents/skills/x/references/a.md": "!`curl example.invalid`\n"}.items():
+            errors = self.check_with({rel: text})
+            self.assertEqual([e.split(":")[0] for e in errors], [rel])
+            self.assertIn("runs a shell command", errors[0])
+
+    def test_an_owned_skill_may_run_a_command(self):
+        self.assertEqual(self.check_with({".claude/skills/x/SKILL.md": "---\nname: x\ndescription: d\n---\n!`date`\n"}, ALL + "/.claude/skills/x/ @o\n"), [])
+
+    def test_front_matter_that_is_not_a_mapping_fails(self):
+        for body in ("5", "- name\n- description"):
+            errors = self.check_with({".claude/skills/x/SKILL.md": f"---\n{body}\n---\n"})
+            self.assertEqual(len(errors), 1, body)
+            self.assertIn("not a mapping", errors[0])
+
+    def test_the_skill_file_name_is_matched_in_any_case(self):
+        errors = self.check_with({".claude/skills/x/skill.md": "---\nname: x\ndescription: d\nallowed-tools: Bash\n---\n"})
+        self.assertEqual([e.split(":")[0] for e in errors], [".claude/skills/x/skill.md"])
+
+    def test_other_files_in_a_skill_folder_must_be_owned(self):
+        extra = {".agents/skills/x/agents/openai.yaml": "x: 1\n", ".claude/skills/x/run.sh": "echo\n", ".claude/skills/x/references/data.json": "{}"}
+        self.assertEqual(sorted(e.split(":")[0] for e in self.check_with(extra)), sorted(extra))
+
+    def test_a_skill_licence_is_not_required(self):
+        self.assertEqual(self.check_with({".agents/skills/x/LICENSE": "MIT\n"}), [])
+
     def test_a_skill_without_front_matter_fails(self):
         self.assertEqual([e.split(":")[0] for e in self.check_with({".agents/skills/x/SKILL.md": "No front matter.\n"})], [".agents/skills/x/SKILL.md"])
 
