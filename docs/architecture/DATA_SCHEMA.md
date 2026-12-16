@@ -65,6 +65,7 @@ CREATE TABLE core.audit_log (                -- append-only, partitioned monthly
 CREATE TABLE core.feature_flags (
   key text PRIMARY KEY, enabled boolean NOT NULL DEFAULT false,
   stage text NOT NULL, rollout_bps int NOT NULL DEFAULT 10000,
+  kind text NOT NULL CHECK (kind IN ('STAGE','KILL_SWITCH','RELEASE')),  -- PII:none; CFG-010
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE core.config_values (

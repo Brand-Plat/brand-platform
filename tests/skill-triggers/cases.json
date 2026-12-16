@@ -623,6 +623,34 @@
       ]
     },
     {
+      "id": "lg-1",
+      "prompt": "The imported storefront's ProductPage component reads cookies and calls fetch directly and has no tests. I need to add the size-out-of-stock state to it.",
+      "expect": [
+        "legacy-code"
+      ]
+    },
+    {
+      "id": "lg-2",
+      "prompt": "I can't get this checkout handler into a test because it creates its own payment SDK client inside. How do I break that?",
+      "expect": [
+        "legacy-code"
+      ]
+    },
+    {
+      "id": "ch-1",
+      "prompt": "Before wiring the bag screen to the real API, how do I pin what it currently renders from its mock data?",
+      "expect": [
+        "characterization-tests"
+      ]
+    },
+    {
+      "id": "ch-2",
+      "prompt": "While adding tests to the old shipping fee function I found it charges zero for Bole addresses. Should I fix it in this PR?",
+      "expect": [
+        "characterization-tests"
+      ]
+    },
+    {
       "id": "rp-3",
       "prompt": "A customer edits their address and the next page still shows the old one. Where is the stale read coming from?",
       "expect": [

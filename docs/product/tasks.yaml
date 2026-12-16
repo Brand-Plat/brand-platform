@@ -685,9 +685,10 @@ tasks:
   - T0-030
   - T0-027
   acceptance: Old version receives upgrade-required problem
-  verification: '`pnpm test -- config` passes every case of CFG-001..003 in docs/modules/config/TESTS.md'
+  verification: '`pnpm test -- config` passes every case of CFG-001..003 and CFG-010 in docs/modules/config/TESTS.md'
   requirements:
   - CFG-001..003
+  - CFG-010
 - id: T0-040
   kind: task
   stage: '0'
@@ -1130,6 +1131,7 @@ tasks:
   - T0-108
   - T0-109
   - T0-110
+  - T0-111
   - T0-080
   - T0-041
   - T0-042
@@ -1756,6 +1758,7 @@ tasks:
   - T0-035
   requirements:
   - CFG-004..005
+  - CFG-011
   - PRM-005..007
   description: 'Config and permissions depth: remote config, version gate, scoped roles'
   ui_status: not started
@@ -2315,7 +2318,7 @@ tasks:
   requirements:
   - SRC-010
   description: 'Search engine seam: second implementation'
-  acceptance: Both implementations pass the conformance suite; dual-run comparison before cutover
+  acceptance: Both implementations pass the conformance suite; dual-run comparison before cutover; after cutover the `search.engine_opensearch` release flag, its PostgreSQL search path and its catalogue row are removed (CFG-010)
   verification: '`pnpm test:contract -- search`; judged query set'
 - id: TC-008
   kind: task
@@ -2853,3 +2856,16 @@ tasks:
   requirements:
   - docs/process/rule-register.yaml
   - docs/testing/quality-gates.yaml
+- id: T0-111
+  kind: task
+  stage: '0'
+  title: Legacy code skills (Feathers), and release-flag removal in the config spec
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-LEG rules from Feathers, Working Effectively with Legacy Code (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `legacy-code` (ch. 2, 4, 6, 14 to 16, 22, 23 and 25) and `characterization-tests` (ch. 11 to 13). Dependency-breaking techniques are limited to those that respect R-TEST-009 and R-TEST-016. Also adds CFG-010 (every flag has a kind; a release flag names its owner and removal task) and CFG-011 (stale release flags are reported) to the config spec, with the catalogue, schema, contract and test titles.'
+  acceptance: 'Every R-LEG rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill; CFG-010 and CFG-011 have test titles in docs/modules/config/TESTS.md and owner tasks T0-036 and TA-026'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py`, `python3 -I tools/check_docs.py`, `python3 -I tools/check_contracts.py` and `python3 -I tools/check_naming.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids lg-1,lg-2,ch-1,ch-2` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - CFG-010..011

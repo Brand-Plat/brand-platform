@@ -95,16 +95,19 @@ Every business-tunable setting, with default, owner and status (the status words
 | DB_STATEMENT_TIMEOUT_MS | int | 5000 | 0 | Engineering | PROPOSED | Runtime `statement_timeout` for request and job transactions, set with `SET LOCAL`; migrations use MIGRATIONS.md's own values |
 | DB_LOCK_TIMEOUT_MS | int | 2000 | 0 | Engineering | PROPOSED | Runtime `lock_timeout`; a checkout lock wait past it fails with STOCK_LOCK_TIMEOUT and is retried whole |
 | DB_IDLE_IN_TX_TIMEOUT_MS | int | 15000 | 0 | Engineering | PROPOSED | `idle_in_transaction_session_timeout`, so a stuck transaction cannot hold stock locks |
+| RELEASE_FLAG_REMOVAL_DAYS | int | 30 | A | Engineering | PROPOSED | Days a `RELEASE` flag may stay fully on in production before the stale-flag report names it (CFG-011) |
 
-## Feature flags (stored in core.feature_flags; each has a stage tag)
-| Flag | Default | Stage | Purpose |
-|---|---|---|---|
-| catalogue.kids_enabled | false | A | Show Kids products publicly |
-| checkout.split_tender | false | B | Enable split payments |
-| payments.second_provider | false | B | Enable failover provider |
-| stored_value.enabled | false | B | Gift cards and store credit |
-| creators.commissions | false | B | Commission accrual and payouts |
-| search.engine_opensearch | false | C | Use OpenSearch implementation |
-| mobile.enabled | false | B | Mobile API features for Android and iOS (ADR-0034; supersedes mobile.android_enabled) |
-| campaign.protect_checkout | false | A | Disable heavy features during campaigns |
+## Feature flags (stored in core.feature_flags; each has a stage tag and a kind)
+Kinds (CFG-010): `STAGE` switches on a capability of its stage and stays; `KILL_SWITCH` turns a capability off in an incident and stays; `RELEASE` hides work that is not finished or is rolling out, and is removed by its removal task once fully on. A `RELEASE` flag names its owner and removal task in this table when it is added.
+
+| Flag | Default | Stage | Kind | Owner | Removal task | Purpose |
+|---|---|---|---|---|---|---|
+| catalogue.kids_enabled | false | A | STAGE | Product | | Show Kids products publicly |
+| checkout.split_tender | false | B | STAGE | Product | | Enable split payments |
+| payments.second_provider | false | B | STAGE | Finance | | Enable failover provider |
+| stored_value.enabled | false | B | STAGE | Finance | | Gift cards and store credit |
+| creators.commissions | false | B | STAGE | Finance | | Commission accrual and payouts |
+| search.engine_opensearch | false | C | RELEASE | Engineering | TC-007 | Use OpenSearch implementation; removed with the PostgreSQL path once the dual-run cutover is complete |
+| mobile.enabled | false | B | KILL_SWITCH | Engineering | | Mobile API features for Android and iOS (ADR-0034; supersedes mobile.android_enabled) |
+| campaign.protect_checkout | false | A | KILL_SWITCH | Engineering | | Disable heavy features during campaigns |
 Flags for a later stage cannot be switched on while the current stage is earlier (CFG-001).

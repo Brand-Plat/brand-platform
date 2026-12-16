@@ -9,7 +9,7 @@ Read ../../STAGES.md first. Implement only requirements tagged with the current 
 - Business rules: (CONFIG_CATALOGUE.md)
 - Errors used: APP_VERSION_UNSUPPORTED, SYSTEM_MAINTENANCE, APPROVAL_REQUIRED, STATE_INVALID_TRANSITION
 - Permissions: admin.config, resilience.switchover, resilience.view
-- Config keys: APP_MIN_VERSION_ANDROID, APP_MIN_VERSION_IOS, SITE_REPLICATION_LAG_ALERT_SECONDS, PUBLIC_TIER_MAX_STALE_SECONDS
+- Config keys: APP_MIN_VERSION_ANDROID, APP_MIN_VERSION_IOS, SITE_REPLICATION_LAG_ALERT_SECONDS, PUBLIC_TIER_MAX_STALE_SECONDS, RELEASE_FLAG_REMOVAL_DAYS
 
 ## Invariants
 - A setting not in CONFIG_CATALOGUE.md must not exist
