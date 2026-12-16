@@ -3,12 +3,12 @@
 What the checks cannot do for you. Everything a tool enforces is in [quality-gates.yaml](../testing/quality-gates.yaml); this page names the tool and does not repeat its rules.
 
 ## Roles
-Each role is a separate session with fresh context. The founder runs them from T3 Code, which starts Claude Code, Codex and Antigravity threads side by side and chooses the model for each thread. The order of the work and each role's instructions are the software factory: the blueprint in [factory/factory.yaml](../../factory/factory.yaml) and one `worker.md` per role (ADR-0046).
+Each role is a separate session with fresh context. The founder runs them from T3 Code, which starts Claude Code, Codex and Antigravity threads side by side and chooses the model for each thread. The order of the work and each role's instructions are the software factory: the blueprint in [factory/factory.yaml](../../factory/factory.yaml) and one `worker.md` per role (factory/DECISIONS.md).
 
 | Role | Does | Never |
 |---|---|---|
 | Founder | Decides; approves and merges every pull request that touches a path in `.github/CODEOWNERS` | — |
-| Merge stage (code in GitHub's `factory-merge` workflow, not an agent) | Approves and squash-merges the reviewed commit with the founder's token, which only that workflow holds, when every check is green and no changed path is in `.github/CODEOWNERS`, a status-only `tasks.yaml` change excepted (ADR-0047) | Any agent merging, approving, dispatching a workflow, answering a founder gate, or reading or switching the GitHub login (the guard refuses it) |
+| Merge stage (code in GitHub's `factory-merge` workflow, not an agent) | Approves and squash-merges the reviewed commit with the founder's token, which only that workflow holds, when every check is green and no changed path is in `.github/CODEOWNERS`, a status-only `tasks.yaml` change excepted (factory/DECISIONS.md) | Any agent merging, approving, dispatching a workflow, answering a founder gate, or reading or switching the GitHub login (the guard refuses it) |
 | Builder | One task on one branch: tests first, then the smallest change (AGENTS.md) | Reviews its own work; merges |
 | Reviewer | Reviews the diff against the task, the spec and [DEFINITION_OF_DONE.md](../testing/DEFINITION_OF_DONE.md); does not see the builder's reasoning | Edits the code under review |
 

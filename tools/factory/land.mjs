@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The last step of the factory's merge (ADR-0047): approve and squash-merge one commit with the founder's token.
+// The last step of the factory's merge (factory/DECISIONS.md): approve and squash-merge one commit with the founder's token.
 // It is the last step of .github/workflows/factory-merge.yml, after tools/factory/merge-gate.mjs found the commit may
 // land. That job holds the token, so it installs no packages and checks out only these scripts, which import nothing
 // but Node's built-ins: no dependency's code ever runs next to the token.
@@ -59,7 +59,7 @@ async function main() {
   const pull = await api(token, 'GET', `/repos/${repo}/pulls/${pr}`);
   const problem = landProblem({ sha, pr: pull, environment, policies });
   if (problem) return report(problem.startsWith('the head') ? 'commit' : 'setup', problem), 1;
-  const note = `Approved by the factory's merge stage (ADR-0047) for ${sha}: every check on it is green, and the factory's audit, review and e2e verdicts are for this commit. No human read this diff.`;
+  const note = `Approved by the factory's merge stage (factory/DECISIONS.md) for ${sha}: every check on it is green, and the factory's audit, review and e2e verdicts are for this commit. No human read this diff.`;
   await api(token, 'POST', `/repos/${repo}/pulls/${pr}/reviews`, { commit_id: sha, event: 'APPROVE', body: note });
   try {
     const merged = await api(token, 'PUT', `/repos/${repo}/pulls/${pr}/merge`, { merge_method: 'squash', sha });

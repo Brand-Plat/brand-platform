@@ -1,21 +1,20 @@
-# ADR-0047: The factory merges in GitHub, and no agent holds the founder's credential
+# Software factory decisions
 
-Status: Proposed
+The decisions that govern the software factory in `factory/`: how work moves from a task to a merged commit, who may merge, and where the founder's credential lives. They are about how this repository is built, not about the platform, so they are kept here rather than in `docs/adr/`, which holds platform decisions only (founder decision, 2026-12-16).
+
+The founder owns this file (`.github/CODEOWNERS`). A change to a decision here is a pull request that edits it and records the founder's approval in `docs/testing/VERIFICATION_LOG.md`.
+
+## FD-001: The factory runs locally on the Open Factory Spec and merges in GitHub; no agent holds the founder's credential
+
+Status: Accepted (founder, 2026-12-16)
 Stage: 0
-Date: 2026-12-16
 Owner: Repository owner
-Supersedes: ADR-0046
-Superseded by: None
-RFC/Issue: T0-095
+Tasks: T0-094, T0-095
 
-## Context
-ADR-0046 set up the software factory on the Open Factory Spec v0.2.0 (MIT, Warp, commit `b1eb020`), run locally through Claude Code, Codex and Antigravity rather than Warp's hosted product. Its merge stage approved and merged on the founder's account using the founder's `gh` login on the founder's machine. That machine is also where every agent runs, as the same Windows user.
+### Context
+The factory follows the Open Factory Spec v0.2.0 (MIT, Warp, commit `b1eb020`), run locally through Claude Code, Codex and Antigravity rather than Warp's hosted product. Every agent runs on the founder's machine as the same Windows user. On Windows, `gh` reads its token from the Credential Manager whatever configuration it is given, so any program an agent starts can obtain the token of every account `gh` is logged in as. No setting hides it. The only way an agent cannot read the founder's credential is for the credential not to be on the machine, so the merge runs in GitHub (founder decision, 2026-12-16).
 
-Building the runtime (T0-095) showed what that means. On Windows, `gh` reads its token from the Credential Manager whatever configuration it is given, so any program an agent starts can obtain the token of every account `gh` is logged in as. No setting hides it. The only way an agent cannot read the founder's credential is for the credential not to be on the machine. The founder chose to move the merge into GitHub (founder decision, 2026-12-16).
-
-This ADR restates ADR-0046 with that change: items 5 to 7 and the consequences about the merge differ; everything else is unchanged.
-
-## Decision
+### Decision
 1. The factory is the directory `factory/`, laid out as the spec's section 2 requires. `factory/schemas/0.2.0/` holds the spec's schemas unchanged, with its licence and source commit.
 2. The repository is its own runtime. Settings the spec does not cover go under `x-local` keys, which the spec allows for extensions, and `factory/schemas/x-local.schema.json` defines them. The supported hook formats are `claude-code` (`.claude/settings.json`), `codex` (`.codex/hooks.json`) and `antigravity` (`.agents/hooks.json`); all three call the existing agent guard.
 3. The blueprint is the only pipeline: `plan → implement → verify → publish → audit-tests → review → e2e → merge → handoff`. The validator requires this order, so it cannot drift.
@@ -50,7 +49,7 @@ This ADR restates ADR-0046 with that change: items 5 to 7 and the consequences a
    The guard is a guardrail on an agent's own commands; the boundary is items 6 and 7.
 10. `tools/factory/validate.mjs` checks every factory file against the schemas, the spec's semantic rules, the `x-local` keys and the pipeline above (gate G-067); G-068 deletes each rule's report in turn and requires a test assertion to fail. `tests/factory/runtime.test.mjs` runs the runtime's acceptance cases with stub harnesses (gate G-070). `ajv` and `yaml` are dev dependencies for them (founder approvals, 2026-12-15 and 2026-12-16).
 
-## Consequences
+### Consequences
 - The pipeline, its stages, its gates and the merge rule are files that a tool checks, not prose. A worker prompt is the one place a role's instructions live.
 - Skills stay in `.claude/skills`, mirrored to `.agents/skills`. `factory.yaml` points at them under `x-local`, so there is one copy.
 - Setup, in this order:
@@ -63,5 +62,5 @@ This ADR restates ADR-0046 with that change: items 5 to 7 and the consequences a
 - Residual risk: the agent account's own token is reachable by agent programs on Windows, for the same reason as above. With it an agent program could push, or post a verdict comment and dispatch the merge itself, so a change outside the code-owned paths could land with every check green but without the factory's review. Code-owned paths, which include every check, still need the founder. A code owner's SSH key, if one is loaded, lets an agent program push branches as that account, though not approve or merge. Removing these risks needs agents to run as a separate Windows user with no stored credentials; that is the revisit trigger below.
 - Spec features this runtime does not run (webhooks, benchmarks, factory or worker-scoped skills) are rejected by the validator, as the spec requires of a runtime that cannot enforce them.
 
-## Revisit trigger
+### Revisit trigger
 A new spec version, a harness that cannot run headless, a merge the founder would not have approved, or a factory merge of unreviewed code. Any of these moves agents to a separate operating-system user.

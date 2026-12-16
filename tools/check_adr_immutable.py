@@ -5,6 +5,9 @@ grows at its end, and is never rewritten or deleted.
 One exception, usable once: the pull request that appends the first founder-approved ADR reset entry to the
 verification log may rewrite, delete and renumber accepted ADRs. Once that entry is on the base branch, no
 later change can use it. Historical records stay append-only during the reset.
+A second, narrower exception: a change that appends a founder entry "founder moves ADR-NNNN[, ADR-NNNN] out of
+docs/adr" may delete exactly the accepted ADRs it names, for a decision that is not about the platform and moves
+elsewhere. It may not rewrite any ADR, and an entry already on the base branch opens nothing.
 Run: python3 -I tools/check_adr_immutable.py --base origin/main"""
 
 import argparse, re, subprocess, sys
@@ -12,6 +15,7 @@ import argparse, re, subprocess, sys
 FROZEN = ("Context", "Decision", "Consequences")
 AUTHORITY = "docs/process/authority.md"
 LOG = "docs/testing/VERIFICATION_LOG.md"
+MOVE = re.compile(r"^- \*\*\d{4}-\d{2}-\d{2} — founder moves (ADR-\d{4}(?:, ADR-\d{4})*) out of docs/adr\.\*\*", re.M)
 RESET = re.compile(r"^- \*\*\d{4}-\d{2}-\d{2} — founder approves an ADR reset\.\*\*", re.M)
 
 
@@ -79,9 +83,17 @@ def founder_reset(base):
     return not RESET.findall(old) and len(RESET.findall(new)) == 1
 
 
+def moved_out(base):
+    """The ADR numbers named by founder move entries that this change appends to the log."""
+    old, new = git("show", f"{base}:{LOG}").stdout, git("show", f"HEAD:{LOG}").stdout
+    before = set(MOVE.findall(old))
+    return {n[4:] for names in MOVE.findall(new) if names not in before for n in names.split(", ")}
+
+
 def check(base):
     if founder_reset(base):
         return []
+    moved = moved_out(base)
     listed = git("ls-tree", "-r", "--name-only", base, "docs/adr/")
     if listed.returncode != 0:
         return [f"cannot read base {base}: {listed.stderr.strip()}"]
@@ -94,7 +106,8 @@ def check(base):
             continue
         new = git("show", f"HEAD:{path}")
         if new.returncode != 0:
-            errs.append(f"{path}: accepted ADR was deleted or renamed")
+            if path[len("docs/adr/"):][:4] not in moved:
+                errs.append(f"{path}: accepted ADR was deleted or renamed")
             continue
         before, after = sections(old), sections(new.stdout)
         for name in FROZEN:

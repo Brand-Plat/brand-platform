@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Checks the software factory in factory/ (ADR-0046) against the Open Factory Spec 0.2.0 schemas, the spec's
+// Checks the software factory in factory/ (factory/DECISIONS.md) against the Open Factory Spec 0.2.0 schemas, the spec's
 // semantic rules (SPEC.md sections 2-5), the local-runtime keys (factory/schemas/x-local.schema.json) and the
 // pipeline the founder requires (PIPELINE below).
 //   node tools/factory/validate.mjs [--root <repository root>]
@@ -15,7 +15,8 @@ const SPEC = 'factory/schemas/0.2.0';
 const BASE = 'https://factory.invalid/0.2.0/';
 const SCHEMAS = ['common', 'factory', 'worker', 'automation', 'runner', 'webhook', 'scorer', 'benchmark-suite', 'benchmark-task'];
 // every file the factory may hold (SPEC.md section 2, less what this runtime does not run)
-const ALLOWED = [/^factory\.yaml$/, /^README\.md$/, /^stages\/[^/]+\.md$/, /^workers\/[^/]+\/worker\.md$/, /^automations\/[^/]+\/automation\.md$/, /^runners\/[^/]+\.yaml$/, /^scorers\/[^/]+\/scorer\.md$/, /^schemas\/0\.2\.0\/[^/]+$/, /^schemas\/x-local\.schema\.json$/];
+// DECISIONS.md is this repository's record of the factory's decisions, kept beside the factory, not a spec file
+const ALLOWED = [/^factory\.yaml$/, /^README\.md$/, /^DECISIONS\.md$/, /^stages\/[^/]+\.md$/, /^workers\/[^/]+\/worker\.md$/, /^automations\/[^/]+\/automation\.md$/, /^runners\/[^/]+\.yaml$/, /^scorers\/[^/]+\/scorer\.md$/, /^schemas\/0\.2\.0\/[^/]+$/, /^schemas\/x-local\.schema\.json$/];
 // spec features this runtime cannot run; SPEC.md section 3 requires a runtime to reject what it cannot enforce
 const UNSUPPORTED = [
   [/^webhooks\//, 'webhooks'],
@@ -115,7 +116,7 @@ function checkLayout(root, problems) {
       else if (entry.isDirectory()) walk(path.join(dir, entry.name), `${rel}/`);
       else {
         const unsupported = UNSUPPORTED.find(([pattern]) => pattern.test(rel));
-        if (unsupported) problems.push(`factory/${rel}: ${unsupported[1]} are not supported by this runtime (ADR-0046)`);
+        if (unsupported) problems.push(`factory/${rel}: ${unsupported[1]} are not supported by this runtime (factory/DECISIONS.md)`);
         else if (!ALLOWED.some((pattern) => pattern.test(rel))) problems.push(`factory/${rel}: not part of the factory layout (SPEC.md section 2)`);
       }
     }
@@ -198,7 +199,7 @@ function checkBlueprint(ctx) {
   const used = new Set();
   const prompts = new Set();
   if (!blueprint) {
-    problems.push(`${file}: /blueprint is required; the blueprint is this repository's only pipeline (ADR-0046)`);
+    problems.push(`${file}: /blueprint is required; the blueprint is this repository's only pipeline (factory/DECISIONS.md)`);
     return { stages, used };
   }
   const foreman = [...workers].find(([, w]) => w.data.workerRole === 'foreman')?.[0];

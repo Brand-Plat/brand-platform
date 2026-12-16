@@ -1,6 +1,6 @@
 # Stage: merge
 
-Deterministic: code runs this stage, not an agent (ADR-0047). The founder's approval credential is only in GitHub's `factory-merge` environment, which must admit the branch `main` alone; `pnpm factory run` and `land.mjs` refuse when it does not. No agent, and nothing on the founder's machine, holds it.
+Deterministic: code runs this stage, not an agent (factory/DECISIONS.md). The founder's approval credential is only in GitHub's `factory-merge` environment, which must admit the branch `main` alone; `pnpm factory run` and `land.mjs` refuse when it does not. No agent, and nothing on the founder's machine, holds it.
 
 1. If any changed file is covered by `.github/CODEOWNERS` on `main`, the `founder_merge` gate opens first. One exception: when `docs/product/tasks.yaml` changes only the task's own `status`, that file, `docs/product/TASKS.md` and `docs/process/current-status.md` do not count, because G-064 proves the two are generated from it. The founder answers on GitHub: merging the pull request approves it, and a change request on the head commit sends the task back to `implement`.
 2. Otherwise the runtime posts the factory's verdict comment from the agent account, one line each for `audit-tests`, `review` and `e2e`, all for the reviewed SHA. Then it dispatches `.github/workflows/factory-merge.yml` with the pull request number and that SHA.

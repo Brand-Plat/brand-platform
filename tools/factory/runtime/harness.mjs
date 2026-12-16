@@ -1,4 +1,4 @@
-// Launching an agent stage headless (ADR-0046, T0-095) and reading back what it decided.
+// Launching an agent stage headless (factory/DECISIONS.md, T0-095) and reading back what it decided.
 // Every agent runs in the task's worktree with no GitHub credential: the runtime's own `publish` pushes and the
 // factory-merge workflow merges, so no agent needs one. agentEnv() removes every token from the environment and
 // points gh and git at empty configuration, so a program an agent starts finds no stored login either.

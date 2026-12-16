@@ -120,6 +120,53 @@ class FounderReset(unittest.TestCase):
         self.assertEqual(self.run_check().returncode, 1)
 
 
+class FounderMoveOut(unittest.TestCase):
+    """A founder move entry appended in the same change may delete exactly the accepted ADRs it names, nothing more."""
+    ENTRY = "- **2026-12-16 — founder moves ADR-0001 out of docs/adr.** Not about the platform.\n"
+    BASE_LOG = "# Log\n\n- 2026-12-01 T0-001: passed\n"
+
+    setUp, tearDown, write, commit, run_check = (FounderReset.setUp, FounderReset.tearDown, FounderReset.write,
+                                                 FounderReset.commit, FounderReset.run_check)
+
+    def test_deleting_a_named_adr_passes(self):
+        self.write("docs/testing/VERIFICATION_LOG.md", self.BASE_LOG + self.ENTRY)
+        (self.dir / "docs/adr/0001-pick-a-queue.md").unlink()
+        self.commit()
+        self.assertEqual(self.run_check().returncode, 0)
+
+    def test_deleting_without_the_entry_is_refused(self):
+        (self.dir / "docs/adr/0001-pick-a-queue.md").unlink()
+        self.commit()
+        r = self.run_check()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("accepted ADR was deleted or renamed", r.stdout)
+
+    def test_an_adr_the_entry_does_not_name_stays_protected(self):
+        self.write("docs/adr/0002-pick-a-cache.md", ADR.format(status="Accepted", decision="No cache."))
+        self.commit()
+        self.write("docs/testing/VERIFICATION_LOG.md", self.BASE_LOG + self.ENTRY)
+        (self.dir / "docs/adr/0002-pick-a-cache.md").unlink()
+        self.commit()
+        r = self.run_check()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("0002-pick-a-cache.md: accepted ADR was deleted", r.stdout)
+
+    def test_the_entry_does_not_allow_a_rewrite(self):
+        self.write("docs/testing/VERIFICATION_LOG.md", self.BASE_LOG + self.ENTRY)
+        self.write("docs/adr/0001-pick-a-queue.md", ADR.format(status="Accepted", decision="Use Redis."))
+        self.commit()
+        r = self.run_check()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("'## Decision' of an accepted ADR changed", r.stdout)
+
+    def test_an_entry_already_on_the_base_opens_nothing(self):
+        self.write("docs/testing/VERIFICATION_LOG.md", self.BASE_LOG + self.ENTRY)
+        self.commit()
+        (self.dir / "docs/adr/0001-pick-a-queue.md").unlink()
+        self.commit()
+        self.assertEqual(self.run_check().returncode, 1)
+
+
 class HistoricalAppendOnly(unittest.TestCase):
     AUTH = ("| Pattern | Class |\n|---|---|\n| `docs/ops/incidents/postmortem-template.md` | template |\n"
             "| `docs/ops/incidents/*.md` | historical |\n| `docs/testing/VERIFICATION_LOG.md` | historical |\n")

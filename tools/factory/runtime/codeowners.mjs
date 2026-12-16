@@ -1,7 +1,7 @@
-// Which changed files need the founder's approval (ADR-0046 item 6). The pattern rules are GitHub's, the same as
+// Which changed files need the founder's approval (factory/DECISIONS.md item 8). The pattern rules are GitHub's, the same as
 // tools/check_codeowners_gates.py: a pattern with a leading or inner slash is anchored at the root, `*` stays in
 // one directory, `**` crosses them, and a pattern also covers everything under a directory it names.
-// It imports nothing: it runs in the factory-merge job next to the founder's token (ADR-0047).
+// It imports nothing: it runs in the factory-merge job next to the founder's token (factory/DECISIONS.md).
 
 /** A CODEOWNERS pattern as a regular expression over repository-relative paths. */
 export function patternRegex(pattern) {
@@ -69,7 +69,7 @@ export function onlyStatusChanged(baseText, headText, taskId) {
 }
 
 /**
- * The changed files that need the founder, under ADR-0046 item 6.
+ * The changed files that need the founder, under factory/DECISIONS.md item 8.
  * @param {{changed: string[], codeowners: string, taskId: string, tasksBase?: string, tasksHead?: string}} input
  */
 export function founderFiles({ changed, codeowners, taskId, tasksBase, tasksHead }) {

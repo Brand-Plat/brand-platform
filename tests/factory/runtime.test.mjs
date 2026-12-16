@@ -1,4 +1,4 @@
-// T0-095: the factory's local runtime and its GitHub merge stage (ADR-0046, ADR-0047). Each acceptance case runs
+// T0-095: the factory's local runtime and its GitHub merge stage (factory/DECISIONS.md). Each acceptance case runs
 // the real blueprint in factory/factory.yaml with stub harnesses and a stub GitHub; no network, no real agent.
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -444,7 +444,7 @@ describe('the local merge stage', () => {
 describe('agents run without any GitHub credential', () => {
   // On Windows gh reads the Credential Manager directly, whatever its configuration says, so a program an agent starts
   // can get the token of any account gh is logged in as here. That is why the run refuses to start while a code owner
-  // is logged in (next test): the founder's credential is kept off the machine, not hidden on it (ADR-0047).
+  // is logged in (next test): the founder's credential is kept off the machine, not hidden on it (factory/DECISIONS.md).
   it('a program an agent starts finds no token in its environment or in git, and on Linux none in gh', async () => {
     const scratch = mkdtempSync(path.join(os.tmpdir(), 'factory-agent-'));
     const base = { ...process.env, GH_TOKEN: 'secret-gh', GITHUB_TOKEN: 'secret-github', FOUNDER_MERGE_TOKEN: 'secret-founder', MY_PASSWORD: 'secret-pw' };

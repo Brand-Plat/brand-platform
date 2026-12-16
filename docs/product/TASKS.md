@@ -98,11 +98,11 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-091 | task | Make the allocation and proration rule safe for every amount | planned | — | docs/ethiopia/MONEY_AND_ROUNDING.md |
 | T0-092 | task | Staff command-line tool for the Stage 0 slice | planned | T0-010, T0-027, T0-034, T0-035, T0-040, T0-041, T0-043, T0-044, T0-046, T0-047, T0-048, T0-079 | docs/architecture/ROLE_PERMISSION_MATRIX.md, docs/architecture/IDENTITY_AND_SESSIONS.md |
 | T0-093 | task | Bring the repository tooling under Biome | planned | T0-010 | docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md |
-| T0-094 | task | Software factory: definition and validator | done | T0-010 | docs/adr/0046-software-factory-on-the-open-factory-spec-run-locally.md |
-| T0-095 | task | Software factory: local runtime | in_review | T0-094 | docs/adr/0047-factory-merges-in-github-and-agents-hold-no-founder-credential.md |
-| T0-096 | task | Definition of Done checked per task and per stage | planned | T0-094 | docs/adr/0046-software-factory-on-the-open-factory-spec-run-locally.md |
-| T0-097 | task | Software factory: scheduled routines | planned | T0-095, T0-096 | docs/adr/0046-software-factory-on-the-open-factory-spec-run-locally.md |
-| T0-098 | task | Verification: runtime validation, state-machine model check and e2e harness | planned | T0-095 | docs/adr/0046-software-factory-on-the-open-factory-spec-run-locally.md, docs/architecture/STATE_MACHINES.md |
+| T0-094 | task | Software factory: definition and validator | done | T0-010 | factory/DECISIONS.md |
+| T0-095 | task | Software factory: local runtime | in_review | T0-094 | factory/DECISIONS.md |
+| T0-096 | task | Definition of Done checked per task and per stage | planned | T0-094 | factory/DECISIONS.md |
+| T0-097 | task | Software factory: scheduled routines | planned | T0-095, T0-096 | factory/DECISIONS.md |
+| T0-098 | task | Verification: runtime validation, state-machine model check and e2e harness | planned | T0-095 | factory/DECISIONS.md, docs/architecture/STATE_MACHINES.md |
 | S-001 | spike | NestJS + Fastify + nestjs-zod v5 + Zod v4 → OpenAPI 3.1 → client | planned | T0-070 | — |
 | S-002 | spike | Telecloud | planned | — | — |
 | S-003 | spike | Chapa sandbox | planned | — | — |

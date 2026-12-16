@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The decision step of the factory's merge (.github/workflows/factory-merge.yml, ADR-0047). With the workflow's own
+// The decision step of the factory's merge (.github/workflows/factory-merge.yml, factory/DECISIONS.md). With the workflow's own
 // read-only token, never the founder's, it decides whether one reviewed commit may land. It imports nothing but
 // Node's built-ins and ./runtime/codeowners.mjs, which imports nothing: no package code runs in that job.
 //   - the pull request is open against main and up to date with it, and its head is the requested SHA;

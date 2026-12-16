@@ -724,7 +724,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: tests/factory/validate.test.mjs (each test breaks rules on a copy of the real factory and expects their problems; the real factory passes); G-068 proves every rule has a failing test
-    source: docs/adr/0046-software-factory-on-the-open-factory-spec-run-locally.md
+    source: factory/DECISIONS.md
   - id: G-068
     gate: Factory validator mutation check - deleting any single rule's report (problems.push) from tools/factory/validate.mjs makes a tests/factory/validate.test.mjs assertion fail; weakened conditions are not tried
     tool: tools/factory/mutate.mjs
@@ -735,7 +735,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: the unchanged validator passes the tests first; each mutant runs in its own copy of the files, so the working tree is never changed
-    source: docs/adr/0046-software-factory-on-the-open-factory-spec-run-locally.md
+    source: factory/DECISIONS.md
   - id: G-069
     gate: Check code is code-owned - every file under tools/, tests/, .github/, .githooks/, packages/config-ts/ and factory/, every root configuration file, the gate catalogue, the Definition of Done and every agent instruction file match a pattern in .github/CODEOWNERS, so the merge stage cannot land a weakened check without the founder
     tool: tools/check_codeowners_gates.py
@@ -746,7 +746,7 @@ gates:
     status: exists
     ci_job: docs-gate
     proof: tools/test_check_codeowners_gates.py (a gate command, a CI step script, an instruction file, the factory and a configuration file each fail when unowned; the data a check runs against is not required)
-    source: docs/adr/0046-software-factory-on-the-open-factory-spec-run-locally.md
+    source: factory/DECISIONS.md
   - id: G-070
     gate: Factory runtime - the engine reaches end on a passing fixture, returns every failure and plan revision to implement and stops after loopLimit, opens founder_plan and founder_merge, lands only the reviewed green commit through factory-merge (one fail-closed job that installs nothing and runs only built-in-only scripts), runs a sensitive review on another provider, gives read-only stages no interpreter, and starts agents with no GitHub credential
     tool: tests/factory/runtime.test.mjs
@@ -757,4 +757,4 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: tests/factory/runtime.test.mjs (each T0-095 acceptance case with stub harnesses, decide() and landProblem() on GitHub's records, the workflow file's structure, and a program started in the agent environment that finds no token)
-    source: docs/adr/0047-factory-merges-in-github-and-agents-hold-no-founder-credential.md
+    source: factory/DECISIONS.md

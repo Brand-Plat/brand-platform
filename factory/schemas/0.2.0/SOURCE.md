@@ -3,7 +3,7 @@
 The other files here are copied unchanged from the Open Factory Spec, version 0.2.0:
 https://github.com/warpdotdev/open-factory-spec at commit `b1eb020dfc8d`, directory `schemas/`, and its `LICENSE`.
 They are MIT licensed. Do not edit them: `tools/factory/validate.mjs` fails if a file's SHA-256 differs from the table
-or a file is added or removed. A new spec version goes in a new directory (ADR-0046).
+or a file is added or removed. A new spec version goes in a new directory (factory/DECISIONS.md).
 
 | File | SHA-256 |
 |---|---|

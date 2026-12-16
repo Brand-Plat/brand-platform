@@ -7,7 +7,7 @@ setupCommands:
 x-local:
   worktreeRoot: ../brand-platform-worktrees
   python: .python-version
-  # the agent account: the runtime pushes as it and agents commit as it; it owns no code (ADR-0047)
+  # the agent account: the runtime pushes as it and agents commit as it; it owns no code (factory/DECISIONS.md)
   gitIdentity:
     login: MakeMoneyOnly
     name: MakeMoneyOnly

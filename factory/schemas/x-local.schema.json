@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "x-local extension keys for this repository's local factory runtime (ADR-0046)",
+  "title": "x-local extension keys for this repository's local factory runtime (factory/DECISIONS.md)",
   "description": "The Open Factory Spec allows x- keys and does not check them. tools/factory/validate.mjs checks each x-local value against the $defs entry for where it appears.",
   "$defs": {
     "path": { "type": "string", "minLength": 1, "pattern": "^(?![A-Za-z]:|/)(?!(?:.*/)?\\.\\.(?:/|$))[^\\\\]+$", "description": "A repository-relative path with forward slashes: not absolute, no drive letter, no .. segment." },
@@ -72,7 +72,7 @@
         "worktreeRoot": { "type": "string", "pattern": "^\\.\\./[A-Za-z0-9_-][A-Za-z0-9_.-]*$", "description": "A sibling directory of the repository, ../name, that holds the task worktrees." },
         "python": { "$ref": "#/$defs/path" },
         "gitIdentity": {
-          "description": "The agent account the runtime pushes as and agents commit as (ADR-0047). It owns no code.",
+          "description": "The agent account the runtime pushes as and agents commit as (factory/DECISIONS.md). It owns no code.",
           "type": "object",
           "additionalProperties": false,
           "required": ["login", "name", "email", "signingKey"],

@@ -41,7 +41,7 @@
 /docs/modules/returns/                  @Inactionisaslowdeath
 /docs/modules/attribution/              @Inactionisaslowdeath
 
-# What defines the checks, the factory and the agents' instructions (ADR-0046): a change here always waits for the
+# What defines the checks, the factory and the agents' instructions (factory/DECISIONS.md): a change here always waits for the
 # founder, so the factory's merge stage can never land a change that weakens its own gates.
 /package.json                           @Inactionisaslowdeath
 /pnpm-lock.yaml                         @Inactionisaslowdeath

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The software factory's local runtime (ADR-0046, ADR-0047, T0-095).
+// The software factory's local runtime (factory/DECISIONS.md, T0-095).
 //   pnpm factory run <task>            walk the blueprint for one task; run it again to resume a waiting run
 //   pnpm factory approve <task>        the founder approves the plan waiting at founder_plan
 //   pnpm factory revise <task> <note>  the founder sends that plan back with what to change
