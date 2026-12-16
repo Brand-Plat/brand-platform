@@ -4,14 +4,17 @@
 import { chooseHarness, CHECK_STAGES, diffInput, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, SCORE, scorerPrompt, stagePrompt, taskStage } from './harness.mjs';
 
 /**
- * Why a stage that may not change the worktree did, comparing what git showed before and after it: a moved head,
- * or a status line that was not there before (a file left untracked by an earlier step is not the stage's doing).
+ * Why a stage that may not change the worktree did, comparing what git showed before and after it: a moved head;
+ * a status line that was not there before (a file left untracked by an earlier step is not the stage's doing); or,
+ * with the same status, different content in the files that were already changed (`digest` of their diff).
  */
-export function worktreeChange({ before, after, statusBefore = '', statusAfter = '' }) {
+export function worktreeChange({ before, after, statusBefore = '', statusAfter = '', digestBefore = '', digestAfter = '' }) {
   if (after !== before) return `the head moved from ${before} to ${after} during a stage that may not commit`;
   const known = new Set(lines(statusBefore));
   const added = lines(statusAfter).filter((l) => !known.has(l));
-  return added.length ? `the stage changed files in the worktree:\n${added.join('\n')}` : null;
+  if (added.length) return `the stage changed files in the worktree:\n${added.join('\n')}`;
+  if (digestAfter !== digestBefore) return `the stage changed files that were already changed:\n${lines(statusAfter).join('\n')}`;
+  return null;
 }
 
 const lines = (text) => String(text).split(/\r?\n/).map((l) => l.trimEnd()).filter(Boolean);
@@ -20,7 +23,8 @@ const CHECKLIST_INTRO = (stage) => `The questions of the review-enforced rules f
 
 /**
  * The agent port for runTask, and the grader. `ports`:
- * - git: { head(), status(), diff(), changedFiles() }
+ * - git: { head(), status(), digest(), diff(), changedFiles() }: status lists every untracked file; digest is a
+ *   hash of the content of every changed and untracked file
  * - launch({ type, stage, model, prompt, withIdentity, name }) => { code, stderr, text, error, usage }: runs one
  *   headless agent; `text` is its final message, `error` why that could not be read
  * - records: { read(name), save(name, text) } for the run record directory
@@ -30,6 +34,9 @@ const CHECKLIST_INTRO = (stage) => `The questions of the review-enforced rules f
 export function makeAgentStage({ task, workers, stageText, scorers, harnesses, builderType, register, ports }) {
   const { git, launch, records } = ports;
   const verdicts = {};
+
+  const snapshot = async () => ({ head: await git.head(), status: await git.status(), digest: await git.digest() });
+  const changeSince = (a, b) => worktreeChange({ before: a.head, after: b.head, statusBefore: a.status, statusAfter: b.status, digestBefore: a.digest, digestAfter: b.digest });
 
   const otherProvider = (graded) => Object.entries(harnesses).find(([t, h]) => h.provider !== harnesses[graded]?.provider && t !== 'antigravity')?.[0] ?? builderType;
 
@@ -43,7 +50,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     if (!scorer) return undefined;
     const type = otherProvider(gradedHarness);
     const entry = { scorer: scorerName, harness: type, at: ports.now() };
-    const before = { head: await git.head(), status: await git.status() };
+    const before = await snapshot();
     try {
       const out = await launch({ type, stage: SCORE, prompt: scorerPrompt({ scorer, material }), name: `score-${scorerName}` });
       entry.usage = out.usage;
@@ -53,8 +60,8 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     } catch (e) {
       entry.error = e.message;
     }
-    const touched = worktreeChange({ before: before.head, after: await git.head(), statusBefore: before.status, statusAfter: await git.status() });
-    if (touched) entry.error = `the grader changed the worktree: ${touched}`;
+    const touched = changeSince(before, await snapshot());
+    if (touched) entry.error = entry.changedWorktree = `the grader changed the worktree: ${touched}`;
     let earlier = [];
     try {
       earlier = JSON.parse(records.read('scores.json') ?? '[]');
@@ -96,8 +103,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       const { plan, problems } = readPlan(text, task.id);
       if (problems) return { outcome: 'revise', reason: `the plan does not pass: ${problems.join('; ')}`, harness: type, usage };
       ctx.plan = plan;
-      await grade('plan-quality', type, { 'The plan': text, 'The task': JSON.stringify(task, null, 2) });
-      return { outcome: 'pass', harness: type, usage };
+      return { outcome: 'pass', harness: type, usage, toGrade: ['plan-quality', { 'The plan': text, 'The task': JSON.stringify(task, null, 2) }] };
     }
     if (stage === 'implement') {
       const after = await git.head();
@@ -108,17 +114,15 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       return { outcome: 'pass', sha: after, harness: type, usage };
     }
     const v = readVerdict(text, sha, stage);
-    if (v.verdict) verdicts[stage] = v.verdict;
-    if (stage === 'review') await grade('review-quality', type, { 'The review': text, 'The diff against main': diffInput(await git.diff()) });
+    const toGrade = stage === 'review' ? ['review-quality', { 'The review': text, 'The diff against main': diffInput(await git.diff()) }] : undefined;
     // a failed judgement's findings are what the implementer must fix
-    return { ...v, ...(v.outcome === 'fail' ? { log: text.slice(-8000) } : {}), harness: type, usage };
+    return { ...v, ...(v.outcome === 'fail' ? { log: text.slice(-8000) } : {}), harness: type, usage, toGrade };
   };
 
   const runStage = async (stage, worker, ctx, sha) => {
     // whether an app exists is a fact the runtime reads, not an agent's verdict (factory/stages/e2e.md)
     if (stage === 'e2e' && !ports.hasApp()) {
       records.save('e2e.md', `No runnable app exists under apps/ (no apps/<name>/package.json); the runtime recorded this without an agent.\n\nVERDICT: NO-APP ${sha}\n`);
-      verdicts.e2e = 'NO-APP';
       return { outcome: 'pass', verdict: 'NO-APP', reason: 'no app under apps/' };
     }
     const type = await harnessFor(stage, worker, ctx);
@@ -136,12 +140,18 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
   const agent = async (stage, workerName, ctx) => {
     // after GitHub merged main into the branch there is nothing to implement; the new head goes through verify
     if (stage === 'implement' && ctx.lastFailure?.kind === 'behind') return { outcome: 'pass', reason: 'the branch was updated from main' };
-    const sha = await git.head();
-    const statusBefore = READ_ONLY.has(stage) ? await git.status() : '';
-    const result = await runStage(stage, workers[workerName], ctx, sha);
-    if (!READ_ONLY.has(stage)) return result;
-    const touched = worktreeChange({ before: sha, after: await git.head(), statusBefore, statusAfter: await git.status() });
-    if (touched) return { outcome: 'error', reason: `${stage}: ${touched}`, harness: result.harness, usage: result.usage };
+    const before = READ_ONLY.has(stage) ? await snapshot() : undefined;
+    const sha = before?.head ?? (await git.head());
+    const { toGrade, ...result } = await runStage(stage, workers[workerName], ctx, sha);
+    if (before) {
+      const touched = changeSince(before, await snapshot());
+      if (touched) return { outcome: 'error', reason: `${stage}: ${touched}`, harness: result.harness, usage: result.usage };
+    }
+    if (result.verdict) verdicts[stage] = result.verdict;
+    // graded after the stage's own check, so a grader's edit is blamed on the grader, not the stage. The grade never
+    // changes the outcome, but a changed worktree stops the run, as it does after a judge
+    const graded = toGrade ? await grade(toGrade[0], result.harness, toGrade[1]) : undefined;
+    if (graded?.changedWorktree) return { outcome: 'error', reason: `the ${toGrade[0]} grader after ${stage}: ${graded.changedWorktree}`, harness: result.harness, usage: result.usage };
     return result;
   };
 

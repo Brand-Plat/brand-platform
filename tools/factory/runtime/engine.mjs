@@ -85,16 +85,19 @@ const because = (result) => (result.reason ? `: ${result.reason}` : '');
 
 /**
  * What identifies a deterministic failure across attempts: the stage, its reason and its log, with what changes
- * between identical failures removed (commit SHAs, durations, timestamps, absolute paths). Two attempts that fail
+ * between identical failures removed (commit SHAs, durations, dates and clock times). Paths stay: every attempt of
+ * a run works in the same worktree, and the path is often what tells two failures apart. Two attempts that fail
  * the same gate on a different test differ in the log, so only a true repeat matches.
  */
 export function failureSignature(stage, result) {
   const normal = (text) =>
     String(text ?? '')
       .replace(/\b[0-9a-f]{40}\b/g, '<sha>')
-      .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z?/g, '<time>')
-      .replace(/\d+(\.\d+)?\s?(ms|s|m)\b/g, '<duration>')
-      .replace(/([A-Za-z]:)?[\\/][^\s:'"]*[\\/]/g, '<path>/')
+      .replace(/\d{4}-\d\d-\d\d[T ][\d:.]+Z?/g, '<time>')
+      .replace(/\b\d{1,2}:\d\d:\d\d(\.\d+)?\b/g, '<time>')
+      // node's TAP reporter: `duration_ms: 1.2` and `# duration_ms 2497.7`
+      .replace(/duration_ms:?\s*[\d.]+/g, 'duration_ms <duration>')
+      .replace(/\b\d+(\.\d+)?\s?(ms|s|m)\b/g, '<duration>')
       .replace(/\s+/g, ' ')
       .trim();
   return `${stage}:${normal(result.reason)}:${normal(result.log)}`;

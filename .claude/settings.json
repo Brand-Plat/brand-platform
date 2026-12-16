@@ -8,7 +8,21 @@
       "Read(**/.env.development)",
       "Read(**/.env.test)",
       "Read(**/.env.staging)",
-      "Read(**/.env.production)"
+      "Read(**/.env.production)",
+      "Read(**/.env.dev)",
+      "Read(**/.env.prod)",
+      "Read(**/.env.stage)",
+      "Read(**/.env.ci)",
+      "Read(**/.env.secret)",
+      "Read(**/.env.secrets)",
+      "Read(**/.env.backup)",
+      "Read(**/.env.bak)",
+      "Read(**/.env.old)",
+      "Read(**/.env.save)",
+      "Read(**/.env.*.bak)",
+      "Read(**/.env.*.backup)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)"
     ]
   },
   "hooks": {

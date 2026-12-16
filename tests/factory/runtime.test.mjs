@@ -1,6 +1,7 @@
 // T0-095: the factory's local runtime and its GitHub merge stage (factory/DECISIONS.md). Each acceptance case runs
 // the real blueprint in factory/factory.yaml with stub harnesses and a stub GitHub; no network, no real agent.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -109,9 +110,29 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     const { ports, calls } = stubPorts({ verify: [first, second] });
     assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports })).status, 'end');
     assert.equal(calls.filter((c) => c === 'verify').length, 3);
-    // what differs between two runs of the same failure does not make it a new one
-    const at = (ms, dir) => failureSignature('verify', { reason: 'gates failed: G-008', log: `not ok 1 (${ms}ms) at ${dir}/tests/a.test.mjs:3 on 2026-12-17T01:02:03Z` });
-    assert.equal(at(12, 'C:/wt/t0-001'), at(40, '/home/x/wt/t0-001'));
+    // the same failure in another module's test file is another failure
+    const inModule = (m) => failureSignature('verify', { reason: 'gates failed: G-008', log: `FAIL modules/${m}/src/index.test.ts > rejects a negative amount` });
+    assert.notEqual(inModule('orders'), inModule('catalog'));
+  });
+
+  it('the same failing test, run twice by the real test runner, is one failure', () => {
+    // node's TAP output differs between two runs only in durations; vitest's in its start time
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'signature-'));
+    try {
+      const file = path.join(dir, 'a.test.mjs');
+      writeFileSync(file, "import { test } from 'node:test';\nimport assert from 'node:assert';\ntest('a refund cannot exceed its payment', () => assert.equal(1 + 1, 3));\n");
+      // a test file run inside node --test reports to its parent unless NODE_TEST_CONTEXT is cleared
+      const env = { ...process.env };
+      delete env.NODE_TEST_CONTEXT;
+      const runOnce = () => spawnSync(process.execPath, ['--test', '--test-reporter=tap', file], { encoding: 'utf8', env }).stdout;
+      const [first, second] = [runOnce(), runOnce()];
+      assert.match(first, /duration_ms/);
+      assert.equal(failureSignature('verify', { reason: 'gates failed: G-008', log: first }), failureSignature('verify', { reason: 'gates failed: G-008', log: second }));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const vitest = (clock, took) => failureSignature('verify', { reason: 'gates failed: G-008', log: `FAIL src/a.test.ts\n Start at  ${clock}\n Duration  ${took}s` });
+    assert.equal(vitest('14:02:33', '1.20'), vitest('14:09:01', '2.05'));
   });
 
   it('a run resumed after a founder wait still stops on a repeated failure', async () => {
@@ -811,8 +832,8 @@ describe('agent stages', () => {
    * A world the stages run in. `answer(call, world)` plays the agent: it returns { code, text, ... } and may change
    * world.head or world.status, as an agent that commits or edits would.
    */
-  function world(answer, { app = true, files = {} } = {}) {
-    const w = { head: SHA, status: '', launches: [], files: { ...files } };
+  function world(answer, { app = true, files = {}, sensitive = [] } = {}) {
+    const w = { head: SHA, status: '', digest: '', launches: [], files: { ...files } };
     const stage = makeAgentStage({
       task,
       workers,
@@ -822,14 +843,14 @@ describe('agent stages', () => {
       builderType,
       register,
       ports: {
-        git: { head: async () => w.head, status: async () => w.status, diff: async () => 'diff --git a/x b/x\n+changed', changedFiles: async () => ['x'] },
+        git: { head: async () => w.head, status: async () => w.status, digest: async () => w.digest, diff: async () => 'diff --git a/x b/x\n+changed', changedFiles: async () => ['x'] },
         launch: async (call) => {
           w.launches.push(call);
           return { usage: { costUsd: 0.5, turns: 3 }, code: 0, stderr: '', ...(await answer(call, w)) };
         },
         records: { read: (name) => w.files[name], save: (name, text) => (w.files[name] = text) },
         hasApp: () => app,
-        sensitiveModules: async () => [],
+        sensitiveModules: async () => sensitive,
         recorded: () => undefined,
         now: () => '2026-12-17T00:00:00Z',
       },
@@ -942,6 +963,61 @@ describe('agent stages', () => {
     assert.ok(graded.every((s) => s.usage.costUsd === 0.5 && (s.label || s.error)));
     // each grade has a name of its own, so one grader's message is never read as another's
     assert.deepEqual(w.launches.filter((l) => l.stage === SCORE).map((l) => l.name), ['score-plan-quality', 'score-review-quality']);
+  });
+
+  it('a review of a sensitive module runs on a provider other than the builder\'s', async () => {
+    const plain = world(() => ({ text: approve() }));
+    await plain.agent('review', 'reviewer', ctx());
+    const sensitive = world(() => ({ text: approve() }), { sensitive: ['modules/payments'] });
+    await sensitive.agent('review', 'reviewer', ctx());
+    const provider = (w) => harnesses[w.launches.find((l) => l.stage === 'review').type].provider;
+    assert.equal(provider(plain), harnesses[builderType].provider);
+    assert.notEqual(provider(sensitive), harnesses[builderType].provider);
+  });
+
+  it('a plan whose front matter does not pass goes back to the planner, ungraded', async () => {
+    const w = world(() => ({ text: PLAN.replace('    failsWhen: f\n', '') }));
+    const result = await w.agent('plan', 'planner', ctx());
+    assert.equal(result.outcome, 'revise');
+    assert.match(result.reason, /criteria\[0\] has no failsWhen/);
+    assert.equal(w.files['scores.json'], undefined);
+  });
+
+  it('the reviews get the test audit; every stage\'s answer and log are saved; the worker\'s model is used on its own harness', async () => {
+    const w = world((call) => ({ text: approve(), stderr: `stderr of ${call.stage}` }), { files: { 'audit-tests.md': 'AC-1 is proved by tests/a.test.mjs' } });
+    await w.agent('review', 'reviewer', ctx());
+    assert.match(prompts(w, 'review')[0], /## audit-tests\.md\n\nAC-1 is proved by tests\/a\.test\.mjs/);
+    assert.equal(w.files['review.md'], `${approve()}\n`);
+    assert.equal(w.files['review.log'], 'exit 0\nstderr of review');
+    const call = w.launches[0];
+    assert.equal(call.model, call.type === workers.reviewer.harness.type ? workers.reviewer.harness.model : undefined);
+    // the cross-review runs on another provider, so the reviewer's model, named for its own harness, is not passed
+    const cross = world(() => ({ text: approve() }));
+    await cross.agent('cross-review', 'reviewer', ctx({ history: [{ stage: 'review', harness: workers.reviewer.harness.type }] }));
+    assert.notEqual(cross.launches[0].type, workers.reviewer.harness.type);
+    assert.equal(cross.launches[0].model, undefined);
+  });
+
+  it('after GitHub updated the branch from main, implement passes without an agent', async () => {
+    const w = world(() => ({ text: 'x' }));
+    const result = await w.agent('implement', 'implementer', ctx({ lastFailure: { stage: 'merge', kind: 'behind' } }));
+    assert.deepEqual([result.outcome, w.launches.length], ['pass', 0]);
+  });
+
+  it('a judge that edits a file that was already changed is caught by its content', async () => {
+    const w = world((call, state) => ((state.digest = 'after'), { text: approve() }));
+    w.status = ' M src/a.ts\n';
+    w.digest = 'before';
+    assert.match((await w.agent('review', 'reviewer', ctx())).reason, /changed files that were already changed:\n M src\/a\.ts/);
+  });
+
+  it('a grader\'s edit is blamed on the grader: the stage it graded is not refused, but the run stops', async () => {
+    const w = world((call, state) => (call.stage === SCORE ? ((state.status = ' M x\n'), { text: 'LABEL: sound' }) : { text: approve() }));
+    const result = await w.agent('review', 'reviewer', ctx());
+    assert.equal(result.outcome, 'error');
+    assert.match(result.reason, /^the review-quality grader after review: the grader changed the worktree/);
+    assert.equal(w.verdicts.review, 'APPROVE');
+    assert.match(scores(w)[0].error, /the grader changed the worktree/);
   });
 
   it('a grader that edits files is recorded as such, and an unreadable scores.json is started again', async () => {

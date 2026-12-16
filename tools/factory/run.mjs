@@ -229,7 +229,14 @@ async function commandRun(taskId) {
   const commands = {};
   const git = {
     head: async () => (await run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim(),
-    status: async () => (await run('git', ['status', '--porcelain'], { cwd })).stdout,
+    status: async () => (await run('git', ['status', '--porcelain', '--untracked-files=all'], { cwd })).stdout,
+    // the content of every changed and untracked file, so a further edit to an already-changed file is seen
+    digest: async () => {
+      const files = (await run('git', ['ls-files', '--modified', '--others', '--exclude-standard', '-z'], { cwd })).stdout.split('\0').filter(Boolean);
+      const hash = createHash('sha256');
+      for (const f of files.sort()) hash.update(`${f}\0${existsSync(path.join(cwd, f)) ? readFileSync(path.join(cwd, f)).toString('base64') : '-'}\0`);
+      return hash.digest('hex');
+    },
     diff: async () => (await run('git', ['diff', 'origin/main...HEAD'], { cwd })).stdout,
     changedFiles: () => changedFiles(sys, cwd),
   };

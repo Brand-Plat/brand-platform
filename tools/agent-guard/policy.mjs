@@ -52,7 +52,7 @@ export function decideCommand(rawCommand) {
   }
   // the factory's judges may run git diff, show and log to read a change; --output would let them write a file
   if (writesGitOutput(rawCommand)) {
-    return deny("git's --output writes a file. Read the output instead; a judging stage changes nothing.");
+    return deny("This would write git's output to a file (--output, a redirect, or a $ or backtick expansion that could become either). Read the output instead; a judging stage changes nothing.");
   }
   // No agent merges or approves a pull request, dispatches a workflow, answers founder_plan, or reads or switches the GitHub login
   // (docs/process/ENGINEERING_WORKFLOW.md section 4, factory/DECISIONS.md).
@@ -84,18 +84,31 @@ const GIT_OUTPUT_COMMANDS = new Set(["diff", "show", "log", "format-patch", "ran
 const GIT_VALUE_OPTIONS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"]);
 
 /**
- * True when a command runs `git diff|show|log ... --output`. It reads the words the way the shell will, after quotes
- * and backslashes are removed (merge-rule.mjs), so `"--output=x"` or `--out\put` is caught too.
+ * True when a command that runs `git diff|show|log ...` could write a file: with `--output`, read the way the shell
+ * will after quotes and backslashes are removed (merge-rule.mjs), so `"--output=x"` or `--out\put` counts; with a
+ * `$` or backtick expansion, which could become `--output`; or with a redirect to anything but a descriptor or the
+ * null device. Refusing an expansion the shell would make harmless costs the agent a rewrite, not the rule.
  */
 export function writesGitOutput(rawCommand) {
+  const command = stripHeredocs(rawCommand);
   // a command nested too deep to read is refused by the merge rule, which runs after this one
-  for (const words of simpleCommands(stripHeredocs(rawCommand))) {
+  let printsGit = false;
+  for (const words of simpleCommands(command)) {
     const at = words.findIndex((w) => /(^|[\\/])git(\.exe)?$/i.test(w));
     if (at === -1) continue;
     let i = at + 1;
     while (i < words.length && words[i].startsWith("-")) i += GIT_VALUE_OPTIONS.has(words[i]) ? 2 : 1;
     if (!GIT_OUTPUT_COMMANDS.has(words[i])) continue;
     if (words.slice(i + 1).some((w) => /^--output(=|$)/.test(w))) return true;
+    printsGit = true;
+  }
+  if (!printsGit) return false;
+  // the shell expands $(...), `...`, ${...} and $VAR before git sees them, so any of them can become --output;
+  // this guard cannot know what they expand to, so a command that prints git output may not use them
+  if (/[$`]/.test(command)) return true;
+  // a redirect writes the output to a file just as --output does; to a descriptor or the null device it does not
+  for (const m of stripQuoted(command).matchAll(/\d*>>?\|?\s*(&\d|[^\s;&|()<>]*)/g)) {
+    if (!/^(&\d|\/dev\/null|nul)$/i.test(m[1])) return true;
   }
   return false;
 }

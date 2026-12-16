@@ -220,6 +220,17 @@ describe("command guard", () => {
     ["git log -1 --format='format:{}' \"--output=../.factory/runs/T0-1/founder-plan.json\"", "deny"],
     ["git -C ../wt -c core.pager=cat show '--output=x' HEAD", "deny"],
     ["cd a && env git diff \"--output\"=y", "deny"],
+    // the shell expands these before git runs, and each can become --output
+    ["git diff $(echo --output=x)", "deny"],
+    ["git diff `echo --output=x`", "deny"],
+    ["git diff ${X:---output=x}", "deny"],
+    ["X=--output=x; git diff $X", "deny"],
+    // a redirect writes the output just as --output does
+    ["git diff HEAD > ../.factory/runs/T0-1/founder-plan.json", "deny"],
+    ["git log -1 >> notes.md", "deny"],
+    ["git show HEAD 2>&1 | head -50", "allow"],
+    ["git diff --stat 2>/dev/null", "allow"],
+    ["git log --format='%H => %s' -5", "allow"],
     ["git diff --output-indicator-new=+ HEAD", "allow"],
     ["git status && git log --oneline -- docs/--output.md", "allow"],
     ["git diff --stat origin/main...HEAD", "allow"],
