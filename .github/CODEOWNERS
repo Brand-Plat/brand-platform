@@ -15,6 +15,11 @@
 /apps/server/src/modules/invoicing/     @Inactionisaslowdeath
 /apps/server/src/modules/returns/       @Inactionisaslowdeath
 /docs/architecture/sql/                 @Inactionisaslowdeath
+/docs/architecture/CONSISTENCY_AND_SAGAS.md @Inactionisaslowdeath
+/docs/architecture/PAYMENTS_AND_LEDGER.md @Inactionisaslowdeath
+/docs/architecture/DATA_SCHEMA*.md      @Inactionisaslowdeath
+/docs/architecture/STATE_MACHINES.md    @Inactionisaslowdeath
+/docs/architecture/IDENTITY_AND_SESSIONS.md @Inactionisaslowdeath
 /docs/security/                         @Inactionisaslowdeath
 /docs/adr/                              @Inactionisaslowdeath
 /docs/api/error-catalogue.yaml          @Inactionisaslowdeath

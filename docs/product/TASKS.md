@@ -121,7 +121,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-114 | task | Factory scorers run, and the plan records design, threats, skills and rules | planned | T0-112 | docs/process/ENGINEERING_WORKFLOW.md |
 | T0-115 | task | Verify checks plan scope and red-to-green test evidence | planned | T0-112 | docs/process/ENGINEERING_WORKFLOW.md |
 | T0-116 | task | Review findings tagged by rule and fed back into gates | planned | T0-113 | docs/process/rule-register.yaml, factory/DECISIONS.md |
-| T0-117 | task | Founder review for the documents and skills that steer money, stock and identity code | planned | T0-095 | docs/process/ENGINEERING_WORKFLOW.md, factory/DECISIONS.md |
+| T0-117 | task | Founder review for the documents and skills that steer money, stock and identity code | in_review | T0-095 | docs/process/ENGINEERING_WORKFLOW.md, factory/DECISIONS.md |
 | T0-118 | task | The e2e stage keeps working when the storefront lands before its suite | planned | T0-098 | docs/process/ENGINEERING_WORKFLOW.md |
 | T0-119 | task | Gate G-071 - skill references are true, and skills stay current at stage gates | planned | T0-100 | docs/testing/quality-gates.yaml, docs/process/rule-register.yaml |
 | T0-120 | task | Gate G-072 - every feature flag is declared with its kind (CFG-010) | planned | T0-036 | CFG-005, CFG-010 |
