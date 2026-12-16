@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { branchPolicyOk, landProblem } from '../../tools/factory/land.mjs';
 import { decide, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
-import { codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, prBody, shimTarget } from '../../tools/factory/run.mjs';
+import { claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, prBody, shimTarget } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { compileBlueprint, runTask } from '../../tools/factory/runtime/engine.mjs';
 import { agentEnv, chooseHarness, harnessArgs, READ_ONLY, READ_TOOLS, readPlan, readVerdict, reviewHarnesses, reviewProblems, runProcess, STAGE_VERDICTS } from '../../tools/factory/runtime/harness.mjs';
@@ -581,6 +581,13 @@ describe('stage results', () => {
     const problems = reviewProblems({ ...input, harnesses: one });
     assert.ok(problems.some((p) => /cross-review needs a provider other than anthropic/.test(p)), problems.join('\n'));
     assert.ok(problems.some((p) => /sensitive change/.test(p)), problems.join('\n'));
+  });
+
+  it('a Claude Code too old for the agent guard\'s skill hook stops a run', () => {
+    assert.equal(MIN_CLAUDE_CODE, '2.1.332');
+    for (const ok of ['2.1.332 (Claude Code)', '2.1.349 (Claude Code)', '2.2.0', '3.0.0']) assert.equal(claudeVersionProblem(ok), null, ok);
+    for (const old of ['2.1.331 (Claude Code)', '2.0.999', '1.9.400']) assert.match(claudeVersionProblem(old), /ignores the agent guard's skill hook/, old);
+    for (const bad of ['', 'claude: command not found', undefined]) assert.match(claudeVersionProblem(bad), /cannot read its version/, String(bad));
   });
 
   it('the pull request names the provider of each review, sensitive or not', () => {

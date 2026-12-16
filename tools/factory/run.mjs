@@ -316,6 +316,23 @@ async function commandRun(taskId) {
   return result.status === 'stopped' ? 1 : 0;
 }
 
+// Claude Code ignores the PreSkillShellCommand hook before this version, so the agent guard would not see the
+// commands a skill runs as it loads (.claude/settings.json).
+export const MIN_CLAUDE_CODE = '2.1.332';
+
+/** Why `claude --version` output is too old for the agent guard's skill hook, or null when it is new enough. */
+export function claudeVersionProblem(versionOutput, min = MIN_CLAUDE_CODE) {
+  const m = /(\d+)\.(\d+)\.(\d+)/.exec(versionOutput ?? '');
+  if (!m) return `claude-code: cannot read its version from '${String(versionOutput ?? '').trim().slice(0, 60)}'; the agent guard's skill hook needs ${min} or later`;
+  const have = m.slice(1).map(Number);
+  const need = min.split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    if (have[i] > need[i]) return null;
+    if (have[i] < need[i]) return `claude-code: version ${m[0]} ignores the agent guard's skill hook; update Claude Code to ${min} or later`;
+  }
+  return null;
+}
+
 /** What stops this machine from running both reviews: no second provider, or a harness program that is missing. */
 async function harnessProblems(factory, workers) {
   const harnesses = factory['x-local'].harnesses;
@@ -324,7 +341,12 @@ async function harnessProblems(factory, workers) {
   for (const [type, h] of Object.entries(harnesses)) {
     if (type === 'antigravity') continue;
     try {
-      await resolveCommand(h.command);
+      const command = await resolveCommand(h.command);
+      if (type === 'claude-code') {
+        const version = await run(command[0], [...command.slice(1), '--version']);
+        const problem = claudeVersionProblem(version.stdout);
+        if (problem) problems.push(problem);
+      }
     } catch (e) {
       problems.push(`${type}: ${e.message}`);
     }

@@ -83,6 +83,8 @@ export function testQualityGateCanRun(root = ROOT) {
  * about it (Claude Code blocks on "ask" too), so a command that needs a human is refused with that reason.
  */
 export function skillOutput(decision) {
+  // Only a denial or nothing: this hook can block a command but cannot approve or change one (Claude Code treats
+  // "allow" here as no decision and blocks on "ask", "defer" and updatedInput), so never add an "allow" branch.
   if (!decision) return { stdout: "", exitCode: 0 };
   const reason = decision.decision === "ask" ? `Needs a human: ${decision.reason} A skill may not run it as it loads; run it yourself if it is needed.` : decision.reason;
   const hookSpecificOutput = { hookEventName: "PreSkillShellCommand", permissionDecision: "deny", permissionDecisionReason: reason };

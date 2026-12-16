@@ -437,6 +437,12 @@ describe("Claude Code skill commands (PreSkillShellCommand)", () => {
     assert.equal(skill(event("Bash", "git log -1")).stdout, "")
   })
 
+  it("never answers allow, which this hook cannot give", () => {
+    for (const command of ["git log -1", "git commit --no-verify", "git reset --hard HEAD~1", "pnpm test"]) {
+      assert.notEqual(skill(event("Bash", command)).json?.hookSpecificOutput?.permissionDecision, "allow", command)
+    }
+  })
+
   it("refuses what it cannot check", () => {
     for (const input of ["not json", event("Read", "x"), { tool_name: "Bash", tool_input: {} }]) {
       const r = skill(input)
