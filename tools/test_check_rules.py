@@ -11,7 +11,7 @@ SPEC.loader.exec_module(cr)
 
 GATES = "gates:\n  - id: G-058\n  - id: G-034\n"
 TQ = "export const RULES = {\n  'TQ-001': { title: 'a', suppressible: false },\n  'TQ-002': { title: 'b', suppressible: false },\n}\n"
-SKILL = "---\nname: demo\ndescription: Use when writing a demo.\n---\n# Demo\nFollow R-TEST-001 and R-TEST-002.\n## Project binding\nSee docs/testing/TESTING_GUIDE.md.\n"
+SKILL = "---\nname: demo\ndescription: Use when writing a demo.\n---\n# Demo\nFollow R-TEST-001 and R-TEST-002.\n## By stage\n| Stage | Apply |\n|---|---|\n| [0] | the demo |\n## Project binding\nSee docs/testing/TESTING_GUIDE.md.\n"
 
 
 def rule(rid, **extra):
@@ -124,6 +124,16 @@ class CheckRules(unittest.TestCase):
     def test_broken_reference_link_fails(self):
         self.skill("demo", SKILL + "See [more](references/missing.md).\n")
         self.assertTrue(any("references/missing.md" in p for p in cr.check_skills(self.good_rules(), self.root)))
+
+    def test_skill_without_by_stage_table_fails(self):
+        self.skill("demo", SKILL.replace("## By stage", "## Stages"))
+        self.assertTrue(any("By stage" in p for p in cr.check_skills(self.good_rules(), self.root)))
+
+    def test_rule_from_a_later_stage_needs_its_row(self):
+        rules = [rule("R-TEST-001", stage="B"), rule("R-TEST-002", enforcement={"kind": "gate", "gate": "G-058", "check": "TQ-002"})]
+        self.assertTrue(any("R-TEST-001" in p and "[B]" in p for p in cr.check_skills(rules, self.root)))
+        self.skill("demo", SKILL.replace("| [0] | the demo |", "| [0] | the demo |\n| [B] | later |"))
+        self.assertEqual(cr.check_skills(rules, self.root), [])
 
     def test_render_lists_every_rule(self):
         text = cr.render(self.good_rules())

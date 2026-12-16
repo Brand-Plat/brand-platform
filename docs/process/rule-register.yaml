@@ -6,7 +6,9 @@
 #   source       where it comes from: a book chapter ("Khorikov ch. 5") or a project document path
 #   enforcement  gate  = a catalogue gate decides (gate: G-NNN, and check: TQ-NNN when the gate has named checks)
 #                review = no tool can decide; the independent review agent answers the checklist question
-#   stage        the stage tag the rule applies from: 0, A, B, C, D or E
+#   stage        the stage tag the rule applies from: 0, A, B, C, D or E. A rule applies to a task whose stage is this
+#                stage or later; a reviewer answers its checklist only then. Before that it only keeps interfaces compatible.
+#                Each skill's '## By stage' table has a row for the stage of every rule it teaches (tools/check_rules.py).
 #   skills       the agent skills that teach the rule (directories under .claude/skills)
 # A rule with no enforcement is not a rule. Add a new book's rules here, never only in a skill.
 rules:

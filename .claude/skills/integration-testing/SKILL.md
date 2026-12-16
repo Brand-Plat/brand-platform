@@ -32,6 +32,17 @@ Unit tests cover the domain; integration tests cover the controllers that wire i
 
 Contracts, assertions and constraints in the code and schema that fail loudly on bad state catch bugs early, and are worth adding. They complement integration tests; they do not replace the happy-path run.
 
+## By stage
+
+Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGES.md. Apply every row up to it. A later row only tells you what to keep compatible; build nothing from it.
+
+| Stage | What applies |
+|---|---|
+| [0] | Testcontainers with real PostgreSQL and Redis; migrations, outbox, inbox and replay tests; the failure matrix in CONSISTENCY_AND_SAGAS.md §10; the restore drill (T0-050). |
+| [A] | Load (k6 at 3× peak) and failure injection run on staging before the stage gate, not in pull-request CI. Tests cover replica routing and a monthly point-in-time restore. |
+| [B] | Automated failover, second-site restore, and the reconciliation engine against settlement fixtures. |
+| [C] | Change-data-capture replay and the daily count reconciliation with the columnar store (TC-008). The OpenSearch implementation passes the `SearchIndex` contract tests. |
+
 ## Project binding
 
 - Stage 0 harness, Testcontainers, tags and the command contracts (`pnpm test:int`, `pnpm test:contract`, `pnpm db:migrate`): [docs/testing/TEST_INFRASTRUCTURE.md](../../../docs/testing/TEST_INFRASTRUCTURE.md); gates G-027 to G-033 in [docs/testing/QUALITY_GATES.md](../../../docs/testing/QUALITY_GATES.md).

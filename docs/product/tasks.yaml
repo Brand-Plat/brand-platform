@@ -1118,6 +1118,7 @@ tasks:
   - T0-097
   - T0-098
   - T0-099
+  - T0-100
   - T0-080
   - T0-041
   - T0-042
@@ -2695,4 +2696,17 @@ tasks:
   acceptance: 'Every R-DESIGN rule names its source chapter, a review checklist question and a skill; each skill names each of its rules and has a project binding; the mirror in `.agents/skills` matches; tests/skill-triggers/cases.json has a positive case for each new skill'
   verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids md-1,md-2,dt-1,ed-1,ed-2,ic-1,nm-1,dr-1,dr-neg-1` and records the result in docs/testing/VERIFICATION_LOG.md'
   requirements:
+  - docs/process/rule-register.yaml
+- id: T0-100
+  kind: task
+  stage: '0'
+  title: Stage-aware agent skills
+  status: in_review
+  depends:
+  - T0-099
+  description: 'Documentation and tooling. Every skill in `.claude/skills` carries a `## By stage` table with one row per stage tag, saying what applies at that stage; agents apply the rows up to the task''s stage (never later than `CURRENT_STAGE` in docs/STAGES.md) and read later rows only to keep interfaces compatible. A rule''s `stage` in docs/process/rule-register.yaml is the stage it applies from, and the reviewer answers its checklist only from then. `tools/check_rules.py` fails a skill with no `By stage` table, or with no row for the stage of a rule it teaches. The planner, implementer and reviewer workers apply the rows by stage.'
+  acceptance: 'Every skill has a `By stage` table with a row for the stage of each of its rules; a fixture skill without the table, or missing a row for a later-stage rule, fails the checker'
+  verification: '`python3 -I tools/test_check_rules.py` and `python3 -I tools/check_rules.py` exit 0'
+  requirements:
+  - docs/STAGES.md
   - docs/process/rule-register.yaml
