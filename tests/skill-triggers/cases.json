@@ -468,6 +468,41 @@
       ]
     },
     {
+      "id": "ar-1",
+      "prompt": "Add PATCH /orders/{orderId} so staff can set status to CANCELLED.",
+      "expect": [
+        "api-resource-design"
+      ]
+    },
+    {
+      "id": "ar-2",
+      "prompt": "Should the returns response have an isRefunded boolean?",
+      "expect": [
+        "api-resource-design"
+      ]
+    },
+    {
+      "id": "ao-1",
+      "prompt": "Add sorting and filtering to GET /stock-movements.",
+      "expect": [
+        "api-operations"
+      ]
+    },
+    {
+      "id": "ao-2",
+      "prompt": "Staff want a DELETE /products/{productId} button in the back office.",
+      "expect": [
+        "api-operations"
+      ]
+    },
+    {
+      "id": "ao-3",
+      "prompt": "Design the endpoint for exporting all customers' orders to CSV.",
+      "expect": [
+        "api-operations"
+      ]
+    },
+    {
       "id": "rp-3",
       "prompt": "A customer edits their address and the next page still shows the old one. Where is the stale read coming from?",
       "expect": [

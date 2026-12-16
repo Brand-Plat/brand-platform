@@ -760,3 +760,109 @@ rules:
     enforcement: {kind: review, checklist: "Has each degradation mode the change relies on been exercised by failure injection in staging, with a report?"}
     stage: "A"
     skills: [production-readiness]
+  # ---- API design (Geewax, API Design Patterns, 1st edition). docs/api/API_GUIDELINES.md (Zalando base) and the
+  # contract files win every conflict: UUIDv7 ids instead of the book's Base32, cursor and limit instead of page
+  # tokens, typed filter parameters instead of filter strings, noun sub-resources instead of most ":verb" methods,
+  # and no URL versioning.
+  - id: R-API-001
+    rule: "Resources are nouns from the glossary with plural kebab-case paths and camelCase fields; a field holding a reference ends in Id and holds only the id, and a field holding a copy of another resource's data is named and documented as a snapshot."
+    source: "Geewax ch. 3 and 13; docs/api/API_GUIDELINES.md"
+    enforcement: {kind: review, checklist: "Does every new path and field follow the naming rules, use a glossary noun, and mark references with Id and copies as snapshots?"}
+    stage: "0"
+    skills: [api-resource-design]
+  - id: R-API-002
+    rule: "Standard methods behave the same on every resource: GET is safe and changes nothing, list returns items and nextCursor, create returns the created resource, PATCH changes only the fields sent, and none has side effects on other resources beyond what the contract states."
+    source: "Geewax ch. 7"
+    enforcement: {kind: review, checklist: "Does any new GET change state, or any standard method behave differently from the same method on other resources?"}
+    stage: "0"
+    skills: [api-resource-design]
+  - id: R-API-003
+    rule: "PATCH leaves an absent field unchanged, clears a field only with null where its type is nullable, replaces an array whole, never addresses array items by position, and its request schema holds only fields the caller may change."
+    source: "Geewax ch. 8; docs/api/contracts/README.md (partial updates)"
+    enforcement: {kind: review, checklist: "Does the PATCH treat absent, null and arrays as the rule says, and does its schema exclude fields the caller may not change?"}
+    stage: "0"
+    skills: [api-resource-design]
+  - id: R-API-004
+    rule: "An action with its own rules or effects on money, stock or approvals is a noun sub-resource the client creates (cancellations, decisions, actions, phone-changes) that returns the result or a pending stateCode; a PATCH may change a status only through the entity's state machine, and a ':verb' path is used only for read-only bulk lookups such as ':resolve'."
+    source: "Geewax ch. 9; docs/api/API_GUIDELINES.md (no verbs); docs/api/API_SURFACE.md"
+    enforcement: {kind: review, checklist: "Does a PATCH carry out an action with money, stock or approval effects, change a status outside the state machine, or does a verb or ':verb' path change state?"}
+    stage: "0"
+    skills: [api-resource-design]
+  - id: R-API-005
+    rule: "Every optional field states what its absence means; a boolean is used only where no third state can ever exist (otherwise an enum), and no value such as 0, an empty string or a sentinel date means not set."
+    source: "Geewax ch. 5"
+    enforcement: {kind: review, checklist: "Does any new field use a boolean that may later need a third state, or a zero, empty string or sentinel to mean not set?"}
+    stage: "0"
+    skills: [api-resource-design]
+  - id: R-API-006
+    rule: "Model relationships deliberately: a one-to-one part with its own access rules or change rate is a singleton sub-resource that is read and updated but never created or deleted; a many-to-many relation with its own data is an association resource; other modules' resources are referenced by id."
+    source: "Geewax ch. 12, 13, 14 and 15"
+    enforcement: {kind: review, checklist: "Is each new relationship a singleton sub-resource, an association resource or an id reference, chosen for its access and change pattern?"}
+    stage: "0"
+    skills: [api-resource-design]
+  - id: R-API-007
+    rule: "A resource is polymorphic only when clients list several kinds together; the kind is an enum field clients must tolerate unknown values of, and kind-specific fields are optional and documented per kind."
+    source: "Geewax ch. 16"
+    enforcement: {kind: review, checklist: "Is the new polymorphic resource needed because kinds are listed together, and do clients tolerate an unknown kind?"}
+    stage: "0"
+    skills: [api-resource-design]
+  - id: R-API-008
+    rule: "Work that cannot finish well within the request timeout returns 202 with a resource the client can poll for status, result or problem (or a pending stateCode from the catalogue); a request is never held open for background work."
+    source: "Geewax ch. 10 and 11; docs/api/ERROR_CODES.md (pending states)"
+    enforcement: {kind: review, checklist: "Can the new route take longer than its timeout, and if so does it return 202 with something the client can poll?"}
+    stage: "0"
+    skills: [api-operations]
+  - id: R-API-009
+    rule: "A batch operation states its maximum size and whether it is atomic or returns one result or problem per item, returns results in request order, and validates each item as if it were sent alone."
+    source: "Geewax ch. 18; docs/api/contracts/media.md"
+    enforcement: {kind: review, checklist: "Does the batch state its limit, atomic or per-item behaviour, and result order, and is each item validated like a single request?"}
+    stage: "0"
+    skills: [api-operations]
+  - id: R-API-010
+    rule: "List routes use an opaque cursor clients never build or decode, a deterministic sort with ties broken by id, the shared limit default and maximum, no total count unless the contract states one, and filters only as typed query parameters the contract lists, never an expression or column name from the client."
+    source: "Geewax ch. 21 and 22; docs/api/contracts/README.md"
+    enforcement: {kind: review, checklist: "Is the cursor opaque, the sort deterministic with an id tie-break, the limit the shared one, and every filter a typed parameter from the contract?"}
+    stage: "0"
+    skills: [api-operations]
+  - id: R-API-011
+    rule: "A keyed request is deduplicated: the same key and the same request return the stored response, the same key with a different request is IDEMPOTENCY_KEY_REUSED, and keys expire after a recorded period."
+    source: "Geewax ch. 26; docs/api/API_GUIDELINES.md (idempotency)"
+    enforcement: {kind: review, checklist: "Does the route store the response by key, compare a request fingerprint, and reject a reused key with a different request?"}
+    stage: "0"
+    skills: [api-operations]
+  - id: R-API-012
+    rule: "An action that is costly or hard to undo (bulk price or stock edits, promotions, risk rules, payout batches, purges) offers a dry run that validates the request and reports its effect without changing anything."
+    source: "Geewax ch. 19 and 27"
+    enforcement: {kind: review, checklist: "Does the new costly or hard-to-undo action have a dry run that reports its effect and changes nothing?"}
+    stage: "0"
+    skills: [api-operations]
+  - id: R-API-013
+    rule: "Business records are never hard-deleted through the API: deletion is a status (ARCHIVED, CANCELLED, INACTIVE) that reads still resolve, privacy erasure follows the erasure workflow, and deleting business records by criteria needs an ADR; technical tables with a stated retention (idempotency keys, processed inbox rows, published outbox rows) are purged by age without one."
+    source: "Geewax ch. 19 and 25; docs/architecture/DATA_CONVENTIONS.md"
+    enforcement: {kind: review, checklist: "Does any new DELETE remove a business record, or delete many records by criteria, instead of changing a status?"}
+    stage: "0"
+    skills: [api-operations]
+  - id: R-API-014
+    rule: "Rules, terms, templates and rates are revisioned: an active revision is never edited, a change creates a new revision with its effective time, and every record that used one stores the revision it used."
+    source: "Geewax ch. 28; docs/api/contracts/attribution-and-creator-payouts.md"
+    enforcement: {kind: review, checklist: "Can an active rule, term, template or rate revision be edited in place, and do records store the revision they used?"}
+    stage: "0"
+    skills: [api-operations]
+  - id: R-API-015
+    rule: "Every error code's catalogue entry says whether retrying helps; transient failures carry Retry-After, and our clients retry automatically only safe or keyed requests, with capped backoff and jitter."
+    source: "Geewax ch. 29; docs/api/ERROR_CODES.md"
+    enforcement: {kind: review, checklist: "Does each new code state whether it is retryable, and do client retries apply only to safe or keyed requests with backoff?"}
+    stage: "0"
+    skills: [api-operations]
+  - id: R-API-016
+    rule: "Imports and exports are asynchronous jobs: files move through signed object-store URLs with a size limit, imports are validated row by row with a report, and personal-data exports are permissioned, logged and expire."
+    source: "Geewax ch. 23"
+    enforcement: {kind: review, checklist: "Is the import or export a polled job with a size limit, a row report, and logged, expiring access for personal data?"}
+    stage: "A"
+    skills: [api-operations]
+  - id: R-API-017
+    rule: "Analytics intake is write-only: it accepts events without returning a resource, deduplicates by event id, and is never read back through the API."
+    source: "Geewax ch. 20; docs/api/contracts/core-customer.md"
+    enforcement: {kind: review, checklist: "Does the intake route return or expose the events it accepted, or skip deduplication by event id?"}
+    stage: "A"
+    skills: [api-operations]
