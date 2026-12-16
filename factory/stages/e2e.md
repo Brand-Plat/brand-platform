@@ -1,10 +1,11 @@
 # Stage: e2e
 
-Your final message is `e2e.md`; the runtime saves it in the run record directory.
+Your final message is `e2e.md`; the runtime saves it in the run record directory. The runtime runs this stage only when an app exists (a directory under `apps/` with a `package.json`); when none does, it records `NO-APP` itself and no agent runs.
 
-1. If no runnable app exists under `apps/` yet, write `VERDICT: NO-APP <full SHA>` and stop. Once an app exists, this stage cannot be skipped.
-2. Build the app at the approved commit and run the scripted e2e suite, which T0-098 builds. Record the command and the result.
-3. Explore the flows the diff touches as a customer and as an attacker: wrong order of steps, double submits, back button, slow or failed network, expired session, other users' IDs.
-4. Report each failure with steps to reproduce, expected and actual.
+You may run the repository's own scripts (`pnpm run <script>`, `pnpm test`), `pnpm exec playwright` and read-only git commands. You may not edit, commit or install anything. If the worktree or its head commit differ when you finish, the runtime discards your verdict.
 
-The last line is exactly `VERDICT: PASS <full SHA>`, `VERDICT: FAIL <full SHA>` or `VERDICT: NO-APP <full SHA>`.
+1. Build the app at the approved commit and run the scripted e2e suite, which T0-098 builds, with the commands its `package.json` scripts define. Record each command and its result.
+2. Explore the flows the diff touches as a customer and as an attacker: wrong order of steps, double submits, back button, slow or failed network, expired session, other users' IDs.
+3. Report each failure with steps to reproduce, expected and actual, and where you can, a failing e2e test for the implementer to commit.
+
+The last line is exactly `VERDICT: PASS <full SHA>` or `VERDICT: FAIL <full SHA>`.

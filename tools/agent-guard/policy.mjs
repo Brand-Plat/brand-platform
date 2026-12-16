@@ -50,6 +50,10 @@ export function decideCommand(rawCommand) {
   if (/\bgit\b[^|;&\n]*\bpush\b[^|;&\n]*(\s--force(?!-with-lease)\b|\s-[a-zA-Z]*f[a-zA-Z]*(\s|$)|\s\+\S)/.test(bare)) {
     return deny("Force-push rewrites shared history. Use a new commit, or ask the repository owner.");
   }
+  // the factory's judges may run git diff, show and log to read a change; --output would let them write a file
+  if (/\bgit\b[^|;&\n]*\b(diff|show|log|format-patch|range-diff)\b[^|;&\n]*\s--output(=|\s|$)/.test(bare)) {
+    return deny("git's --output writes a file. Read the output instead; a judging stage changes nothing.");
+  }
   // No agent merges or approves a pull request, dispatches a workflow, answers founder_plan, or reads or switches the GitHub login
   // (docs/process/ENGINEERING_WORKFLOW.md section 4, factory/DECISIONS.md).
   let merges = true; // the rule fails closed if it cannot read the command

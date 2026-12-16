@@ -1,7 +1,7 @@
 // T0-095: the factory's local runtime and its GitHub merge stage (factory/DECISIONS.md). Each acceptance case runs
 // the real blueprint in factory/factory.yaml with stub harnesses and a stub GitHub; no network, no real agent.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -9,16 +9,16 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { branchPolicyOk, landProblem } from '../../tools/factory/land.mjs';
 import { decide, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
-import { claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, prBody, shimTarget } from '../../tools/factory/run.mjs';
+import { claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, prBody, progressLine, pythonVersionProblem, shimTarget, worktreeChange } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
-import { compileBlueprint, runTask } from '../../tools/factory/runtime/engine.mjs';
-import { agentEnv, chooseHarness, harnessArgs, READ_ONLY, READ_TOOLS, readPlan, readVerdict, reviewHarnesses, reviewProblems, runProcess, STAGE_VERDICTS } from '../../tools/factory/runtime/harness.mjs';
+import { compileBlueprint, failureSignature, runTask } from '../../tools/factory/runtime/engine.mjs';
+import { agentEnv, CHECK_STAGES, chooseHarness, diffInput, harnessArgs, hasApp, READ_ONLY, READ_TOOLS, readLabel, readPlan, readVerdict, reviewChecklist, reviewHarnesses, reviewProblems, runProcess, SCORE, STAGE_VERDICTS, stageLimits, stageTools, taskStage, usageOf } from '../../tools/factory/runtime/harness.mjs';
 import { founderMergeGate, founderPlanGate, merge, mergeResult, publish, verdictComment, verifyGates, waitForChecks, withPython } from '../../tools/factory/runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHA = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);
-const { factory, workers } = loadFactory(ROOT);
+const { factory, workers, scorers } = loadFactory(ROOT);
 const blueprint = compileBlueprint(factory);
 const PASSING = ['plan', 'implement', 'verify', 'publish', 'audit-tests', 'review', 'cross-review', 'e2e', 'merge', 'handoff', 'end'];
 
@@ -80,6 +80,35 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
     assert.equal(result.status, 'stopped');
     assert.equal(result.returns, blueprint.loopLimit + 1);
+  });
+
+  it('a deterministic stage that fails the same way twice in a row stops the run early', async () => {
+    const same = { outcome: 'fail', reason: `gates failed: G-008 on ${SHA}` };
+    const { ports, calls } = stubPorts({ verify: [same, { ...same, reason: `gates failed: G-008 on ${OTHER}` }] });
+    const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
+    assert.equal(result.status, 'stopped');
+    assert.match(result.reason, /verify failed the same way twice/);
+    assert.equal(calls.filter((c) => c === 'verify').length, 2);
+  });
+
+  it('a different deterministic failure, a judge failing twice, or main moving twice is not a stuck run', async () => {
+    const changing = stubPorts({ verify: [{ outcome: 'fail', reason: 'gates failed: G-008' }, { outcome: 'fail', reason: 'gates failed: G-010' }] });
+    assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports: changing.ports })).status, 'end');
+    const judged = stubPorts({ review: [{ outcome: 'fail' }, { outcome: 'fail' }] });
+    assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports: judged.ports })).status, 'end');
+    const behind = { outcome: 'fail', kind: 'behind', reason: 'the branch was behind main' };
+    const moving = stubPorts({ merge: [behind, { ...behind }] });
+    assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports: moving.ports })).status, 'end');
+    assert.equal(failureSignature('verify', { reason: `x ${SHA}` }), failureSignature('verify', { reason: `x ${OTHER}` }));
+  });
+
+  it('a stage with no edge for its outcome, or an error, stops the run and keeps the reason', async () => {
+    const noEdge = stubPorts({ implement: [{ outcome: 'fail', reason: 'implement made no new commit on a return' }] });
+    assert.match((await runTask({ blueprint, task: { id: 'T0-000' }, ports: noEdge.ports })).reason, /no edge for outcome 'fail': implement made no new commit/);
+    const error = stubPorts({ review: [{ outcome: 'error', reason: 'review: the stage changed files in the worktree' }] });
+    const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports: error.ports });
+    assert.equal(result.status, 'stopped');
+    assert.match(result.reason, /changed files in the worktree/);
   });
 
   it('an outcome the blueprint does not know stops the run', async () => {
@@ -521,7 +550,9 @@ describe('stage results', () => {
     assert.equal(readVerdict(`VERDICT: CHANGES REQUESTED ${SHA}`, SHA, 'review').outcome, 'fail');
     assert.equal(readVerdict(`VERDICT: APPROVE ${OTHER}`, SHA, 'review').outcome, 'fail');
     assert.equal(readVerdict(`VERDICT: APPROVE ${SHA}\nthanks`, SHA, 'review').outcome, 'fail');
-    assert.equal(readVerdict(`VERDICT: NO-APP ${SHA}`, SHA, 'e2e').outcome, 'pass');
+    // whether an app exists is the runtime's to record, so an agent's NO-APP does not count
+    assert.equal(readVerdict(`VERDICT: NO-APP ${SHA}`, SHA, 'e2e').outcome, 'fail');
+    assert.equal(readVerdict(`VERDICT: PASS ${SHA}`, SHA, 'e2e').outcome, 'pass');
   });
 
   it('a stage counts only the verdicts its own prompt allows', () => {
@@ -607,13 +638,122 @@ describe('stage results', () => {
   });
 
   it('read-only stages cannot edit, and a harness without a headless mode is refused', () => {
-    const ro = harnessArgs('claude-code', { readOnly: true });
-    assert.equal(ro[ro.indexOf('--permission-mode') + 1], 'dontAsk');
-    assert.equal(ro[ro.indexOf('--allowedTools') + 1], READ_TOOLS.join(','));
-    // nothing that runs code or writes a file: no interpreter, package manager, or git command taking --output
-    for (const tool of READ_TOOLS) assert.doesNotMatch(tool, /Edit|Write|node|python|pnpm|npm|npx|git (diff|log|show|commit|add)/, tool);
-    assert.deepEqual(harnessArgs('codex', { cwd: '.', readOnly: true, lastMessage: 'm' }).slice(0, 3), ['exec', '--sandbox', 'read-only']);
+    for (const stage of [...READ_ONLY, SCORE]) {
+      const args = harnessArgs('claude-code', { stage });
+      assert.equal(args[args.indexOf('--permission-mode') + 1], 'dontAsk', stage);
+      assert.equal(args[args.indexOf('--allowedTools') + 1], stageTools(stage).join(','), stage);
+      // no edits, no interpreter, no package manager beyond the repository's own test and run scripts
+      for (const tool of stageTools(stage)) assert.doesNotMatch(tool, /^(Edit|Write|NotebookEdit)$|node|python|\bnpm\b|\bnpx\b|pnpm \*|pnpm (add|install|dlx|exec (?!playwright))|git (commit|add|push|checkout|reset|restore|stash)/, `${stage}: ${tool}`);
+      assert.ok(stageTools(stage).includes('Skill'), `${stage} loads skills with the Skill tool`);
+    }
+    assert.deepEqual(harnessArgs('codex', { cwd: '.', stage: 'review', lastMessage: 'm' }).slice(0, 3), ['exec', '--sandbox', 'read-only']);
+    assert.deepEqual(harnessArgs('codex', { cwd: '.', stage: 'implement', lastMessage: 'm' }).slice(0, 3), ['exec', '--sandbox', 'workspace-write']);
     assert.throws(() => harnessArgs('antigravity', {}), /no headless mode/);
+  });
+
+  it('a planner reads and searches the web; a judge runs tests and reads history; only implement edits', () => {
+    assert.deepEqual(stageTools(SCORE), READ_TOOLS);
+    for (const tool of ['WebFetch', 'WebSearch']) assert.ok(stageTools('plan').includes(tool));
+    for (const stage of CHECK_STAGES) {
+      for (const tool of ['Bash(git diff *)', 'Bash(git show *)', 'Bash(git log *)', 'Bash(pnpm test*)', 'Bash(pnpm run *)']) assert.ok(stageTools(stage).includes(tool), `${stage}: ${tool}`);
+      assert.ok(!stageTools(stage).includes('WebFetch'), `${stage} judges the commit, not the web`);
+    }
+    assert.ok(stageTools('e2e').includes('Bash(pnpm exec playwright *)'));
+    assert.ok(!stageTools('review').includes('Bash(pnpm exec playwright *)'));
+    const implement = harnessArgs('claude-code', { stage: 'implement' });
+    assert.equal(implement[implement.indexOf('--permission-mode') + 1], 'acceptEdits');
+    for (const tool of ['Edit', 'Write', 'Skill', 'Bash(git commit *)']) assert.ok(stageTools('implement').includes(tool), tool);
+    assert.deepEqual([...CHECK_STAGES].sort(), ['audit-tests', 'cross-review', 'e2e', 'review']);
+  });
+
+  it("every Claude Code stage runs under the factory's turn and spend caps", () => {
+    const xLocal = factory['x-local'];
+    for (const stage of [...READ_ONLY, 'implement', SCORE]) {
+      const limits = stageLimits(xLocal, stage);
+      assert.ok(limits.maxTurns > 0 && limits.maxBudgetUsd > 0, stage);
+      const args = harnessArgs('claude-code', { stage, limits });
+      assert.equal(args[args.indexOf('--max-turns') + 1], String(limits.maxTurns), stage);
+      assert.equal(args[args.indexOf('--max-budget-usd') + 1], String(limits.maxBudgetUsd), stage);
+    }
+    assert.deepEqual(stageLimits({ stageLimits: { maxTurns: 10, maxBudgetUsd: 1, stages: { implement: { maxBudgetUsd: 5 } } } }, 'implement'), { maxTurns: 10, maxBudgetUsd: 5 });
+    assert.ok(!harnessArgs('codex', { cwd: '.', stage: 'review', lastMessage: 'm', limits: { maxTurns: 1 } }).includes('--max-turns'));
+  });
+
+  it("a stage's cost and turns come from Claude Code's result; Codex reports none", () => {
+    assert.deepEqual(usageOf('claude-code', JSON.stringify({ result: 'x', total_cost_usd: 0.42, num_turns: 7, duration_ms: 1200 })), { costUsd: 0.42, turns: 7, durationMs: 1200 });
+    assert.equal(usageOf('claude-code', 'not json'), undefined);
+    assert.equal(usageOf('codex', '{}'), undefined);
+  });
+
+  it('a judge is told when the diff is cut, and how to read the rest', () => {
+    assert.equal(diffInput('abc', 10), 'abc');
+    const cut = diffInput('x'.repeat(30), 10);
+    assert.ok(cut.startsWith('x'.repeat(10)) && !cut.startsWith('x'.repeat(11)));
+    assert.match(cut, /The diff is 30 characters; only the first 10/);
+    assert.match(cut, /git diff origin\/main\.\.\.HEAD -- <path>/);
+  });
+
+  it('an app exists only when a directory under apps/ has a package.json', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-app-'));
+    try {
+      assert.equal(hasApp(dir), false);
+      mkdirSync(path.join(dir, 'apps', 'web'), { recursive: true });
+      assert.equal(hasApp(dir), false);
+      writeFileSync(path.join(dir, 'apps', 'web', 'package.json'), '{}');
+      assert.equal(hasApp(dir), true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("the review checklist holds the review rules of the task's stage and earlier, and no gate rule", () => {
+    const register = { rules: [
+      { id: 'R-X-001', stage: '0', enforcement: { kind: 'review', checklist: 'Is it so?' }, skills: ['a'] },
+      { id: 'R-X-002', stage: '0', enforcement: { kind: 'gate', gate: 'G-001' }, skills: [] },
+      { id: 'R-X-003', stage: 'A', enforcement: { kind: 'review', checklist: 'Later?' }, skills: [] },
+    ] };
+    assert.equal(reviewChecklist(register, '0'), '- R-X-001 (a): Is it so?');
+    assert.match(reviewChecklist(register, 'B'), /R-X-003/);
+    assert.equal(taskStage({ id: 'T0-041' }), '0');
+    assert.equal(taskStage({ id: 'TA-009' }), 'A');
+    const real = reviewChecklist(parse(readFileSync(path.join(ROOT, 'docs/process/rule-register.yaml'), 'utf8')), '0');
+    assert.ok(real.split('\n').length > 10);
+    for (const line of real.split('\n')) assert.match(line, /^- R-[A-Z]+-\d{3} \([^)]*\): \S/, line);
+  });
+
+  it("a grade counts only as a last LABEL line that names one of the scorer's labels", () => {
+    const scorer = scorers['plan-quality'];
+    assert.ok(scorer && scorers['review-quality'] && scorers['task-outcome'], 'every scorer in factory/scorers is loaded');
+    assert.deepEqual(readLabel('fine\nLABEL: testable', scorer), { label: 'testable', score: 1, passed: true });
+    assert.equal(readLabel('LABEL: gaps', scorer).passed, false);
+    assert.match(readLabel('LABEL: great', scorer).error, /not a LABEL line/);
+    assert.match(readLabel('LABEL: testable\nmore', scorer).error, /not a LABEL line/);
+  });
+
+  it('a judge that moves the head or changes files has its verdict refused', () => {
+    assert.equal(worktreeChange({ before: SHA, after: SHA, status: '' }), null);
+    assert.match(worktreeChange({ before: SHA, after: OTHER, status: '' }), /head moved/);
+    assert.match(worktreeChange({ before: SHA, after: SHA, status: ' M src/a.ts\n' }), /changed files/);
+  });
+
+  it('the pending list says what each run waits for, what it cost and how it was graded', () => {
+    const waiting = pendingSummary('T0-001', { resume: { stage: 'plan' }, steps: [{ step: 1, stage: 'plan', usage: { costUsd: 1.5 } }, { step: 'final', stage: 'plan', outcome: 'waiting', reason: 'waiting for the founder at founder_plan' }] }, [{ scorer: 'plan-quality', label: 'gaps', usage: { costUsd: 0.25 } }]);
+    assert.equal(waiting.done, false);
+    assert.match(waiting.line, /^T0-001: waiting at plan: waiting for the founder at founder_plan \(answer: pnpm factory approve T0-001/);
+    assert.match(waiting.line, /cost \$1\.75; grades: plan-quality gaps$/);
+    const stopped = pendingSummary('T0-002', { steps: [{ step: 'final', stage: 'verify', outcome: 'stopped', reason: 'verify failed the same way twice' }] });
+    assert.match(stopped.line, /stopped at verify: verify failed the same way twice/);
+    assert.equal(pendingSummary('T0-003', { steps: [{ step: 11, stage: 'end', outcome: 'pass' }] }).done, true);
+  });
+
+  it('the progress log keeps one line per step, without the logs a judge must not see', () => {
+    const line = progressLine({ at: '2026-12-17T00:00:00Z', step: 6, stage: 'review', outcome: 'fail', verdict: 'CHANGES REQUESTED', sha: SHA, log: 'secret findings', usage: { costUsd: 0.5 } });
+    assert.equal(line, `- 2026-12-17T00:00:00Z step 6 review: fail (CHANGES REQUESTED) at ${SHA.slice(0, 12)} $0.50\n`);
+  });
+
+  it('doctor reports a Python other than the pinned one', () => {
+    assert.equal(pythonVersionProblem('Python 3.12.13', '3.12\n'), null);
+    assert.match(pythonVersionProblem('Python 3.13.1', '3.12'), /Python 3\.13, but \.python-version pins 3\.12/);
   });
 
   it('verify runs exactly the local gates of the three CI jobs, with the tools Python', () => {

@@ -38,6 +38,13 @@ x-local:
   sensitivePaths: .github/CODEOWNERS
   runRecords: .factory/runs
   loopLimit: 3
+  # caps on each Claude Code stage (turns, US dollars); a stage that hits one fails and its run returns or stops
+  stageLimits:
+    maxTurns: 120
+    maxBudgetUsd: 10
+    stages:
+      implement: { maxTurns: 250, maxBudgetUsd: 25 }
+      score: { maxTurns: 30, maxBudgetUsd: 2 }
   harnesses:
     claude-code: { provider: anthropic, command: claude }
     codex: { provider: openai, command: codex }

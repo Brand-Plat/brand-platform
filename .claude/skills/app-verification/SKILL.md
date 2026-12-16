@@ -36,7 +36,7 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 | Stage | What applies |
 |---|---|
-| [0] | Until T0-017 imports the storefront, the e2e stage writes `NO-APP`. T0-098 builds the Playwright harness and the scripted journeys, T0-118 the e2e stage. API changes are proven with HTTP requests against the running server and their side effects (R-VERIFY-001 to R-VERIFY-004). |
+| [0] | Until T0-017 imports the storefront, the runtime records `NO-APP` at the e2e stage without running an agent. T0-098 builds the Playwright harness and the scripted journeys, T0-118 the e2e stage. API changes are proven with HTTP requests against the running server and their side effects (R-VERIFY-001 to R-VERIFY-004). |
 | [A] | T0-130 evaluates Bombadil (property-based exploration of the web UI) for the e2e explorer and Chrome DevTools MCP for traces. The back office and warehouse app get journey maps; staff journeys run with explicit permission sets from the `demo` seed. Journeys run on throttled networks and a real low-end Android device before the A exit (TESTING_GUIDE.md). |
 | [B] | Mobile journeys run with Maestro (G-037); the map covers each supported app version. |
 | [C] | Search and personalisation journeys use the judged query set (SRC-009, SRC-010) as their end state. |

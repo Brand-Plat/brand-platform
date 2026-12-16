@@ -1152,6 +1152,7 @@ tasks:
   - T0-129
   - T0-130
   - T0-131
+  - T0-132
   - T0-080
   - T0-041
   - T0-042
@@ -3145,6 +3146,18 @@ tasks:
   verification: '`python3 -I tools/check_docs.py` exits 0. Human: the founder reviews the threat model change'
   requirements:
   - docs/security/THREAT_MODEL.md
+- id: T0-132
+  kind: task
+  stage: '0'
+  title: Let factory agents prove their work and keep the run measured
+  status: in_review
+  depends:
+  - T0-095
+  description: 'From the factory audit of 2026-12-16 (comparison with published practice from Anthropic, Lauren Tan, Addy Osmani and others). The runtime launched the e2e explorer and the reviewers with no command they could run, cut the diff at 80,000 characters without saying so, set no turn or cost cap and recorded no cost, never ran its scorers, kept going after the same failure, never gave the implementer the review findings, and gave headless agents no Skill tool. Fix those, record NO-APP in the runtime, keep a progress log, add pnpm factory pending, make CLAUDE.md import AGENTS.md so Claude Code loads it, and give interactive sessions permissions, a session-start status, a format-on-edit hook, read-only subagents and the pinned Python in commit-msg.'
+  acceptance: 'Judges run tests and read history but cannot change the worktree; e2e records NO-APP without an agent; a cut diff says so; every Claude Code stage has turn and spend caps and its cost is recorded; scorers grade plan, review and run; a repeated deterministic failure or a return without a commit stops the run; failed judgements reach the implementer; CLAUDE.md imports AGENTS.md'
+  verification: '`node --test tests/factory/runtime.test.mjs tests/agent-guard/guard.test.mjs tests/hooks/hooks.test.mjs tests/hooks/claude-hooks.test.mjs`, `pnpm factory:validate` and `python3 -I tools/check_docs.py` exit 0. Human: the founder approves the FD-001 change and records it in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - factory/DECISIONS.md
 - id: TA-034
   kind: task
   stage: 'A'

@@ -1,6 +1,7 @@
 // The factory's state machine (factory/DECISIONS.md, T0-095). It walks the blueprint for one task by recorded outcomes only:
 // every stage returns `pass`, `fail` or `revise`, and the edge with that `x-local.outcome` decides the next stage.
-// Every return to `implement` and every plan revision counts against `loopLimit`; one more stops the run.
+// Every return to `implement` and every plan revision counts against `loopLimit`; one more stops the run. A
+// deterministic stage that fails the same way twice in a row also stops it: another attempt is not progress.
 // Agents, the deterministic stages, the founder's gates and the run record are passed in as ports, so the same
 // engine runs real harnesses and the stubs in tests/factory/.
 
@@ -59,12 +60,16 @@ export async function runTask({ blueprint, task, ports, resume }) {
         if (gate.answer === 'revise') result = { ...result, outcome: 'revise', reason: `${gate.gate}: ${gate.note ?? 'the founder asked for changes'}` };
       }
     }
-    if (!OUTCOMES.includes(result.outcome)) return stop(ports, ctx, stage, `stage '${stage}' returned '${result.outcome}', not one of ${OUTCOMES.join(', ')}`);
+    if (!OUTCOMES.includes(result.outcome)) return stop(ports, ctx, stage, `stage '${stage}' returned '${result.outcome}', not one of ${OUTCOMES.join(', ')}${because(result)}`);
     await ports.record({ step, stage, ...result });
     ctx.history.push({ stage, ...result });
     const edge = def.edges.find((e) => e.outcome === result.outcome);
-    if (!edge) return stop(ports, ctx, stage, `stage '${stage}' has no edge for outcome '${result.outcome}'`);
+    if (!edge) return stop(ports, ctx, stage, `stage '${stage}' has no edge for outcome '${result.outcome}'${because(result)}`);
     if (result.outcome !== 'pass') {
+      // a branch behind main is not the change's failure: main moving twice is not a stuck run
+      const signature = def.deterministic && result.kind !== 'behind' ? failureSignature(stage, result) : undefined;
+      if (signature && ctx.lastFailure?.signature === signature) return stop(ports, ctx, stage, `${stage} failed the same way twice in a row (${result.reason}); another attempt would not be progress`);
+      result.signature = signature;
       ctx.returns += 1;
       ctx.lastFailure = { stage, ...result };
       if (ctx.returns > blueprint.loopLimit) return stop(ports, ctx, stage, `return ${ctx.returns} exceeds loopLimit ${blueprint.loopLimit}`);
@@ -73,6 +78,13 @@ export async function runTask({ blueprint, task, ports, resume }) {
   }
   await ports.record({ step: step + 1, stage: 'end', outcome: 'pass', returns: ctx.returns });
   return { status: 'end', stage: 'end', returns: ctx.returns };
+}
+
+const because = (result) => (result.reason ? `: ${result.reason}` : '');
+
+/** What identifies a deterministic failure across attempts: the stage and its reason, with commit SHAs removed. */
+export function failureSignature(stage, result) {
+  return `${stage}:${String(result.reason ?? '').replace(/\b[0-9a-f]{40}\b/g, '<sha>')}`;
 }
 
 async function runDeterministic(ports, stage, ctx) {

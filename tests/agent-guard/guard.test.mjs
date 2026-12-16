@@ -209,6 +209,13 @@ describe("command guard", () => {
     ["echo '[core]' >> .git/config", "deny"],
     ["tee .claude/settings.local.json < x.json", "deny"],
     ["echo x > AGENTS.md", "ask"],
+    // git can write a file with --output; the factory's judges run git diff, show and log
+    ["git diff --output=../run/plan.md origin/main...HEAD", "deny"],
+    ["git show --output x.patch HEAD", "deny"],
+    ["git log -p --output=log.txt", "deny"],
+    ["git diff --stat origin/main...HEAD", "allow"],
+    ["git log --oneline -5", "allow"],
+    ["git commit -m 'docs: explain git diff --output'", "allow"],
     // near misses that must stay allowed
     ["git commit -m 'fix: handle --no-verify in the docs'", "allow"],
     ['git commit -m "refactor: rename -n flag"', "allow"],

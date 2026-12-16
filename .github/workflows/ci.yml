@@ -48,6 +48,7 @@ jobs:
           tests/agent-guard/guard.test.mjs
           tests/money/money.test.mjs
           tests/hooks/hooks.test.mjs
+          tests/hooks/claude-hooks.test.mjs
           tests/hygiene/check-hygiene.test.mjs
           tests/hygiene/scripts-parse.test.mjs
           tests/naming/lint-names.test.mjs

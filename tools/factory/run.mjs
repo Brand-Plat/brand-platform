@@ -3,18 +3,19 @@
 //   pnpm factory run <task>            walk the blueprint for one task; run it again to resume a waiting run
 //   pnpm factory approve <task>        the founder approves the plan waiting at founder_plan
 //   pnpm factory revise <task> <note>  the founder sends that plan back with what to change
+//   pnpm factory pending               list every run that waits for the founder or stopped, with its cost and grades
 //   pnpm factory doctor                check this machine can run the factory
 // It refuses to start while an account that owns code in .github/CODEOWNERS is logged in to gh here: the founder's
 // approval credential lives only in GitHub's factory-merge environment, never where an agent could read it.
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { compileBlueprint, runTask } from './runtime/engine.mjs';
-import { agentEnv, chooseHarness, finalMessage, harnessArgs, READ_ONLY, readPlan, readVerdict, reviewHarnesses, reviewProblems, runProcess, saveStageFile, stagePrompt } from './runtime/harness.mjs';
+import { agentEnv, CHECK_STAGES, chooseHarness, diffInput, finalMessage, harnessArgs, hasApp, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, reviewHarnesses, reviewProblems, runProcess, saveStageFile, scorerPrompt, stageLimits, stagePrompt, taskStage, usageOf } from './runtime/harness.mjs';
 import { changedFiles, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, verify } from './runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -134,7 +135,12 @@ export function loadFactory(root) {
   const stageText = {};
   for (const [name, stage] of Object.entries(factory.blueprint.stages)) stageText[name] = readFileSync(path.join(dir, stage.prompt.file), 'utf8');
   const runner = parse(readFileSync(path.join(dir, 'runners', `${factory.workerDefaults.runner}.yaml`), 'utf8'));
-  return { factory, workers, stageText, runner };
+  const scorers = {};
+  for (const name of existsSync(path.join(dir, 'scorers')) ? readdirSync(path.join(dir, 'scorers')) : []) {
+    const { data, body } = frontMatter(readFileSync(path.join(dir, 'scorers', name, 'scorer.md'), 'utf8'));
+    scorers[name] = { ...data, text: body };
+  }
+  return { factory, workers, stageText, runner, scorers };
 }
 
 function loadTask(root, id) {
@@ -194,8 +200,22 @@ export function prBody({ task, plan, verified, builder, reviewer, crossReviewer 
   ].join('\n');
 }
 
+/** One line of a run's progress log: what a step decided, why, on which commit and at what cost. */
+export function progressLine(entry) {
+  const reason = String(entry.reason ?? entry.verdict ?? '').split(/\r?\n/)[0].slice(0, 200);
+  const cost = entry.usage?.costUsd != null ? ` $${entry.usage.costUsd.toFixed(2)}` : '';
+  return `- ${entry.at} step ${entry.step} ${entry.stage}: ${entry.outcome}${reason ? ` (${reason})` : ''}${entry.sha ? ` at ${String(entry.sha).slice(0, 12)}` : ''}${cost}\n`;
+}
+
+/** Why a judging stage left the worktree other than it found it, or null when it did not. */
+export function worktreeChange({ before, after, status }) {
+  if (after !== before) return `the head moved from ${before} to ${after} during a stage that may not commit`;
+  if (status.trim()) return `the stage changed files in the worktree:\n${status.trim()}`;
+  return null;
+}
+
 async function commandRun(taskId) {
-  const { factory, workers, stageText, runner } = loadFactory(ROOT);
+  const { factory, workers, stageText, runner, scorers } = loadFactory(ROOT);
   const identity = runner['x-local'].gitIdentity;
   const founders = codeOwners(readFileSync(path.join(ROOT, '.github/CODEOWNERS'), 'utf8'));
   const { problems, ghEnv } = await preflight(identity, founders);
@@ -216,6 +236,43 @@ async function commandRun(taskId) {
   const verdicts = {};
   const head = async () => (await run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim();
   const scratch = path.join(os.tmpdir(), `factory-${state.runId}`);
+  const progressFile = path.join(recordDir, 'progress.md');
+  const register = parse(readFileSync(path.join(cwd, 'docs/process/rule-register.yaml'), 'utf8'));
+  const diff = async () => (await run('git', ['diff', 'origin/main...HEAD'], { cwd })).stdout;
+
+  /** Runs one headless agent and returns its exit, final message and cost. */
+  const launch = async ({ type, stage, model, prompt, identityFor }) => {
+    commands[type] ??= await resolveCommand(harnesses[type].command);
+    const lastMessage = path.join(scratch, `${stage}-last.md`);
+    mkdirSync(scratch, { recursive: true });
+    const args = harnessArgs(type, { cwd, stage, model, lastMessage, limits: stageLimits(factory['x-local'], stage) });
+    const env = agentEnv(process.env, path.join(scratch, stage), identityFor);
+    const out = await runProcess({ command: commands[type], args, cwd, env, input: prompt, timeoutMs: STAGE_TIMEOUT_MS });
+    return { out, lastMessage, usage: usageOf(type, out.stdout) };
+  };
+
+  /**
+   * Grades a stage or the whole run with a scorer, on a provider other than the one graded when one is configured
+   * (a model grading its own family's work is too lenient). Advisory: a grade never changes an outcome; it is the
+   * factory's eval record, read by `pnpm factory pending` and when prompts, models or gates change.
+   */
+  const grade = async (scorerName, gradedHarness, material) => {
+    const scorer = scorers[scorerName];
+    if (!scorer) return;
+    const gradedProvider = harnesses[gradedHarness]?.provider;
+    const type = Object.entries(harnesses).find(([t, h]) => h.provider !== gradedProvider && t !== 'antigravity')?.[0] ?? builderType;
+    const entry = { scorer: scorerName, harness: type, at: new Date().toISOString() };
+    try {
+      const { out, lastMessage, usage } = await launch({ type, stage: 'score', prompt: scorerPrompt({ scorer, material }) });
+      entry.usage = usage;
+      if (out.code !== 0) entry.error = `${type} exited ${out.code}`;
+      else Object.assign(entry, readLabel(finalMessage(type, out.stdout, readIf(lastMessage)), scorer));
+    } catch (e) {
+      entry.error = e.message;
+    }
+    const file = path.join(recordDir, 'scores.json');
+    writeFileSync(file, `${JSON.stringify([...(JSON.parse(readIf(file) ?? '[]')), entry], null, 2)}\n`);
+  };
 
   const agent = async (stage, workerName, ctx) => {
     // after GitHub merged main into the branch there is nothing to implement; the new head goes through verify
@@ -226,48 +283,60 @@ async function commandRun(taskId) {
     const sensitive = stage === 'review' ? await sensitiveModules(python, cwd, changed) : [];
     const reviewRun = stage === 'cross-review' ? (ctx.history.findLast((h) => h.stage === 'review') ?? last('review')) : undefined;
     const reviewProvider = reviewRun?.harness ? harnesses[reviewRun.harness]?.provider : undefined;
+    // whether an app exists is a fact the runtime reads, not an agent's verdict (factory/stages/e2e.md)
+    if (stage === 'e2e' && !hasApp(cwd)) {
+      saveStageFile(recordDir, 'e2e.md', `No runnable app exists under apps/ (no apps/<name>/package.json); the runtime recorded this without an agent.\n\nVERDICT: NO-APP ${sha}`);
+      verdicts.e2e = 'NO-APP';
+      return { outcome: 'pass', verdict: 'NO-APP', reason: 'no app under apps/' };
+    }
     const type = chooseHarness({ stage, worker, builderProvider: harnesses[builderType].provider, sensitive, harnesses, reviewProvider });
-    commands[type] ??= await resolveCommand(harnesses[type].command);
     const inputs = {};
     if (stage !== 'plan') inputs['The approved plan'] = readIf(path.join(recordDir, 'plan.md')) ?? '';
-    if (ctx.lastFailure && ['plan', 'implement'].includes(stage)) inputs['Why the run came back'] = `${ctx.lastFailure.stage}: ${ctx.lastFailure.reason}\n\n${ctx.lastFailure.log ?? ''}`;
-    if (['audit-tests', 'review', 'cross-review', 'e2e'].includes(stage)) {
+    if (ctx.lastFailure && ['plan', 'implement'].includes(stage)) inputs['Why the run came back'] = `${ctx.lastFailure.stage}: ${ctx.lastFailure.reason ?? ''}\n\n${ctx.lastFailure.log ?? ''}`;
+    // the builder and the planner see what earlier attempts did; the judges do not, so they stay independent
+    if (['plan', 'implement'].includes(stage) && existsSync(progressFile)) inputs['The run so far'] = readIf(progressFile);
+    if (CHECK_STAGES.has(stage)) {
       inputs['verify.json'] = readIf(path.join(recordDir, 'verify.json')) ?? '';
-      inputs['The diff against main'] = (await run('git', ['diff', 'origin/main...HEAD'], { cwd })).stdout.slice(0, 80000);
+      inputs['The diff against main'] = diffInput(await diff());
     }
-    if (stage === 'review' || stage === 'cross-review') inputs['audit-tests.md'] = readIf(path.join(recordDir, 'audit-tests.md')) ?? '';
+    if (stage === 'review' || stage === 'cross-review') {
+      inputs['audit-tests.md'] = readIf(path.join(recordDir, 'audit-tests.md')) ?? '';
+      inputs['Review checklist'] = `The questions of the review-enforced rules for stage ${taskStage(task)} and earlier (docs/process/rule-register.yaml; gates already proved the rest). Answer each question whose area the diff touches; list the others in one line as not touched.\n\n${reviewChecklist(register, taskStage(task))}`;
+    }
     const prompt = stagePrompt({ workerText: worker.text, stageText: stageText[stage], task, stageFile: `${stage}.md`, headSha: stage === 'plan' ? undefined : sha, inputs });
-    const lastMessage = path.join(scratch, `${stage}-last.md`);
-    mkdirSync(scratch, { recursive: true });
-    const readOnly = READ_ONLY.has(stage);
-    const args = harnessArgs(type, { cwd, readOnly, model: type === worker.harness.type ? worker.harness.model : undefined, lastMessage });
-    const env = agentEnv(process.env, path.join(scratch, stage), readOnly ? undefined : identity);
-    const out = await runProcess({ command: commands[type], args, cwd, env, input: prompt, timeoutMs: STAGE_TIMEOUT_MS });
+    const { out, lastMessage, usage } = await launch({ type, stage, model: type === worker.harness.type ? worker.harness.model : undefined, prompt, identityFor: READ_ONLY.has(stage) ? undefined : identity });
     writeFileSync(path.join(recordDir, `${stage}.log`), `exit ${out.code}\n${out.stderr}`);
-    if (out.code !== 0) return { outcome: stage === 'plan' ? 'revise' : 'fail', reason: `${type} exited ${out.code}`, log: out.stderr.slice(-4000), harness: type };
+    if (out.code !== 0) return { outcome: stage === 'plan' ? 'revise' : 'fail', reason: `${type} exited ${out.code}`, log: out.stderr.slice(-4000), harness: type, usage };
     let text;
     try {
       text = finalMessage(type, out.stdout, readIf(lastMessage));
     } catch (e) {
-      return { outcome: stage === 'plan' ? 'revise' : 'fail', reason: e.message, harness: type };
+      return { outcome: stage === 'plan' ? 'revise' : 'fail', reason: e.message, harness: type, usage };
     }
     saveStageFile(recordDir, `${stage}.md`, text);
     if (stage === 'plan') {
       const { plan, problems } = readPlan(text, task.id);
-      if (problems) return { outcome: 'revise', reason: `the plan does not pass: ${problems.join('; ')}`, harness: type };
+      if (problems) return { outcome: 'revise', reason: `the plan does not pass: ${problems.join('; ')}`, harness: type, usage };
       ctx.plan = plan;
-      return { outcome: 'pass', harness: type };
+      await grade('plan-quality', type, { 'The plan': text, 'The task': JSON.stringify(task, null, 2) });
+      return { outcome: 'pass', harness: type, usage };
     }
     if (stage === 'implement') {
       const after = await head();
       const dirty = (await run('git', ['status', '--porcelain'], { cwd })).stdout.trim();
-      if (after === sha && !ctx.history.some((h) => h.stage === 'implement')) return { outcome: 'fail', reason: 'implement made no commit', harness: type };
-      if (dirty) return { outcome: 'fail', reason: `uncommitted changes remain:\n${dirty}`, harness: type };
-      return { outcome: 'pass', sha: after, harness: type };
+      // a first attempt or a return that commits nothing changed nothing; running every check again is not progress
+      if (after === sha) return { outcome: 'fail', reason: ctx.history.some((h) => h.stage === 'implement') ? 'implement made no new commit on a return' : 'implement made no commit', harness: type, usage };
+      if (dirty) return { outcome: 'fail', reason: `uncommitted changes remain:\n${dirty}`, harness: type, usage };
+      return { outcome: 'pass', sha: after, harness: type, usage };
     }
+    // a judge may run tests and read history, never change what it judges; if it did, its verdict does not count
+    const touched = worktreeChange({ before: sha, after: await head(), status: (await run('git', ['status', '--porcelain'], { cwd })).stdout });
+    if (touched) return { outcome: 'error', reason: `${stage}: ${touched}`, harness: type, usage };
     const v = readVerdict(text, sha, stage);
     if (v.verdict) verdicts[stage] = v.verdict;
-    return { ...v, harness: type };
+    if (stage === 'review') await grade('review-quality', type, { 'The review': text, 'The diff against main': diffInput(await diff()) });
+    // a failed judgement's findings are what the implementer must fix
+    return { ...v, ...(v.outcome === 'fail' ? { log: text.slice(-8000) } : {}), harness: type, usage };
   };
 
   const last = (stage) => [...(state.steps ?? [])].reverse().find((s) => s.stage === stage);
@@ -304,7 +373,9 @@ async function commandRun(taskId) {
       return founderPlanGate({ plan, planHash: sha256(planText), needFounder, answerFile: path.join(recordDir, 'founder-plan.json') });
     },
     record: async (entry) => {
-      state.steps = [...(state.steps ?? []), { ...entry, at: new Date().toISOString() }];
+      const at = new Date().toISOString();
+      state.steps = [...(state.steps ?? []), { ...entry, at }];
+      appendFileSync(progressFile, progressLine({ ...entry, at }));
       if (entry.resume) state.resume = entry.resume;
       else if (entry.step === 'final' || entry.stage === 'end') delete state.resume;
       writeFileSync(stateFile, `${JSON.stringify(state, null, 2)}\n`);
@@ -312,6 +383,7 @@ async function commandRun(taskId) {
   };
 
   const result = await runTask({ blueprint: compileBlueprint(factory), task, ports, resume: state.resume });
+  if (result.status !== 'waiting') await grade('task-outcome', builderType, { 'The run record': JSON.stringify(state, null, 2), 'handoff.md': readIf(path.join(recordDir, 'handoff.md')) ?? '(none)' });
   console.log(`${task.id}: ${result.status} at ${result.stage}${result.reason ? ` (${result.reason})` : ''}; run record ${recordDir}`);
   return result.status === 'stopped' ? 1 : 0;
 }
@@ -369,6 +441,13 @@ async function commandDoctor() {
   const founders = codeOwners(readFileSync(path.join(ROOT, '.github/CODEOWNERS'), 'utf8'));
   const { problems } = await preflight(runner['x-local'].gitIdentity, founders);
   problems.push(...(await harnessProblems(factory, workers)));
+  try {
+    const python = await resolvePython(ROOT);
+    const problem = pythonVersionProblem((await run(python, ['--version'])).stdout, readIf(path.join(ROOT, '.python-version')));
+    if (problem) problems.push(problem);
+  } catch (e) {
+    problems.push(e.message);
+  }
   // an SSH key can push as its owner but cannot approve or merge: reported, not refused
   const ssh = await run('ssh', ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', 'git@github.com']);
   const sshLogin = /Hi ([\w-]+)!/.exec(`${ssh.stdout}${ssh.stderr}`)?.[1];
@@ -377,9 +456,52 @@ async function commandDoctor() {
   return problems.length ? 1 : 0;
 }
 
+/** What a run is waiting for or why it stopped, its cost so far and its grades, from its run record. */
+export function pendingSummary(taskId, state, scores = []) {
+  const steps = state.steps ?? [];
+  const final = [...steps].reverse().find((s) => s.step === 'final');
+  const ended = steps.some((s) => s.stage === 'end');
+  const cost = [...steps, ...scores].reduce((sum, s) => sum + (s.usage?.costUsd ?? 0), 0);
+  const grades = scores.filter((s) => s.label).map((s) => `${s.scorer} ${s.label}`).join(', ');
+  let status;
+  let next = '';
+  if (ended && !state.resume) status = 'done';
+  else if (state.resume) {
+    status = `waiting at ${state.resume.stage}: ${final?.reason ?? 'for the founder'}`;
+    if (state.resume.stage === 'plan') next = ` (answer: pnpm factory approve ${taskId}, or pnpm factory revise ${taskId} "<what to change>")`;
+  } else if (final?.outcome === 'stopped') {
+    status = `stopped at ${final.stage}: ${final.reason}`;
+    next = ` (after fixing the cause: pnpm factory run ${taskId})`;
+  } else {
+    status = 'not finished';
+    next = ` (resume: pnpm factory run ${taskId})`;
+  }
+  return { taskId, done: status === 'done', line: `${taskId}: ${status}${next}; cost $${cost.toFixed(2)}${grades ? `; grades: ${grades}` : ''}` };
+}
+
+function commandPending() {
+  const { factory } = loadFactory(ROOT);
+  const dir = path.join(ROOT, factory['x-local'].runRecords);
+  const runs = existsSync(dir) ? readdirSync(dir).filter((id) => existsSync(path.join(dir, id, 'run.json'))) : [];
+  const open = runs
+    .map((id) => pendingSummary(id, JSON.parse(readFileSync(path.join(dir, id, 'run.json'), 'utf8')), JSON.parse(readIf(path.join(dir, id, 'scores.json')) ?? '[]')))
+    .filter((s) => !s.done);
+  console.log(open.length ? open.map((s) => s.line).join('\n') : 'nothing waits for the founder');
+  return 0;
+}
+
+/** Why the Python the runtime would use is not the version .python-version pins, or null. */
+export function pythonVersionProblem(versionOutput, pinned) {
+  const have = /Python (\d+\.\d+)/.exec(versionOutput ?? '')?.[1];
+  const want = /^(\d+\.\d+)/.exec(String(pinned ?? '').trim())?.[1];
+  if (!want || have === want) return null;
+  return `python: the gates would run on Python ${have ?? 'unknown'}, but .python-version pins ${want}; create the virtual environment with it (uv venv --python ${want} && uv pip install -r tools/requirements.txt)`;
+}
+
 async function main([command, taskId, ...rest]) {
   if (command === 'doctor') return commandDoctor();
-  if (!/^T[0-9A-Z]+-\d{3}$/.test(taskId ?? '')) throw new Error('usage: pnpm factory run|approve|revise <task-id> [note]');
+  if (command === 'pending') return commandPending();
+  if (!/^T[0-9A-Z]+-\d{3}$/.test(taskId ?? '')) throw new Error('usage: pnpm factory run|approve|revise <task-id> [note], pnpm factory pending, or pnpm factory doctor');
   if (command === 'run') return commandRun(taskId);
   if (command === 'approve') return commandAnswer(taskId, 'approved');
   if (command === 'revise') return commandAnswer(taskId, 'revise', rest.join(' '));
