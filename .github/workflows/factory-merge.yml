@@ -1,0 +1,60 @@
+name: factory-merge
+
+# The factory's merge stage (ADR-0047). The local runtime dispatches it after every judgement stage passed; it lands
+# exactly the reviewed commit, or explains why not. The founder's token lives only in the factory-merge environment,
+# which admits workflows from main alone, so no branch can change this file and reach the token, and no agent on the
+# founder's machine holds it. tools/factory/merge-gate.mjs re-checks everything itself: dispatching it is not trusted.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: number
+      sha:
+        description: The reviewed head commit (full SHA)
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: factory-merge-${{ inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    name: Land the reviewed commit
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: factory-merge
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: pnpm
+
+      - name: Install the workspace
+        run: pnpm install --frozen-lockfile
+
+      - name: Check and land the commit
+        env:
+          FOUNDER_TOKEN: ${{ secrets.FOUNDER_MERGE_TOKEN }}
+          PR_NUMBER: ${{ inputs.pr }}
+          REVIEWED_SHA: ${{ inputs.sha }}
+        run: node tools/factory/merge-gate.mjs --pr "$PR_NUMBER" --sha "$REVIEWED_SHA"

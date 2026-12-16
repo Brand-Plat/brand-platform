@@ -7,3 +7,9 @@ setupCommands:
 x-local:
   worktreeRoot: ../brand-platform-worktrees
   python: .python-version
+  # the agent account: the runtime pushes as it and agents commit as it; it owns no code (ADR-0047)
+  gitIdentity:
+    login: MakeMoneyOnly
+    name: MakeMoneyOnly
+    email: 204898070+MakeMoneyOnly@users.noreply.github.com
+    signingKey: ~/.ssh/makemoneyonly_signing.pub

@@ -89,3 +89,4 @@ Every ADR/RFC file (`docs/adr/0*.md`) must include:
 | [0044](0044-storefront-images-self-hosted-through-next-image-no-offshore-image-service.md) | Storefront images are self-hosted through next/image; no offshore image service | Proposed | 0 | Repository owner | 2026-12-06 | None | None | T0-017 |
 | [0045](0045-node-js-26-pnpm-12-and-typescript-7-pinned-in-package-json-devengines.md) | Node.js 26, pnpm 12 and TypeScript 7, pinned in package.json devEngines | Accepted | 0 | Repository owner | 2026-12-15 | ADR-0003 | None | T0-010 |
 | [0046](0046-software-factory-on-the-open-factory-spec-run-locally.md) | Software factory on the Open Factory Spec, run locally | Accepted | 0 | Repository owner | 2026-12-15 | None | None | T0-094 |
+| [0047](0047-factory-merges-in-github-and-agents-hold-no-founder-credential.md) | The factory merges in GitHub, and no agent holds the founder's credential | Proposed | 0 | Repository owner | 2026-12-16 | ADR-0046 | None | T0-095 |

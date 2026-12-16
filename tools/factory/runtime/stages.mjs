@@ -1,0 +1,187 @@
+// The deterministic stages (factory/stages/verify.md, publish.md, merge.md, handoff.md) and the founder gates.
+// No agent decides any of these outcomes: each reads exit codes and what GitHub reports for one exact commit.
+// `sys` runs commands: sys.run(command, args, {cwd, env}) -> {code, stdout, stderr}; sys.shell(line, {cwd}) for
+// gate commands; tests pass a stub.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { parse } from 'yaml';
+import { founderFiles } from './codeowners.mjs';
+
+const VERIFY_JOBS = ['tools-gate', 'docs-gate', 'workspace-gate'];
+
+/** The gates verify runs: `when` includes pr, status exists, and a CI job that needs no pull request. */
+export function verifyGates(gatesYaml) {
+  return parse(gatesYaml).gates.filter((g) => g.when.includes('pr') && g.status === 'exists' && VERIFY_JOBS.includes(g.ci_job));
+}
+
+/** A gate command with `python3` replaced by the interpreter that has the tools' dependencies. */
+export const withPython = (command, python) => (python && /^python3\s/.test(command) ? `"${python}" ${command.slice(8)}` : command);
+
+const head = async (sys, cwd) => (await sys.run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim();
+
+/** The files the task branch changes against main. */
+export async function changedFiles(sys, cwd) {
+  const out = await sys.run('git', ['diff', '--name-only', '--no-renames', 'origin/main...HEAD'], { cwd });
+  return out.stdout.split(/\r?\n/).filter(Boolean);
+}
+
+async function showFile(sys, cwd, ref, file) {
+  const out = await sys.run('git', ['show', `${ref}:${file}`], { cwd });
+  return out.code === 0 ? out.stdout : undefined;
+}
+
+/** The changed files that need the founder (ADR-0046 item 6), judged with main's CODEOWNERS. */
+export async function filesForFounder(sys, cwd, taskId, changed) {
+  const codeowners = (await showFile(sys, cwd, 'origin/main', '.github/CODEOWNERS')) ?? '';
+  const tasks = 'docs/product/tasks.yaml';
+  const [tasksBase, tasksHead] = changed.includes(tasks) ? [await showFile(sys, cwd, 'origin/main', tasks), await showFile(sys, cwd, 'HEAD', tasks)] : [];
+  return founderFiles({ changed, codeowners, taskId, tasksBase, tasksHead });
+}
+
+/** verify: runs every verify gate on the head commit and records each exit code. */
+export async function verify(sys, { cwd, recordDir, python }) {
+  const sha = await head(sys, cwd);
+  const gates = verifyGates(readFileSync(path.join(cwd, 'docs/testing/quality-gates.yaml'), 'utf8'));
+  const results = [];
+  for (const g of gates) {
+    const command = withPython(g.command, python);
+    const out = await sys.shell(command, { cwd });
+    results.push({ id: g.id, command, code: out.code, log: `${out.stdout}${out.stderr}`.slice(-4000) });
+  }
+  writeFileSync(path.join(recordDir, 'verify.json'), `${JSON.stringify({ sha, results }, null, 2)}\n`);
+  const failed = results.filter((r) => r.code !== 0);
+  return failed.length
+    ? { outcome: 'fail', sha, reason: `gates failed: ${failed.map((r) => r.id).join(', ')}`, log: failed.map((r) => `${r.id} (${r.command}) exited ${r.code}\n${r.log}`).join('\n\n') }
+    : { outcome: 'pass', sha, gates: results.length };
+}
+
+/** publish: pushes as the agent account, opens or updates the pull request, and waits for CI on the head. */
+export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv, repo }) {
+  const sha = await head(sys, cwd);
+  const push = await sys.run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'push', '-u', 'origin', `HEAD:refs/heads/${branch}`], { cwd, env: ghEnv });
+  if (push.code !== 0) return { outcome: 'fail', sha, reason: 'the push was refused', log: push.stderr };
+  const bodyFile = path.join(recordDir, 'pr-body.md');
+  writeFileSync(bodyFile, body);
+  const found = await sys.run('gh', ['pr', 'list', '--repo', repo, '--head', branch, '--state', 'open', '--json', 'number', '--jq', '.[0].number // empty'], { cwd, env: ghEnv });
+  let number = Number(found.stdout.trim()) || 0;
+  if (number) {
+    await sys.run('gh', ['pr', 'edit', String(number), '--repo', repo, '--title', title, '--body-file', bodyFile], { cwd, env: ghEnv });
+  } else {
+    const made = await sys.run('gh', ['pr', 'create', '--repo', repo, '--base', 'main', '--head', branch, '--title', title, '--body-file', bodyFile], { cwd, env: ghEnv });
+    if (made.code !== 0) return { outcome: 'fail', sha, reason: 'the pull request could not be opened', log: made.stderr };
+    number = Number(/\/pull\/(\d+)/.exec(made.stdout)?.[1]);
+  }
+  const checks = await waitForChecks(sys, { cwd, env: ghEnv, repo, sha });
+  writeFileSync(path.join(recordDir, 'publish.json'), `${JSON.stringify({ pr: number, sha, checks }, null, 2)}\n`);
+  const bad = checks.filter((c) => !['success', 'skipped', 'neutral'].includes(c.conclusion));
+  if (!checks.some((c) => c.name === 'gates')) bad.push({ name: 'gates', conclusion: 'missing' });
+  return bad.length ? { outcome: 'fail', sha, pr: number, reason: `checks not green on ${sha}: ${bad.map((c) => `${c.name} ${c.conclusion}`).join(', ')}` } : { outcome: 'pass', sha, pr: number };
+}
+
+/** Waits until every check run on `sha` has completed, then returns them. */
+export async function waitForChecks(sys, { cwd, env, repo, sha, pollMs = 20000, timeoutMs = 3600000 }) {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const out = await sys.run('gh', ['api', `repos/${repo}/commits/${sha}/check-runs?per_page=100`, '--jq', '[.check_runs[] | {name, status, conclusion}]'], { cwd, env });
+    const runs = out.code === 0 ? JSON.parse(out.stdout || '[]') : [];
+    if (runs.length && runs.every((r) => r.status === 'completed')) return runs;
+    if (Date.now() > until) return [...runs, { name: 'timeout', status: 'completed', conclusion: 'timed_out' }];
+    await sys.sleep(pollMs);
+  }
+}
+
+/** The verdict comment merge-gate.mjs requires: one line per judgement stage, each for the same commit. */
+export function verdictComment(sha, verdicts, runId) {
+  return [`Factory verdicts for ${sha} (run ${runId})`, '', ...['audit-tests', 'review', 'e2e'].map((s) => `${s}: VERDICT: ${verdicts[s]} ${sha}`)].join('\n');
+}
+
+/**
+ * merge: lands the reviewed commit through the factory-merge workflow, or, when the founder approved at
+ * founder_merge, confirms the founder merged it. Never merges from this machine.
+ */
+export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, verdicts, runId, founderApproved }) {
+  const current = await head(sys, cwd);
+  if (current !== sha) return record(recordDir, { outcome: 'fail', reason: `the head is ${current}, not the reviewed ${sha}` });
+  if (founderApproved) {
+    const merged = await prState(sys, { cwd, env: ghEnv, repo, pr });
+    return record(recordDir, merged.mergeCommit ? { outcome: 'pass', sha, mergeCommit: merged.mergeCommit, by: 'founder' } : { outcome: 'waiting', reason: 'founder_merge' });
+  }
+  const comment = verdictComment(sha, verdicts, runId);
+  await sys.run('gh', ['pr', 'comment', String(pr), '--repo', repo, '--body', comment], { cwd, env: ghEnv });
+  const started = new Date().toISOString();
+  const dispatch = await sys.run('gh', ['workflow', 'run', 'factory-merge.yml', '--repo', repo, '--ref', 'main', '-f', `pr=${pr}`, '-f', `sha=${sha}`], { cwd, env: ghEnv });
+  if (dispatch.code !== 0) return record(recordDir, { outcome: 'waiting', reason: `factory-merge could not be dispatched: ${dispatch.stderr.trim()}` });
+  const run = await waitForWorkflow(sys, { cwd, env: ghEnv, repo, since: started });
+  const state = await prState(sys, { cwd, env: ghEnv, repo, pr });
+  if (state.mergeCommit) return record(recordDir, { outcome: 'pass', sha, mergeCommit: state.mergeCommit, by: 'factory-merge', run: run.url });
+  // the workflow explains why in its log; a head or check problem goes back through every check
+  return record(recordDir, { outcome: 'fail', reason: `factory-merge did not land ${sha} (${run.conclusion})`, log: run.log, run: run.url });
+}
+
+function record(recordDir, result) {
+  writeFileSync(path.join(recordDir, 'merge.json'), `${JSON.stringify(result, null, 2)}\n`);
+  return result;
+}
+
+async function prState(sys, { cwd, env, repo, pr }) {
+  const out = await sys.run('gh', ['pr', 'view', String(pr), '--repo', repo, '--json', 'state,mergeCommit,reviews,headRefOid'], { cwd, env });
+  const data = out.code === 0 ? JSON.parse(out.stdout) : {};
+  return { state: data.state, mergeCommit: data.mergeCommit?.oid, reviews: data.reviews ?? [], head: data.headRefOid };
+}
+
+async function waitForWorkflow(sys, { cwd, env, repo, since, pollMs = 10000, timeoutMs = 1800000 }) {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const out = await sys.run('gh', ['run', 'list', '--repo', repo, '--workflow', 'factory-merge.yml', '--limit', '5', '--json', 'databaseId,createdAt,status,conclusion,url'], { cwd, env });
+    const run = (out.code === 0 ? JSON.parse(out.stdout) : []).find((r) => r.createdAt >= since);
+    if (run?.status === 'completed') {
+      const log = await sys.run('gh', ['run', 'view', String(run.databaseId), '--repo', repo, '--log'], { cwd, env });
+      return { ...run, log: log.stdout.slice(-4000) };
+    }
+    if (Date.now() > until) return { conclusion: 'timed_out', url: run?.url, log: '' };
+    await sys.sleep(pollMs);
+  }
+}
+
+/**
+ * founder_merge: opens when a changed file needs the founder. The founder answers on GitHub: merging the pull
+ * request approves, a change request on the head commit asks for a revision; anything else waits.
+ */
+export async function founderMergeGate(sys, { cwd, repo, ghEnv, taskId, pr, founders }) {
+  const changed = await changedFiles(sys, cwd);
+  const files = await filesForFounder(sys, cwd, taskId, changed);
+  if (!files.length) return { opened: false };
+  const state = await prState(sys, { cwd, env: ghEnv, repo, pr });
+  if (state.mergeCommit) return { opened: true, answer: 'approved', files };
+  const asked = state.reviews.filter((r) => founders.includes(r.author?.login) && r.state === 'CHANGES_REQUESTED' && r.commit?.oid === state.head);
+  if (asked.length) return { opened: true, answer: 'revise', note: asked.at(-1).body, files };
+  return { opened: true, answer: 'waiting', files };
+}
+
+/**
+ * founder_plan: opens when the plan will change a file that needs the founder or has an open question. The founder
+ * answers with `pnpm factory approve|revise <task>`, which records the plan's hash so an answer cannot carry over to
+ * a different plan.
+ */
+export function founderPlanGate({ plan, planHash, needFounder, answerFile }) {
+  if (!needFounder.length && !plan.openQuestions.length) return { opened: false };
+  const answer = existsSync(answerFile) ? JSON.parse(readFileSync(answerFile, 'utf8')) : null;
+  if (answer?.planHash === planHash && ['approved', 'revise'].includes(answer.answer)) return { opened: true, answer: answer.answer, note: answer.note };
+  return { opened: true, answer: 'waiting' };
+}
+
+/** handoff: records the merged commit, the next task and what the founder still decides. */
+export async function handoff(sys, { cwd, recordDir, python, mergeCommit, taskId }) {
+  const next = await sys.run(python ?? 'python3', ['-I', 'tools/tasks/next.py'], { cwd });
+  const text = [
+    `# Handoff: ${taskId}`,
+    '',
+    `Merged as ${mergeCommit}.`,
+    '',
+    'Definition of Done: `pnpm factory done` does not exist yet (T0-096); the founder checks the task against docs/testing/DEFINITION_OF_DONE.md.',
+    '',
+    `Next task: ${next.stdout.trim().split(/\r?\n/)[0] ?? 'unknown'}`,
+  ].join('\n');
+  writeFileSync(path.join(recordDir, 'handoff.md'), `${text}\n`);
+  return { outcome: 'pass', mergeCommit };
+}

@@ -1,4 +1,5 @@
-// Does a shell command land a pull request? No agent merges or approves one, or reads or switches the GitHub
+// Does a shell command land a pull request? No agent merges or approves one, dispatches a workflow (which starts
+// the factory's merge, ADR-0047), answers the founder's plan gate, or reads or switches the GitHub
 // login that could (docs/process/ENGINEERING_WORKFLOW.md section 4, ADR-0046): only the founder and the factory's
 // merge stage, which is the runtime's code, do. The command is split the way a shell would:
 // quotes are respected, so text inside a commit message or a PR title is an argument, not a command.
@@ -167,7 +168,12 @@ function mergesIn(words, depth, ctx) {
   const mergePath = /\/pulls\/[^/\s]+\/merge\/?(?:[?#\s]|$)/.test(text);
   // an approving review through the REST API (event=APPROVE) or GraphQL
   const approves = approvingReview(args, text) || /addPullRequestReview|submitPullRequestReview/.test(text);
+  // dispatching a workflow starts the factory's merge (ADR-0047); answering founder_plan is the founder's
+  if (/\/actions\/workflows\/[^/\s]+\/dispatches\b/.test(text) && (program !== "gh" || writes(args))) return true;
+  if ((program === "pnpm" || program === "npm" || program === "npx") && /\bfactory\b/.test(text) && args.some((a) => a === "approve" || a === "revise")) return true;
+  if (program === "node" && /(^|[\\/])run\.mjs$/.test(args[0] ?? "") && /factory/.test(args[0] ?? "") && ["approve", "revise"].includes(args[1])) return true;
   if (program === "gh") {
+    if (args.includes("workflow") && args[args.indexOf("workflow") + 1] === "run") return true;
     const p = args.indexOf("pr");
     if (p !== -1) {
       let k = p + 1;

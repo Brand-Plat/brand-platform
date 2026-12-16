@@ -1,10 +1,12 @@
 # Stage: plan
 
-Write `plan.md` in the run record directory. It starts with this YAML front matter, then any prose the founder needs:
+Your final message is `plan.md`; the runtime saves it in the run record directory. It starts with this YAML front matter, then any prose the founder needs:
 
 ```yaml
 task: T0-000
 commit: <full SHA of main the plan is based on>
+title: "<the pull request title, quoted: a commit subject such as docs(repo): record the decision>"
+summary: "<two or three sentences for the pull request: what changes and why>"
 criteria:
   - id: AC-1
     text: <one observable behaviour>

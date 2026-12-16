@@ -1,6 +1,6 @@
 # Stage: e2e
 
-Write `e2e.md` in the run record directory.
+Your final message is `e2e.md`; the runtime saves it in the run record directory.
 
 1. If no runnable app exists under `apps/` yet, write `VERDICT: NO-APP <full SHA>` and stop. Once an app exists, this stage cannot be skipped.
 2. Build the app at the approved commit and run the scripted e2e suite, which T0-098 builds. Record the command and the result.

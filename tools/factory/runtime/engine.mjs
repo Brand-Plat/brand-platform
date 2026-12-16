@@ -1,0 +1,103 @@
+// The factory's state machine (ADR-0046, T0-095). It walks the blueprint for one task by recorded outcomes only:
+// every stage returns `pass`, `fail` or `revise`, and the edge with that `x-local.outcome` decides the next stage.
+// Every return to `implement` and every plan revision counts against `loopLimit`; one more stops the run.
+// Agents, the deterministic stages, the founder's gates and the run record are passed in as ports, so the same
+// engine runs real harnesses and the stubs in tests/factory/.
+
+export const OUTCOMES = ['pass', 'fail', 'revise'];
+
+/** The blueprint's stages as {name: {worker, deterministic, gates, edges}} with edges as [{to, outcome}]. */
+export function compileBlueprint(factory) {
+  const stages = {};
+  for (const [name, stage] of Object.entries(factory.blueprint.stages)) {
+    const to = stage.to;
+    const edges = typeof to === 'string' ? [{ to, outcome: 'pass' }] : to.map((e) => ({ to: e.stage, outcome: e['x-local']?.outcome }));
+    const gates = Object.entries(stage.gates ?? {}).map(([gate, g]) => ({ name: gate, ...g['x-local'] }));
+    stages[name] = { name, worker: stage.worker, deterministic: stage['x-local']?.deterministic === true, gates, edges };
+  }
+  const start = factory.blueprint.start.to;
+  return { start, stages, loopLimit: factory['x-local'].loopLimit };
+}
+
+/**
+ * Runs one task to `end`, or stops it.
+ * @param {object} input
+ * @param {ReturnType<typeof compileBlueprint>} input.blueprint
+ * @param {object} input.task the task row
+ * @param {{agent: Function, deterministic: Record<string, Function>, gate: Function, record: Function}} input.ports
+ * @param {{stage: string, step: number, returns: number, pending?: object}} [input.resume] where a waiting run left off;
+ *   `pending` is the result of a stage that finished before its gate opened, so the stage does not run again
+ * @returns {Promise<{status: 'end'|'stopped'|'waiting', stage: string, reason?: string, returns: number}>}
+ */
+export async function runTask({ blueprint, task, ports, resume }) {
+  const ctx = { task, history: [], returns: resume?.returns ?? 0 };
+  let stage = resume?.stage ?? blueprint.start;
+  let step = resume?.step ?? 0;
+  let pending = resume?.pending;
+  while (stage !== 'end') {
+    const def = blueprint.stages[stage];
+    if (!def) return stop(ports, ctx, stage, `the blueprint has no stage '${stage}'`);
+    step += 1;
+    let result;
+    // a gate on changed paths decides before the stage runs (the merge must not start without the founder);
+    // a gate on planned paths reads what the stage wrote, so it decides after
+    const before = def.gates.filter((g) => g.paths === 'changed');
+    const after = def.gates.filter((g) => g.paths !== 'changed');
+    const founder = await openGates(ports, before, stage, ctx);
+    if (founder.answer === 'waiting') return wait(ports, ctx, stage, founder.gate, step - 1);
+    if (founder.answer === 'revise') {
+      result = { outcome: 'revise', reason: `${founder.gate}: ${founder.note ?? 'the founder asked for changes'}` };
+    } else {
+      ctx.founderApproved = founder.answer === 'approved';
+      if (pending) result = pending;
+      else result = def.deterministic ? await runDeterministic(ports, stage, ctx) : await ports.agent(stage, def.worker, ctx);
+      pending = undefined;
+      if (result.outcome === 'waiting') return wait(ports, ctx, stage, result.reason, step - 1);
+      if (result.outcome === 'pass' && after.length) {
+        const gate = await openGates(ports, after, stage, ctx);
+        if (gate.answer === 'waiting') return wait(ports, ctx, stage, gate.gate, step - 1, result);
+        if (gate.answer === 'revise') result = { ...result, outcome: 'revise', reason: `${gate.gate}: ${gate.note ?? 'the founder asked for changes'}` };
+      }
+    }
+    if (!OUTCOMES.includes(result.outcome)) return stop(ports, ctx, stage, `stage '${stage}' returned '${result.outcome}', not one of ${OUTCOMES.join(', ')}`);
+    await ports.record({ step, stage, ...result });
+    ctx.history.push({ stage, ...result });
+    const edge = def.edges.find((e) => e.outcome === result.outcome);
+    if (!edge) return stop(ports, ctx, stage, `stage '${stage}' has no edge for outcome '${result.outcome}'`);
+    if (result.outcome !== 'pass') {
+      ctx.returns += 1;
+      ctx.lastFailure = { stage, ...result };
+      if (ctx.returns > blueprint.loopLimit) return stop(ports, ctx, stage, `return ${ctx.returns} exceeds loopLimit ${blueprint.loopLimit}`);
+    }
+    stage = edge.to;
+  }
+  await ports.record({ step: step + 1, stage: 'end', outcome: 'pass', returns: ctx.returns });
+  return { status: 'end', stage: 'end', returns: ctx.returns };
+}
+
+async function runDeterministic(ports, stage, ctx) {
+  const run = ports.deterministic[stage];
+  if (!run) return { outcome: 'error', reason: `no runtime code for deterministic stage '${stage}'` };
+  return run(ctx);
+}
+
+/** The founder's answer across a stage's gates: the first gate that opens decides. */
+async function openGates(ports, gates, stage, ctx) {
+  for (const gate of gates) {
+    const answer = await ports.gate(stage, gate, ctx);
+    if (answer.opened) return { gate: gate.name, answer: answer.answer, note: answer.note };
+  }
+  return { answer: 'closed' };
+}
+
+async function stop(ports, ctx, stage, reason) {
+  await ports.record({ step: 'final', stage, outcome: 'stopped', reason, returns: ctx.returns });
+  return { status: 'stopped', stage, reason, returns: ctx.returns };
+}
+
+// a waiting run records where to resume: the stage, the step before it and, after a gate, the stage's own result
+async function wait(ports, ctx, stage, gate, step, pending) {
+  const resume = { stage, step, returns: ctx.returns, ...(pending ? { pending } : {}) };
+  await ports.record({ step: 'final', stage, outcome: 'waiting', reason: `waiting for the founder at ${gate}`, resume });
+  return { status: 'waiting', stage, reason: gate, returns: ctx.returns, resume };
+}
