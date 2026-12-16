@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { mergesPullRequest } from "./merge-rule.mjs";
+import { mergesPullRequest, simpleCommands } from "./merge-rule.mjs";
 // The one guard policy for every agent harness (Claude Code, Codex, Antigravity). Pure functions only:
 // tools/agent-guard/hook.mjs turns each harness's event into a call here and the answer into that
 // harness's output. Hooks are a guardrail, not the boundary: required CI checks and the rulesets on main
@@ -51,7 +51,7 @@ export function decideCommand(rawCommand) {
     return deny("Force-push rewrites shared history. Use a new commit, or ask the repository owner.");
   }
   // the factory's judges may run git diff, show and log to read a change; --output would let them write a file
-  if (/\bgit\b[^|;&\n]*\b(diff|show|log|format-patch|range-diff)\b[^|;&\n]*\s--output(=|\s|$)/.test(bare)) {
+  if (writesGitOutput(rawCommand)) {
     return deny("git's --output writes a file. Read the output instead; a judging stage changes nothing.");
   }
   // No agent merges or approves a pull request, dispatches a workflow, answers founder_plan, or reads or switches the GitHub login
@@ -76,6 +76,28 @@ export function decideCommand(rawCommand) {
     if (decision) return { ...decision, reason: `The command writes ${target}. ${decision.reason}` };
   }
   return null;
+}
+
+// git commands that print a diff or history and take --output, which writes that output to a file.
+const GIT_OUTPUT_COMMANDS = new Set(["diff", "show", "log", "format-patch", "range-diff", "whatchanged", "diff-tree", "diff-index", "diff-files"]);
+// git's global options that take a separate value, skipped to find the subcommand
+const GIT_VALUE_OPTIONS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"]);
+
+/**
+ * True when a command runs `git diff|show|log ... --output`. It reads the words the way the shell will, after quotes
+ * and backslashes are removed (merge-rule.mjs), so `"--output=x"` or `--out\put` is caught too.
+ */
+export function writesGitOutput(rawCommand) {
+  // a command nested too deep to read is refused by the merge rule, which runs after this one
+  for (const words of simpleCommands(stripHeredocs(rawCommand))) {
+    const at = words.findIndex((w) => /(^|[\\/])git(\.exe)?$/i.test(w));
+    if (at === -1) continue;
+    let i = at + 1;
+    while (i < words.length && words[i].startsWith("-")) i += GIT_VALUE_OPTIONS.has(words[i]) ? 2 : 1;
+    if (!GIT_OUTPUT_COMMANDS.has(words[i])) continue;
+    if (words.slice(i + 1).some((w) => /^--output(=|$)/.test(w))) return true;
+  }
+  return false;
 }
 
 // Commands that write the files named in their arguments. A guardrail, not a parser: `python -c` and

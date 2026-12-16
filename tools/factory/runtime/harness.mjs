@@ -11,7 +11,7 @@ import { parse } from 'yaml';
 // stages whose worker edits nothing and gets no git identity; implement is the only stage that edits
 export const READ_ONLY = new Set(['plan', 'audit-tests', 'review', 'cross-review', 'e2e']);
 // stages that judge a commit: they may run the repository's own scripts and read git history to prove a finding,
-// and the runtime fails them if the worktree or its HEAD changed afterwards (worktreeChange)
+// and the runtime fails them if they moved HEAD or changed a file (agent-stage.mjs worktreeChange)
 export const CHECK_STAGES = new Set(['audit-tests', 'review', 'cross-review', 'e2e']);
 // the commands an editing agent may run; everything else is refused by the harness, and the agent guard still applies
 const EDIT_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Skill', 'Bash(pnpm *)', 'Bash(node *)', 'Bash(python *)', 'Bash(python3 *)', 'Bash(git status*)', 'Bash(git diff*)', 'Bash(git log*)', 'Bash(git show*)', 'Bash(git add *)', 'Bash(git commit *)', 'Bash(git rev-parse*)'];
@@ -21,8 +21,8 @@ const PLAN_TOOLS = [...READ_TOOLS, 'WebFetch', 'WebSearch'];
 // a judging agent also reads history and runs the repository's own test and package scripts, never an interpreter
 // or a package manager command that installs; the agent guard refuses git's --output, which writes a file
 const CHECK_TOOLS = [...READ_TOOLS, 'Bash(git diff *)', 'Bash(git show *)', 'Bash(git log *)', 'Bash(pnpm test*)', 'Bash(pnpm run *)'];
-// the e2e explorer also drives the built app in a browser
-const E2E_TOOLS = [...CHECK_TOOLS, 'Bash(pnpm exec playwright *)'];
+// the e2e explorer also drives the built app in a browser; never `playwright install`, which downloads browsers
+const E2E_TOOLS = [...CHECK_TOOLS, 'Bash(pnpm exec playwright test*)', 'Bash(pnpm exec playwright show-report*)'];
 
 // the pseudo-stage a scorer's grader runs as: it reads, and changes nothing
 export const SCORE = 'score';

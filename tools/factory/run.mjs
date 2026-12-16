@@ -15,7 +15,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { compileBlueprint, runTask } from './runtime/engine.mjs';
-import { agentEnv, CHECK_STAGES, chooseHarness, diffInput, finalMessage, harnessArgs, hasApp, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, reviewHarnesses, reviewProblems, runProcess, saveStageFile, scorerPrompt, stageLimits, stagePrompt, taskStage, usageOf } from './runtime/harness.mjs';
+import { makeAgentStage } from './runtime/agent-stage.mjs';
+import { agentEnv, finalMessage, harnessArgs, hasApp, readPlan, reviewHarnesses, reviewProblems, runProcess, saveStageFile, stageLimits, usageOf } from './runtime/harness.mjs';
 import { changedFiles, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, verify } from './runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -207,13 +208,6 @@ export function progressLine(entry) {
   return `- ${entry.at} step ${entry.step} ${entry.stage}: ${entry.outcome}${reason ? ` (${reason})` : ''}${entry.sha ? ` at ${String(entry.sha).slice(0, 12)}` : ''}${cost}\n`;
 }
 
-/** Why a judging stage left the worktree other than it found it, or null when it did not. */
-export function worktreeChange({ before, after, status }) {
-  if (after !== before) return `the head moved from ${before} to ${after} during a stage that may not commit`;
-  if (status.trim()) return `the stage changed files in the worktree:\n${status.trim()}`;
-  return null;
-}
-
 async function commandRun(taskId) {
   const { factory, workers, stageText, runner, scorers } = loadFactory(ROOT);
   const identity = runner['x-local'].gitIdentity;
@@ -233,113 +227,54 @@ async function commandRun(taskId) {
   const harnesses = factory['x-local'].harnesses;
   const builderType = workers.implementer.harness.type;
   const commands = {};
-  const verdicts = {};
-  const head = async () => (await run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim();
+  const git = {
+    head: async () => (await run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim(),
+    status: async () => (await run('git', ['status', '--porcelain'], { cwd })).stdout,
+    diff: async () => (await run('git', ['diff', 'origin/main...HEAD'], { cwd })).stdout,
+    changedFiles: () => changedFiles(sys, cwd),
+  };
   const scratch = path.join(os.tmpdir(), `factory-${state.runId}`);
   const progressFile = path.join(recordDir, 'progress.md');
   const register = parse(readFileSync(path.join(cwd, 'docs/process/rule-register.yaml'), 'utf8'));
-  const diff = async () => (await run('git', ['diff', 'origin/main...HEAD'], { cwd })).stdout;
 
-  /** Runs one headless agent and returns its exit, final message and cost. */
-  const launch = async ({ type, stage, model, prompt, identityFor }) => {
+  /** Runs one headless agent: its exit, its final message (or why it could not be read) and its cost. */
+  const launch = async ({ type, stage, model, prompt, withIdentity, name }) => {
     commands[type] ??= await resolveCommand(harnesses[type].command);
-    const lastMessage = path.join(scratch, `${stage}-last.md`);
+    // a file of its own for every launch, so one grader can never read another's message
+    const lastMessage = path.join(scratch, `${name ?? stage}-${randomUUID()}-last.md`);
     mkdirSync(scratch, { recursive: true });
     const args = harnessArgs(type, { cwd, stage, model, lastMessage, limits: stageLimits(factory['x-local'], stage) });
-    const env = agentEnv(process.env, path.join(scratch, stage), identityFor);
+    const env = agentEnv(process.env, path.join(scratch, name ?? stage), withIdentity ? identity : undefined);
     const out = await runProcess({ command: commands[type], args, cwd, env, input: prompt, timeoutMs: STAGE_TIMEOUT_MS });
-    return { out, lastMessage, usage: usageOf(type, out.stdout) };
-  };
-
-  /**
-   * Grades a stage or the whole run with a scorer, on a provider other than the one graded when one is configured
-   * (a model grading its own family's work is too lenient). Advisory: a grade never changes an outcome; it is the
-   * factory's eval record, read by `pnpm factory pending` and when prompts, models or gates change.
-   */
-  const grade = async (scorerName, gradedHarness, material) => {
-    const scorer = scorers[scorerName];
-    if (!scorer) return;
-    const gradedProvider = harnesses[gradedHarness]?.provider;
-    const type = Object.entries(harnesses).find(([t, h]) => h.provider !== gradedProvider && t !== 'antigravity')?.[0] ?? builderType;
-    const entry = { scorer: scorerName, harness: type, at: new Date().toISOString() };
+    const result = { code: out.code, stderr: out.stderr, usage: usageOf(type, out.stdout) };
+    if (out.code !== 0) return result;
     try {
-      const { out, lastMessage, usage } = await launch({ type, stage: 'score', prompt: scorerPrompt({ scorer, material }) });
-      entry.usage = usage;
-      if (out.code !== 0) entry.error = `${type} exited ${out.code}`;
-      else Object.assign(entry, readLabel(finalMessage(type, out.stdout, readIf(lastMessage)), scorer));
+      return { ...result, text: finalMessage(type, out.stdout, readIf(lastMessage)) };
     } catch (e) {
-      entry.error = e.message;
+      return { ...result, error: e.message };
     }
-    const file = path.join(recordDir, 'scores.json');
-    writeFileSync(file, `${JSON.stringify([...(JSON.parse(readIf(file) ?? '[]')), entry], null, 2)}\n`);
-  };
-
-  const agent = async (stage, workerName, ctx) => {
-    // after GitHub merged main into the branch there is nothing to implement; the new head goes through verify
-    if (stage === 'implement' && ctx.lastFailure?.kind === 'behind') return { outcome: 'pass', reason: 'the branch was updated from main' };
-    const worker = workers[workerName];
-    const sha = await head();
-    const changed = await changedFiles(sys, cwd);
-    const sensitive = stage === 'review' ? await sensitiveModules(python, cwd, changed) : [];
-    const reviewRun = stage === 'cross-review' ? (ctx.history.findLast((h) => h.stage === 'review') ?? last('review')) : undefined;
-    const reviewProvider = reviewRun?.harness ? harnesses[reviewRun.harness]?.provider : undefined;
-    // whether an app exists is a fact the runtime reads, not an agent's verdict (factory/stages/e2e.md)
-    if (stage === 'e2e' && !hasApp(cwd)) {
-      saveStageFile(recordDir, 'e2e.md', `No runnable app exists under apps/ (no apps/<name>/package.json); the runtime recorded this without an agent.\n\nVERDICT: NO-APP ${sha}`);
-      verdicts.e2e = 'NO-APP';
-      return { outcome: 'pass', verdict: 'NO-APP', reason: 'no app under apps/' };
-    }
-    const type = chooseHarness({ stage, worker, builderProvider: harnesses[builderType].provider, sensitive, harnesses, reviewProvider });
-    const inputs = {};
-    if (stage !== 'plan') inputs['The approved plan'] = readIf(path.join(recordDir, 'plan.md')) ?? '';
-    if (ctx.lastFailure && ['plan', 'implement'].includes(stage)) inputs['Why the run came back'] = `${ctx.lastFailure.stage}: ${ctx.lastFailure.reason ?? ''}\n\n${ctx.lastFailure.log ?? ''}`;
-    // the builder and the planner see what earlier attempts did; the judges do not, so they stay independent
-    if (['plan', 'implement'].includes(stage) && existsSync(progressFile)) inputs['The run so far'] = readIf(progressFile);
-    if (CHECK_STAGES.has(stage)) {
-      inputs['verify.json'] = readIf(path.join(recordDir, 'verify.json')) ?? '';
-      inputs['The diff against main'] = diffInput(await diff());
-    }
-    if (stage === 'review' || stage === 'cross-review') {
-      inputs['audit-tests.md'] = readIf(path.join(recordDir, 'audit-tests.md')) ?? '';
-      inputs['Review checklist'] = `The questions of the review-enforced rules for stage ${taskStage(task)} and earlier (docs/process/rule-register.yaml; gates already proved the rest). Answer each question whose area the diff touches; list the others in one line as not touched.\n\n${reviewChecklist(register, taskStage(task))}`;
-    }
-    const prompt = stagePrompt({ workerText: worker.text, stageText: stageText[stage], task, stageFile: `${stage}.md`, headSha: stage === 'plan' ? undefined : sha, inputs });
-    const { out, lastMessage, usage } = await launch({ type, stage, model: type === worker.harness.type ? worker.harness.model : undefined, prompt, identityFor: READ_ONLY.has(stage) ? undefined : identity });
-    writeFileSync(path.join(recordDir, `${stage}.log`), `exit ${out.code}\n${out.stderr}`);
-    if (out.code !== 0) return { outcome: stage === 'plan' ? 'revise' : 'fail', reason: `${type} exited ${out.code}`, log: out.stderr.slice(-4000), harness: type, usage };
-    let text;
-    try {
-      text = finalMessage(type, out.stdout, readIf(lastMessage));
-    } catch (e) {
-      return { outcome: stage === 'plan' ? 'revise' : 'fail', reason: e.message, harness: type, usage };
-    }
-    saveStageFile(recordDir, `${stage}.md`, text);
-    if (stage === 'plan') {
-      const { plan, problems } = readPlan(text, task.id);
-      if (problems) return { outcome: 'revise', reason: `the plan does not pass: ${problems.join('; ')}`, harness: type, usage };
-      ctx.plan = plan;
-      await grade('plan-quality', type, { 'The plan': text, 'The task': JSON.stringify(task, null, 2) });
-      return { outcome: 'pass', harness: type, usage };
-    }
-    if (stage === 'implement') {
-      const after = await head();
-      const dirty = (await run('git', ['status', '--porcelain'], { cwd })).stdout.trim();
-      // a first attempt or a return that commits nothing changed nothing; running every check again is not progress
-      if (after === sha) return { outcome: 'fail', reason: ctx.history.some((h) => h.stage === 'implement') ? 'implement made no new commit on a return' : 'implement made no commit', harness: type, usage };
-      if (dirty) return { outcome: 'fail', reason: `uncommitted changes remain:\n${dirty}`, harness: type, usage };
-      return { outcome: 'pass', sha: after, harness: type, usage };
-    }
-    // a judge may run tests and read history, never change what it judges; if it did, its verdict does not count
-    const touched = worktreeChange({ before: sha, after: await head(), status: (await run('git', ['status', '--porcelain'], { cwd })).stdout });
-    if (touched) return { outcome: 'error', reason: `${stage}: ${touched}`, harness: type, usage };
-    const v = readVerdict(text, sha, stage);
-    if (v.verdict) verdicts[stage] = v.verdict;
-    if (stage === 'review') await grade('review-quality', type, { 'The review': text, 'The diff against main': diffInput(await diff()) });
-    // a failed judgement's findings are what the implementer must fix
-    return { ...v, ...(v.outcome === 'fail' ? { log: text.slice(-8000) } : {}), harness: type, usage };
   };
 
   const last = (stage) => [...(state.steps ?? [])].reverse().find((s) => s.stage === stage);
+  const { agent, grade, verdicts } = makeAgentStage({
+    task,
+    workers,
+    stageText,
+    scorers,
+    harnesses,
+    builderType,
+    register,
+    ports: {
+      git,
+      launch,
+      records: { read: (name) => readIf(path.join(recordDir, name)), save: (name, text) => saveStageFile(recordDir, name, text) },
+      hasApp: () => hasApp(cwd),
+      sensitiveModules: (files) => sensitiveModules(python, cwd, files),
+      recorded: last,
+      now: () => new Date().toISOString(),
+    },
+  });
+
   const ports = {
     agent,
     deterministic: {
@@ -459,22 +394,22 @@ async function commandDoctor() {
 /** What a run is waiting for or why it stopped, its cost so far and its grades, from its run record. */
 export function pendingSummary(taskId, state, scores = []) {
   const steps = state.steps ?? [];
-  const final = [...steps].reverse().find((s) => s.step === 'final');
-  const ended = steps.some((s) => s.stage === 'end');
+  // the latest step decides: a run started again after it stopped has newer steps than its old final one
+  const latest = steps.at(-1);
   const cost = [...steps, ...scores].reduce((sum, s) => sum + (s.usage?.costUsd ?? 0), 0);
   const grades = scores.filter((s) => s.label).map((s) => `${s.scorer} ${s.label}`).join(', ');
   let status;
   let next = '';
-  if (ended && !state.resume) status = 'done';
-  else if (state.resume) {
-    status = `waiting at ${state.resume.stage}: ${final?.reason ?? 'for the founder'}`;
+  if (latest?.stage === 'end') status = 'done';
+  else if (state.resume && latest?.outcome === 'waiting') {
+    status = `waiting at ${state.resume.stage}: ${latest.reason ?? 'for the founder'}`;
     if (state.resume.stage === 'plan') next = ` (answer: pnpm factory approve ${taskId}, or pnpm factory revise ${taskId} "<what to change>")`;
-  } else if (final?.outcome === 'stopped') {
-    status = `stopped at ${final.stage}: ${final.reason}`;
+  } else if (latest?.step === 'final' && latest.outcome === 'stopped') {
+    status = `stopped at ${latest.stage}: ${latest.reason}`;
     next = ` (after fixing the cause: pnpm factory run ${taskId})`;
   } else {
-    status = 'not finished';
-    next = ` (resume: pnpm factory run ${taskId})`;
+    status = `running, or interrupted after ${latest?.stage ?? 'its start'}`;
+    next = ` (if nothing is running: pnpm factory run ${taskId})`;
   }
   return { taskId, done: status === 'done', line: `${taskId}: ${status}${next}; cost $${cost.toFixed(2)}${grades ? `; grades: ${grades}` : ''}` };
 }

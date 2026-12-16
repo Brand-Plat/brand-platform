@@ -1,37 +1,14 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
-    "allow": [
-      "Bash(pnpm test *)",
-      "Bash(pnpm run *)",
-      "Bash(pnpm factory:validate)",
-      "Bash(pnpm factory pending)",
-      "Bash(pnpm factory doctor)",
-      "Bash(pnpm exec biome check *)",
-      "Bash(node --test *)",
-      "Bash(node tools/*)",
-      "Bash(python3 -I tools/*)",
-      "Bash(python -I tools/*)",
-      "Bash(.venv/Scripts/python.exe -I tools/*)",
-      "Bash(git status*)",
-      "Bash(git diff *)",
-      "Bash(git log *)",
-      "Bash(git show *)",
-      "Bash(git fetch *)",
-      "Bash(git branch --show-current)",
-      "Bash(gh pr view *)",
-      "Bash(gh pr list *)",
-      "Bash(gh pr checks *)",
-      "Bash(gh run view *)",
-      "Bash(gh run list *)"
-    ],
     "deny": [
-      "Read(./.env)",
-      "Read(./.env.*)",
-      "Read(!.env.example)",
       "Read(**/.env)",
       "Read(**/.env.local)",
-      "Read(**/.env.*.local)"
+      "Read(**/.env.*.local)",
+      "Read(**/.env.development)",
+      "Read(**/.env.test)",
+      "Read(**/.env.staging)",
+      "Read(**/.env.production)"
     ]
   },
   "hooks": {

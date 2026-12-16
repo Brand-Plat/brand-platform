@@ -31,7 +31,8 @@ export function compileBlueprint(factory) {
  * @returns {Promise<{status: 'end'|'stopped'|'waiting', stage: string, reason?: string, returns: number}>}
  */
 export async function runTask({ blueprint, task, ports, resume }) {
-  const ctx = { task, history: [], returns: resume?.returns ?? 0 };
+  // a run resumed after a founder wait still knows its last failure: what to fix, and whether it repeats
+  const ctx = { task, history: [], returns: resume?.returns ?? 0, ...(resume?.lastFailure ? { lastFailure: resume.lastFailure } : {}) };
   let stage = resume?.stage ?? blueprint.start;
   let step = resume?.step ?? 0;
   let pending = resume?.pending;
@@ -82,9 +83,21 @@ export async function runTask({ blueprint, task, ports, resume }) {
 
 const because = (result) => (result.reason ? `: ${result.reason}` : '');
 
-/** What identifies a deterministic failure across attempts: the stage and its reason, with commit SHAs removed. */
+/**
+ * What identifies a deterministic failure across attempts: the stage, its reason and its log, with what changes
+ * between identical failures removed (commit SHAs, durations, timestamps, absolute paths). Two attempts that fail
+ * the same gate on a different test differ in the log, so only a true repeat matches.
+ */
 export function failureSignature(stage, result) {
-  return `${stage}:${String(result.reason ?? '').replace(/\b[0-9a-f]{40}\b/g, '<sha>')}`;
+  const normal = (text) =>
+    String(text ?? '')
+      .replace(/\b[0-9a-f]{40}\b/g, '<sha>')
+      .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z?/g, '<time>')
+      .replace(/\d+(\.\d+)?\s?(ms|s|m)\b/g, '<duration>')
+      .replace(/([A-Za-z]:)?[\\/][^\s:'"]*[\\/]/g, '<path>/')
+      .replace(/\s+/g, ' ')
+      .trim();
+  return `${stage}:${normal(result.reason)}:${normal(result.log)}`;
 }
 
 async function runDeterministic(ports, stage, ctx) {
@@ -109,7 +122,7 @@ async function stop(ports, ctx, stage, reason) {
 
 // a waiting run records where to resume: the stage, the step before it and, after a gate, the stage's own result
 async function wait(ports, ctx, stage, gate, step, pending) {
-  const resume = { stage, step, returns: ctx.returns, ...(pending ? { pending } : {}) };
+  const resume = { stage, step, returns: ctx.returns, ...(pending ? { pending } : {}), ...(ctx.lastFailure ? { lastFailure: ctx.lastFailure } : {}) };
   await ports.record({ step: 'final', stage, outcome: 'waiting', reason: `waiting for the founder at ${gate}`, resume });
   return { status: 'waiting', stage, reason: gate, returns: ctx.returns, resume };
 }

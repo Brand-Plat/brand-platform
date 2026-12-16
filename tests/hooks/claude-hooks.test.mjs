@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { afterEditOutput, editedFile } from '../../tools/hooks/after-edit.mjs';
+import { afterEditOutput, biomeArgs, editedFile } from '../../tools/hooks/after-edit.mjs';
 import { sessionContext } from '../../tools/hooks/session-start.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -25,11 +25,12 @@ test('only a source or config file inside the repository is checked after an edi
   assert.equal(editedFile({ tool_input: {} }, ROOT), null);
 });
 
-test('a clean file is silent; an error Biome cannot fix goes back to the agent with exit 2', () => {
+test('a clean file is silent; a problem goes back to the agent with exit 2, and the file is not rewritten', () => {
+  assert.deepEqual(biomeArgs('a.ts'), ['check', '--no-errors-on-unmatched', 'a.ts']);
   assert.deepEqual(afterEditOutput('a.ts', { status: 0, stdout: 'Checked 1 file', stderr: '' }), { stderr: '', exitCode: 0 });
   const bad = afterEditOutput('a.ts', { status: 1, stdout: '', stderr: 'a.ts:3 lint/complexity/noExcessiveLinesPerFunction' });
   assert.equal(bad.exitCode, 2);
-  assert.match(bad.stderr, /Biome found problems it could not fix in a\.ts/);
+  assert.match(bad.stderr, /Biome reports problems in a\.ts/);
   assert.match(bad.stderr, /noExcessiveLinesPerFunction/);
   // Biome missing or failing to start is not the agent's problem: pre-commit and CI run the same check
   assert.deepEqual(afterEditOutput('a.ts', { error: new Error('spawn failed') }), { stderr: '', exitCode: 0 });
@@ -40,5 +41,14 @@ test('the hooks are wired in .claude/settings.json', () => {
   const commands = (event) => settings.hooks[event].flatMap((h) => h.hooks.map((x) => x.command)).join('\n');
   assert.match(commands('SessionStart'), /tools\/hooks\/session-start\.mjs/);
   assert.match(commands('PostToolUse'), /tools\/hooks\/after-edit\.mjs/);
-  assert.ok(settings.permissions.deny.includes('Read(./.env)'), 'secrets stay unreadable in every permission mode');
+  assert.ok(settings.permissions.deny.includes('Read(**/.env)'), 'secrets stay unreadable in every permission mode');
+  assert.ok(!settings.permissions.deny.some((r) => r.includes('.env.example') || r.endsWith('.env.*)')), '.env.example stays readable, so agents can document a setting there');
+});
+
+test('project settings allow nothing: headless factory agents get exactly the tools their stage grants', () => {
+  // Claude Code merges project allow rules with --allowedTools, and dontAsk runs anything pre-allowed, so an allow
+  // rule here would also reach the planner, the graders and the judges (factory/DECISIONS.md item 5).
+  const settings = JSON.parse(readFileSync(path.join(ROOT, '.claude/settings.json'), 'utf8'));
+  assert.deepEqual(settings.permissions.allow ?? [], []);
+  assert.deepEqual(settings.permissions.ask ?? [], []);
 });
