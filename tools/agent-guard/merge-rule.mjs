@@ -1,4 +1,5 @@
-// Does a shell command land a pull request? No agent merges or approves one, or reads or switches the GitHub
+// Does a shell command land a pull request? No agent merges or approves one, dispatches a workflow (which starts
+// the factory's merge, ADR-0047), answers the founder's plan gate, or reads or switches the GitHub
 // login that could (docs/process/ENGINEERING_WORKFLOW.md section 4, ADR-0046): only the founder and the factory's
 // merge stage, which is the runtime's code, do. The command is split the way a shell would:
 // quotes are respected, so text inside a commit message or a PR title is an argument, not a command.
@@ -167,7 +168,20 @@ function mergesIn(words, depth, ctx) {
   const mergePath = /\/pulls\/[^/\s]+\/merge\/?(?:[?#\s]|$)/.test(text);
   // an approving review through the REST API (event=APPROVE) or GraphQL
   const approves = approvingReview(args, text) || /addPullRequestReview|submitPullRequestReview/.test(text);
+  // dispatching a workflow starts the factory's merge (ADR-0047); answering founder_plan is the founder's
+  if (/\/actions\/workflows\/[^/\s]+\/dispatches\b/.test(text) && (program !== "gh" || writes(args))) return true;
+  // a factory run reaches the merge stage, which dispatches the merge: only the founder starts one; doctor only reads
+  const FACTORY_ACTIONS = ["run", "approve", "revise"];
+  if (["pnpm", "npm", "npx", "yarn"].includes(program)) {
+    const f = args.indexOf("factory");
+    if (f !== -1 && FACTORY_ACTIONS.includes(args[f + 1])) return true;
+    if (/(^|[\s\\/])run\.mjs\s+(run|approve|revise)\b/.test(text)) return true;
+  }
+  // any script named run.mjs, wherever it is run from and whatever node flags come first
+  if (program === "node" && args.some((a, i) => /(^|[\\/])run\.mjs$/.test(a) && FACTORY_ACTIONS.includes(args[i + 1]))) return true;
   if (program === "gh") {
+    if (args.includes("workflow") && args[args.indexOf("workflow") + 1] === "run") return true;
+    if (args.includes("run") && args[args.indexOf("run") + 1] === "rerun") return true;
     const p = args.indexOf("pr");
     if (p !== -1) {
       let k = p + 1;

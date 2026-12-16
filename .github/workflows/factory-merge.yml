@@ -1,0 +1,68 @@
+name: factory-merge
+
+# The factory's merge stage (ADR-0047). The local runtime dispatches it after every judgement stage passed.
+# One job, which holds the founder's token from the factory-merge environment and installs nothing. It checks out only
+# three scripts from main, which import nothing but Node's built-ins, so no package code ever runs next to the token:
+# - tools/factory/merge-gate.mjs decides with this workflow's read-only token. It re-checks everything from GitHub's
+#   records; dispatching the workflow is not trusted.
+# - tools/factory/land.mjs, the only step given the founder's token, re-checks the environment and the head, then
+#   approves and squash-merges the reviewed SHA.
+# The factory-merge environment must admit the branch main alone: that GitHub setting, not this file, keeps a branch's
+# workflow from the token. pnpm factory run and land.mjs refuse when it does not.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: number
+      sha:
+        description: The reviewed head commit (full SHA)
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: factory-merge-${{ inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    name: Land the reviewed commit
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: factory-merge
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      issues: read
+
+    steps:
+      - name: Checkout only the merge scripts
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            tools/factory/merge-gate.mjs
+            tools/factory/land.mjs
+            tools/factory/runtime/codeowners.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Check the commit against the merge rule
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr }}
+          REVIEWED_SHA: ${{ inputs.sha }}
+        run: node tools/factory/merge-gate.mjs --pr "$PR_NUMBER" --sha "$REVIEWED_SHA"
+
+      - name: Approve and squash-merge the reviewed SHA
+        env:
+          FOUNDER_TOKEN: ${{ secrets.FOUNDER_MERGE_TOKEN }}
+          PR_NUMBER: ${{ inputs.pr }}
+          REVIEWED_SHA: ${{ inputs.sha }}
+        run: node tools/factory/land.mjs

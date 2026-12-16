@@ -3,8 +3,8 @@
 # Current status
 
 - **Stage:** 0 (see [STAGES.md](../STAGES.md)).
-- **Stage tasks by status:** planned 91, done 3, retired 12.
-- **In progress:** none.
+- **Stage tasks by status:** planned 90, in_review 1, done 3, retired 12.
+- **In progress:** T0-095 Software factory: local runtime (in_review).
 - **Next ready task:** T0-070 Make the server-stack spike decide, and fix the storefront and runtime rules.
 
 Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md). Compliance gates: [COMPLIANCE_REGISTER.md](../ethiopia/COMPLIANCE_REGISTER.md).

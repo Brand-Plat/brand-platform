@@ -1,6 +1,6 @@
 # Stage: implement
 
-Work in the task's worktree on its branch. Then write `implement.md` in the run record directory.
+Work in the task's worktree on its branch. Your final message is `implement.md`; the runtime saves it in the run record directory. You have no GitHub access: commit, and the runtime pushes.
 
 1. On a return, read the failure in the run record first. Fix that and nothing else.
 2. Write every test the plan's `proof` fields name. Run them and record the command and the failing output: a test that passes before the change proves nothing.

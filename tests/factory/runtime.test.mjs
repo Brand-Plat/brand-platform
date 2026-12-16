@@ -1,0 +1,553 @@
+// T0-095: the factory's local runtime and its GitHub merge stage (ADR-0046, ADR-0047). Each acceptance case runs
+// the real blueprint in factory/factory.yaml with stub harnesses and a stub GitHub; no network, no real agent.
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
+import { branchPolicyOk, landProblem } from '../../tools/factory/land.mjs';
+import { decide, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
+import { codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, shimTarget } from '../../tools/factory/run.mjs';
+import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
+import { compileBlueprint, runTask } from '../../tools/factory/runtime/engine.mjs';
+import { agentEnv, chooseHarness, harnessArgs, READ_TOOLS, readPlan, readVerdict, runProcess } from '../../tools/factory/runtime/harness.mjs';
+import { founderMergeGate, founderPlanGate, merge, mergeResult, publish, verifyGates, waitForChecks, withPython } from '../../tools/factory/runtime/stages.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const SHA = 'a'.repeat(40);
+const OTHER = 'b'.repeat(40);
+const { factory, workers } = loadFactory(ROOT);
+const blueprint = compileBlueprint(factory);
+const PASSING = ['plan', 'implement', 'verify', 'publish', 'audit-tests', 'review', 'e2e', 'merge', 'handoff', 'end'];
+
+/** Ports whose stages pass unless `script[stage]` lists outcomes to return first, in order. */
+function stubPorts(script = {}, gate = () => ({ opened: false })) {
+  const records = [];
+  const calls = [];
+  const next = (stage) => (script[stage]?.length ? script[stage].shift() : { outcome: 'pass' });
+  const deterministic = Object.fromEntries(['verify', 'publish', 'merge', 'handoff'].map((s) => [s, async () => (calls.push(s), next(s))]));
+  return {
+    records,
+    calls,
+    ports: {
+      agent: async (stage) => (calls.push(stage), next(stage)),
+      deterministic,
+      gate: async (stage, g, ctx) => gate(stage, g, ctx),
+      record: async (entry) => records.push(entry),
+    },
+  };
+}
+
+describe('the engine walks the blueprint by recorded outcomes', () => {
+  it('a passing run reaches end with a record for every stage', async () => {
+    const { ports, records } = stubPorts();
+    const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
+    assert.equal(result.status, 'end');
+    assert.deepEqual(records.map((r) => r.stage), PASSING);
+  });
+
+  it('a failing gate in verify returns the run to implement', async () => {
+    const { ports, calls } = stubPorts({ verify: [{ outcome: 'fail', reason: 'G-008 failed' }] });
+    const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
+    assert.equal(result.status, 'end');
+    assert.equal(result.returns, 1);
+    assert.deepEqual(calls.slice(0, 5), ['plan', 'implement', 'verify', 'implement', 'verify']);
+  });
+
+  it('every judgement and deterministic failure returns to implement', async () => {
+    for (const stage of ['verify', 'publish', 'audit-tests', 'review', 'e2e', 'merge']) {
+      const { ports, calls } = stubPorts({ [stage]: [{ outcome: 'fail' }] });
+      await runTask({ blueprint, task: { id: 'T0-000' }, ports });
+      assert.equal(calls[calls.indexOf(stage) + 1], 'implement', `${stage} fail goes to implement`);
+    }
+  });
+
+  it(`stops at the return after loopLimit (${blueprint.loopLimit})`, async () => {
+    const fails = Array.from({ length: 10 }, () => ({ outcome: 'fail' }));
+    const { ports, calls } = stubPorts({ review: fails });
+    const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
+    assert.equal(result.status, 'stopped');
+    assert.equal(result.returns, blueprint.loopLimit + 1);
+    assert.equal(calls.filter((c) => c === 'review').length, blueprint.loopLimit + 1);
+    assert.ok(!calls.includes('merge'));
+  });
+
+  it('a plan revision counts against loopLimit like a return to implement', async () => {
+    const revisions = Array.from({ length: blueprint.loopLimit }, () => ({ outcome: 'revise', reason: 'criteria is empty' }));
+    const { ports } = stubPorts({ plan: revisions, verify: [{ outcome: 'fail' }] });
+    const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
+    assert.equal(result.status, 'stopped');
+    assert.equal(result.returns, blueprint.loopLimit + 1);
+  });
+
+  it('an outcome the blueprint does not know stops the run', async () => {
+    const { ports } = stubPorts({ verify: [{ outcome: 'maybe' }] });
+    const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
+    assert.equal(result.status, 'stopped');
+    assert.match(result.reason, /'maybe'/);
+  });
+
+  it('founder_plan waits with the plan kept, and resuming does not plan again', async () => {
+    let answer = 'waiting';
+    const gate = (stage, g) => (g.name === 'founder_plan' ? { opened: true, answer } : { opened: false });
+    const first = stubPorts({}, gate);
+    const waiting = await runTask({ blueprint, task: { id: 'T0-000' }, ports: first.ports });
+    assert.equal(waiting.status, 'waiting');
+    assert.equal(waiting.resume.stage, 'plan');
+    assert.deepEqual(first.calls, ['plan']);
+    answer = 'approved';
+    const second = stubPorts({}, gate);
+    const done = await runTask({ blueprint, task: { id: 'T0-000' }, ports: second.ports, resume: waiting.resume });
+    assert.equal(done.status, 'end');
+    assert.equal(second.calls[0], 'implement', 'the plan is not run again');
+  });
+
+  it("founder_plan 'revise' sends the plan back and counts as a return", async () => {
+    let n = 0;
+    const gate = (stage, g) => (g.name === 'founder_plan' && n++ === 0 ? { opened: true, answer: 'revise', note: 'split AC-2' } : { opened: false });
+    const { ports, calls, records } = stubPorts({}, gate);
+    const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
+    assert.equal(result.returns, 1);
+    assert.deepEqual(calls.slice(0, 2), ['plan', 'plan']);
+    assert.match(records[0].reason, /split AC-2/);
+  });
+
+  it("founder_merge 'approved' runs the merge stage knowing the founder approved", async () => {
+    const gate = (stage, g) => (g.name === 'founder_merge' ? { opened: true, answer: 'approved' } : { opened: false });
+    const { ports } = stubPorts({}, gate);
+    let seen;
+    ports.deterministic.merge = async (ctx) => ((seen = ctx.founderApproved), { outcome: 'pass' });
+    assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports })).status, 'end');
+    assert.equal(seen, true);
+  });
+
+  it('founder_merge decides before the merge stage runs, so a waiting merge never starts', async () => {
+    const gate = (stage, g) => (g.name === 'founder_merge' ? { opened: true, answer: 'waiting' } : { opened: false });
+    const { ports, calls } = stubPorts({}, gate);
+    const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
+    assert.equal(result.status, 'waiting');
+    assert.equal(result.stage, 'merge');
+    assert.ok(!calls.includes('merge'));
+  });
+});
+
+describe('which changed files need the founder', () => {
+  const codeowners = '/tools/ @f\n/docs/product/tasks.yaml @f\n/docs/product/TASKS.md @f\n/docs/process/ @f\n*.sql @f\n';
+  // the layout of docs/product/tasks.yaml
+  const tasks = (status, title = 'x') => `tasks:\n- id: T0-001\n  title: ${title}\n  status: ${status}\n- id: T0-002\n  title: y\n  status: planned\n`;
+
+  it('a CODEOWNERS path opens founder_merge', () => {
+    assert.deepEqual(founderFiles({ changed: ['tools/x.mjs', 'apps/web/a.ts'], codeowners, taskId: 'T0-001' }), ['tools/x.mjs']);
+  });
+
+  it("a backlog change to the task's own status alone does not, with its generated files", () => {
+    const changed = ['docs/product/tasks.yaml', 'docs/product/TASKS.md', 'docs/process/current-status.md'];
+    assert.deepEqual(founderFiles({ changed, codeowners, taskId: 'T0-001', tasksBase: tasks('planned'), tasksHead: tasks('done') }), []);
+  });
+
+  it('any other backlog change does', () => {
+    const changed = ['docs/product/tasks.yaml', 'docs/product/TASKS.md'];
+    assert.deepEqual(founderFiles({ changed, codeowners, taskId: 'T0-001', tasksBase: tasks('planned'), tasksHead: tasks('done', 'renamed') }), changed);
+    assert.equal(onlyStatusChanged(tasks('planned'), tasks('planned').replace('id: T0-002\n  title: y\n  status: planned', 'id: T0-002\n  title: y\n  status: done'), 'T0-001'), false, "another task's status");
+    assert.equal(onlyStatusChanged(tasks('planned'), tasks('done').replace('- id: T0-002', '- id: T0-002\n  owner: x'), 'T0-001'), false, 'an added line');
+    assert.equal(onlyStatusChanged(tasks('planned'), tasks('planned').replace('  title: x', '    status: done'), 'T0-001'), false, 'a deeper line that only looks like a status');
+  });
+
+  it('the line comparison agrees with the real backlog', () => {
+    const real = readFileSync(path.join(ROOT, 'docs/product/tasks.yaml'), 'utf8');
+    const id = 'T0-095';
+    const at = real.indexOf(`- id: ${id}\n`);
+    const line = real.indexOf('\n  status: ', at) + 1;
+    const end = real.indexOf('\n', line);
+    assert.ok(at >= 0 && line > at && real.slice(at, line).split('\n- id: ').length === 1, 'the status line belongs to the task');
+    const changed = `${real.slice(0, line)}  status: done${real.slice(end)}`;
+    assert.equal(onlyStatusChanged(real, changed, id), true);
+    assert.equal(onlyStatusChanged(real, changed, 'T0-001'), false);
+  });
+
+  it('matches patterns the way GitHub does', () => {
+    assert.ok(patternRegex('*.sql').test('packages/db/m/001.sql'));
+    assert.ok(patternRegex('/tools/').test('tools/a/b.mjs'));
+    assert.ok(!patternRegex('/tools/').test('apps/tools/a.mjs'));
+    assert.ok(patternRegex('**/AGENTS.md').test('AGENTS.md'));
+    assert.ok(patternRegex('docs/*.md').test('docs/a.md') && !patternRegex('docs/*.md').test('docs/x/a.md'));
+  });
+});
+
+describe('the merge gate in GitHub lands only the reviewed commit', () => {
+  const comment = (author, sha = SHA) => ({ user: { login: author }, body: `Factory verdicts\n\naudit-tests: VERDICT: PASS ${sha}\nreview: VERDICT: APPROVE ${sha}\ne2e: VERDICT: NO-APP ${sha}` });
+  const good = () => ({
+    sha: SHA,
+    taskId: 'T0-001',
+    pr: { state: 'open', draft: false, base: { ref: 'main' }, head: { sha: SHA }, user: { login: 'agent' }, changed_files: 1, mergeable_state: 'blocked' },
+    behindBy: 0,
+    files: { count: 1, names: ['apps/web/a.ts'] },
+    codeowners: '/tools/ @f\n',
+    checkRuns: [{ name: 'gates', status: 'completed', conclusion: 'success' }, { name: 'post', status: 'completed', conclusion: 'skipped' }],
+    comments: [comment('agent')],
+  });
+
+  it('lands a reviewed, green commit that needs no founder', () => assert.deepEqual(decide(good()), { ok: true, reasons: [] }));
+
+  it('refuses a head that differs from the reviewed SHA', () => {
+    const input = { ...good(), pr: { ...good().pr, head: { sha: OTHER } } };
+    assert.match(decide(input).reasons.join(), /not the reviewed/);
+  });
+
+  it('refuses a failing, pending or missing check', () => {
+    for (const run of [{ name: 'lint', status: 'completed', conclusion: 'failure' }, { name: 'lint', status: 'in_progress', conclusion: null }]) {
+      assert.equal(decide({ ...good(), checkRuns: [...good().checkRuns, run] }).ok, false);
+    }
+    assert.match(decide({ ...good(), checkRuns: [] }).reasons.join(), /'gates' has not succeeded/);
+  });
+
+  it('refuses verdicts for another commit, or posted by anyone but the pull request author', () => {
+    assert.equal(decide({ ...good(), comments: [comment('agent', OTHER)] }).ok, false);
+    assert.equal(decide({ ...good(), comments: [comment('someone')] }).ok, false);
+    const noReview = { user: { login: 'agent' }, body: `audit-tests: VERDICT: PASS ${SHA}\ne2e: VERDICT: PASS ${SHA}` };
+    assert.match(decide({ ...good(), comments: [noReview] }).reasons.join(), /no review verdict/);
+  });
+
+  it('refuses a change that needs the founder, and says the founder decides', () => {
+    const result = decide({ ...good(), files: { count: 1, names: ['tools/x.mjs'] } });
+    assert.match(result.reasons.join(), /founder approves/);
+    assert.equal(result.kind, 'founder');
+  });
+
+  it('fails closed when CODEOWNERS on main cannot be read or owns nothing', () => {
+    for (const codeowners of [undefined, '', '# no owners\n']) {
+      const result = decide({ ...good(), codeowners, files: { count: 1, names: ['.github/workflows/ci.yml'] } });
+      assert.deepEqual([result.ok, result.kind], [false, 'setup']);
+    }
+  });
+
+  it('refuses when GitHub listed fewer files than the pull request changes', () => {
+    assert.equal(decide({ ...good(), pr: { ...good().pr, changed_files: 2 } }).kind, 'setup');
+    assert.equal(decide({ ...good(), files: { count: 3000, names: ['a'] }, pr: { ...good().pr, changed_files: 3000 } }).ok, false);
+  });
+
+  it('judges each check by its newest run, so a cancelled run\'s failed gates does not block a later success', () => {
+    const runs = [
+      { id: 1, name: 'gates', status: 'completed', conclusion: 'failure' },
+      { id: 2, name: 'gates', status: 'completed', conclusion: 'success' },
+    ];
+    assert.equal(decide({ ...good(), checkRuns: runs }).ok, true);
+    assert.equal(decide({ ...good(), checkRuns: [...runs, { id: 3, name: 'gates', status: 'completed', conclusion: 'failure' }] }).ok, false, 'a newer failure still refuses');
+  });
+
+  it("requires 'gates' to have succeeded, not been skipped", () => {
+    for (const conclusion of ['skipped', 'neutral']) {
+      assert.equal(decide({ ...good(), checkRuns: [{ name: 'gates', status: 'completed', conclusion }] }).ok, false);
+    }
+  });
+
+  it('a branch behind main is the runtime\'s to update, not the implementer\'s', () => {
+    assert.equal(decide({ ...good(), behindBy: 2 }).kind, 'behind');
+    assert.equal(decide({ ...good(), behindBy: undefined }).kind, 'setup', 'no comparison: refuse');
+    assert.equal(decide({ ...good(), pr: { ...good().pr, head: { sha: OTHER } } }).kind, 'commit');
+  });
+
+  it('refuses a closed, draft or non-main pull request, a short SHA and a body with no task', () => {
+    assert.equal(decide({ ...good(), pr: { ...good().pr, state: 'closed' } }).ok, false);
+    assert.equal(decide({ ...good(), pr: { ...good().pr, draft: true } }).ok, false);
+    assert.equal(decide({ ...good(), pr: { ...good().pr, base: { ref: 'dev' } } }).ok, false);
+    assert.equal(decide({ ...good(), sha: 'abc' }).ok, false);
+    assert.equal(decide({ ...good(), taskId: undefined }).ok, false);
+    assert.equal(taskOf('x\n\nTask: T0-095\n'), 'T0-095');
+  });
+
+  it('lands only while the environment admits main alone and the head is still the reviewed SHA', () => {
+    const env = { deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } };
+    const main = [{ name: 'main', type: 'branch' }];
+    assert.ok(branchPolicyOk(env, main));
+    assert.ok(!branchPolicyOk(null, main), 'no environment');
+    assert.ok(!branchPolicyOk({ deployment_branch_policy: null }, []), 'every branch admitted');
+    assert.ok(!branchPolicyOk({ deployment_branch_policy: { protected_branches: true, custom_branch_policies: false } }, []), 'protected branches');
+    assert.ok(!branchPolicyOk(env, [...main, { name: 'feat/*', type: 'branch' }]), 'another branch');
+    assert.ok(!branchPolicyOk(env, [{ name: 'main', type: 'tag' }]), 'a tag');
+    const pr = { state: 'open', head: { sha: SHA } };
+    assert.equal(landProblem({ sha: SHA, pr, environment: env, policies: main }), null);
+    assert.match(landProblem({ sha: SHA, pr: { ...pr, head: { sha: OTHER } }, environment: env, policies: main }), /not the reviewed/);
+    assert.match(landProblem({ sha: SHA, pr, environment: null, policies: [] }), /main alone/);
+    assert.match(landProblem({ sha: SHA, pr: { ...pr, state: 'closed' }, environment: env, policies: main }), /^the pull request is closed/);
+  });
+
+  it('the workflow keeps the token in one job that runs only from main and runs no package code', () => {
+    const wf = parse(readFileSync(path.join(ROOT, '.github/workflows/factory-merge.yml'), 'utf8'));
+    assert.deepEqual(Object.keys(wf.on), ['workflow_dispatch']);
+    assert.deepEqual(wf.permissions, {});
+    assert.deepEqual(Object.keys(wf.jobs), ['merge']);
+    const job = wf.jobs.merge;
+    assert.equal(job.environment, 'factory-merge');
+    assert.match(job.if, /^github\.ref == 'refs\/heads\/main'$/);
+    assert.ok(Object.values(job.permissions).every((p) => p === 'read'), 'the workflow token only reads');
+    assert.doesNotMatch(JSON.stringify(job.steps), /install|setup-node|action-setup|cache/, 'no package code runs next to the token');
+    const checkout = job.steps[0];
+    assert.equal(checkout.with.ref, 'main');
+    assert.equal(checkout.with['persist-credentials'], false);
+    const scripts = checkout.with['sparse-checkout'].trim().split('\n');
+    assert.deepEqual(scripts, ['tools/factory/merge-gate.mjs', 'tools/factory/land.mjs', 'tools/factory/runtime/codeowners.mjs']);
+    const withSecret = job.steps.filter((step) => JSON.stringify(step).includes('secrets.'));
+    assert.deepEqual(withSecret.map((step) => step.run), ['node tools/factory/land.mjs'], 'only the landing step gets the token');
+    assert.equal(job.steps.at(-1), withSecret[0], 'it runs last, after the decision step');
+    for (const step of job.steps) assert.doesNotMatch(step.run ?? '', /\$\{\{/, 'inputs reach scripts only through env');
+    // every module those scripts load is a Node built-in or another of the checked-out scripts
+    for (const file of scripts) {
+      const text = readFileSync(path.join(ROOT, file), 'utf8');
+      for (const [, spec] of text.matchAll(/^import [^;]* from '([^']+)';$/gm)) {
+        const local = spec.startsWith('.') && scripts.includes(path.posix.join(path.posix.dirname(file), spec));
+        assert.ok(spec.startsWith('node:') || local, `${file} imports ${spec}`);
+      }
+    }
+  });
+
+  it('accepts only a whole verdict line', () => {
+    assert.ok(!verdictLines(SHA).review.test(`review: VERDICT: APPROVE ${SHA}x`));
+  });
+});
+
+describe('the local merge stage', () => {
+  const sys = (head, prView, log = '') => ({
+    calls: [],
+    async run(cmd, args) {
+      this.calls.push([cmd, ...args].join(' '));
+      if (cmd === 'git' && args[0] === 'rev-parse') return { code: 0, stdout: `${head}\n`, stderr: '' };
+      if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'view') return { code: 0, stdout: JSON.stringify(prView), stderr: '' };
+      if (cmd === 'gh' && args[0] === 'run' && args[1] === 'view') return { code: 0, stdout: log, stderr: '' };
+      // after update-branch, GitHub reports the new head and the worktree moves to it
+      if (cmd === 'gh' && args[0] === 'api' && args.includes('.head.sha')) return { code: 0, stdout: `${OTHER}\n`, stderr: '' };
+      if (cmd === 'git' && args[0] === 'merge') head = args[2];
+      if (cmd === 'gh' && args[0] === 'run' && args[1] === 'list') return { code: 0, stdout: JSON.stringify([{ databaseId: 1, createdAt: '9999', status: 'completed', conclusion: 'success', url: 'u' }]), stderr: '' };
+      return { code: 0, stdout: '', stderr: '' };
+    },
+    sleep: async () => {},
+  });
+
+  it('refuses a head that differs from the reviewed SHA without dispatching anything', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-merge-'));
+    const s = sys(OTHER, {});
+    const result = await merge(s, { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, verdicts: {}, runId: 'r' });
+    rmSync(dir, { recursive: true, force: true });
+    assert.equal(result.outcome, 'fail');
+    assert.ok(!s.calls.some((c) => c.includes('workflow run')));
+  });
+
+  it('dispatches factory-merge for the reviewed SHA and passes only once GitHub shows the merge', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-merge-'));
+    const merged = sys(SHA, { state: 'MERGED', mergeCommit: { oid: OTHER } });
+    const pass = await merge(merged, { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, verdicts: { 'audit-tests': 'PASS', review: 'APPROVE', e2e: 'NO-APP' }, runId: 'r' });
+    assert.equal(pass.outcome, 'pass');
+    assert.ok(merged.calls.some((c) => c.includes(`workflow run factory-merge.yml --repo o/r --ref main -f pr=3 -f sha=${SHA}`)));
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('a refusal goes back to implement only when the commit is the problem', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-merge-'));
+    const input = { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, branch: 'feat/t0-001-x', verdicts: {}, runId: 'r' };
+    const open = { state: 'OPEN' };
+    const commit = await merge(sys(SHA, open, 'x\nFACTORY-MERGE-RESULT: commit check lint concluded failure\n'), input);
+    assert.deepEqual([commit.outcome, commit.kind], ['fail', undefined]);
+    for (const kind of ['setup', 'founder', 'blocked']) {
+      assert.equal((await merge(sys(SHA, open, `FACTORY-MERGE-RESULT: ${kind} why\n`), input)).outcome, 'waiting', kind);
+    }
+    assert.equal((await merge(sys(SHA, open, ''), input)).outcome, 'waiting', 'no result line: the workflow did not run its checks');
+    const behind = sys(SHA, open, 'FACTORY-MERGE-RESULT: behind the branch is behind main\n');
+    const updated = await merge(behind, input);
+    rmSync(dir, { recursive: true, force: true });
+    assert.deepEqual([updated.outcome, updated.kind], ['fail', 'behind']);
+    assert.ok(behind.calls.some((c) => c.includes(`pulls/3/update-branch -f expected_head_sha=${SHA}`)));
+    assert.ok(behind.calls.some((c) => c.endsWith('fetch origin feat/t0-001-x')));
+    assert.ok(behind.calls.some((c) => c === `git merge --ff-only ${OTHER}`), 'the worktree moves to exactly the new head');
+    assert.match(updated.reason, new RegExp(OTHER));
+    assert.deepEqual(mergeResult('FACTORY-MERGE-RESULT: ok a\nFACTORY-MERGE-RESULT: setup b c'), { kind: 'setup', detail: 'b c' });
+  });
+
+  it("publish waits until CI is idle on the commit and reads each check's newest run", async () => {
+    const lint = '{"id":1,"name":"lint","status":"completed","conclusion":"success"}\n';
+    // a run cancelled by a later one still runs gates (if: always()), which fails
+    const stale = '{"id":2,"name":"gates","status":"completed","conclusion":"failure"}\n';
+    const states = [
+      [lint, 0],
+      [lint + stale, 1],
+      [`${lint}${stale}{"id":4,"name":"lint","status":"completed","conclusion":"success"}\n`, 1],
+      [`${lint}${stale}{"id":4,"name":"lint","status":"completed","conclusion":"success"}\n{"id":5,"name":"gates","status":"completed","conclusion":"success"}\n`, 0],
+    ];
+    let polls = 0;
+    const s = {
+      async run(cmd, args) {
+        // each poll reads the checks, then the active runs, of the same moment
+        if (args[0] === 'run') return { code: 0, stdout: `${states[Math.min(polls - 1, 3)][1]}\n`, stderr: '' };
+        polls += 1;
+        return { code: 0, stdout: states[Math.min(polls - 1, 3)][0], stderr: '' };
+      },
+      sleep: async () => {},
+    };
+    const runs = await waitForChecks(s, { repo: 'o/r', sha: SHA, pollMs: 0 });
+    assert.equal(polls, 4, 'the stale failed gates alone, with a run still active, is not the answer');
+    assert.deepEqual(runs.map((r) => [r.name, r.id, r.conclusion]), [['lint', 4, 'success'], ['gates', 5, 'success']]);
+  });
+
+  it('publish edits an open pull request before it pushes, so no cancelled run lands on the new commit', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-publish-'));
+    const calls = [];
+    const s = {
+      async run(cmd, args) {
+        calls.push(`${cmd} ${args.join(' ')}`);
+        if (cmd === 'git' && args[0] === 'rev-parse') return { code: 0, stdout: `${SHA}\n`, stderr: '' };
+        if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'list') return { code: 0, stdout: '7\n', stderr: '' };
+        if (cmd === 'gh' && args[0] === 'api') return { code: 0, stdout: '{"id":1,"name":"gates","status":"completed","conclusion":"success"}\n', stderr: '' };
+        return { code: 0, stdout: '', stderr: '' };
+      },
+      sleep: async () => {},
+    };
+    const result = await publish(s, { cwd: dir, recordDir: dir, branch: 'feat/t0-001-x', title: 't', body: 'b', ghEnv: {}, repo: 'o/r' });
+    rmSync(dir, { recursive: true, force: true });
+    assert.deepEqual([result.outcome, result.pr], ['pass', 7]);
+    const edit = calls.findIndex((c) => c.startsWith('gh pr edit 7'));
+    const push = calls.findIndex((c) => c.includes(' push '));
+    assert.ok(edit >= 0 && push > edit, calls.join('\n'));
+  });
+
+  it('founder_merge waits, then follows a founder merge or a change request on the head', async () => {
+    const make = (view) => ({
+      async run(cmd, args) {
+        if (cmd === 'git' && args[0] === 'diff') return { code: 0, stdout: 'tools/x.mjs\n', stderr: '' };
+        if (cmd === 'git' && args[0] === 'show') return { code: 0, stdout: '/tools/ @f\n', stderr: '' };
+        return { code: 0, stdout: JSON.stringify(view), stderr: '' };
+      },
+    });
+    const input = { cwd: '.', repo: 'o/r', ghEnv: {}, taskId: 'T0-001', pr: 3, founders: ['f'] };
+    assert.equal((await founderMergeGate(make({ headRefOid: SHA, reviews: [] }), input)).answer, 'waiting');
+    assert.equal((await founderMergeGate(make({ mergeCommit: { oid: OTHER } }), input)).answer, 'approved');
+    const asked = { headRefOid: SHA, reviews: [{ author: { login: 'f' }, state: 'CHANGES_REQUESTED', commit: { oid: SHA }, body: 'rename it' }] };
+    assert.deepEqual((await founderMergeGate(make(asked), input)).note, 'rename it');
+    const stale = { headRefOid: SHA, reviews: [{ author: { login: 'f' }, state: 'CHANGES_REQUESTED', commit: { oid: OTHER } }] };
+    assert.equal((await founderMergeGate(make(stale), input)).answer, 'waiting', 'a change request on an older commit does not count');
+  });
+
+  it("founder_plan accepts only the founder's answer for this exact plan", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-plan-'));
+    const answerFile = path.join(dir, 'founder-plan.json');
+    const plan = { openQuestions: ['which rounding?'] };
+    assert.equal(founderPlanGate({ plan, planHash: 'h1', needFounder: [], answerFile }).answer, 'waiting');
+    writeFileSync(answerFile, JSON.stringify({ answer: 'approved', planHash: 'h0' }));
+    assert.equal(founderPlanGate({ plan, planHash: 'h1', needFounder: [], answerFile }).answer, 'waiting', 'an answer to an older plan');
+    writeFileSync(answerFile, JSON.stringify({ answer: 'approved', planHash: 'h1' }));
+    assert.equal(founderPlanGate({ plan, planHash: 'h1', needFounder: [], answerFile }).answer, 'approved');
+    assert.equal(founderPlanGate({ plan: { openQuestions: [] }, planHash: 'h1', needFounder: [], answerFile }).opened, false);
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('agents run without any GitHub credential', () => {
+  // On Windows gh reads the Credential Manager directly, whatever its configuration says, so a program an agent starts
+  // can get the token of any account gh is logged in as here. That is why the run refuses to start while a code owner
+  // is logged in (next test): the founder's credential is kept off the machine, not hidden on it (ADR-0047).
+  it('a program an agent starts finds no token in its environment or in git, and on Linux none in gh', async () => {
+    const scratch = mkdtempSync(path.join(os.tmpdir(), 'factory-agent-'));
+    const base = { ...process.env, GH_TOKEN: 'secret-gh', GITHUB_TOKEN: 'secret-github', FOUNDER_MERGE_TOKEN: 'secret-founder', MY_PASSWORD: 'secret-pw' };
+    const env = agentEnv(base, scratch, { name: 'agent', email: '1+agent@users.noreply.github.com' });
+    // the "agent" tries every way a program has to find a token
+    const probe = `
+      const { spawnSync } = require('node:child_process');
+      const env = Object.entries(process.env).filter(([, v]) => /secret/.test(v)).map(([k]) => k);
+      const gh = spawnSync('gh', ['auth', 'token'], { encoding: 'utf8' });
+      const git = spawnSync('git', ['credential', 'fill'], { input: 'protocol=https\\nhost=github.com\\n\\n', encoding: 'utf8' });
+      // only whether something was found is printed, never a token
+      console.log(JSON.stringify({ env, gh: [gh.status, /\\S/.test(gh.stdout ?? '') ? 'token' : ''], git: [git.status, /password=/.test(git.stdout ?? '') ? 'password=' : ''] }));`;
+    const out = await runProcess({ command: [process.execPath, '-e', probe], args: [], cwd: scratch, env, input: '', timeoutMs: 30000 });
+    rmSync(scratch, { recursive: true, force: true });
+    const found = JSON.parse(out.stdout);
+    assert.deepEqual(found.env, []);
+    assert.doesNotMatch(found.git[1] ?? '', /password=/, 'git returns no stored password');
+    if (process.platform !== 'win32') assert.doesNotMatch(found.gh[1] ?? '', /\S/, 'gh prints no token');
+  });
+
+  it('the run refuses to start while a code owner is logged in to gh on this machine', () => {
+    const status = (logins) => JSON.stringify({ hosts: { 'github.com': logins.map((login) => ({ login })) } });
+    const founders = codeOwners('/tools/ @founder\n* @founder @other # note\n');
+    assert.deepEqual(founders, ['founder', 'other']);
+    assert.match(credentialProblems(status(['agent', 'founder']), founders, 'agent').join(), /logged in here as founder/);
+    assert.match(credentialProblems(status([]), founders, 'agent').join(), /not logged in as the agent/);
+    assert.deepEqual(credentialProblems(status(['agent']), founders, 'agent'), []);
+  });
+
+  it('editing agents commit as the agent account, signed; read-only agents get no git identity', () => {
+    const scratch = mkdtempSync(path.join(os.tmpdir(), 'factory-agent-'));
+    const edit = agentEnv({}, path.join(scratch, 'edit'), { name: 'agent', email: '1+agent@users.noreply.github.com', signingKey: '~/.ssh/k.pub' });
+    const config = readFileSync(edit.GIT_CONFIG_GLOBAL, 'utf8');
+    for (const line of ['name = agent', 'email = 1+agent@users.noreply.github.com', 'signingkey = ~/.ssh/k.pub', 'format = ssh', 'gpgsign = true', 'helper =']) assert.ok(config.includes(line), line);
+    assert.equal(edit.GIT_CONFIG_NOSYSTEM, '1');
+    const read = readFileSync(agentEnv({}, path.join(scratch, 'read')).GIT_CONFIG_GLOBAL, 'utf8');
+    rmSync(scratch, { recursive: true, force: true });
+    assert.doesNotMatch(read, /\[user\]|signingkey/);
+  });
+
+  it("the run refuses while git's credential helper holds a code owner's login", () => {
+    assert.match(gitCredentialProblems('protocol=https\nhost=github.com\nusername=founder\npassword=x\n', ['founder']).join(), /founder/);
+    assert.deepEqual(gitCredentialProblems('protocol=https\nhost=github.com\nusername=agent\npassword=x\n', ['founder']), []);
+    assert.deepEqual(gitCredentialProblems('', ['founder']), []);
+    assert.equal(gitCredentialProblems('username=agent\n', ['founder'], 'agent\nfounder\n').length, 1, 'a second stored login is found');
+  });
+
+  it('the run refuses unless the factory-merge environment admits main alone', () => {
+    const env = { deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } };
+    assert.deepEqual(environmentProblems(env, [{ name: 'main', type: 'branch' }]), []);
+    assert.equal(environmentProblems(null, []).length, 1);
+    assert.equal(environmentProblems({ deployment_branch_policy: null }, []).length, 1);
+    assert.equal(environmentProblems(env, [{ name: 'main' }, { name: 'dev' }]).length, 1);
+  });
+});
+
+describe('stage results', () => {
+  it('a verdict counts only as the last line, for the head commit', () => {
+    assert.deepEqual(readVerdict(`ok\nVERDICT: APPROVE ${SHA}\n`, SHA), { outcome: 'pass', verdict: 'APPROVE' });
+    assert.equal(readVerdict(`VERDICT: CHANGES REQUESTED ${SHA}`, SHA).outcome, 'fail');
+    assert.equal(readVerdict(`VERDICT: APPROVE ${OTHER}`, SHA).outcome, 'fail');
+    assert.equal(readVerdict(`VERDICT: APPROVE ${SHA}\nthanks`, SHA).outcome, 'fail');
+    assert.equal(readVerdict(`VERDICT: NO-APP ${SHA}`, SHA).outcome, 'pass');
+  });
+
+  it('a plan passes only with every field the plan stage requires', () => {
+    const plan = (extra = '') => `---\ntask: T0-001\ncommit: ${SHA}\ntitle: 'docs(repo): x'\ncriteria:\n  - id: AC-1\n    text: t\n    source: s\n    proof: p\n    failsWhen: f\nfiles: [a.md]\n${extra}---\nprose\n`;
+    assert.ok(readPlan(plan(), 'T0-001').plan);
+    assert.deepEqual(readPlan(plan(), 'T0-001').plan.openQuestions, []);
+    assert.match(readPlan(plan(), 'T0-002').problems.join(), /not T0-002/);
+    assert.match(readPlan(plan().replace('    failsWhen: f\n', ''), 'T0-001').problems.join(), /no failsWhen/);
+    assert.match(readPlan('no front matter', 'T0-001').problems.join(), /no YAML/);
+  });
+
+  it('a sensitive review runs on a provider other than the builder', () => {
+    const harnesses = factory['x-local'].harnesses;
+    const input = { worker: workers.reviewer, builderProvider: 'anthropic', harnesses };
+    assert.equal(chooseHarness({ ...input, stage: 'review', sensitive: ['payments'] }), 'codex');
+    assert.equal(chooseHarness({ ...input, stage: 'review', sensitive: [] }), 'claude-code');
+    assert.equal(chooseHarness({ ...input, stage: 'audit-tests', sensitive: ['payments'] }), 'claude-code');
+    assert.throws(() => chooseHarness({ ...input, stage: 'review', sensitive: ['ledger'], harnesses: { 'claude-code': harnesses['claude-code'] } }), /provider other than/);
+  });
+
+  it('read-only stages cannot edit, and a harness without a headless mode is refused', () => {
+    const ro = harnessArgs('claude-code', { readOnly: true });
+    assert.equal(ro[ro.indexOf('--permission-mode') + 1], 'dontAsk');
+    assert.equal(ro[ro.indexOf('--allowedTools') + 1], READ_TOOLS.join(','));
+    // nothing that runs code or writes a file: no interpreter, package manager, or git command taking --output
+    for (const tool of READ_TOOLS) assert.doesNotMatch(tool, /Edit|Write|node|python|pnpm|npm|npx|git (diff|log|show|commit|add)/, tool);
+    assert.deepEqual(harnessArgs('codex', { cwd: '.', readOnly: true, lastMessage: 'm' }).slice(0, 3), ['exec', '--sandbox', 'read-only']);
+    assert.throws(() => harnessArgs('antigravity', {}), /no headless mode/);
+  });
+
+  it('verify runs exactly the local gates of the three CI jobs, with the tools Python', () => {
+    const ids = verifyGates('gates:\n  - {id: G-1, when: [pr], status: exists, ci_job: docs-gate, command: a}\n  - {id: G-2, when: [pr], status: planned, ci_job: docs-gate, command: b}\n  - {id: G-3, when: [pr], status: exists, ci_job: pr-checks, command: c}\n  - {id: G-4, when: [hook], status: exists, ci_job: tools-gate, command: d}\n').map((g) => g.id);
+    assert.deepEqual(ids, ['G-1']);
+    assert.equal(withPython('python3 -I tools/x.py', 'C:/v/python.exe'), '"C:/v/python.exe" -I tools/x.py');
+    assert.equal(withPython('node x.mjs', 'p'), 'node x.mjs');
+  });
+
+  it("finds the real executable behind npm's Windows shims", () => {
+    assert.deepEqual(shimTarget('"%dp0%\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe"   %*', 'C:/npm'), [path.join('C:/npm', 'node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe')]);
+    assert.equal(shimTarget('"%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*', 'C:/npm')[0], process.execPath);
+    assert.equal(shimTarget('echo nothing', 'C:/npm'), null);
+  });
+});

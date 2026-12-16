@@ -100,6 +100,9 @@ jobs:
         run: |
           pnpm factory:validate
           node --test tests/factory/validate.test.mjs
+      - name: The factory runtime and its GitHub merge stage pass their acceptance cases (G-070)
+        run: node --test tests/factory/runtime.test.mjs
+
       - name: Every factory validator rule has a test that fails without it (G-068)
         run: pnpm factory:mutate
 

@@ -1,6 +1,6 @@
 # Stage: review
 
-Read the task, the plan, the diff, `verify.json` and `audit-tests.md` for the head commit, then the documents the task cites. Write `review.md` in the run record directory.
+Read the task, the plan, the diff, `verify.json` and `audit-tests.md` for the head commit, then the documents the task cites. Your final message is `review.md`; the runtime saves it in the run record directory.
 
 1. Check the diff against the acceptance criteria, the module's SPEC.md and TESTS.md, the ADRs it touches and `docs/testing/DEFINITION_OF_DONE.md`.
 2. Try to break it: inputs at and past each boundary, failure and retry paths, concurrent requests, money rounding, Addis Ababa time, and hostile input.

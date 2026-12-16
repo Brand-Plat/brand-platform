@@ -70,7 +70,19 @@
       "additionalProperties": false,
       "properties": {
         "worktreeRoot": { "type": "string", "pattern": "^\\.\\./[A-Za-z0-9_-][A-Za-z0-9_.-]*$", "description": "A sibling directory of the repository, ../name, that holds the task worktrees." },
-        "python": { "$ref": "#/$defs/path" }
+        "python": { "$ref": "#/$defs/path" },
+        "gitIdentity": {
+          "description": "The agent account the runtime pushes as and agents commit as (ADR-0047). It owns no code.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["login", "name", "email", "signingKey"],
+          "properties": {
+            "login": { "type": "string", "pattern": "^[A-Za-z0-9-]+$" },
+            "name": { "type": "string", "minLength": 1 },
+            "email": { "type": "string", "pattern": "^[0-9]+\\+[A-Za-z0-9-]+@users\\.noreply\\.github\\.com$", "description": "A GitHub no-reply address." },
+            "signingKey": { "type": "string", "pattern": "^~/\\.ssh/[A-Za-z0-9_.-]+\\.pub$", "description": "The public half of the agent's SSH signing key, under the home directory." }
+          }
+        }
       }
     }
   }
