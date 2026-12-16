@@ -92,6 +92,9 @@ Every business-tunable setting, with default, owner and status (the status words
 | ARCHIVE_RESTORE_TTL_DAYS | int | 14 | E | Engineering | PROPOSED |  |
 | SITE_REPLICATION_LAG_ALERT_SECONDS | int | 60 | E | Engineering | PROPOSED |  |
 | PUBLIC_TIER_MAX_STALE_SECONDS | int | 900 | E | Engineering | PROPOSED | tier needs counsel sign-off |
+| DB_STATEMENT_TIMEOUT_MS | int | 5000 | 0 | Engineering | PROPOSED | Runtime `statement_timeout` for request and job transactions, set with `SET LOCAL`; migrations use MIGRATIONS.md's own values |
+| DB_LOCK_TIMEOUT_MS | int | 2000 | 0 | Engineering | PROPOSED | Runtime `lock_timeout`; a checkout lock wait past it fails with STOCK_LOCK_TIMEOUT and is retried whole |
+| DB_IDLE_IN_TX_TIMEOUT_MS | int | 15000 | 0 | Engineering | PROPOSED | `idle_in_transaction_session_timeout`, so a stuck transaction cannot hold stock locks |
 
 ## Feature flags (stored in core.feature_flags; each has a stage tag)
 | Flag | Default | Stage | Purpose |

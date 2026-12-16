@@ -431,6 +431,43 @@
       ]
     },
     {
+      "id": "sp-1",
+      "prompt": "The SMS adapter calls the provider with fetch and no options. Is that fine?",
+      "expect": [
+        "stability-patterns",
+        "context-integration",
+        "idempotent-effects"
+      ]
+    },
+    {
+      "id": "sp-2",
+      "prompt": "core.idempotency_keys keeps growing. Write the job that purges old rows.",
+      "expect": [
+        "stability-patterns"
+      ]
+    },
+    {
+      "id": "sp-3",
+      "prompt": "Generate the invoice PDF inside the POST /orders/{id}/invoice handler.",
+      "expect": [
+        "stability-patterns"
+      ]
+    },
+    {
+      "id": "pr-1",
+      "prompt": "Add a /health endpoint to apps/server.",
+      "expect": [
+        "production-readiness"
+      ]
+    },
+    {
+      "id": "pr-2",
+      "prompt": "Plan the load test for the Stage A exit gate.",
+      "expect": [
+        "production-readiness"
+      ]
+    },
+    {
       "id": "rp-3",
       "prompt": "A customer edits their address and the next page still shows the old one. Where is the stale read coming from?",
       "expect": [

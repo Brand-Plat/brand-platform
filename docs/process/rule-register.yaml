@@ -662,3 +662,101 @@ rules:
     enforcement: {kind: review, checklist: "Is the extraction backed by a recorded measurement, and does it keep the module's aggregates, schema and sagas together?"}
     stage: "D"
     skills: [context-integration]
+  # ---- Stability and production readiness (Nygard, Release It!, 2nd edition). Service levels, degradation modes,
+  # drills and the delivery pipeline are owned by docs/architecture; these rules are the code that makes them hold.
+  - id: R-OPS-001
+    rule: "Every call across a process boundary (provider, Redis, internal HTTP, object store) and every database statement has an explicit timeout from the documented policy; no library default is relied on."
+    source: "Nygard ch. 4 and 5; docs/architecture/CONSISTENCY_AND_SAGAS.md §8"
+    enforcement: {kind: review, checklist: "Does every new outbound call, connection and database statement set a timeout from the documented policy?"}
+    stage: "0"
+    skills: [stability-patterns]
+  - id: R-OPS-002
+    rule: "Each provider is called through a circuit breaker; when it is open, the caller fails fast into the degradation mode RELIABILITY_AND_DR.md names, never queueing unlimited requests behind a slow dependency."
+    source: "Nygard ch. 5; docs/architecture/RELIABILITY_AND_DR.md"
+    enforcement: {kind: review, checklist: "When the provider is slow or down, does the new code fail fast into the documented degradation mode instead of waiting or piling up requests?"}
+    stage: "0"
+    skills: [stability-patterns]
+  - id: R-OPS-003
+    rule: "Bulkheads: one workload or dependency cannot exhaust a shared resource; web and worker entrypoints, job types, providers and reporting reads each have their own concurrency or connection budget, and webhook intake does bounded work and then enqueues."
+    source: "Nygard ch. 4 and 5; docs/architecture/SCALING.md"
+    enforcement: {kind: review, checklist: "Could the new workload, job or provider call use up connections, workers or memory that checkout, webhooks or other jobs need?"}
+    stage: "0"
+    skills: [stability-patterns]
+  - id: R-OPS-004
+    rule: "Every result set, list, export, batch, queue read and payload is bounded: lists use cursor pagination with a maximum limit, jobs work in limited batches, and no query or IN list grows with the data."
+    source: "Nygard ch. 4; docs/api/API_GUIDELINES.md"
+    enforcement: {kind: review, checklist: "Is there any query, list route, export, batch or loop whose size grows with the data instead of a fixed maximum?"}
+    stage: "0"
+    skills: [stability-patterns]
+  - id: R-OPS-005
+    rule: "Steady state: everything that accumulates (idempotency keys, inbox and published outbox rows, sessions, OTP challenges, job history, logs, temporary files) has a purge, archive or rotation mechanism with its period recorded."
+    source: "Nygard ch. 5; docs/security/PRIVACY_AND_RETENTION.md"
+    enforcement: {kind: review, checklist: "Does any new table, file or store grow forever without a purge, archive or rotation job and a recorded period?"}
+    stage: "0"
+    skills: [stability-patterns]
+  - id: R-OPS-006
+    rule: "Under saturation the system sheds load early: it rejects with a rate-limit or unavailable response and Retry-After rather than accept work that will time out, and campaign mode switches off heavy features before checkout degrades."
+    source: "Nygard ch. 4 and 5; docs/architecture/SCALING.md"
+    enforcement: {kind: review, checklist: "When the queue, pool or a dependency saturates, does the new path reject early with Retry-After, and is a heavy feature behind the campaign-mode flags?"}
+    stage: "A"
+    skills: [stability-patterns]
+  - id: R-OPS-007
+    rule: "Automation that can do large harm quickly (bulk price or stock edits, mass refunds or notifications, sweepers, retention purges, failover scripts) has a rate and size limit and stops for a human beyond its threshold."
+    source: "Nygard ch. 4 and 5 (force multiplier, governor)"
+    enforcement: {kind: review, checklist: "Does the new bulk action or automated job have a size and rate limit, and does it stop for a person beyond a threshold?"}
+    stage: "0"
+    skills: [stability-patterns]
+  - id: R-OPS-008
+    rule: "Retries are capped with exponential backoff and jitter and only for idempotent calls; scheduled jobs are jittered, and a cache expiry never sends every caller to the source at once."
+    source: "Nygard ch. 4 (dogpile) and 5; docs/architecture/CONSISTENCY_AND_SAGAS.md §8"
+    enforcement: {kind: review, checklist: "Are retries capped, jittered and only on idempotent calls, and can many callers or schedules hit the same source at the same moment?"}
+    stage: "0"
+    skills: [stability-patterns]
+  - id: R-OPS-009
+    rule: "No CPU-heavy or synchronous blocking work runs on the Node event loop of the request path (image processing, PDF rendering, large JSON, synchronous hashing or file I/O); it goes to a worker job or an asynchronous API."
+    source: "Nygard ch. 4 (blocked threads)"
+    enforcement: {kind: review, checklist: "Does any request handler do CPU-heavy or synchronous blocking work that would stall every other request on the process?"}
+    stage: "0"
+    skills: [stability-patterns]
+  - id: R-OPS-010
+    rule: "Each entrypoint has a liveness check (the process runs, no dependency) and a readiness check (it can serve: database, required config and secrets, schema at the expected version); detail such as version, pool and breaker state is internal only, never on a public URL."
+    source: "Nygard ch. 7, 8 and 9; docs/architecture/HOSTING_AND_DEPLOYMENT.md"
+    enforcement: {kind: review, checklist: "Does readiness reflect whether the process can really serve, and is health detail kept off every public URL?"}
+    stage: "0"
+    skills: [production-readiness]
+  - id: R-OPS-011
+    rule: "Processes start and stop gracefully: ready only after warm-up, and on SIGTERM they stop taking work, finish or release in-flight requests and jobs within a deadline, and a job killed midway is resumed safely."
+    source: "Nygard ch. 5 (let it crash) and 13"
+    enforcement: {kind: review, checklist: "What happens to in-flight requests and jobs when the process gets SIGTERM or is killed, and is that safe?"}
+    stage: "0"
+    skills: [production-readiness]
+  - id: R-OPS-012
+    rule: "Every release can run beside the previous one and be rolled back by redeploying the previous tag: code works with the schema before and after its expand migration, and contract steps ship in a later release."
+    source: "Nygard ch. 13 and 14; docs/architecture/ENVIRONMENTS.md; docs/architecture/MIGRATIONS.md"
+    enforcement: {kind: review, checklist: "If the previous release kept running beside this one, or this one were rolled back, would either break?"}
+    stage: "0"
+    skills: [production-readiness]
+  - id: R-OPS-013
+    rule: "One signed image is promoted through every environment and environments differ only in configuration; code never branches on the environment name outside the documented environment guards."
+    source: "Nygard ch. 8 and 13; docs/architecture/ENVIRONMENTS.md"
+    enforcement: {kind: review, checklist: "Does any code branch on the environment name, or would any environment need a different build, outside the documented guards?"}
+    stage: "0"
+    skills: [production-readiness]
+  - id: R-OPS-014
+    rule: "A capability reaches production with its operability: the metrics OBSERVABILITY.md lists for its area, an alert if it can lose money, stock or data, its degradation mode in RELIABILITY_AND_DR.md and a runbook entry for its failure."
+    source: "Nygard ch. 8 and 10; docs/architecture/OBSERVABILITY.md"
+    enforcement: {kind: review, checklist: "Does the change ship the metrics, alert, degradation mode and runbook entry its failure needs before it is switched on in production?"}
+    stage: "A"
+    skills: [production-readiness]
+  - id: R-OPS-015
+    rule: "Load tests model real traffic: sessions that browse, search and check out in a realistic mix, crawlers and bots, campaign spikes, slow mobile clients and client retries, not one endpoint in isolation."
+    source: "Nygard ch. 15; docs/STAGES.md (stage-gate load test)"
+    enforcement: {kind: review, checklist: "Does the load test mix realistic sessions, bots, spikes, slow clients and retries, rather than hammering one route?"}
+    stage: "A"
+    skills: [production-readiness]
+  - id: R-OPS-016
+    rule: "Each degradation mode is exercised by failure injection in staging before the stage gate and on the drill calendar, with a written report; fault injection in production needs an ADR."
+    source: "Nygard ch. 17; docs/architecture/RELIABILITY_AND_DR.md (drills)"
+    enforcement: {kind: review, checklist: "Has each degradation mode the change relies on been exercised by failure injection in staging, with a report?"}
+    stage: "A"
+    skills: [production-readiness]
