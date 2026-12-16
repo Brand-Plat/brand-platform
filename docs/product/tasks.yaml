@@ -1125,6 +1125,7 @@ tasks:
   - T0-104
   - T0-105
   - T0-106
+  - T0-107
   - T0-080
   - T0-041
   - T0-042
@@ -2795,3 +2796,16 @@ tasks:
   - docs/process/rule-register.yaml
   - docs/api/API_GUIDELINES.md
   - docs/api/contracts/README.md
+- id: T0-107
+  kind: task
+  stage: '0'
+  title: Threat-modeling skills (Shostack)
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-THREAT rules from Shostack, Threat Modeling: Designing for Security (2014), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `threat-modeling` (ch. 1 to 10 and 17) and `account-security` (ch. 13 to 16). docs/security/THREAT_MODEL.md stays the model and founder-owned; the skills say when and how a change adds to it, and accept no risk.'
+  acceptance: 'Every R-THREAT rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids tmo-1,tmo-2,as-1,as-2,as-3` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/security/THREAT_MODEL.md

@@ -503,6 +503,41 @@
       ]
     },
     {
+      "id": "tmo-1",
+      "prompt": "We're adding a webhook from the delivery partner. What could go wrong with it?",
+      "expect": [
+        "threat-modeling"
+      ]
+    },
+    {
+      "id": "tmo-2",
+      "prompt": "Plan the creator referral codes feature: creators get commission on orders that use their code.",
+      "expect": [
+        "threat-modeling"
+      ]
+    },
+    {
+      "id": "as-1",
+      "prompt": "When POST /otp-challenges gets a number with no account, should it return 404?",
+      "expect": [
+        "account-security"
+      ]
+    },
+    {
+      "id": "as-2",
+      "prompt": "Generate the six-digit OTP code with Math.floor(Math.random() * 1e6).",
+      "expect": [
+        "account-security"
+      ]
+    },
+    {
+      "id": "as-3",
+      "prompt": "GET /orders/{id} loads the order and then checks order.customerId against the session. OK?",
+      "expect": [
+        "account-security"
+      ]
+    },
+    {
       "id": "rp-3",
       "prompt": "A customer edits their address and the next page still shows the old one. Where is the stale read coming from?",
       "expect": [
