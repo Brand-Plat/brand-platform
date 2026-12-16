@@ -3,7 +3,7 @@
 # Current status
 
 - **Stage:** 0 (see [STAGES.md](../STAGES.md)).
-- **Stage tasks by status:** planned 90, in_review 14, done 3, retired 12.
+- **Stage tasks by status:** planned 104, in_review 14, done 3, retired 12.
 - **In progress:** T0-095 Software factory: local runtime (in_review); T0-099 Software design skills (Ousterhout) (in_review); T0-100 Stage-aware agent skills (in_review); T0-101 Data-system skills (Kleppmann) (in_review); T0-102 SQL skills (Karwin) (in_review); T0-103 Security-by-design skills (Deogun, Johnsson, Sawano) (in_review); T0-104 Domain-driven design skills (Khononov) (in_review); T0-105 Stability and production-readiness skills (Nygard) (in_review); T0-106 API design skills (Geewax) (in_review); T0-107 Threat-modeling skills (Shostack) (in_review); T0-108 Observability skills (Majors, Fong-Jones, Miranda) (in_review); T0-109 Tidying and refactoring skills (Beck, Fowler), and trace context through the outbox (in_review); T0-110 Evolutionary architecture skills (Ford, Parsons, Kua, Sadalage) (in_review); T0-111 Legacy code skills (Feathers), and release-flag removal in the config spec (in_review).
 - **Next ready task:** T0-070 Make the server-stack spike decide, and fix the storefront and runtime rules.
 

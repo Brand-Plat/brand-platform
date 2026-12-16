@@ -54,7 +54,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-047 | task | Delivery adapter stub and delivery code | planned | T0-044, T0-027 | DEL-001..002 |
 | T0-048 | task | Refund path with approval and ledger reversal and credit note | planned | T0-045, T0-046, T0-035, T0-072, T0-027, T0-089, T0-090 | PAY-007, LED-003 (refund posting), FIS-004 (credit note) |
 | T0-049 | task | Wire storefront screens of this slice to the real API; fill missing states | planned | T0-001, T0-069, T0-027, T0-080, T0-042, T0-043 | docs/STAGES.md#stage-definitions, CAT-002, CAT-015, CHK-001..004 |
-| T0-050 | task | End-to-end test, failure-injection run, restore drill, deploy and rollback proven | planned | T0-094, T0-095, T0-096, T0-097, T0-098, T0-099, T0-100, T0-101, T0-102, T0-103, T0-104, T0-105, T0-106, T0-107, T0-108, T0-109, T0-110, T0-111, T0-080, T0-041, T0-042, T0-043, T0-044, T0-045, T0-046, T0-047, T0-048, T0-049, T0-012, T0-014, T0-027, T0-029, T0-034, T0-019, T0-025, T0-068, T0-069, T0-075, T0-077, T0-079, T0-002, T0-003, T0-004, T0-036, T0-051, S-004, S-007, S-009, T0-016, T0-018, T0-026, T0-038, T0-056, T0-058, T0-060, T0-061, T0-074, T0-076, T0-085, T0-087, T0-088, T0-092, T0-093 | docs/STAGES.md#stage-definitions, docs/architecture/CONSISTENCY_AND_SAGAS.md#10-failure-matrix-to-test-s-003-s-006-t0-050, docs/architecture/RELIABILITY_AND_DR.md#drills |
+| T0-050 | task | End-to-end test, failure-injection run, restore drill, deploy and rollback proven | planned | T0-094, T0-095, T0-096, T0-097, T0-098, T0-099, T0-100, T0-101, T0-102, T0-103, T0-104, T0-105, T0-106, T0-107, T0-108, T0-109, T0-110, T0-111, T0-112, T0-113, T0-114, T0-115, T0-116, T0-117, T0-118, T0-119, T0-120, T0-121, T0-122, T0-123, T0-124, T0-125, T0-080, T0-041, T0-042, T0-043, T0-044, T0-045, T0-046, T0-047, T0-048, T0-049, T0-012, T0-014, T0-027, T0-029, T0-034, T0-019, T0-025, T0-068, T0-069, T0-075, T0-077, T0-079, T0-002, T0-003, T0-004, T0-036, T0-051, S-004, S-007, S-009, T0-016, T0-018, T0-026, T0-038, T0-056, T0-058, T0-060, T0-061, T0-074, T0-076, T0-085, T0-087, T0-088, T0-092, T0-093 | docs/STAGES.md#stage-definitions, docs/architecture/CONSISTENCY_AND_SAGAS.md#10-failure-matrix-to-test-s-003-s-006-t0-050, docs/architecture/RELIABILITY_AND_DR.md#drills |
 | T0-051 | task | Threat-model review and ASVS checklist (ADR-0043) | planned | T0-025 | — |
 | T0-052 | task | Documentation governance housekeeping (old prototype) | retired | T0-003, T0-018 | — |
 | T0-053 | task | Newsletter sign-up for more than one instance | retired | T0-023, T0-025 | — |
@@ -116,6 +116,20 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-109 | task | Tidying and refactoring skills (Beck, Fowler), and trace context through the outbox | in_review | T0-100 | docs/process/rule-register.yaml, docs/process/ENGINEERING_WORKFLOW.md, docs/architecture/EVENTS.md |
 | T0-110 | task | Evolutionary architecture skills (Ford, Parsons, Kua, Sadalage) | in_review | T0-100 | docs/process/rule-register.yaml, docs/testing/quality-gates.yaml |
 | T0-111 | task | Legacy code skills (Feathers), and release-flag removal in the config spec | in_review | T0-100 | docs/process/rule-register.yaml, CFG-010..011 |
+| T0-112 | task | Factory agents load skills headless, routed by task area | planned | T0-100 | docs/process/context-routing-manifest.yaml, docs/process/ENGINEERING_WORKFLOW.md |
+| T0-113 | task | Rule checklists routed into reviews and answered | planned | T0-112 | docs/process/rule-register.yaml, docs/process/ENGINEERING_WORKFLOW.md |
+| T0-114 | task | Factory scorers run, and the plan records design, threats, skills and rules | planned | T0-112 | docs/process/ENGINEERING_WORKFLOW.md |
+| T0-115 | task | Verify checks plan scope and red-to-green test evidence | planned | T0-112 | docs/process/ENGINEERING_WORKFLOW.md |
+| T0-116 | task | Review findings tagged by rule and fed back into gates | planned | T0-113 | docs/process/rule-register.yaml, factory/DECISIONS.md |
+| T0-117 | task | Founder review for the documents and skills that steer money, stock and identity code | planned | T0-095 | docs/process/ENGINEERING_WORKFLOW.md, factory/DECISIONS.md |
+| T0-118 | task | The e2e stage keeps working when the storefront lands before its suite | planned | T0-098 | docs/process/ENGINEERING_WORKFLOW.md |
+| T0-119 | task | Gate G-071 - skill references are true, and skills stay current at stage gates | planned | T0-100 | docs/testing/quality-gates.yaml, docs/process/rule-register.yaml |
+| T0-120 | task | Gate G-072 - every feature flag is declared with its kind (CFG-010) | planned | T0-036 | CFG-005, CFG-010 |
+| T0-121 | task | Promote review rules to lint, event-name and list-route checks | planned | T0-010 | docs/process/rule-register.yaml, docs/testing/quality-gates.yaml |
+| T0-122 | task | SQL antipattern tests and race-test presence | planned | T0-031 | docs/architecture/DATA_CONVENTIONS.md, INV-002 |
+| T0-123 | task | Settle the schema and event exceptions before migrations are written | planned | T0-100 | docs/architecture/DATA_SCHEMA.md, docs/architecture/EVENTS.md |
+| T0-124 | task | Payment initiation timeouts and the lookup-hash keys | planned | T0-100 | docs/architecture/CONSISTENCY_AND_SAGAS.md, docs/security/PRIVACY_AND_RETENTION.md |
+| T0-125 | task | Test ids for the checkout and payment failure matrix | planned | T0-100 | docs/architecture/CONSISTENCY_AND_SAGAS.md |
 | S-001 | spike | NestJS + Fastify + nestjs-zod v5 + Zod v4 → OpenAPI 3.1 → client | planned | T0-070 | — |
 | S-002 | spike | Telecloud | planned | — | — |
 | S-003 | spike | Chapa sandbox | planned | — | — |
@@ -162,11 +176,13 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | TA-026 | task | Config and permissions depth | planned | T0-036, T0-035 | CFG-004..005, CFG-011, PRM-005..007 |
 | TA-027 | task | Back-office screens for Stage A | planned | TA-030 | BO-009, BO-010, BO-011, BO-013, BO-014, BO-015, BO-016, BO-018, BO-020, BO-023, BO-024, BO-025, BO-027, BO-028, BO-029, BO-030, BO-031, BO-032, BO-036, BO-038, BO-039 |
 | TA-028 | task | Load test, failure injection and restore drill | planned | TA-001, TA-002, TA-003, TA-004, TA-005, TA-006, TA-007, TA-008, TA-009, TA-010, TA-011, TA-012, TA-013, TA-014, TA-015, TA-016, TA-017, TA-018, TA-019, TA-020, TA-021, TA-022, TA-023, TA-024, TA-025, TA-026, TA-027, TA-030, TA-031, TA-032, TA-033 | — |
-| TA-029 | task | Security gate | planned | TA-001, TA-002, TA-003, TA-004, TA-005, TA-006, TA-007, TA-008, TA-009, TA-010, TA-011, TA-012, TA-013, TA-014, TA-015, TA-016, TA-017, TA-018, TA-019, TA-020, TA-021, TA-022, TA-023, TA-024, TA-025, TA-026, TA-027, TA-028 | — |
+| TA-029 | task | Security gate | planned | TA-035, TA-001, TA-002, TA-003, TA-004, TA-005, TA-006, TA-007, TA-008, TA-009, TA-010, TA-011, TA-012, TA-013, TA-014, TA-015, TA-016, TA-017, TA-018, TA-019, TA-020, TA-021, TA-022, TA-023, TA-024, TA-025, TA-026, TA-027, TA-028 | — |
 | TA-030 | task | Back-office shell, staff sign-in and administration | planned | T0-010, T0-027, T0-034, T0-035, T0-036, T0-041, T0-043, T0-044, T0-046 | BO-001, BO-002, BO-033, BO-034, BO-037 |
 | TA-031 | task | Back-office orders, approvals, payments and refunds | planned | TA-030, T0-043, T0-044, T0-048, T0-047 | BO-003, BO-004, BO-005, BO-006, BO-007 |
 | TA-032 | task | Back-office catalogue, pricing, stock and delivery | planned | TA-030, T0-040, T0-079, T0-041, T0-047 | BO-008, BO-012, BO-017, BO-019 |
 | TA-033 | task | Back-office fiscal documents and journal | planned | TA-030, T0-045, T0-046 | BO-021, BO-022 |
+| TA-034 | task | Runbooks for the incident conditions the policy names | planned | T0-050 | docs/ops/incidents/README.md, docs/architecture/OBSERVABILITY.md |
+| TA-035 | task | Alert taxonomy and burn-rate alerts | planned | TA-034, T0-050 | docs/architecture/OBSERVABILITY.md, docs/architecture/RELIABILITY_AND_DR.md |
 | X-001 | external | Legal entity, bank account | planned | — | — |
 | X-002 | external | Trade licence, e-commerce operator registration | planned | — | — |
 | X-003 | external | Payment aggregator merchant onboarding | planned | — | — |

@@ -1132,6 +1132,20 @@ tasks:
   - T0-109
   - T0-110
   - T0-111
+  - T0-112
+  - T0-113
+  - T0-114
+  - T0-115
+  - T0-116
+  - T0-117
+  - T0-118
+  - T0-119
+  - T0-120
+  - T0-121
+  - T0-122
+  - T0-123
+  - T0-124
+  - T0-125
   - T0-080
   - T0-041
   - T0-042
@@ -1924,6 +1938,7 @@ tasks:
   title: Security gate
   status: planned
   depends:
+  - TA-035
   - TA-001
   - TA-002
   - TA-003
@@ -2869,3 +2884,208 @@ tasks:
   requirements:
   - docs/process/rule-register.yaml
   - CFG-010..011
+- id: T0-112
+  kind: task
+  stage: '0'
+  title: 'Factory agents load skills headless, routed by task area'
+  status: planned
+  depends:
+  - T0-100
+  description: 'Audit D1, D4, D15. Read-only stages run with an allow-list that has no Skill tool (tools/factory/runtime/harness.mjs), so skills are reached only by reading SKILL.md files. Decide between adding Skill to both tool lists and keeping file reads, and test it. Add a skills list to each task type, module type and conditional addition in docs/process/context-routing-manifest.yaml; the runtime computes the skills from the requirements and plan files, prepends them to every stage prompt, passes the sensitive-module list to review and cross-review, and records the loaded skills in the stage file.'
+  acceptance: 'A headless review stage provably reads the routed skills (runtime test); every routing-manifest entry names its skills and check_rules validates the names; the stage file records the skills loaded'
+  verification: '`node --test tests/factory/runtime.test.mjs` and `python3 -I tools/check_rules.py` exit 0'
+  requirements:
+  - docs/process/context-routing-manifest.yaml
+  - docs/process/ENGINEERING_WORKFLOW.md
+- id: T0-113
+  kind: task
+  stage: '0'
+  title: 'Rule checklists routed into reviews and answered'
+  status: planned
+  depends:
+  - T0-112
+  description: 'Audit D3 and B8. Add tools/rules_for.py, which selects the review-enforced rules whose stage is at most the task stage and whose area matches the changed paths. The runtime injects that checklist into review and cross-review; the stage file ends with a RULES block (rule id, pass, fail or n/a, file and line) before the verdict, and readVerdict fails a review that leaves out an injected rule.'
+  acceptance: 'A review missing an injected rule id fails the merge gate; rules_for.py has failing and passing fixtures; the reviewer worker, design-review skill and review stage give the same rule'
+  verification: '`node --test tests/factory/runtime.test.mjs` and `python3 -I tools/test_rules_for.py` exit 0'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/process/ENGINEERING_WORKFLOW.md
+- id: T0-114
+  kind: task
+  stage: '0'
+  title: 'Factory scorers run, and the plan records design, threats, skills and rules'
+  status: planned
+  depends:
+  - T0-112
+  description: 'Audit D2 and D5. factory.yaml routes on the plan scorer, but run.mjs checks only the plan structure. Run the scorers as a read-only judge whose result feeds the edges, or remove the routing claim; extend review-quality to cross-review. Add stage, design (options, choice, why), threats, skills and rules to the plan front matter; readPlan requires design when the plan touches a facade, contract, migration or event, and threats when it touches a sensitive area.'
+  acceptance: 'A plan scorer failure routes back to plan in a runtime test; cross-review is scored; a plan touching a contract without a design block is refused'
+  verification: '`node --test tests/factory/runtime.test.mjs` and `node tools/factory/validate.mjs` exit 0'
+  requirements:
+  - docs/process/ENGINEERING_WORKFLOW.md
+- id: T0-115
+  kind: task
+  stage: '0'
+  title: 'Verify checks plan scope and red-to-green test evidence'
+  status: planned
+  depends:
+  - T0-112
+  description: 'Audit D8 and D9. In the verify stage, fail when files changed since the plan commit are not in the plan files list, and run each acceptance criterion proof at the plan commit (must fail or be absent) and at the head (must pass), recording both exit codes in verify.json.'
+  acceptance: 'A change outside plan.files fails verify; a proof that already passes at the plan commit fails verify; verify.json records both exit codes'
+  verification: '`node --test tests/factory/runtime.test.mjs` exits 0'
+  requirements:
+  - docs/process/ENGINEERING_WORKFLOW.md
+- id: T0-116
+  kind: task
+  stage: '0'
+  title: 'Review findings tagged by rule and fed back into gates'
+  status: planned
+  depends:
+  - T0-113
+  description: 'Audit D10 and D12. Findings use the form [rule id] severity file:line. tools/factory/findings.mjs counts rule ids across runs; a rule failed three or more times in the last ten runs is proposed in the handoff as a gate task (R-EVO-003). Decide the severity of design-only judgement findings that change no behaviour, facade, contract or schema, so two reviewers on different providers do not drive runs into the loop limit.'
+  acceptance: 'findings.mjs reports a fixture rule failed three times; the handoff lists the proposal; the severity decision is recorded in factory/DECISIONS.md'
+  verification: '`node --test tests/factory/findings.test.mjs` exits 0'
+  requirements:
+  - docs/process/rule-register.yaml
+  - factory/DECISIONS.md
+- id: T0-117
+  kind: task
+  stage: '0'
+  title: 'Founder review for the documents and skills that steer money, stock and identity code'
+  status: planned
+  depends:
+  - T0-095
+  description: 'Audit D11; founder decision, reopening factory/DECISIONS.md on skills merging after two reviews. Decide whether .github/CODEOWNERS covers CONSISTENCY_AND_SAGAS.md, PAYMENTS_AND_LEDGER.md, DATA_SCHEMA*.md, STATE_MACHINES.md and IDENTITY_AND_SESSIONS.md, and the skills transactions-and-concurrency, idempotent-effects, account-security, sensitive-data, schema-design and domain-primitives, or whether check_pr_scope treats them as sensitive. The reservation statement error found by the audit lived in one of these documents.'
+  acceptance: 'The decision is recorded in factory/DECISIONS.md and CODEOWNERS or the sensitive-path list matches it'
+  verification: '`python3 -I tools/check_codeowners_gates.py` exits 0'
+  requirements:
+  - docs/process/ENGINEERING_WORKFLOW.md
+  - factory/DECISIONS.md
+- id: T0-118
+  kind: task
+  stage: '0'
+  title: 'The e2e stage keeps working when the storefront lands before its suite'
+  status: planned
+  depends:
+  - T0-098
+  description: 'Audit D13. factory/stages/e2e.md allows NO-APP only when no app exists, and runs a suite T0-098 builds, but T0-017 can import apps/storefront before T0-098 is done. Make T0-098 a dependency of T0-017, or add a NO-SUITE verdict that the merge gate accepts until T0-098 is done.'
+  acceptance: 'A run on a repository with apps/storefront and no e2e suite ends with a defined verdict, tested in the runtime tests'
+  verification: '`node --test tests/factory/runtime.test.mjs` exits 0'
+  requirements:
+  - docs/process/ENGINEERING_WORKFLOW.md
+- id: T0-119
+  kind: task
+  stage: '0'
+  title: 'Gate G-071 - skill references are true, and skills stay current at stage gates'
+  status: planned
+  depends:
+  - T0-100
+  description: 'Audit F1, F12 and D14. Add tools/check_skill_refs.py: requirement ids cited by a skill exist and their stage matches the By stage row that cites them; section references resolve; table and column names in skill SQL exist in the DATA_SCHEMA DDL; error codes are in the catalogue; config keys and flag kinds match CONFIG_CATALOGUE.md; links resolve. Extend check_rules.py so every skill has By stage rows for CURRENT_STAGE and the next stage, and add skill review to the stage-gate checklist.'
+  acceptance: 'Fixtures with a wrong column, a wrong flag kind and a dead requirement id fail; the gate is in quality-gates.yaml with status exists'
+  verification: '`python3 -I tools/check_skill_refs.py` and `python3 -I tools/test_check_skill_refs.py` exit 0'
+  requirements:
+  - docs/testing/quality-gates.yaml
+  - docs/process/rule-register.yaml
+- id: T0-120
+  kind: task
+  stage: '0'
+  title: 'Gate G-072 - every feature flag is declared with its kind (CFG-010)'
+  status: planned
+  depends:
+  - T0-036
+  description: 'Audit F2 and E10. tools/check_flags.py checks that every catalogue flag has a kind, that a RELEASE flag names an owner and an existing removal task that is not done, and that seeded core.feature_flags rows match the catalogue. Add the CFG-005 kill switches (pause creator looks, maintenance mode, disable a payment method) to the flag table.'
+  acceptance: 'Fixtures with a release flag lacking a removal task, or with an unknown kind, fail; the CFG-005 switches are in the table'
+  verification: '`python3 -I tools/check_flags.py` exits 0'
+  requirements:
+  - CFG-005
+  - CFG-010
+- id: T0-121
+  kind: task
+  stage: '0'
+  title: 'Promote review rules to lint, event-name and list-route checks'
+  status: planned
+  depends:
+  - T0-010
+  description: 'Audit F7, F9 and F10. Lint rules for R-THREAT-011 (Math.random and plain equality on token, code or hash values), R-SEC-010 (logging request bodies, rows or error causes), R-SEC-006 (writing a request body straight into a query), R-OPS-001 (fetch without a signal), R-OPS-009 (synchronous file and hashing calls in request code) and strict parsing in event, job or webhook consumers. Extend check_events.py to refuse technical event names (R-DDD-006) with an allow-list, and check_contracts.py to require cursor and limit on every list route (R-API-010). Move each promoted rule to kind gate in the register.'
+  acceptance: 'Each new check has a failing fixture; the promoted rules name their gate in rule-register.yaml'
+  verification: '`pnpm lint`, `python3 -I tools/check_events.py`, `python3 -I tools/check_contracts.py` and `python3 -I tools/check_rules.py` exit 0'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/testing/quality-gates.yaml
+- id: T0-122
+  kind: task
+  stage: '0'
+  title: 'SQL antipattern tests and race-test presence'
+  status: planned
+  depends:
+  - T0-031
+  description: 'Audit F8 and F11. SQL tests over information_schema: id arrays outside an allow-list of derived tables (R-SQL-001), type and id pairs without a CHECK on the type (R-SQL-003), floating-point columns and non-bigint minor-unit columns (R-SQL-008), a PII comment on every column. A diff that touches inventory, payments, ledger or stored-value write paths must keep or add a two-connection test tagged race (INV-002 first).'
+  acceptance: 'Each check has a failing fixture; the race-test check fails a fixture diff with no race test'
+  verification: '`pnpm test:sql` exits 0'
+  requirements:
+  - docs/architecture/DATA_CONVENTIONS.md
+  - INV-002
+- id: T0-123
+  kind: task
+  stage: '0'
+  title: 'Settle the schema and event exceptions before migrations are written'
+  status: planned
+  depends:
+  - T0-100
+  description: 'Audit B3, B4 and B5. Add a CHECK listing the reference types of inventory.stock_movements; replace the uuid arrays of media ids in DATA_SCHEMA_STAGE_A.md (evidence, photo and asset ids) with intersection tables or record a reasoned exception; rename technical event names in EVENTS.md (such as index.updated) to business facts, or record the derived-data exception. Nothing has shipped, so renames are cheap now.'
+  acceptance: 'DATA_SCHEMA.md, DATA_SCHEMA_STAGE_A.md and EVENTS.md agree with R-SQL-001, R-SQL-003 and R-DDD-006 or name their exceptions'
+  verification: '`python3 -I tools/check_docs.py` and `python3 -I tools/check_events.py` exit 0'
+  requirements:
+  - docs/architecture/DATA_SCHEMA.md
+  - docs/architecture/EVENTS.md
+- id: T0-124
+  kind: task
+  stage: '0'
+  title: 'Payment initiation timeouts and the lookup-hash keys'
+  status: planned
+  depends:
+  - T0-100
+  description: 'Audit B2 and A6; money and security documents, founder review. CONSISTENCY_AND_SAGAS.md says a provider failure on initiation leaves the intent CREATED for retry, without separating a definitive failure from a timeout; a timeout must mark the attempt TIMEOUT and verify by provider reference before any new attempt, and whether a retry may reuse the reference is a provider fact for OPEN_QUESTIONS. Add the phone-lookup and OTP HMAC keys to the key inventory in PRIVACY_AND_RETENTION.md with a rotation plan (key version and dual lookup, or re-hash from the vault).'
+  acceptance: 'The saga doc separates timeout from failure; the key inventory lists both keys with their rotation; the provider question is in OPEN_QUESTIONS.md'
+  verification: '`python3 -I tools/check_docs.py` exits 0. Human: the founder reviews both documents'
+  requirements:
+  - docs/architecture/CONSISTENCY_AND_SAGAS.md
+  - docs/security/PRIVACY_AND_RETENTION.md
+- id: T0-125
+  kind: task
+  stage: '0'
+  title: 'Test ids for the checkout and payment failure matrix'
+  status: planned
+  depends:
+  - T0-100
+  description: 'Audit E6. Give each case of CONSISTENCY_AND_SAGAS.md section 10 a test title in the owning module TESTS.md (checkout, payments, inventory, ledger), including confirmation racing the sweeper on one reservation (ADR-0048), so the test auditor can check them by name.'
+  acceptance: 'Every section 10 case has a named test title; the race case is listed'
+  verification: '`python3 -I tools/check_docs.py` exits 0'
+  requirements:
+  - docs/architecture/CONSISTENCY_AND_SAGAS.md
+- id: TA-034
+  kind: task
+  stage: 'A'
+  title: 'Runbooks for the incident conditions the policy names'
+  status: planned
+  depends:
+  - T0-050
+  description: 'Audit E8. docs/ops/runbooks has no runbook for stock below zero, ledger imbalance, outbox or queue backlog and dead letters, a stalled fiscal queue, a full disk, OTP or SMS pumping, or a reconciliation mismatch, though docs/ops/incidents/README.md names them and every alert must link a runbook (R-OBS-009).'
+  acceptance: 'Each named condition has a runbook with first check, mitigation and escalation; every alert in OBSERVABILITY.md links one'
+  verification: '`python3 -I tools/check_docs.py` exits 0'
+  requirements:
+  - docs/ops/incidents/README.md
+  - docs/architecture/OBSERVABILITY.md
+- id: TA-035
+  kind: task
+  stage: 'A'
+  title: 'Alert taxonomy and burn-rate alerts'
+  status: planned
+  depends:
+  - TA-034
+  - T0-050
+  description: 'Audit B7 and E9. Classify every alert in OBSERVABILITY.md as an SLO symptom, an invariant or a cause that predicts a symptom; convert symptom alerts to multi-window burn-rate alerts on SLOs calibrated before the A gate; record why each cause pages.'
+  acceptance: 'Every alert row has a class and a runbook; symptom alerts use burn rate'
+  verification: '`python3 -I tools/check_docs.py` exits 0'
+  requirements:
+  - docs/architecture/OBSERVABILITY.md
+  - docs/architecture/RELIABILITY_AND_DR.md
