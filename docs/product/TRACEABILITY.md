@@ -188,11 +188,11 @@ Stage 0 requirements are mostly built by the T0-0xx slices, which cite requireme
 | ORD-010 | [A] | orders | TA-015 | `ORD-010` in test title | not started |
 | ORD-011 | [B] | orders | TB-008 | `ORD-011` in test title | not started |
 | PAY-001 | [0] | payments | T0-043 | `PAY-001` in test title | not started |
-| PAY-002 | [0] | payments | T0-043, T0-127 | `PAY-002` in test title | not started |
+| PAY-002 | [0] | payments | T0-043 | `PAY-002` in test title | not started |
 | PAY-003 | [0] | payments | T0-043 | `PAY-003` in test title | not started |
-| PAY-004 | [0] | payments | T0-043 | `PAY-004` in test title | not started |
-| PAY-005 | [0] | payments | T0-043 | `PAY-005` in test title | not started |
-| PAY-006 | [0] | payments | T0-043 | `PAY-006` in test title | not started |
+| PAY-004 | [0] | payments | T0-043, T0-127 | `PAY-004` in test title | not started |
+| PAY-005 | [0] | payments | T0-043, T0-127 | `PAY-005` in test title | not started |
+| PAY-006 | [0] | payments | T0-043, T0-127 | `PAY-006` in test title | not started |
 | PAY-007 | [0] | payments | T0-048 | `PAY-007` in test title | not started |
 | PAY-008 | [0] | payments | T0-043 | `PAY-008` in test title | not started |
 | PAY-009 | [A] | payments | TA-012, TA-016 | `PAY-009` in test title | not started |

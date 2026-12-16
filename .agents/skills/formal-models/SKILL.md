@@ -43,7 +43,7 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 | Stage | What applies |
 |---|---|
-| [0] | Model-based tests for reservation, expiry and payment confirmation (INV-002 to INV-004, PAY-002) against real PostgreSQL, each with its broken-variant fixture (R-MODEL-001 to R-MODEL-004). T0-098 adds the exhaustive state-machine check, and T0-127 the TLA+ model of the ADR-0048 transaction coordinators. |
+| [0] | Model-based tests for reservation, expiry and payment confirmation (INV-002 to INV-004, PAY-004 to PAY-006) against real PostgreSQL, each with its broken-variant fixture (R-MODEL-001 to R-MODEL-004). T0-098 adds the exhaustive state-machine check, and T0-127 the TLA+ model of the ADR-0048 transaction coordinators. |
 | [A] | Returns and refunds join: refund ceilings per tender, return disposition releasing stock exactly once. The models run nightly with larger bounds. |
 | [B] | Gift cards, store credit and the second payment provider: one balance redeemed from two channels, two providers confirming one intent. |
 | [C] | Derived data: models of the outbox relay and consumers check that every event is applied once to search and analytics. |
@@ -52,7 +52,7 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 ## Project binding
 
-- Invariants: [TESTING_GUIDE.md](../../../docs/testing/TESTING_GUIDE.md) "Required invariants", INV-001 to INV-006 in [inventory SPEC.md](../../../docs/modules/inventory/SPEC.md), PAY-002 in [payments SPEC.md](../../../docs/modules/payments/SPEC.md).
+- Invariants: [TESTING_GUIDE.md](../../../docs/testing/TESTING_GUIDE.md) "Required invariants", INV-001 to INV-006 in [inventory SPEC.md](../../../docs/modules/inventory/SPEC.md), PAY-004 to PAY-006 in [payments SPEC.md](../../../docs/modules/payments/SPEC.md).
 - The flows: [CONSISTENCY_AND_SAGAS.md](../../../docs/architecture/CONSISTENCY_AND_SAGAS.md) and ADR-0048 (lock order). State machines: [STATE_MACHINES.md](../../../docs/architecture/STATE_MACHINES.md).
 - Test tools and infrastructure: ADR-0032 (fast-check), [TEST_INFRASTRUCTURE.md](../../../docs/testing/TEST_INFRASTRUCTURE.md) (Testcontainers).
 - Transactions and isolation: `transactions-and-concurrency`. Invariants as properties: `unit-test-design`.

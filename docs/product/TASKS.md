@@ -131,7 +131,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-124 | task | Payment initiation timeouts and the lookup-hash keys | planned | T0-100 | docs/architecture/CONSISTENCY_AND_SAGAS.md, docs/security/PRIVACY_AND_RETENTION.md |
 | T0-125 | task | Test ids for the checkout and payment failure matrix | planned | T0-100 | docs/architecture/CONSISTENCY_AND_SAGAS.md |
 | T0-126 | task | Skills adapted from three agent-skill repositories | in_review | T0-100 | docs/process/rule-register.yaml |
-| T0-127 | task | Model-check the reservation and payment-confirmation race | planned | T0-126, T0-027 | INV-002..004, PAY-002, docs/architecture/CONSISTENCY_AND_SAGAS.md |
+| T0-127 | task | Model-check the reservation and payment-confirmation race | planned | T0-126, T0-027 | INV-002..004, PAY-004..006, docs/architecture/CONSISTENCY_AND_SAGAS.md |
 | T0-128 | task | Skills adapted from a second set of agent-skill repositories | in_review | T0-126 | docs/process/rule-register.yaml |
 | T0-129 | task | Plan-review stage before the founder_plan gate | planned | T0-128, T0-010 | docs/process/ENGINEERING_WORKFLOW.md |
 | T0-130 | task | Evaluate Chrome DevTools MCP and Bombadil for verification and performance work | planned | T0-017, T0-098 | docs/testing/TESTING_GUIDE.md |

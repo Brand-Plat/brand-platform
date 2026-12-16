@@ -26,7 +26,7 @@ Trigger: provider webhook or customer return. Steps:
 Mismatches (amount, currency, reference reuse) → intent flagged for review, no approval.
 
 ## 3. Reservation expiry sweeper [0]
-Every minute, in one transaction per batch (a coordinator exception named by ADR-0048): select ACTIVE reservations past `expires_at` (`FOR UPDATE SKIP LOCKED`, batch of 200), release stock (`reserved` → `available` with a `RELEASE` movement, in `offerId` order), mark EXPIRED, cancel orders still PENDING_PAYMENT with no UNKNOWN payment, emit events. Correctness does not depend on Redis.
+Every minute, in one transaction per batch (a coordinator exception named by ADR-0048): select ACTIVE reservations past `expires_at` (`FOR UPDATE SKIP LOCKED`, batch of 200), release stock (`reserved` → `available` with a `RELEASE` movement, in `offerId` order), mark EXPIRED, move orders still PENDING_PAYMENT with no UNKNOWN payment to EXPIRED, emit events. Correctness does not depend on Redis.
 
 ## 4. Fulfilment [0]/[A]
 Order approved → allocation is already done → warehouse tasks created (Stage A) → pick, pack, handover scans (each an idempotent command with a client scan id) → line transitions → delivery adapter creates shipment → delivery code issued (hash stored; plaintext sent by SMS only) → delivery confirmation.

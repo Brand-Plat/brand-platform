@@ -11,7 +11,7 @@ Checks on docs/process/rule-register.yaml and .claude/skills:
 3. a review-enforced rule carries a checklist question;
 4. every skill a rule names exists, has a valid header, a project binding and names each of its rules;
 5. every skill names only rules that exist and lists itself on each rule it names, and has at least one rule;
-6. every skill has a '## By stage' table, one row per stage tag ([0], [A] .. [E]), with a row for the stage of
+6. every skill has a '## By stage' table, rows tagged [0], [A] .. [E], with at least one row for the stage of
    each of its rules, so an agent applies the rows up to the task's stage and keeps later rows compatible only;
 7. docs/process/rule-register.md equals the table generated from the register.
 """
