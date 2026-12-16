@@ -1,11 +1,11 @@
 # ADR-0046: Software factory on the Open Factory Spec, run locally
 
-Status: Accepted
+Status: Superseded
 Stage: 0
 Date: 2026-12-15
 Owner: Repository owner
 Supersedes: None
-Superseded by: None
+Superseded by: ADR-0047
 RFC/Issue: T0-094
 
 ## Context

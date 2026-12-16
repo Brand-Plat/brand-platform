@@ -1,6 +1,6 @@
 # ADR-0047: The factory merges in GitHub, and no agent holds the founder's credential
 
-Status: Proposed
+Status: Accepted
 Stage: 0
 Date: 2026-12-16
 Owner: Repository owner
