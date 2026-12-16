@@ -40,6 +40,8 @@
 /docs/modules/orders/                   @Inactionisaslowdeath
 /docs/modules/returns/                  @Inactionisaslowdeath
 /docs/modules/attribution/              @Inactionisaslowdeath
+/docs/modules/pricing/                  @Inactionisaslowdeath
+/docs/modules/promotions/               @Inactionisaslowdeath
 
 # What defines the checks, the factory and the agents' instructions (factory/DECISIONS.md): a change here always waits for the
 # founder, so the factory's merge stage can never land a change that weakens its own gates.
@@ -70,3 +72,14 @@
 /.gitleaks.toml                         @Inactionisaslowdeath
 /.gitattributes                         @Inactionisaslowdeath
 /.gitignore                             @Inactionisaslowdeath
+# Everything Claude Code, Codex and Antigravity load from these folders except the skills, which are guidance with
+# only a name and a description (tools/check_codeowners_gates.py refuses any other skill frontmatter).
+/.claude/agents/                        @Inactionisaslowdeath
+/.claude/rules/                         @Inactionisaslowdeath
+/.claude/commands/                      @Inactionisaslowdeath
+/.claude/hooks/                         @Inactionisaslowdeath
+/.claude/output-styles/                 @Inactionisaslowdeath
+/.claude/settings.local.json            @Inactionisaslowdeath
+/.agents/rules/                         @Inactionisaslowdeath
+/.agents/workflows/                      @Inactionisaslowdeath
+/skills-lock.json                       @Inactionisaslowdeath

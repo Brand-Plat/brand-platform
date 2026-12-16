@@ -12,8 +12,8 @@ import { decide, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs
 import { codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, shimTarget } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { compileBlueprint, runTask } from '../../tools/factory/runtime/engine.mjs';
-import { agentEnv, chooseHarness, harnessArgs, READ_TOOLS, readPlan, readVerdict, runProcess } from '../../tools/factory/runtime/harness.mjs';
-import { founderMergeGate, founderPlanGate, merge, mergeResult, publish, verifyGates, waitForChecks, withPython } from '../../tools/factory/runtime/stages.mjs';
+import { agentEnv, chooseHarness, harnessArgs, READ_ONLY, READ_TOOLS, readPlan, readVerdict, runProcess } from '../../tools/factory/runtime/harness.mjs';
+import { founderMergeGate, founderPlanGate, merge, mergeResult, publish, verdictComment, verifyGates, waitForChecks, withPython } from '../../tools/factory/runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHA = 'a'.repeat(40);
@@ -310,6 +310,13 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
     }
   });
 
+  it('the verdict comment the runtime posts satisfies every line the gate requires', () => {
+    const verdicts = { 'audit-tests': 'PASS', review: 'APPROVE', 'cross-review': 'APPROVE', e2e: 'NO-APP' };
+    const body = verdictComment(SHA, verdicts, 'r');
+    for (const [stage, line] of Object.entries(verdictLines(SHA))) assert.ok(line.test(body), `${stage} line`);
+    assert.equal(decide({ ...good(), comments: [{ user: { login: 'agent' }, body }] }).ok, true);
+  });
+
   it('accepts only a whole verdict line', () => {
     assert.ok(!verdictLines(SHA).review.test(`review: VERDICT: APPROVE ${SHA}x`));
   });
@@ -542,6 +549,11 @@ describe('stage results', () => {
     assert.equal(chooseHarness({ ...input, reviewProvider: 'openai' }), 'claude-code');
     assert.throws(() => chooseHarness({ ...input, reviewProvider: 'anthropic', harnesses: { 'claude-code': harnesses['claude-code'], antigravity: harnesses.antigravity } }), /provider other than anthropic/);
     assert.throws(() => chooseHarness({ ...input }), /review has not run/);
+  });
+
+  it('every agent stage but implement is read-only', () => {
+    const agentStages = Object.values(blueprint.stages).filter((s) => !s.deterministic && s.name !== 'implement').map((s) => s.name);
+    assert.deepEqual([...READ_ONLY].sort(), agentStages.sort());
   });
 
   it('read-only stages cannot edit, and a harness without a headless mode is refused', () => {

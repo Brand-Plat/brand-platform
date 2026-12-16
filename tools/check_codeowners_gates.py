@@ -6,8 +6,9 @@ A path must match a pattern in .github/CODEOWNERS when it is:
   - any tracked file under CHECK_ROOTS (tools, tests, workflows, git hooks, the shared tsconfig, the factory), so a
     config that no gate names, such as a new test runner's, is owned from its first commit;
   - any tracked file at the repository root, except ROOT_ALLOWED;
-  - an agent instruction file (AGENTS.md or CLAUDE.md anywhere), under docs/process/ or .codex/, or an agent hook
-    configuration (.claude/settings.json, .agents/hooks.json);
+  - an agent instruction file (AGENTS.md or CLAUDE.md anywhere), or under docs/process/, .claude/, .codex/ or .agents/,
+    except the skills in .claude/skills/ and .agents/skills/, whose SKILL.md front matter may hold only name and
+    description;
   - one of the files in CONFIG (the gate catalogue, the Definition of Done, the Python tool requirements);
   - check code or configuration named in a gate's tool, command or proof in docs/testing/quality-gates.yaml, or in
     a `run:` step of a workflow in .github/workflows/.
@@ -26,11 +27,15 @@ import sys
 import yaml
 
 CONFIG = ["docs/testing/quality-gates.yaml", "docs/testing/DEFINITION_OF_DONE.md", "docs/testing/test-quality-rules.md", "tools/requirements.txt"]
-# root files that define no check and give no agent instructions; skills-lock.json records the skills' sources
-ROOT_ALLOWED = {"README.md", ".gitmessage", "skills-lock.json"}
+# root files that define no check and give no agent instructions
+ROOT_ALLOWED = {"README.md", ".gitmessage"}
 CHECK_ROOTS = ("tools/", "tests/", ".github/", ".githooks/", "packages/config-ts/", "factory/")
-# the agent hook configuration; skills are guidance, merged after two reviews (factory/DECISIONS.md item 8)
-INSTRUCTION_DIRS = ("docs/process/", "factory/", ".claude/settings.json", ".codex/", ".agents/hooks.json")
+INSTRUCTION_DIRS = ("docs/process/", "factory/", ".claude/", ".codex/", ".agents/")
+# skills are guidance, merged after two reviews (factory/DECISIONS.md item 8); everything else the harnesses load
+# from .claude/ and .agents/ stays owned, and a skill's front matter may hold only these keys, so a skill can carry
+# no hooks, pre-approved tools, model or subagent settings
+SKILL_DIRS = (".claude/skills/", ".agents/skills/")
+SKILL_KEYS = {"name", "description"}
 INSTRUCTION_NAMES = ("AGENTS.md", "CLAUDE.md")
 TOKEN = re.compile(r"[A-Za-z0-9_.@/-]+")
 
@@ -101,6 +106,8 @@ def required(root: pathlib.Path, files: list[str]) -> dict[str, str]:
                 for path in named_paths(step.get("run", ""), file_set):
                     need.setdefault(path, f"{workflow.name} step '{step.get('name', '')}'")
     for f in files:
+        if f.startswith(SKILL_DIRS) and pathlib.PurePosixPath(f).name not in INSTRUCTION_NAMES:
+            continue
         if f.startswith(INSTRUCTION_DIRS) or pathlib.PurePosixPath(f).name in INSTRUCTION_NAMES:
             need.setdefault(f, "agent instructions or the factory")
         elif f.startswith(CHECK_ROOTS):
@@ -119,7 +126,28 @@ def check(root: pathlib.Path, files: list[str] | None = None) -> list[str]:
     if not owners.exists():
         return [".github/CODEOWNERS: missing"]
     patterns = owned_patterns(owners.read_text(encoding="utf-8"))
-    return [f"{path}: defines a check ({why}) but no .github/CODEOWNERS pattern owns it" for path, why in sorted(required(root, files).items()) if not any(p.match(path) for p in patterns)]
+    unowned = [f"{path}: defines a check ({why}) but no .github/CODEOWNERS pattern owns it" for path, why in sorted(required(root, files).items()) if not any(p.match(path) for p in patterns)]
+    return unowned + skill_errors(root, files, patterns)
+
+
+def skill_errors(root: pathlib.Path, files: list[str], patterns: list[re.Pattern]) -> list[str]:
+    """An unowned SKILL.md may hold only a name and a description in its front matter."""
+    errs = []
+    for f in files:
+        if not (f.startswith(SKILL_DIRS) and f.endswith("/SKILL.md")) or any(p.match(f) for p in patterns):
+            continue
+        text = (root / f).read_text(encoding="utf-8")
+        m = re.match(r"---\r?\n(.*?)\r?\n---\r?\n", text, re.S)
+        try:
+            keys = set((yaml.safe_load(m.group(1)) or {}) if m else {})
+        except yaml.YAMLError:
+            keys = {"(unreadable front matter)"}
+        extra = sorted(str(k) for k in keys - SKILL_KEYS)
+        if not m:
+            errs.append(f"{f}: a skill needs front matter with a name and a description")
+        elif extra:
+            errs.append(f"{f}: front matter key(s) {', '.join(extra)} can change what an agent may run; only name and description are allowed in a skill the founder does not review")
+    return errs
 
 
 def main(argv: list[str]) -> int:
