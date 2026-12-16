@@ -1,6 +1,6 @@
 # ADR-0048: Payment confirmation and the reservation sweeper as named transaction coordinators
 
-Status: Proposed
+Status: Accepted
 Stage: 0
 Date: 2026-12-16
 Owner: Repository owner

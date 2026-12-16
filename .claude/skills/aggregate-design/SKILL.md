@@ -27,7 +27,7 @@ These follow DATA_SCHEMA.md; the module spec decides.
 
 - **Change through commands.** Outside code calls `order.cancel(reason)`. It never edits lines or status directly (`entity-integrity`). (R-DDD-004)
 - **Reference by id.** An order holds `paymentIntentId`, not the intent object. Loading one aggregate never loads another for writing. (R-DDD-004)
-- **One aggregate per transaction.** The exceptions are named in an ADR. Three are named: checkout's coordinator (ADR-0035), which spans inventory, orders, identity and payments because overselling and stray payments are worse than the coupling, and payment confirmation and the reservation sweeper (ADR-0048, proposed), which share one lock order with it. A new exception needs its own ADR. (R-DDD-004)
+- **One aggregate per transaction.** The exceptions are named in an ADR. Three are named: checkout's coordinator (ADR-0035), which spans inventory, orders, identity and payments because overselling and stray payments are worse than the coupling, and payment confirmation and the reservation sweeper (ADR-0048), which share one lock order with it. A new exception needs its own ADR. (R-DDD-004)
 - **Domain services hold logic that belongs to no single aggregate,** for example re-pricing a cart from `pricing`. They live in `domain`, take values in and return values out.
 
 ## Domain events

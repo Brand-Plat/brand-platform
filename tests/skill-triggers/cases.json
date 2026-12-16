@@ -739,7 +739,7 @@
       ]
     },
     {
-      "id": "sa-1",
+      "id": "sk-1",
       "prompt": "The query-design skill keeps firing on migration prompts. Fix its description and add trigger cases.",
       "expect": [
         "skill-authoring"
@@ -754,7 +754,7 @@
       ]
     },
     {
-      "id": "pr-1",
+      "id": "pv-1",
       "prompt": "Here's my plan.md for T0-043. Review it with fresh eyes before it goes to the founder.",
       "expect": [
         "plan-review"
