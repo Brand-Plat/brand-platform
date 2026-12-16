@@ -163,6 +163,71 @@
       "expect": [
         "simplify"
       ]
+    },
+    {
+      "id": "md-1",
+      "prompt": "I'm adding the inventory module's index.ts. What should it export so checkout can reserve stock?",
+      "expect": [
+        "module-design",
+        "design-it-twice"
+      ]
+    },
+    {
+      "id": "md-2",
+      "prompt": "Orders and payments both parse the provider's status strings. Where should that logic live?",
+      "expect": [
+        "module-design"
+      ]
+    },
+    {
+      "id": "dt-1",
+      "prompt": "We need a new payload shape for the stock.changed event. Draft the plan before any code.",
+      "expect": [
+        "design-it-twice"
+      ]
+    },
+    {
+      "id": "ed-1",
+      "prompt": "The delivery adapter throws when the courier API times out. Should I catch it and return a default status?",
+      "expect": [
+        "error-design"
+      ]
+    },
+    {
+      "id": "ed-2",
+      "prompt": "Releasing a reservation that's already released throws right now. Is that the right behaviour?",
+      "expect": [
+        "error-design"
+      ]
+    },
+    {
+      "id": "ic-1",
+      "prompt": "Write the TSDoc for the exported functions in packages/domain-et/src/vat.ts.",
+      "expect": [
+        "interface-comments"
+      ]
+    },
+    {
+      "id": "nm-1",
+      "prompt": "I can't think of a good name for this function that both validates the bag and applies the promo code.",
+      "expect": [
+        "naming-and-obviousness",
+        "module-design"
+      ]
+    },
+    {
+      "id": "dr-1",
+      "prompt": "Review this diff for design problems: it adds an isCheckoutFlow flag to the shared pricing helper.",
+      "expect": [
+        "design-review"
+      ]
+    },
+    {
+      "id": "dr-neg-1",
+      "prompt": "Bump the vitest version in package.json to the latest patch.",
+      "expect": [
+        "none"
+      ]
     }
   ],
   "lastRun": {

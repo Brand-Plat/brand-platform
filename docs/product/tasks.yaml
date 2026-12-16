@@ -1117,6 +1117,7 @@ tasks:
   - T0-096
   - T0-097
   - T0-098
+  - T0-099
   - T0-080
   - T0-041
   - T0-042
@@ -2684,3 +2685,14 @@ tasks:
   verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
   requirements:
   - docs/adr/README.md
+- id: T0-099
+  kind: task
+  stage: '0'
+  title: Software design skills (Ousterhout)
+  status: in_review
+  depends: []
+  description: 'Documentation only. Add the R-DESIGN rules from Ousterhout, A Philosophy of Software Design, to docs/process/rule-register.yaml, and six agent skills in `.claude/skills` that teach them: `module-design` (ch. 4 to 9), `design-it-twice` (ch. 11), `error-design` (ch. 10), `interface-comments` (ch. 12, 13 and 15), `naming-and-obviousness` (ch. 14, 17 and 18) and `design-review` (ch. 2, 3, 16 and the red flags). The planner, implementer and reviewer workers name the skills they load. The book''s case for long-term design investment is read as investment in interface quality inside the task''s scope, never as abstraction for a later stage (AGENTS.md); its case against test-first development (ch. 19) is not adopted.'
+  acceptance: 'Every R-DESIGN rule names its source chapter, a review checklist question and a skill; each skill names each of its rules and has a project binding; the mirror in `.agents/skills` matches; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids md-1,md-2,dt-1,ed-1,ed-2,ic-1,nm-1,dr-1,dr-neg-1` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
