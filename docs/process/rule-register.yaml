@@ -483,3 +483,108 @@ rules:
     enforcement: {kind: review, checklist: "Does any query sort a large or growing table by random() to pick rows?"}
     stage: "A"
     skills: [query-design]
+  # ---- Security by design (Deogun, Johnsson and Sawano, Secure by Design, 1st edition). The controls themselves
+  # (classification, residency, OTP, maker-checker, scrubber, OpenBao) are owned by docs/security; these rules are
+  # the code-level design that makes those controls hold.
+  - id: R-SEC-001
+    rule: "A domain concept (money, phone number, quantity, each kind of id, delivery code, slug, size label) is a domain primitive: an immutable type that can only be created valid; facade and domain signatures never take it as a bare string, number or generic type."
+    source: "Deogun ch. 5"
+    enforcement: {kind: review, checklist: "Does any facade or domain function take or return a domain concept as a bare string, number or generic object instead of its domain primitive?"}
+    stage: "0"
+    skills: [domain-primitives]
+  - id: R-SEC-002
+    rule: "Validate untrusted input in order (origin, size, lexical content, syntax, then semantics), stop at the first failure, and check length before any regular expression or parser runs."
+    source: "Deogun ch. 4 and 8"
+    enforcement: {kind: review, checklist: "Is input size limited before any regular expression, parser or database lookup runs on it, and are the checks in the cheap-to-expensive order?"}
+    stage: "0"
+    skills: [domain-primitives]
+  - id: R-SEC-003
+    rule: "A function never takes two parameters of the same primitive type a caller could swap (an order id and a line id, an amount and a fee); each is its own domain primitive or a named field."
+    source: "Deogun ch. 12"
+    enforcement: {kind: review, checklist: "Does any new signature take two or more parameters of the same primitive type that could be passed in the wrong order?"}
+    stage: "0"
+    skills: [domain-primitives]
+  - id: R-SEC-004
+    rule: "Domain functions and constructors check their preconditions first and fail fast; code never silently repairs, truncates or guesses at invalid data."
+    source: "Deogun ch. 4 and 9"
+    enforcement: {kind: review, checklist: "Does any code trim, truncate, clamp or default invalid input instead of rejecting it, outside a documented normalisation rule?"}
+    stage: "0"
+    skills: [domain-primitives]
+  - id: R-SEC-005
+    rule: "An entity is valid from construction and changes only through methods that keep its invariants; no public setters, no half-built objects, and no mutable collection handed out."
+    source: "Deogun ch. 6"
+    enforcement: {kind: review, checklist: "Can any code create the entity in an invalid state, or change a field or collection without going through a method that checks the invariants?"}
+    stage: "0"
+    skills: [entity-integrity]
+  - id: R-SEC-006
+    rule: "Request data is parsed into an explicit command holding only the fields that caller may set; a request body is never spread into an entity, an insert or an update."
+    source: "Deogun ch. 6"
+    enforcement: {kind: review, checklist: "Can a caller set a field (status, price, owner, role, amount) by adding it to the request body?"}
+    stage: "0"
+    skills: [entity-integrity]
+  - id: R-SEC-007
+    rule: "An entity's lifecycle transitions live in one state object or function in the domain, every legal and illegal transition is tested, and other methods ask it before acting."
+    source: "Deogun ch. 7; docs/architecture/STATE_MACHINES.md"
+    enforcement: {kind: review, checklist: "Is every status change made through the one transition function, and is each illegal transition tested as refused?"}
+    stage: "0"
+    skills: [entity-integrity]
+  - id: R-SEC-008
+    rule: "Limits that bound abuse or loss (quantities, amounts, counts and rates per period, step-up thresholds) are part of the domain model and enforced there, not only in the interface or request schema."
+    source: "Deogun ch. 2 and 8"
+    enforcement: {kind: review, checklist: "Would a direct call to the facade, skipping the UI and request schema, accept a negative, zero or extreme quantity or amount?"}
+    stage: "0"
+    skills: [entity-integrity]
+  - id: R-SEC-009
+    rule: "A secret or personal value is held in a type whose toString, toJSON and inspection print a mask; its raw value is read explicitly and as few times as possible, and a secret such as an OTP code or token is read once."
+    source: "Deogun ch. 5 and 12"
+    enforcement: {kind: review, checklist: "Would logging, serialising or printing any new object that holds a secret or personal value reveal it?"}
+    stage: "0"
+    skills: [sensitive-data]
+  - id: R-SEC-010
+    rule: "Logs, events and error details are written from explicitly chosen fields; never log a whole object, request body, row or unchecked user input."
+    source: "Deogun ch. 10 and 12; docs/security/SECURITY_COMPLIANCE.md"
+    enforcement: {kind: review, checklist: "Does any log, event or error include a whole object, body or row, or raw user input, instead of named fields?"}
+    stage: "0"
+    skills: [sensitive-data]
+  - id: R-SEC-011
+    rule: "Error responses and exception messages carry a catalogue code and safe context, never echoed input, stack traces, SQL or personal data; expected business outcomes and technical failures are different types."
+    source: "Deogun ch. 9; docs/api/ERROR_CODES.md"
+    enforcement: {kind: review, checklist: "Can any error a client or log receives contain the input it rejected, internal details or personal data?"}
+    stage: "0"
+    skills: [sensitive-data]
+  - id: R-SEC-012
+    rule: "Configuration is validated at startup and the process refuses to start on a missing or invalid value; secrets come only from OpenBao at runtime, never from files in the image or repository."
+    source: "Deogun ch. 10; docs/security/SECURITY_COMPLIANCE.md"
+    enforcement: {kind: review, checklist: "Does every new configuration value fail startup when missing or invalid, and does any secret come from somewhere other than OpenBao?"}
+    stage: "0"
+    skills: [sensitive-data]
+  - id: R-SEC-013
+    rule: "Secrets and credentials are rotated on a schedule and on suspicion, and hosts are rebuilt from images rather than repaired by hand (rotate, repave, repair)."
+    source: "Deogun ch. 10; docs/security/PRIVACY_AND_RETENTION.md"
+    enforcement: {kind: review, checklist: "Does the change add a secret or host without a rotation procedure, or a fix applied by hand to a running host?"}
+    stage: "A"
+    skills: [sensitive-data]
+  - id: R-SEC-014
+    rule: "Data sent across a service boundary carries only what the receiver needs, with its classification; trace ids cross the boundary, personal data does not."
+    source: "Deogun ch. 13"
+    enforcement: {kind: review, checklist: "Does any new service-to-service message carry fields the receiver does not need, or personal data?"}
+    stage: "D"
+    skills: [sensitive-data]
+  - id: R-SEC-015
+    rule: "Tests of validation and domain primitives cover normal, boundary, invalid and extreme input, including very long strings, unusual Unicode, valid Ethiopic script and injection payloads."
+    source: "Deogun ch. 8; AGENTS.md (Ethiopic input)"
+    enforcement: {kind: review, checklist: "Do the tests for each new input include boundary, invalid and extreme cases, and show that valid Ethiopic text is accepted?"}
+    stage: "0"
+    skills: [security-tests, domain-primitives]
+  - id: R-SEC-016
+    rule: "Every feature flag that changes behaviour has a test for each of its states, and a flag that changes security, money or stock behaviour is audited when it changes."
+    source: "Deogun ch. 8; docs/modules/config/SPEC.md"
+    enforcement: {kind: review, checklist: "Is each state of every new flag tested, and is a change to a security, money or stock flag written to the audit log?"}
+    stage: "0"
+    skills: [security-tests]
+  - id: R-SEC-017
+    rule: "Availability is tested as a security property: abuse and load tests include the domain's expensive operations (OTP and SMS sends, search facets, checkout, webhooks) and show the limits hold."
+    source: "Deogun ch. 8; docs/architecture/SCALING.md"
+    enforcement: {kind: review, checklist: "Does each new expensive or costly operation have a limit, and does a test show the limit holds under abuse?"}
+    stage: "A"
+    skills: [security-tests]

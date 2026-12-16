@@ -338,10 +338,67 @@
       ]
     },
     {
+      "id": "dp-1",
+      "prompt": "The refund function takes (orderId: string, lineId: string, amount: number). Is that signature OK?",
+      "expect": [
+        "domain-primitives"
+      ]
+    },
+    {
+      "id": "dp-2",
+      "prompt": "Write the validation for the contactPhone field on the delivery address.",
+      "expect": [
+        "domain-primitives"
+      ]
+    },
+    {
+      "id": "ei-1",
+      "prompt": "The cart update endpoint does db.updateTable('checkout.cart_lines').set(req.body). Anything wrong?",
+      "expect": [
+        "entity-integrity"
+      ]
+    },
+    {
+      "id": "ei-2",
+      "prompt": "Add a method to mark an order as shipped.",
+      "expect": [
+        "entity-integrity",
+        "aggregate-design"
+      ]
+    },
+    {
+      "id": "sdt-1",
+      "prompt": "Log the incoming OTP request so we can debug failed sign-ins.",
+      "expect": [
+        "sensitive-data"
+      ]
+    },
+    {
+      "id": "sdt-2",
+      "prompt": "Where should the SMS provider's API key go?",
+      "expect": [
+        "sensitive-data"
+      ]
+    },
+    {
+      "id": "st-1",
+      "prompt": "What tests does the new POST /otp-challenges endpoint need?",
+      "expect": [
+        "security-tests"
+      ]
+    },
+    {
       "id": "rp-3",
       "prompt": "A customer edits their address and the next page still shows the old one. Where is the stale read coming from?",
       "expect": [
         "replication-and-failover"
+      ]
+    },
+    {
+      "id": "sd-3",
+      "prompt": "Log the payment provider's webhook body when signature verification fails so we can debug it.",
+      "expect": [
+        "sensitive-data"
       ]
     }
   ],

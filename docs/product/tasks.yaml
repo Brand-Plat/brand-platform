@@ -1121,6 +1121,7 @@ tasks:
   - T0-100
   - T0-101
   - T0-102
+  - T0-103
   - T0-080
   - T0-041
   - T0-042
@@ -2738,3 +2739,16 @@ tasks:
   requirements:
   - docs/process/rule-register.yaml
   - docs/architecture/DATA_CONVENTIONS.md
+- id: T0-103
+  kind: task
+  stage: '0'
+  title: Security-by-design skills (Deogun, Johnsson, Sawano)
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-SEC rules from Deogun, Johnsson and Sawano, Secure by Design (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and four skills that teach them across every stage: `domain-primitives` (ch. 4, 5 and 12), `entity-integrity` (ch. 2, 6 and 7), `sensitive-data` (ch. 5, 9, 10, 12 and 13) and `security-tests` (ch. 8). The controls stay owned by docs/security; the skills are the code design that makes them hold, and add no new control.'
+  acceptance: 'Every R-SEC rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids dp-1,dp-2,ei-1,ei-2,sdt-1,sdt-2,st-1` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/security/SECURITY_COMPLIANCE.md
