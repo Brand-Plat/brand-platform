@@ -90,27 +90,92 @@ const GIT_VALUE_OPTIONS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--na
  * null device. Refusing an expansion the shell would make harmless costs the agent a rewrite, not the rule.
  */
 export function writesGitOutput(rawCommand) {
-  const command = stripHeredocs(rawCommand);
   // a command nested too deep to read is refused by the merge rule, which runs after this one
-  let printsGit = false;
-  for (const words of simpleCommands(command)) {
-    const at = words.findIndex((w) => /(^|[\\/])git(\.exe)?$/i.test(w));
-    if (at === -1) continue;
-    let i = at + 1;
-    while (i < words.length && words[i].startsWith("-")) i += GIT_VALUE_OPTIONS.has(words[i]) ? 2 : 1;
-    if (!GIT_OUTPUT_COMMANDS.has(words[i])) continue;
-    if (words.slice(i + 1).some((w) => /^--output(=|$)/.test(w))) return true;
-    printsGit = true;
-  }
-  if (!printsGit) return false;
-  // the shell expands $(...), `...`, ${...} and $VAR before git sees them, so any of them can become --output;
-  // this guard cannot know what they expand to, so a command that prints git output may not use them
-  if (/[$`]/.test(command)) return true;
+  return rawSegments(stripHeredocs(rawCommand)).some(segmentWritesGitOutput);
+}
+
+/** Whether one simple command, as written, is a git output command that could write a file. */
+function segmentWritesGitOutput(segment) {
+  const words = simpleCommands(segment)[0] ?? [];
+  const at = words.findIndex((w) => /(^|[\\/])git(\.exe)?$/i.test(w));
+  if (at === -1) return false;
+  let i = at + 1;
+  while (i < words.length && words[i].startsWith("-")) i += GIT_VALUE_OPTIONS.has(words[i]) ? 2 : 1;
+  if (!GIT_OUTPUT_COMMANDS.has(words[i])) return false;
+  const end = words.indexOf("--", i + 1);
+  if (words.slice(i + 1, end === -1 ? undefined : end).some((w) => /^--output(=|$)/.test(w))) return true;
+  // the shell expands $(...), `...`, ${...} and $VAR before git sees them, so one among the options can become
+  // --output; after a bare -- git reads every word as a path, so an expansion there cannot
+  const options = segment.split(/\s--(?=\s|$)/)[0];
+  if (/[$`]/.test(options)) return true;
   // a redirect writes the output to a file just as --output does; to a descriptor or the null device it does not
-  for (const m of stripQuoted(command).matchAll(/\d*>>?\|?\s*(&\d|[^\s;&|()<>]*)/g)) {
+  for (const m of stripQuoted(segment).matchAll(/\d*>>?\|?\s*(&\d|[^\s;&|()<>]*)/g)) {
     if (!/^(&\d|\/dev\/null|nul)$/i.test(m[1])) return true;
   }
   return false;
+}
+
+/**
+ * The simple commands of a shell command as written (not expanded): split at separators outside quotes, with the
+ * body of every $(...), `...` and (...) subshell split the same way, so each git command is judged by its own text.
+ */
+function rawSegments(command, depth = 0) {
+  const segments = [];
+  let current = "";
+  const flush = () => { if (current.trim()) segments.push(current.trim()); current = ""; };
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i];
+    if (ch === "'") {
+      const end = command.indexOf("'", i + 1);
+      const stop = end === -1 ? command.length : end;
+      current += command.slice(i, stop + 1); i = stop;
+    } else if (ch === "\\" && i + 1 < command.length) {
+      current += command.slice(i, i + 2); i++;
+    } else if ((ch === "$" && command[i + 1] === "(") || ch === "`" || ch === "(") {
+      const open = ch === "$" ? i + 1 : i;
+      const close = ch === "`" ? command.indexOf("`", i + 1) : matchingParen(command, open);
+      const stop = close === -1 ? command.length : close;
+      const body = command.slice(open + 1, stop);
+      if (depth < 4) segments.push(...rawSegments(body, depth + 1));
+      if (ch === "(") flush(); // a subshell is a command of its own
+      else current += command.slice(i, stop + 1); // a substitution stays part of the word it is in
+      i = stop;
+    } else if (ch === '"') {
+      // a double-quoted word may hold substitutions: keep the word, and read their bodies too
+      let j = i + 1;
+      for (; j < command.length && command[j] !== '"'; j++) {
+        if (command[j] === "\\") { j++; continue; }
+        if ((command[j] === "$" && command[j + 1] === "(") || command[j] === "`") {
+          const open = command[j] === "$" ? j + 1 : j;
+          const close = command[j] === "`" ? command.indexOf("`", j + 1) : matchingParen(command, open);
+          const stop = close === -1 ? command.length : close;
+          if (depth < 4) segments.push(...rawSegments(command.slice(open + 1, stop), depth + 1));
+          j = stop;
+        }
+      }
+      current += command.slice(i, j + 1); i = j;
+    } else if (ch === "&" && (current.endsWith(">") || command[i + 1] === ">")) {
+      current += ch; // part of a redirect (2>&1, &>file), not a separator
+    } else if (";&|\n".includes(ch)) {
+      flush();
+    } else {
+      current += ch;
+    }
+  }
+  flush();
+  return segments;
+}
+
+/** The index of the parenthesis that closes the one at `open`, or -1. */
+function matchingParen(text, open) {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === "'") { const end = text.indexOf("'", i + 1); if (end === -1) return -1; i = end; continue; }
+    if (text[i] === "\\") { i++; continue; }
+    if (text[i] === "(") depth++;
+    else if (text[i] === ")" && --depth === 0) return i;
+  }
+  return -1;
 }
 
 // Commands that write the files named in their arguments. A guardrail, not a parser: `python -c` and

@@ -131,7 +131,7 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-    const vitest = (clock, took) => failureSignature('verify', { reason: 'gates failed: G-008', log: `FAIL src/a.test.ts\n Start at  ${clock}\n Duration  ${took}s` });
+    const vitest = (clock, took) => failureSignature('verify', { reason: 'gates failed: G-008', log: `FAIL modules/orders/a.test.ts\n Start at  ${clock}\n Duration  ${took}s` });
     assert.equal(vitest('14:02:33', '1.20'), vitest('14:09:01', '2.05'));
   });
 
@@ -876,12 +876,12 @@ describe('agent stages', () => {
 
   it('a judge that edits files has its approval refused and stops the run', async () => {
     const w = world((call, state) => {
-      state.status = ' M src/a.ts\n';
+      state.status = ' M modules/orders/a.ts\n';
       return { text: approve() };
     });
     const result = await w.agent('review', 'reviewer', ctx());
     assert.equal(result.outcome, 'error');
-    assert.match(result.reason, /review: the stage changed files in the worktree:\n M src\/a\.ts/);
+    assert.match(result.reason, /review: the stage changed files in the worktree:\n M modules\/orders\/a\.ts/);
     const committed = world((call, state) => ((state.head = OTHER), { text: approve() }));
     assert.match((await committed.agent('audit-tests', 'test-auditor', ctx())).reason, /head moved/);
   });
@@ -902,7 +902,7 @@ describe('agent stages', () => {
   });
 
   it('a failed judgement carries its findings to the implementer, who sees why the run came back', async () => {
-    const findings = 'Blocker: a refund can exceed its payment (src/refund.ts:12).';
+    const findings = 'Blocker: a refund can exceed its payment (modules/refunds/refund.ts:12).';
     const w = world((call) => (call.stage === 'review' ? { text: `${findings}\n\nVERDICT: CHANGES REQUESTED ${SHA}` } : { text: 'fixed' }));
     const failed = await w.agent('review', 'reviewer', ctx());
     assert.equal(failed.outcome, 'fail');
@@ -1006,9 +1006,9 @@ describe('agent stages', () => {
 
   it('a judge that edits a file that was already changed is caught by its content', async () => {
     const w = world((call, state) => ((state.digest = 'after'), { text: approve() }));
-    w.status = ' M src/a.ts\n';
+    w.status = ' M modules/orders/a.ts\n';
     w.digest = 'before';
-    assert.match((await w.agent('review', 'reviewer', ctx())).reason, /changed files that were already changed:\n M src\/a\.ts/);
+    assert.match((await w.agent('review', 'reviewer', ctx())).reason, /changed files that were already changed:\n M modules\/orders\/a\.ts/);
   });
 
   it('a grader\'s edit is blamed on the grader: the stage it graded is not refused, but the run stops', async () => {

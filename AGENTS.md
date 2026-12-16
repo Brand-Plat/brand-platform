@@ -18,7 +18,7 @@ The current stage is 0 (walking skeleton; docs/STAGES.md). Build only items tagg
 - A task goes through the stages in [factory/factory.yaml](factory/factory.yaml) (factory/DECISIONS.md); your role's instructions are in `factory/workers/` and your step's in `factory/stages/`.
 - Every change names a task from [docs/product/tasks.yaml](docs/product/tasks.yaml), the only backlog; `python3 -I tools/tasks/next.py` names the next one. Module code also names its requirement IDs.
 - Write the acceptance tests from the module's SPEC.md first. Then make the smallest change that passes them. No speculative abstractions.
-- If the spec is unclear or missing, add a row to docs/process/OPEN_QUESTIONS.md and stop. Never guess. Never invent an API, package, endpoint, legal rule or vendor behaviour. Cite the document you relied on. In a session with a human, keep doing the reversible work the question does not affect while you wait for the answer.
+- If the spec is unclear or missing, add a row to docs/process/OPEN_QUESTIONS.md and stop the work it blocks. Never guess. Never invent an API, package, endpoint, legal rule or vendor behaviour. Cite the document you relied on.
 - Never change the meaning of a shipped error code, event name or API field; add a new one. A breaking change needs an ADR.
 - Never edit an applied migration. Locking or breaking schema changes follow expand/contract (docs/architecture/MIGRATIONS.md).
 - Until `pnpm test:arch` exists (T0-011): domain code imports no framework, database or other module internals; modules talk only through their `index.ts` facade or events; money is never floating point; VAT is computed only in `packages/domain-et`.
