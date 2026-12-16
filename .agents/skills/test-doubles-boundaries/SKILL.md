@@ -1,6 +1,6 @@
 ---
 name: test-doubles-boundaries
-description: Use when a test needs a mock, stub, spy or fake, when you are tempted to use vi.mock or vi.fn, or when deciding what to replace with a double (network, clock, cookies, next/headers, payment, SMS, fiscal, email). Decides what may be faked and how.
+description: Use when a test needs a mock, stub, spy or fake, when cleaning up, reducing or removing vi.mock or vi.fn calls in existing tests, when you are tempted to use vi.mock or vi.fn, or when deciding what to replace with a double (network, clock, cookies, next/headers, payment, SMS, fiscal, email). Decides what may be faked and how.
 ---
 
 # Test doubles and boundaries

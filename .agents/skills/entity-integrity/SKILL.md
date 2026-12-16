@@ -1,6 +1,6 @@
 ---
 name: entity-integrity
-description: Use when writing or changing an entity or aggregate (order, cart, payment intent, refund, reservation, return, approval, product), its constructor, its status or lifecycle, a command or update handler that applies request data, a staff edit form's save path, or a business limit on quantities, amounts or attempts.
+description: Use when adding or changing a method or command that moves an entity to a new status (ship, cancel, approve, refund, expire or return an order, payment, reservation or return), or when writing or changing an entity or aggregate (order, cart, payment intent, refund, reservation, return, approval, product), its constructor or lifecycle, an update handler that applies request data, a staff edit form's save path, or a business limit on quantities, amounts or attempts.
 ---
 
 # Entity integrity

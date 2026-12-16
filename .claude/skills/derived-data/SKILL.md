@@ -1,6 +1,6 @@
 ---
 name: derived-data
-description: Use when adding or changing a search document or index, a cache, a read model, a summary or counter table, a projection, an analytics feed, a report table, change data capture, or a rebuild or reconciliation job; when moving data to OpenSearch or a columnar store; or when deciding which store is the source of truth.
+description: Use when adding a cache (Redis or in memory) in front of an endpoint, query or page, or when adding or changing a search document or index, a read model, a summary or counter table, a projection, an analytics feed, a report table, change data capture, or a rebuild or reconciliation job; when moving data to OpenSearch or a columnar store; or when deciding which store is the source of truth.
 ---
 
 # Derived data

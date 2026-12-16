@@ -1,6 +1,6 @@
 ---
 name: integration-testing
-description: Use when writing or reviewing an integration test, a repository or database test, a migration test, or a test that crosses a process boundary such as the database, Redis, an HTTP API or a webhook; also when deciding whether a case belongs in a unit test or an integration test. Most relevant from the first backend task onward.
+description: Use when writing or reviewing a test for a webhook handler, a provider callback, a repository, a database query, a migration, a job or an HTTP route, or any test that crosses a process boundary such as the database, Redis, an HTTP API or a webhook; also when deciding whether a case belongs in a unit test or an integration test. Most relevant from the first backend task onward.
 ---
 
 # Integration testing

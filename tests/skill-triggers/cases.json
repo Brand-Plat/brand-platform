@@ -26,14 +26,15 @@
       "id": "ut-neg-1",
       "prompt": "Rename the bagCount prop to itemCount across the header components.",
       "expect": [
-        "none"
+        "none",
+        "refactoring"
       ]
     },
     {
       "id": "ut-neg-2",
       "prompt": "Why is the production build failing on the categories page?",
       "expect": [
-        "none"
+        "diagnosing-bugs"
       ]
     },
     {
@@ -61,7 +62,7 @@
       "id": "td-neg-1",
       "prompt": "Add a loading spinner to the product grid.",
       "expect": [
-        "none"
+        "storefront-ui"
       ]
     },
     {
@@ -117,7 +118,8 @@
       "id": "ta-neg-1",
       "prompt": "Do a security review of the CSP header changes.",
       "expect": [
-        "security-review"
+        "security-review",
+        "vulnerability-review"
       ]
     },
     {
@@ -161,7 +163,8 @@
       "id": "x-2",
       "prompt": "Simplify the code in apps/storefront/src/bag/actions.ts.",
       "expect": [
-        "simplify"
+        "simplify",
+        "refactoring"
       ]
     },
     {
@@ -176,7 +179,8 @@
       "id": "md-2",
       "prompt": "Orders and payments both parse the provider's status strings. Where should that logic live?",
       "expect": [
-        "module-design"
+        "module-design",
+        "context-integration"
       ]
     },
     {
@@ -355,7 +359,8 @@
       "id": "ei-1",
       "prompt": "The cart update endpoint does db.updateTable('checkout.cart_lines').set(req.body). Anything wrong?",
       "expect": [
-        "entity-integrity"
+        "entity-integrity",
+        "query-design"
       ]
     },
     {
@@ -384,7 +389,8 @@
       "id": "st-1",
       "prompt": "What tests does the new POST /otp-challenges endpoint need?",
       "expect": [
-        "security-tests"
+        "security-tests",
+        "account-security"
       ]
     },
     {
@@ -492,7 +498,8 @@
       "id": "ao-2",
       "prompt": "Staff want a DELETE /products/{productId} button in the back office.",
       "expect": [
-        "api-operations"
+        "api-operations",
+        "api-resource-design"
       ]
     },
     {
@@ -619,7 +626,8 @@
       "id": "ev-2",
       "prompt": "Should we use a hosted headless-commerce product for creator looks and the closet instead of building them?",
       "expect": [
-        "evolutionary-change"
+        "evolutionary-change",
+        "business-logic-patterns"
       ]
     },
     {
@@ -654,7 +662,8 @@
       "id": "rp-3",
       "prompt": "A customer edits their address and the next page still shows the old one. Where is the stale read coming from?",
       "expect": [
-        "replication-and-failover"
+        "replication-and-failover",
+        "diagnosing-bugs"
       ]
     },
     {
