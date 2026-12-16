@@ -31,7 +31,7 @@ async function showFile(sys, cwd, ref, file) {
   return out.code === 0 ? out.stdout : undefined;
 }
 
-/** The changed files that need the founder (ADR-0046 item 6), judged with main's CODEOWNERS. */
+/** The changed files that need the founder (factory/DECISIONS.md item 8), judged with main's CODEOWNERS. */
 export async function filesForFounder(sys, cwd, taskId, changed) {
   const codeowners = (await showFile(sys, cwd, 'origin/main', '.github/CODEOWNERS')) ?? '';
   const tasks = 'docs/product/tasks.yaml';

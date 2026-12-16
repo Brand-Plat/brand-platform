@@ -1,4 +1,4 @@
-# The software factory for this repository (ADR-0046), in Open Factory Spec 0.2.0 format.
+# The software factory for this repository (factory/DECISIONS.md), in Open Factory Spec 0.2.0 format.
 # The repository is its own runtime: `x-local` keys (factory/schemas/x-local.schema.json) say how it runs locally
 # through Claude Code, Codex and Antigravity. `pnpm factory:validate` checks this file and every file under factory/.
 schemaVersion: "0.2.0"
@@ -156,7 +156,7 @@ blueprint:
           x-local: { outcome: pass }
     merge:
       worker: foreman
-      description: The runtime lands exactly the reviewed commit when every required check on it is green, under the merge rule in ADR-0046.
+      description: The runtime lands exactly the reviewed commit when every required check on it is green, under the merge rule in factory/DECISIONS.md.
       inputs: The approved commit SHA, its review verdict and its check results.
       outputs: The merge commit SHA, or the reason the merge waits.
       prompt:

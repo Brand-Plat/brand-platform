@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Every file that defines a check is code-owned, so the factory's merge stage can never land a change that
-weakens a check without the founder (ADR-0046).
+weakens a check without the founder (factory/DECISIONS.md).
 
 A path must match a pattern in .github/CODEOWNERS when it is:
   - any tracked file under CHECK_ROOTS (tools, tests, workflows, git hooks, the shared tsconfig, the factory), so a

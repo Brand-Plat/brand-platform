@@ -1,4 +1,4 @@
-// The factory's state machine (ADR-0046, T0-095). It walks the blueprint for one task by recorded outcomes only:
+// The factory's state machine (factory/DECISIONS.md, T0-095). It walks the blueprint for one task by recorded outcomes only:
 // every stage returns `pass`, `fail` or `revise`, and the edge with that `x-local.outcome` decides the next stage.
 // Every return to `implement` and every plan revision counts against `loopLimit`; one more stops the run.
 // Agents, the deterministic stages, the founder's gates and the run record are passed in as ports, so the same

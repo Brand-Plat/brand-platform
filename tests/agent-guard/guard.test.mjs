@@ -49,7 +49,7 @@ describe("command guard", () => {
     ["gh pr 'merge' 3", "deny"],
     ["cd x && gh pr merge 3", "deny"],
     ["& gh.exe pr merge 3", "deny"],
-    // approvals and the GitHub login (ADR-0046): an approval on the founder's account is what lets a merge through
+    // approvals and the GitHub login (factory/DECISIONS.md): an approval on the founder's account is what lets a merge through
     ["gh pr review 3 --approve", "deny"],
     ["gh pr review 3 -a -b ok", "deny"],
     ["gh pr review --approve=true 3", "deny"],

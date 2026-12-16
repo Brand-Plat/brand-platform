@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Checks the software factory in factory/ (ADR-0046) against the Open Factory Spec 0.2.0 schemas, the spec's
+// Checks the software factory in factory/ (factory/DECISIONS.md) against the Open Factory Spec 0.2.0 schemas, the spec's
 // semantic rules (SPEC.md sections 2-5), the local-runtime keys (factory/schemas/x-local.schema.json) and the
 // pipeline the founder requires (PIPELINE below).
 //   node tools/factory/validate.mjs [--root <repository root>]
@@ -115,7 +115,7 @@ function checkLayout(root, problems) {
       else if (entry.isDirectory()) walk(path.join(dir, entry.name), `${rel}/`);
       else {
         const unsupported = UNSUPPORTED.find(([pattern]) => pattern.test(rel));
-        if (unsupported) problems.push(`factory/${rel}: ${unsupported[1]} are not supported by this runtime (ADR-0046)`);
+        if (unsupported) problems.push(`factory/${rel}: ${unsupported[1]} are not supported by this runtime (factory/DECISIONS.md)`);
         else if (!ALLOWED.some((pattern) => pattern.test(rel))) problems.push(`factory/${rel}: not part of the factory layout (SPEC.md section 2)`);
       }
     }
@@ -198,7 +198,7 @@ function checkBlueprint(ctx) {
   const used = new Set();
   const prompts = new Set();
   if (!blueprint) {
-    problems.push(`${file}: /blueprint is required; the blueprint is this repository's only pipeline (ADR-0046)`);
+    problems.push(`${file}: /blueprint is required; the blueprint is this repository's only pipeline (factory/DECISIONS.md)`);
     return { stages, used };
   }
   const foreman = [...workers].find(([, w]) => w.data.workerRole === 'foreman')?.[0];

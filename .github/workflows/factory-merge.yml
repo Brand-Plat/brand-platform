@@ -1,6 +1,6 @@
 name: factory-merge
 
-# The factory's merge stage (ADR-0047). The local runtime dispatches it after every judgement stage passed.
+# The factory's merge stage (factory/DECISIONS.md). The local runtime dispatches it after every judgement stage passed.
 # One job, which holds the founder's token from the factory-merge environment and installs nothing. It checks out only
 # three scripts from main, which import nothing but Node's built-ins, so no package code ever runs next to the token:
 # - tools/factory/merge-gate.mjs decides with this workflow's read-only token. It re-checks everything from GitHub's

@@ -134,6 +134,16 @@ class Readiness(unittest.TestCase):
             "T0-001: requirement \"'docs/schema.sql'\" is neither a requirement ID nor a path under docs/",
             "T0-001: requirement docs/gone.sql: no such file"])
 
+    def test_the_factory_decision_record_is_the_one_path_outside_docs(self):
+        import tempfile
+        tmp = pathlib.Path(tempfile.mkdtemp())
+        (tmp / "factory").mkdir()
+        (tmp / "factory/DECISIONS.md").write_text("# FD-001\n", encoding="utf-8")
+        (tmp / "factory/factory.yaml").write_text("x: 1\n", encoding="utf-8")
+        self.assertEqual(load.doc_ref_errors(tmp, [{**task("T0-001"), "requirements": ["factory/DECISIONS.md"]}]), [])
+        self.assertEqual(load.doc_ref_errors(tmp, [{**task("T0-001"), "requirements": ["factory/factory.yaml"]}]), [
+            "T0-001: requirement 'factory/factory.yaml' is neither a requirement ID nor a path under docs/"])
+
     def test_a_merge_note_lists_exactly_the_waiting_tasks(self):
         doc = {**task("T0-064"), "depends_note": "Documentation task: it must merge before T0-041, which depends on it."}
         self.assertEqual(check.note_errors([doc, task("T0-041", ["T0-064"])]), [])

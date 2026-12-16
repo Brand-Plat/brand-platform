@@ -75,7 +75,8 @@ def index_ids(root="."):
     return set(INDEX_ROW.findall(path.read_text(encoding="utf-8"))) if path.is_file() else set()
 
 
-DOC_REF = re.compile(r"^(docs/[\w./-]+\.\w+)(?:#([\w-]+))?$")
+# a file under docs/, or the factory's decision record, which lives beside the factory rather than in docs/adr
+DOC_REF = re.compile(r"^(docs/[\w./-]+\.\w+|factory/DECISIONS\.md)(?:#([\w-]+))?$")
 REQ_ID = re.compile(r"^[A-Z]{2,5}-\d{3}(?:\.\.\d{3})?(?: \([^()]+\))?$")
 
 
@@ -88,7 +89,7 @@ def slug(text):
 
 
 def doc_ref_errors(root, tasks):
-    """Every requirement is a requirement ID or a file (and heading) under docs/ that exists."""
+    """Every requirement is a requirement ID or a file (and heading) under docs/, or factory/DECISIONS.md, that exists."""
     errs, cache = [], {}
     for t in tasks:
         for item in t.get("requirements") or []:

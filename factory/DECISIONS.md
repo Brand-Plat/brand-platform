@@ -1,19 +1,18 @@
-# ADR-0047: The factory merges in GitHub, and no agent holds the founder's credential
+# Software factory decisions
 
-Status: Proposed
+The decisions that govern the software factory in `factory/`: how work moves from a task to a merged commit, who may merge, and where the founder's credential lives. They are about how this repository is built, not about the platform, so they are kept here rather than in `docs/adr/`, which holds platform decisions only (founder decision, 2026-12-16).
+
+The founder owns this file (`.github/CODEOWNERS`). A change to a decision here is a pull request that edits it and records the founder's approval in `docs/testing/VERIFICATION_LOG.md`.
+
+# FD-001: The factory runs locally on the Open Factory Spec and merges in GitHub; no agent holds the founder's credential
+
+Status: Accepted (founder, 2026-12-16)
 Stage: 0
-Date: 2026-12-16
 Owner: Repository owner
-Supersedes: ADR-0046
-Superseded by: None
-RFC/Issue: T0-095
+Tasks: T0-094, T0-095
 
 ## Context
-ADR-0046 set up the software factory on the Open Factory Spec v0.2.0 (MIT, Warp, commit `b1eb020`), run locally through Claude Code, Codex and Antigravity rather than Warp's hosted product. Its merge stage approved and merged on the founder's account using the founder's `gh` login on the founder's machine. That machine is also where every agent runs, as the same Windows user.
-
-Building the runtime (T0-095) showed what that means. On Windows, `gh` reads its token from the Credential Manager whatever configuration it is given, so any program an agent starts can obtain the token of every account `gh` is logged in as. No setting hides it. The only way an agent cannot read the founder's credential is for the credential not to be on the machine. The founder chose to move the merge into GitHub (founder decision, 2026-12-16).
-
-This ADR restates ADR-0046 with that change: items 5 to 7 and the consequences about the merge differ; everything else is unchanged.
+The factory follows the Open Factory Spec v0.2.0 (MIT, Warp, commit `b1eb020`), run locally through Claude Code, Codex and Antigravity rather than Warp's hosted product. Every agent runs on the founder's machine as the same Windows user. On Windows, `gh` reads its token from the Credential Manager whatever configuration it is given, so any program an agent starts can obtain the token of every account `gh` is logged in as. No setting hides it. The only way an agent cannot read the founder's credential is for the credential not to be on the machine, so the merge runs in GitHub (founder decision, 2026-12-16).
 
 ## Decision
 1. The factory is the directory `factory/`, laid out as the spec's section 2 requires. `factory/schemas/0.2.0/` holds the spec's schemas unchanged, with its licence and source commit.

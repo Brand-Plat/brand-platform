@@ -1,6 +1,6 @@
 // Does a shell command land a pull request? No agent merges or approves one, dispatches a workflow (which starts
-// the factory's merge, ADR-0047), answers the founder's plan gate, or reads or switches the GitHub
-// login that could (docs/process/ENGINEERING_WORKFLOW.md section 4, ADR-0046): only the founder and the factory's
+// the factory's merge, factory/DECISIONS.md), answers the founder's plan gate, or reads or switches the GitHub
+// login that could (docs/process/ENGINEERING_WORKFLOW.md section 4, factory/DECISIONS.md): only the founder and the factory's
 // merge stage, which is the runtime's code, do. The command is split the way a shell would:
 // quotes are respected, so text inside a commit message or a PR title is an argument, not a command.
 // Command substitution ($(...) and backticks, also inside double quotes), subshells, wrappers such
@@ -168,7 +168,7 @@ function mergesIn(words, depth, ctx) {
   const mergePath = /\/pulls\/[^/\s]+\/merge\/?(?:[?#\s]|$)/.test(text);
   // an approving review through the REST API (event=APPROVE) or GraphQL
   const approves = approvingReview(args, text) || /addPullRequestReview|submitPullRequestReview/.test(text);
-  // dispatching a workflow starts the factory's merge (ADR-0047); answering founder_plan is the founder's
+  // dispatching a workflow starts the factory's merge (factory/DECISIONS.md); answering founder_plan is the founder's
   if (/\/actions\/workflows\/[^/\s]+\/dispatches\b/.test(text) && (program !== "gh" || writes(args))) return true;
   // a factory run reaches the merge stage, which dispatches the merge: only the founder starts one; doctor only reads
   const FACTORY_ACTIONS = ["run", "approve", "revise"];
