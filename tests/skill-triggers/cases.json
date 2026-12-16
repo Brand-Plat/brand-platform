@@ -538,6 +538,34 @@
       ]
     },
     {
+      "id": "in-1",
+      "prompt": "Add an orderId label to the checkout_completed_total Prometheus counter so we can find slow orders.",
+      "expect": [
+        "instrumentation"
+      ]
+    },
+    {
+      "id": "in-2",
+      "prompt": "How do we follow one payment from the Chapa webhook through the saga to the refund job in our traces?",
+      "expect": [
+        "instrumentation"
+      ]
+    },
+    {
+      "id": "sa-1",
+      "prompt": "Should we page the owner when CPU on the app host goes above 80%?",
+      "expect": [
+        "slo-alerting"
+      ]
+    },
+    {
+      "id": "sa-2",
+      "prompt": "Turn the order-approval service level into an alert.",
+      "expect": [
+        "slo-alerting"
+      ]
+    },
+    {
       "id": "rp-3",
       "prompt": "A customer edits their address and the next page still shows the old one. Where is the stale read coming from?",
       "expect": [

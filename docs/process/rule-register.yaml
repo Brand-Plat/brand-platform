@@ -940,3 +940,73 @@ rules:
     enforcement: {kind: review, checklist: "Does a new confirmation, approval or security notice state the exact effect, or is it a generic warning people will learn to ignore?"}
     stage: "0"
     skills: [account-security]
+  # ---- Observability (Majors, Fong-Jones and Miranda, Observability Engineering, 1st edition). The stack, metric
+  # names, log fields, alerts and service levels are owned by docs/architecture/OBSERVABILITY.md and
+  # RELIABILITY_AND_DR.md. The book's wide high-cardinality events map to structured log fields and span attributes
+  # here, because Prometheus and Loki labels must stay low-cardinality.
+  - id: R-OBS-001
+    rule: "Each unit of work (request, job run, webhook, saga step, sweeper batch) emits one wide structured completion event: its name, outcome, duration, the ids it touched as string fields, module, release id, attempt, provider and the flags that changed its behaviour."
+    source: "Majors ch. 5; docs/architecture/OBSERVABILITY.md (logging rules)"
+    enforcement: {kind: review, checklist: "Does each new request, job, webhook or saga step emit one completion event with its outcome, duration, ids, release and the flags that shaped it?"}
+    stage: "0"
+    skills: [instrumentation]
+  - id: R-OBS-002
+    rule: "High-cardinality context (order, intent, offer, trace and request ids, customer_ref) goes in log fields and span attributes, never in metric labels or Loki labels; metric labels come from a fixed, small, documented set."
+    source: "Majors ch. 5 and 8; docs/architecture/OBSERVABILITY.md"
+    enforcement: {kind: review, checklist: "Does any new metric or log label take an id, a free-form value or anything outside the documented label set?"}
+    stage: "0"
+    skills: [instrumentation]
+  - id: R-OBS-003
+    rule: "Every call across a boundary is an OpenTelemetry span with semantic-convention attributes, and trace context crosses the outbox and the job queue, so a request, its events and the jobs they start join one trace or are linked to it."
+    source: "Majors ch. 6 and 7"
+    enforcement: {kind: review, checklist: "Does each new outbound call have a span, and does trace context travel with each new outbox row or job?"}
+    stage: "0"
+    skills: [instrumentation]
+  - id: R-OBS-004
+    rule: "Instrumentation ships with the code: a change is done when its events, spans and metrics exist and have been looked at in a non-production environment to answer whether it works and for whom."
+    source: "Majors ch. 11 (observability-driven development)"
+    enforcement: {kind: review, checklist: "Does the change ship its instrumentation, and does the evidence show someone checked it in a non-production environment?"}
+    stage: "0"
+    skills: [instrumentation]
+  - id: R-OBS-005
+    rule: "Every event, span, error and metric carries the release id, and each deploy is recorded as a marker, so a change in behaviour can be tied to the release that caused it."
+    source: "Majors ch. 11 and 14; docs/architecture/ENVIRONMENTS.md (release id)"
+    enforcement: {kind: review, checklist: "Do the new events, spans and errors carry the release id?"}
+    stage: "0"
+    skills: [instrumentation]
+  - id: R-OBS-006
+    rule: "Telemetry never blocks or fails a request: it is sent asynchronously through bounded buffers that drop on overflow, through the collector, never straight from code to a vendor."
+    source: "Majors ch. 18; docs/architecture/RELIABILITY_AND_DR.md (observability down)"
+    enforcement: {kind: review, checklist: "Could a slow or failed telemetry backend slow down or fail a request or job?"}
+    stage: "0"
+    skills: [instrumentation]
+  - id: R-OBS-007
+    rule: "Each service level in RELIABILITY_AND_DR.md becomes an SLO with an SLI measured from telemetry as good events over valid events, a rolling window and an error budget, and an exhausted budget pauses risky releases until it recovers."
+    source: "Majors ch. 12 and 13; docs/architecture/RELIABILITY_AND_DR.md"
+    enforcement: {kind: review, checklist: "Is each service level the change touches measured as good over valid events with a window and an error budget?"}
+    stage: "A"
+    skills: [slo-alerting]
+  - id: R-OBS-008
+    rule: "Pages fire only on symptoms customers feel (SLO burn over a short and a long window) or on invariants that must never break (stock below zero, ledger imbalance, aged UNKNOWN payments, dead letters); cause-based signals such as CPU or one instance are dashboards or tickets."
+    source: "Majors ch. 12 and 13; docs/architecture/OBSERVABILITY.md (alerts)"
+    enforcement: {kind: review, checklist: "Does any new page fire on a cause rather than a customer-felt symptom or a broken invariant?"}
+    stage: "A"
+    skills: [slo-alerting]
+  - id: R-OBS-009
+    rule: "Every alert is actionable: it names its severity from the incident policy, links a runbook and says what to check first; an alert that is ignored twice is fixed or deleted."
+    source: "Majors ch. 12; docs/ops/incidents/README.md"
+    enforcement: {kind: review, checklist: "Does each new alert state its severity, link a runbook and say the first check?"}
+    stage: "A"
+    skills: [slo-alerting]
+  - id: R-OBS-010
+    rule: "Incidents are debugged from telemetry: the postmortem records the queries that found the cause, and any question the telemetry could not answer becomes an action item that adds the missing instrumentation."
+    source: "Majors ch. 8 and 10; docs/ops/incidents/postmortem-template.md"
+    enforcement: {kind: review, checklist: "Does the postmortem record the queries used, and an action item for each question the telemetry could not answer?"}
+    stage: "A"
+    skills: [slo-alerting]
+  - id: R-OBS-011
+    rule: "When volume forces sampling, routine successes are sampled while every error, slow request and money-path event is kept, and each kept event records its sample rate so counts stay correct."
+    source: "Majors ch. 17"
+    enforcement: {kind: review, checklist: "Does the sampling keep all errors, slow requests and money-path events, and record the rate on each kept event?"}
+    stage: "C"
+    skills: [slo-alerting]

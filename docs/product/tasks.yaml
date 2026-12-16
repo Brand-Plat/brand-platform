@@ -1126,6 +1126,7 @@ tasks:
   - T0-105
   - T0-106
   - T0-107
+  - T0-108
   - T0-080
   - T0-041
   - T0-042
@@ -2809,3 +2810,16 @@ tasks:
   requirements:
   - docs/process/rule-register.yaml
   - docs/security/THREAT_MODEL.md
+- id: T0-108
+  kind: task
+  stage: '0'
+  title: Observability skills (Majors, Fong-Jones, Miranda)
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-OBS rules from Majors, Fong-Jones and Miranda, Observability Engineering (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `instrumentation` (ch. 5 to 8, 11, 14 and 18) and `slo-alerting` (ch. 8 to 10, 12, 13 and 17). The stack, metric names, log fields, alerts and service levels stay owned by docs/architecture; the book''s wide events map to log fields and span attributes because our metric and Loki labels stay low-cardinality.'
+  acceptance: 'Every R-OBS rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids in-1,in-2,sa-1,sa-2` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/architecture/OBSERVABILITY.md
