@@ -1129,6 +1129,7 @@ tasks:
   - T0-107
   - T0-108
   - T0-109
+  - T0-110
   - T0-080
   - T0-041
   - T0-042
@@ -2839,3 +2840,16 @@ tasks:
   - docs/process/rule-register.yaml
   - docs/process/ENGINEERING_WORKFLOW.md
   - docs/architecture/EVENTS.md
+- id: T0-110
+  kind: task
+  stage: '0'
+  title: Evolutionary architecture skills (Ford, Parsons, Kua, Sadalage)
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-EVO rules from Ford, Parsons, Kua and Sadalage, Building Evolutionary Architectures (2nd edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `fitness-functions` (ch. 2 and 4) and `evolutionary-change` (ch. 3 and 5 to 8). docs/testing/quality-gates.yaml stays the catalogue of fitness functions; the skills add no gate.'
+  acceptance: 'Every R-EVO rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py`, `python3 -I tools/check_docs.py` and `python3 -I tools/check_naming.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids ff-1,ff-2,ev-1,ev-2` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/testing/quality-gates.yaml

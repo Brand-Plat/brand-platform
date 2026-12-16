@@ -595,6 +595,34 @@
       ]
     },
     {
+      "id": "ff-1",
+      "prompt": "jscpd fails on my PR. Can I raise the duplication threshold in the same PR so it passes?",
+      "expect": [
+        "fitness-functions"
+      ]
+    },
+    {
+      "id": "ff-2",
+      "prompt": "How do we make sure no module imports another module's infra folder, automatically?",
+      "expect": [
+        "fitness-functions"
+      ]
+    },
+    {
+      "id": "ev-1",
+      "prompt": "Add a feature flag for the new returns flow while we roll it out.",
+      "expect": [
+        "evolutionary-change"
+      ]
+    },
+    {
+      "id": "ev-2",
+      "prompt": "Should we use a hosted headless-commerce product for creator looks and the closet instead of building them?",
+      "expect": [
+        "evolutionary-change"
+      ]
+    },
+    {
       "id": "rp-3",
       "prompt": "A customer edits their address and the next page still shows the old one. Where is the stale read coming from?",
       "expect": [

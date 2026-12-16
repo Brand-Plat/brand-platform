@@ -1073,3 +1073,66 @@ rules:
     enforcement: {kind: review, checklist: "Is the optimisation backed by a measurement before and after, rather than a guess?"}
     stage: "0"
     skills: [refactoring]
+  # ---- Evolutionary architecture (Ford, Parsons, Kua and Sadalage, Building Evolutionary Architectures, 2nd
+  # edition). docs/testing/quality-gates.yaml is the catalogue of fitness functions; these rules say when a
+  # characteristic needs one and how it stays honest.
+  - id: R-EVO-001
+    rule: "Each architectural characteristic the project depends on (module boundaries, contract compatibility, security, performance budgets, recovery, data integrity) has a fitness function: a gate in docs/testing/quality-gates.yaml with tool, trigger, blocking, owner and a proof fixture that shows it can fail."
+    source: "Ford ch. 2 and 4; docs/testing/quality-gates.yaml"
+    enforcement: {kind: review, checklist: "Does the change introduce or rely on an architectural characteristic that no gate checks, or add a gate without a failing proof fixture?"}
+    stage: "0"
+    skills: [fitness-functions]
+  - id: R-EVO-002
+    rule: "An ADR states how its decision is checked: the gate or review checklist that enforces it, or why it cannot be automated."
+    source: "Ford ch. 4"
+    enforcement: {kind: review, checklist: "Does the new ADR name the gate or checklist that enforces it, or say why none can?"}
+    stage: "0"
+    skills: [fitness-functions]
+  - id: R-EVO-003
+    rule: "A review rule that is broken again and again, or a finding that names a mechanical check, becomes a gate task; review is kept for judgement that cannot be automated."
+    source: "Ford ch. 4"
+    enforcement: {kind: review, checklist: "Is this finding one a tool could catch, and if so is there a task to add the gate?"}
+    stage: "0"
+    skills: [fitness-functions]
+  - id: R-EVO-004
+    rule: "A fitness function is never weakened to let a change through: a failing gate is fixed in the code, and changing a gate's threshold, scope or blocking is its own code-owned pull request with a written reason."
+    source: "Ford ch. 4; docs/testing/quality-gates.yaml (agent guard)"
+    enforcement: {kind: review, checklist: "Does the diff lower a threshold, widen an exclusion or make a gate non-blocking in the same pull request as the change it lets through?"}
+    stage: "0"
+    skills: [fitness-functions]
+  - id: R-EVO-005
+    rule: "Holistic and dynamic fitness functions (load at three times peak, restore drill, failure injection, performance budgets, penetration test) run on their declared triggers and leave a recorded result; a gate with no recorded run is not evidence."
+    source: "Ford ch. 2; docs/testing/VERIFICATION_LOG.md"
+    enforcement: {kind: review, checklist: "Is each holistic gate the stage gate relies on backed by a recorded run with its result?"}
+    stage: "A"
+    skills: [fitness-functions]
+  - id: R-EVO-006
+    rule: "Strong coupling stays local: agreement on meaning, position, order of execution, timing or shared values stays inside a module; across modules only names and types are shared, through facades, contracts and events."
+    source: "Ford ch. 5 (connascence)"
+    enforcement: {kind: review, checklist: "Must two modules agree on a magic value, argument position, call order or timing that no contract names?"}
+    stage: "0"
+    skills: [evolutionary-change]
+  - id: R-EVO-007
+    rule: "Every release flag names its owner and its removal task when created, and is deleted once fully rolled out; only declared kill switches and stage flags live on."
+    source: "Ford ch. 3; docs/modules/config/SPEC.md (CFG-010, CFG-011)"
+    enforcement: {kind: review, checklist: "Does the new flag have an owner and a removal task, or is it a declared kill switch or stage flag?"}
+    stage: "0"
+    skills: [evolutionary-change]
+  - id: R-EVO-008
+    rule: "Outside products and frameworks sit behind our seams so the domain never bends to a vendor, and none is adopted for a capability whose hard last part is core to the business."
+    source: "Ford ch. 7 and 8 (vendor king, last 10% trap)"
+    enforcement: {kind: review, checklist: "Does any vendor type or model leak past its seam, or is a product adopted for a core capability it only mostly covers?"}
+    stage: "0"
+    skills: [evolutionary-change]
+  - id: R-EVO-009
+    rule: "Decide at the last responsible moment within the stage's horizon: decide what the current stage needs, keep later stages compatible, and record a revisit trigger instead of designing for stages beyond."
+    source: "Ford ch. 7; docs/STAGES.md; ADR template (revisit trigger)"
+    enforcement: {kind: review, checklist: "Does the design commit to something a later stage should decide, and does the ADR record a revisit trigger?"}
+    stage: "0"
+    skills: [evolutionary-change]
+  - id: R-EVO-010
+    rule: "Reuse is judged against coupling: shared code across modules is only what packages/ owns, and duplicating a small piece is preferred to coupling two modules that change for different reasons."
+    source: "Ford ch. 8"
+    enforcement: {kind: review, checklist: "Does the diff couple two modules through shared code to save a small amount of duplication?"}
+    stage: "0"
+    skills: [evolutionary-change]
