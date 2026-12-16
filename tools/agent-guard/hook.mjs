@@ -2,6 +2,7 @@
 // Entry point for every harness's hooks: node tools/agent-guard/hook.mjs <harness> <event>
 //   harness: claude | codex | antigravity
 //   event:   pre   (before a shell command or file edit)  |  stop  (before the agent finishes)
+//            skill (claude only: before a command a skill runs as it loads, Claude Code's PreSkillShellCommand)
 // Configured in .claude/settings.json, .codex/hooks.json and .agents/hooks.json.
 //
 // Fails closed. Codex and Antigravity let an action through when a hook crashes, exits non-zero or
@@ -77,6 +78,19 @@ export function testQualityGateCanRun(root = ROOT) {
   return existsSync(path.join(root, "node_modules", "typescript", "package.json"));
 }
 
+/**
+ * Claude Code's output for a command a skill runs as it loads. The hook can block such a command but not ask
+ * about it (Claude Code blocks on "ask" too), so a command that needs a human is refused with that reason.
+ */
+export function skillOutput(decision) {
+  // Only a denial or nothing: this hook can block a command but cannot approve or change one (Claude Code treats
+  // "allow" here as no decision and blocks on "ask", "defer" and updatedInput), so never add an "allow" branch.
+  if (!decision) return { stdout: "", exitCode: 0 };
+  const reason = decision.decision === "ask" ? `Needs a human: ${decision.reason} A skill may not run it as it loads; run it yourself if it is needed.` : decision.reason;
+  const hookSpecificOutput = { hookEventName: "PreSkillShellCommand", permissionDecision: "deny", permissionDecisionReason: reason };
+  return { stdout: JSON.stringify({ hookSpecificOutput }), exitCode: 0 };
+}
+
 /** The harness's output when the agent may not finish yet: { stdout, stderr, exitCode }. */
 export function stopOutput(harness, reason) {
   if (!reason) return { stdout: harness === "antigravity" ? "{}" : "", stderr: "", exitCode: 0 };
@@ -107,10 +121,17 @@ export function run(harness, kind, stdin) {
     return stopOutput(harness, stopReason(event));
   }
   try {
+    if (kind === "skill") {
+      if (harness !== "claude") throw new Error(`only Claude Code runs commands from skills, not ${harness}`);
+      const event = JSON.parse(stdin);
+      if (event.tool_name !== "Bash" && event.tool_name !== "PowerShell") throw new Error(`a skill command runs in Bash or PowerShell, not "${event.tool_name}"`);
+      return skillOutput(decide(harness, event));
+    }
     if (kind !== "pre") throw new Error(`unknown hook event "${kind}"`);
     return preOutput(harness, decide(harness, JSON.parse(stdin)));
   } catch (error) {
     const reason = `The agent guard could not check this action (${error.message}), so it is refused. Tell a human: the hook configuration may be out of date.`;
+    if (kind === "skill") return skillOutput({ decision: "deny", reason });
     return preOutput(harness === "codex" || harness === "antigravity" ? harness : "claude", { decision: "deny", reason });
   }
 }

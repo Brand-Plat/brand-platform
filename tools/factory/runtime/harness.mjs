@@ -90,11 +90,22 @@ export function runProcess({ command, args, cwd, env, input, timeoutMs }) {
 
 const VERDICTS = { APPROVE: 'pass', PASS: 'pass', 'NO-APP': 'pass', 'CHANGES REQUESTED': 'fail', FAIL: 'fail' };
 
+// The verdicts each judgement stage may end with (factory/stages/<stage>.md): a review approves, a test audit passes.
+export const STAGE_VERDICTS = {
+  'audit-tests': ['PASS', 'FAIL'],
+  review: ['APPROVE', 'CHANGES REQUESTED'],
+  'cross-review': ['APPROVE', 'CHANGES REQUESTED'],
+  e2e: ['PASS', 'FAIL', 'NO-APP'],
+};
+
 /** The outcome a stage file's last line records for exactly `sha`, or a failure saying why it does not count. */
-export function readVerdict(text, sha) {
+export function readVerdict(text, sha, stage) {
+  const allowed = STAGE_VERDICTS[stage];
+  if (!allowed) throw new Error(`stage '${stage}' does not end with a verdict`);
   const last = text.trimEnd().split(/\r?\n/).pop() ?? '';
   const m = /^VERDICT: (APPROVE|PASS|NO-APP|CHANGES REQUESTED|FAIL) ([0-9a-f]{40})$/.exec(last);
   if (!m) return { outcome: 'fail', reason: `the last line is not a VERDICT line: '${last.slice(0, 80)}'` };
+  if (!allowed.includes(m[1])) return { outcome: 'fail', reason: `${stage} ends with ${allowed.join(' or ')}, not ${m[1]}` };
   if (m[2] !== sha) return { outcome: 'fail', reason: `the verdict is for ${m[2]}, not the head ${sha}` };
   return { outcome: VERDICTS[m[1]], verdict: m[1] };
 }
@@ -138,6 +149,29 @@ export function chooseHarness({ stage, worker, builderProvider, sensitive, harne
   const other = Object.entries(harnesses).find(([type, h]) => h.provider !== builderProvider && type !== 'antigravity');
   if (!other) throw new Error(`a sensitive change (${sensitive.join(', ')}) needs a reviewer from a provider other than ${builderProvider}, and none is configured`);
   return other[0];
+}
+
+/**
+ * The harnesses that would run the review and the cross-review of a change, sensitive or not. Throws, naming
+ * what is missing, when either cannot run, so a run can refuse to start rather than stop at the second review.
+ */
+export function reviewHarnesses({ worker, builderProvider, harnesses, sensitive = [] }) {
+  const review = chooseHarness({ stage: 'review', worker, builderProvider, sensitive, harnesses });
+  const crossReview = chooseHarness({ stage: 'cross-review', worker, builderProvider, sensitive, harnesses, reviewProvider: harnesses[review].provider });
+  return { review, crossReview };
+}
+
+/** What stops the reviews from running on these harnesses, for a plain change and for a sensitive one. */
+export function reviewProblems({ worker, builderProvider, harnesses }) {
+  const problems = [];
+  for (const sensitive of [[], ['a sensitive module']]) {
+    try {
+      reviewHarnesses({ worker, builderProvider, harnesses, sensitive });
+    } catch (e) {
+      problems.push(e.message);
+    }
+  }
+  return [...new Set(problems)];
 }
 
 /** The prompt for one stage: the worker's instructions, the stage's, the task row and what earlier stages left. */

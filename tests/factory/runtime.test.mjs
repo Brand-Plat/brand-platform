@@ -9,10 +9,10 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { branchPolicyOk, landProblem } from '../../tools/factory/land.mjs';
 import { decide, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
-import { codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, shimTarget } from '../../tools/factory/run.mjs';
+import { claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, prBody, shimTarget } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { compileBlueprint, runTask } from '../../tools/factory/runtime/engine.mjs';
-import { agentEnv, chooseHarness, harnessArgs, READ_ONLY, READ_TOOLS, readPlan, readVerdict, runProcess } from '../../tools/factory/runtime/harness.mjs';
+import { agentEnv, chooseHarness, harnessArgs, READ_ONLY, READ_TOOLS, readPlan, readVerdict, reviewHarnesses, reviewProblems, runProcess, STAGE_VERDICTS } from '../../tools/factory/runtime/harness.mjs';
 import { founderMergeGate, founderPlanGate, merge, mergeResult, publish, verdictComment, verifyGates, waitForChecks, withPython } from '../../tools/factory/runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -517,11 +517,33 @@ describe('agents run without any GitHub credential', () => {
 
 describe('stage results', () => {
   it('a verdict counts only as the last line, for the head commit', () => {
-    assert.deepEqual(readVerdict(`ok\nVERDICT: APPROVE ${SHA}\n`, SHA), { outcome: 'pass', verdict: 'APPROVE' });
-    assert.equal(readVerdict(`VERDICT: CHANGES REQUESTED ${SHA}`, SHA).outcome, 'fail');
-    assert.equal(readVerdict(`VERDICT: APPROVE ${OTHER}`, SHA).outcome, 'fail');
-    assert.equal(readVerdict(`VERDICT: APPROVE ${SHA}\nthanks`, SHA).outcome, 'fail');
-    assert.equal(readVerdict(`VERDICT: NO-APP ${SHA}`, SHA).outcome, 'pass');
+    assert.deepEqual(readVerdict(`ok\nVERDICT: APPROVE ${SHA}\n`, SHA, 'review'), { outcome: 'pass', verdict: 'APPROVE' });
+    assert.equal(readVerdict(`VERDICT: CHANGES REQUESTED ${SHA}`, SHA, 'review').outcome, 'fail');
+    assert.equal(readVerdict(`VERDICT: APPROVE ${OTHER}`, SHA, 'review').outcome, 'fail');
+    assert.equal(readVerdict(`VERDICT: APPROVE ${SHA}\nthanks`, SHA, 'review').outcome, 'fail');
+    assert.equal(readVerdict(`VERDICT: NO-APP ${SHA}`, SHA, 'e2e').outcome, 'pass');
+  });
+
+  it('a stage counts only the verdicts its own prompt allows', () => {
+    for (const stage of ['review', 'cross-review']) {
+      assert.match(readVerdict(`VERDICT: PASS ${SHA}`, SHA, stage).reason, /ends with APPROVE or CHANGES REQUESTED, not PASS/);
+      assert.equal(readVerdict(`VERDICT: NO-APP ${SHA}`, SHA, stage).outcome, 'fail');
+    }
+    assert.equal(readVerdict(`VERDICT: APPROVE ${SHA}`, SHA, 'audit-tests').outcome, 'fail');
+    assert.equal(readVerdict(`VERDICT: NO-APP ${SHA}`, SHA, 'audit-tests').outcome, 'fail');
+    assert.equal(readVerdict(`VERDICT: APPROVE ${SHA}`, SHA, 'e2e').outcome, 'fail');
+    assert.equal(readVerdict(`VERDICT: PASS ${SHA}`, SHA, 'audit-tests').outcome, 'pass');
+    assert.throws(() => readVerdict(`VERDICT: PASS ${SHA}`, SHA, 'implement'), /does not end with a verdict/);
+  });
+
+  it('the verdicts the runtime accepts are the ones each stage prompt names', () => {
+    const judged = Object.values(blueprint.stages).filter((s) => !s.deterministic && !['plan', 'implement'].includes(s.name)).map((s) => s.name);
+    assert.deepEqual(Object.keys(STAGE_VERDICTS).sort(), judged.sort());
+    for (const [stage, verdicts] of Object.entries(STAGE_VERDICTS)) {
+      const prompt = readFileSync(path.join(ROOT, 'factory/stages', `${stage}.md`), 'utf8');
+      const named = [...prompt.matchAll(/`VERDICT: ([A-Z -]+?) <full SHA>`/g)].map((m) => m[1]);
+      assert.deepEqual([...new Set(named)].sort(), [...verdicts].sort(), stage);
+    }
   });
 
   it('a plan passes only with every field the plan stage requires', () => {
@@ -549,6 +571,34 @@ describe('stage results', () => {
     assert.equal(chooseHarness({ ...input, reviewProvider: 'openai' }), 'claude-code');
     assert.throws(() => chooseHarness({ ...input, reviewProvider: 'anthropic', harnesses: { 'claude-code': harnesses['claude-code'], antigravity: harnesses.antigravity } }), /provider other than anthropic/);
     assert.throws(() => chooseHarness({ ...input }), /review has not run/);
+  });
+
+  it('a run refuses to start when either review could not run', () => {
+    const harnesses = factory['x-local'].harnesses;
+    const input = { worker: workers.reviewer, builderProvider: 'anthropic' };
+    assert.deepEqual(reviewProblems({ ...input, harnesses }), []);
+    const one = { 'claude-code': harnesses['claude-code'], antigravity: harnesses.antigravity };
+    const problems = reviewProblems({ ...input, harnesses: one });
+    assert.ok(problems.some((p) => /cross-review needs a provider other than anthropic/.test(p)), problems.join('\n'));
+    assert.ok(problems.some((p) => /sensitive change/.test(p)), problems.join('\n'));
+  });
+
+  it('a Claude Code too old for the agent guard\'s skill hook stops a run', () => {
+    assert.equal(MIN_CLAUDE_CODE, '2.1.332');
+    for (const ok of ['2.1.332 (Claude Code)', '2.1.349 (Claude Code)', '2.2.0', '3.0.0']) assert.equal(claudeVersionProblem(ok), null, ok);
+    for (const old of ['2.1.331 (Claude Code)', '2.0.999', '1.9.400']) assert.match(claudeVersionProblem(old), /ignores the agent guard's skill hook/, old);
+    for (const bad of ['', 'claude: command not found', undefined]) assert.match(claudeVersionProblem(bad), /cannot read its version/, String(bad));
+  });
+
+  it('the pull request names the provider of each review, sensitive or not', () => {
+    const harnesses = factory['x-local'].harnesses;
+    const input = { worker: workers.reviewer, builderProvider: 'anthropic', harnesses };
+    assert.deepEqual(reviewHarnesses({ ...input }), { review: 'claude-code', crossReview: 'codex' });
+    assert.deepEqual(reviewHarnesses({ ...input, sensitive: ['payments'] }), { review: 'codex', crossReview: 'claude-code' });
+    const body = prBody({ task: { id: 'T0-001', title: 'x' }, verified: 3, builder: 'anthropic', reviewer: 'openai', crossReviewer: 'anthropic' });
+    assert.match(body, /^Built-by: anthropic$/m);
+    assert.match(body, /^Reviewed-by: openai$/m);
+    assert.match(body, /^Cross-reviewed-by: anthropic$/m);
   });
 
   it('every agent stage but implement is read-only', () => {
