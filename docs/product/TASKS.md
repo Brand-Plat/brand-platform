@@ -37,7 +37,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-030 | task | `apps/server` NestJS + Fastify bootstrap with HTTP and worker entrypoints | planned | S-001, T0-011, T0-015, T0-021, T0-022, T0-024, T0-027 | docs/architecture/ARCHITECTURE.md#modules-names-are-final-tags-show-first-stage, docs/architecture/ARCHITECTURE.md#seams-interfaces-that-must-exist-from-the-stage-shown |
 | T0-031 | task | Global validation filter → 422 problem+json with `traceId` | planned | T0-021, T0-022, T0-030, T0-027 | docs/api/API_GUIDELINES.md#problem-details-shape |
 | T0-032 | task | Idempotency middleware (header, store, replay response) | planned | T0-023, T0-030, T0-027 | docs/architecture/CONSISTENCY_AND_SAGAS.md#9-idempotency-store, CHK-005 |
-| T0-033 | task | Outbox relay to the PostgreSQL job queue; inbox dedupe | planned | S-006, T0-023, T0-030, T0-065, T0-027 | docs/architecture/ARCHITECTURE.md#consistency-and-events-all, docs/architecture/CONSISTENCY_AND_SAGAS.md#3-reservation-expiry-sweeper-0, INV-003 |
+| T0-033 | task | Outbox relay to the PostgreSQL job queue; inbox dedupe | planned | S-006, T0-023, T0-030, T0-065, T0-027 | docs/architecture/ARCHITECTURE.md#consistency-and-events-all, docs/architecture/CONSISTENCY_AND_SAGAS.md#3-reservation-expiry-sweeper-0, docs/architecture/EVENTS.md#trace-context-0, INV-003 |
 | T0-034 | task | Auth skeleton | planned | T0-015, T0-030, T0-023, S-008, T0-065, T0-071, T0-027 | IDN-001..005, IDN-014 |
 | T0-035 | task | Permissions skeleton | planned | T0-023, T0-030, T0-072, T0-027 | PRM-001..004 |
 | T0-036 | task | Feature flags, remote config, app-version gate | planned | T0-023, T0-030, T0-027 | CFG-001..003 |
@@ -54,7 +54,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-047 | task | Delivery adapter stub and delivery code | planned | T0-044, T0-027 | DEL-001..002 |
 | T0-048 | task | Refund path with approval and ledger reversal and credit note | planned | T0-045, T0-046, T0-035, T0-072, T0-027, T0-089, T0-090 | PAY-007, LED-003 (refund posting), FIS-004 (credit note) |
 | T0-049 | task | Wire storefront screens of this slice to the real API; fill missing states | planned | T0-001, T0-069, T0-027, T0-080, T0-042, T0-043 | docs/STAGES.md#stage-definitions, CAT-002, CAT-015, CHK-001..004 |
-| T0-050 | task | End-to-end test, failure-injection run, restore drill, deploy and rollback proven | planned | T0-094, T0-095, T0-096, T0-097, T0-098, T0-099, T0-100, T0-101, T0-102, T0-103, T0-104, T0-105, T0-106, T0-107, T0-108, T0-080, T0-041, T0-042, T0-043, T0-044, T0-045, T0-046, T0-047, T0-048, T0-049, T0-012, T0-014, T0-027, T0-029, T0-034, T0-019, T0-025, T0-068, T0-069, T0-075, T0-077, T0-079, T0-002, T0-003, T0-004, T0-036, T0-051, S-004, S-007, S-009, T0-016, T0-018, T0-026, T0-038, T0-056, T0-058, T0-060, T0-061, T0-074, T0-076, T0-085, T0-087, T0-088, T0-092, T0-093 | docs/STAGES.md#stage-definitions, docs/architecture/CONSISTENCY_AND_SAGAS.md#10-failure-matrix-to-test-s-003-s-006-t0-050, docs/architecture/RELIABILITY_AND_DR.md#drills |
+| T0-050 | task | End-to-end test, failure-injection run, restore drill, deploy and rollback proven | planned | T0-094, T0-095, T0-096, T0-097, T0-098, T0-099, T0-100, T0-101, T0-102, T0-103, T0-104, T0-105, T0-106, T0-107, T0-108, T0-109, T0-080, T0-041, T0-042, T0-043, T0-044, T0-045, T0-046, T0-047, T0-048, T0-049, T0-012, T0-014, T0-027, T0-029, T0-034, T0-019, T0-025, T0-068, T0-069, T0-075, T0-077, T0-079, T0-002, T0-003, T0-004, T0-036, T0-051, S-004, S-007, S-009, T0-016, T0-018, T0-026, T0-038, T0-056, T0-058, T0-060, T0-061, T0-074, T0-076, T0-085, T0-087, T0-088, T0-092, T0-093 | docs/STAGES.md#stage-definitions, docs/architecture/CONSISTENCY_AND_SAGAS.md#10-failure-matrix-to-test-s-003-s-006-t0-050, docs/architecture/RELIABILITY_AND_DR.md#drills |
 | T0-051 | task | Threat-model review and ASVS checklist (ADR-0043) | planned | T0-025 | — |
 | T0-052 | task | Documentation governance housekeeping (old prototype) | retired | T0-003, T0-018 | — |
 | T0-053 | task | Newsletter sign-up for more than one instance | retired | T0-023, T0-025 | — |
@@ -113,6 +113,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-106 | task | API design skills (Geewax) | in_review | T0-100 | docs/process/rule-register.yaml, docs/api/API_GUIDELINES.md, docs/api/contracts/README.md |
 | T0-107 | task | Threat-modeling skills (Shostack) | in_review | T0-100 | docs/process/rule-register.yaml, docs/security/THREAT_MODEL.md |
 | T0-108 | task | Observability skills (Majors, Fong-Jones, Miranda) | in_review | T0-100 | docs/process/rule-register.yaml, docs/architecture/OBSERVABILITY.md |
+| T0-109 | task | Tidying and refactoring skills (Beck, Fowler), and trace context through the outbox | in_review | T0-100 | docs/process/rule-register.yaml, docs/process/ENGINEERING_WORKFLOW.md, docs/architecture/EVENTS.md |
 | S-001 | spike | NestJS + Fastify + nestjs-zod v5 + Zod v4 → OpenAPI 3.1 → client | planned | T0-070 | — |
 | S-002 | spike | Telecloud | planned | — | — |
 | S-003 | spike | Chapa sandbox | planned | — | — |

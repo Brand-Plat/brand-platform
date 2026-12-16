@@ -38,7 +38,7 @@ This guide explains how to register a new domain event or extend an existing eve
    - Add the JSON payload schema to [`docs/architecture/EVENT_SCHEMAS.md`](../architecture/EVENT_SCHEMAS.md).
    - Update `Publishes:` / `Consumes:` in the producer and consumer modules' `SPEC.md` and `AGENTS.md`.
 4. **Implement transactional outbox and idempotent inbox (Stage 0 target `T0-033`):**
-   - Write events to `core.outbox` in the same database transaction as the state change; consumers deduplicate in `core.inbox` by `(eventId, consumerName)`.
+   - Write events to `core.outbox` in the same database transaction as the state change, with the active span's `traceparent` in `trace_parent` (EVENTS.md, trace context); consumers deduplicate in `core.inbox` by `(eventId, consumerName)` and start their span as a child of that `traceparent`.
 
 ## Verification
 

@@ -566,6 +566,35 @@
       ]
     },
     {
+      "id": "ty-1",
+      "prompt": "While adding the reservation-expiry notification, should I also clean up the messy sweeper code in the same PR?",
+      "expect": [
+        "tidying"
+      ]
+    },
+    {
+      "id": "ty-2",
+      "prompt": "This PR is getting huge with renames and the new refund rule mixed together. How should I split it?",
+      "expect": [
+        "tidying"
+      ]
+    },
+    {
+      "id": "rfc-1",
+      "prompt": "Replace the switch on order status that appears in four files of the orders module.",
+      "expect": [
+        "refactoring"
+      ]
+    },
+    {
+      "id": "rfc-2",
+      "prompt": "Rename the reserveStock function on the inventory facade to reserveOffers; checkout calls it.",
+      "expect": [
+        "refactoring",
+        "module-design"
+      ]
+    },
+    {
       "id": "rp-3",
       "prompt": "A customer edits their address and the next page still shows the old one. Where is the stale read coming from?",
       "expect": [

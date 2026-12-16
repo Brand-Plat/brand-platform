@@ -45,7 +45,9 @@ CREATE TABLE core.outbox (
   event_type text NOT NULL, schema_version int NOT NULL DEFAULT 1,
   payload jsonb NOT NULL,                    -- PII:none, enforced by tests
   occurred_at timestamptz NOT NULL DEFAULT now(),
-  published_at timestamptz, attempts int NOT NULL DEFAULT 0
+  published_at timestamptz, attempts int NOT NULL DEFAULT 0,
+  trace_parent text                          -- PII:none; W3C traceparent of the span that wrote the row (EVENTS.md, trace context)
+    CHECK (trace_parent ~ '^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$')
 );
 CREATE INDEX outbox_unpublished ON core.outbox (occurred_at) WHERE published_at IS NULL;
 CREATE TABLE core.inbox (

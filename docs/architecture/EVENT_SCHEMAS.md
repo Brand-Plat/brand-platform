@@ -39,7 +39,7 @@ Payload (`data`) of every event in [EVENTS.md](EVENTS.md). The envelope, deliver
   "marketId": "ET-AA",
   "entity": { "type": "order", "id": "0193f5a2-7c0e-7a52-8e4b-2b9d6f3c7e11", "version": 3 },
   "actor": { "type": "system", "id": null },
-  "traceId": "5b8f0c1e2d3a4f69",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
   "data": {
     "orderId": "0193f5a2-7c0e-7a52-8e4b-2b9d6f3c7e11",
     "customerId": "0193f5a1-0f3d-7d90-b1c2-4e7a9d8b6c25",

@@ -634,11 +634,12 @@ tasks:
   - T0-065
   - T0-027
   description: 'Outbox relay to the PostgreSQL job queue chosen in S-006 (ADR-0038); inbox dedupe; worker bootstrap; DB-backed reservation sweeper'
-  acceptance: 'Kill a worker and its database connection mid-job: no event lost, no job run twice with effect, no stock leaked'
-  verification: '`pnpm test:int -- outbox` passes the worker-kill failure-injection case'
+  acceptance: 'Kill a worker and its database connection mid-job: no event lost, no job run twice with effect, no stock leaked. A request that writes an outbox row and the job the relay starts from it share one trace id (`core.outbox.trace_parent`, EVENTS.md trace context)'
+  verification: '`pnpm test:int -- outbox` passes the worker-kill failure-injection case and the trace-propagation case'
   requirements:
   - docs/architecture/ARCHITECTURE.md#consistency-and-events-all
   - docs/architecture/CONSISTENCY_AND_SAGAS.md#3-reservation-expiry-sweeper-0
+  - docs/architecture/EVENTS.md#trace-context-0
   - INV-003
 - id: T0-034
   kind: task
@@ -1127,6 +1128,7 @@ tasks:
   - T0-106
   - T0-107
   - T0-108
+  - T0-109
   - T0-080
   - T0-041
   - T0-042
@@ -2823,3 +2825,17 @@ tasks:
   requirements:
   - docs/process/rule-register.yaml
   - docs/architecture/OBSERVABILITY.md
+- id: T0-109
+  kind: task
+  stage: '0'
+  title: Tidying and refactoring skills (Beck, Fowler), and trace context through the outbox
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-REF rules from Beck, Tidy First? (1st edition), and Fowler, Refactoring (2nd edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `tidying` (Beck ch. 1 to 32) and `refactoring` (Fowler ch. 1 to 11). Ousterhout wins clashes on function size. Also adds `core.outbox.trace_parent` (W3C traceparent) to DATA_SCHEMA.md and the trace-context rules to EVENTS.md and OBSERVABILITY.md, so a trace runs from the request through the outbox into the job; T0-033 tests it.'
+  acceptance: 'Every R-REF rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill; core.outbox has trace_parent and EVENTS.md says how it is written, relayed and consumed'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py`, `python3 -I tools/check_docs.py` and `python3 -I tools/check_naming.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids ty-1,ty-2,rfc-1,rfc-2` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/process/ENGINEERING_WORKFLOW.md
+  - docs/architecture/EVENTS.md

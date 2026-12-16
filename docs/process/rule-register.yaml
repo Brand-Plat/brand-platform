@@ -1010,3 +1010,66 @@ rules:
     enforcement: {kind: review, checklist: "Does the sampling keep all errors, slow requests and money-path events, and record the rate on each kept event?"}
     stage: "C"
     skills: [slo-alerting]
+  # ---- Tidying and refactoring (Beck, Tidy First?, 1st edition; Fowler, Refactoring, 2nd edition). Ousterhout wins
+  # clashes: extract a function to name a concept or hide a decision, never only to make functions short. Squash
+  # merging (ENGINEERING_WORKFLOW.md) means a structure-only change needs its own pull request to stay separate.
+  - id: R-REF-001
+    rule: "Structure changes and behaviour changes are separate: a structure-only change (tidying or refactoring) is its own pull request with type refactor and changes no test expectation; a feature pull request may tidy only code it then changes, and lists those tidyings in its body."
+    source: "Beck ch. 16 and 23; docs/process/ENGINEERING_WORKFLOW.md (squash merge)"
+    enforcement: {kind: review, checklist: "Does a refactor pull request change behaviour or a test expectation, or does a feature pull request tidy code it does not then change without listing it?"}
+    stage: "0"
+    skills: [tidying]
+  - id: R-REF-002
+    rule: "Tidy first only when it makes the next behaviour change easier and costs little next to it; tidy after when the change showed a better structure and the area will change again soon; record bigger tidyings as a later task; leave code that will not change alone."
+    source: "Beck ch. 21"
+    enforcement: {kind: review, checklist: "Does each tidying serve a behaviour change in this task or the next one, and is it small next to that change?"}
+    stage: "0"
+    skills: [tidying]
+  - id: R-REF-003
+    rule: "Tidyings are tiny and reversible: one kind of tidying per step, tests green after each, and a chain of tidyings stops once it no longer serves the next behaviour change."
+    source: "Beck ch. 17, 18 and 28"
+    enforcement: {kind: review, checklist: "Is each structural step small and green on its own, and does the chain stop where the behaviour change no longer needs it?"}
+    stage: "0"
+    skills: [tidying]
+  - id: R-REF-004
+    rule: "Reduce coupling with respect to changes that are coming: when the next known change would force edits in many places, restructure so those places change together; do not decouple for changes nobody has planned."
+    source: "Beck ch. 29 to 32"
+    enforcement: {kind: review, checklist: "Is the decoupling in the diff for a change that is planned, and does a planned change still force edits in many places?"}
+    stage: "0"
+    skills: [tidying]
+  - id: R-REF-005
+    rule: "Refactor only under tests that pin the behaviour: add characterization tests first where they are missing, run them after every step, and treat a refactoring that needs a test expectation changed as a behaviour change."
+    source: "Fowler ch. 2 and 4"
+    enforcement: {kind: review, checklist: "Were the tests that pin this behaviour in place before the refactoring, and are their expectations unchanged?"}
+    stage: "0"
+    skills: [refactoring]
+  - id: R-REF-006
+    rule: "Refactor in small named steps from the catalogue (rename, extract or inline function, change function declaration, move function, replace primitive with object, split phase), each leaving the code working; a rewrite is not a refactoring."
+    source: "Fowler ch. 2 and 5 to 11"
+    enforcement: {kind: review, checklist: "Is the refactoring a sequence of small named steps, each green, rather than a rewrite?"}
+    stage: "0"
+    skills: [refactoring]
+  - id: R-REF-007
+    rule: "Extract a function when it names a concept or hides a decision behind a simpler interface, not to make functions short; inline a shallow function whose interface says no less than its body."
+    source: "Fowler ch. 6; Ousterhout ch. 4 and 9 (wins clashes)"
+    enforcement: {kind: review, checklist: "Does any extracted function only shorten its caller without naming a concept, or pass straight through?"}
+    stage: "0"
+    skills: [refactoring]
+  - id: R-REF-008
+    rule: "Fix code smells with the project's patterns: primitive obsession and data clumps become domain primitives, repeated switches on a status become the state object, long parameter lists become a named command, flag arguments become separate functions, a query that modifies is split, and speculative generality is deleted."
+    source: "Fowler ch. 3, 10 and 11"
+    enforcement: {kind: review, checklist: "Does a smell the diff touches get the project's fix, or a new workaround beside it?"}
+    stage: "0"
+    skills: [refactoring]
+  - id: R-REF-009
+    rule: "A published interface (a facade another module calls, a contract, an event, a table) is refactored by expand and contract across releases: add the new form, move every caller, remove the old one later; it is never renamed in place."
+    source: "Fowler ch. 2 and 6 (change function declaration, migration form)"
+    enforcement: {kind: review, checklist: "Does the refactoring rename or change a published facade, contract, event or table in place instead of adding the new form first?"}
+    stage: "0"
+    skills: [refactoring]
+  - id: R-REF-010
+    rule: "Refactor for clarity first and optimise only after a measurement shows where the time goes; a performance change records the measurement before and after."
+    source: "Fowler ch. 2"
+    enforcement: {kind: review, checklist: "Is the optimisation backed by a measurement before and after, rather than a guess?"}
+    stage: "0"
+    skills: [refactoring]

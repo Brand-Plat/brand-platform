@@ -34,4 +34,4 @@ Executive (orders, revenue, funnel); payments; inventory and warehouse; delivery
 GlitchTip receives scrubbed errors with `traceId`; 5xx responses carry the same id; new error groups raise an alert only if they affect checkout, payments, fiscal or identity.
 
 ## Tracing
-OpenTelemetry spans are emitted from day one and exported to a collector; a trace store (Tempo) is added only when needed.
+OpenTelemetry spans are emitted from day one and exported to a collector; a trace store (Tempo) is added only when needed. Trace context crosses the outbox and the job queue through `core.outbox.trace_parent` (EVENTS.md, trace context), so an asynchronous step joins the trace of the request that caused it.
