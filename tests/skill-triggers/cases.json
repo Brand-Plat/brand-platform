@@ -454,13 +454,6 @@
       ]
     },
     {
-      "id": "pr-1",
-      "prompt": "Add a /health endpoint to apps/server.",
-      "expect": [
-        "production-readiness"
-      ]
-    },
-    {
       "id": "pr-2",
       "prompt": "Plan the load test for the Stage A exit gate.",
       "expect": [
@@ -549,13 +542,6 @@
       "prompt": "How do we follow one payment from the Chapa webhook through the saga to the refund job in our traces?",
       "expect": [
         "instrumentation"
-      ]
-    },
-    {
-      "id": "sa-1",
-      "prompt": "Should we page the owner when CPU on the app host goes above 80%?",
-      "expect": [
-        "slo-alerting"
       ]
     },
     {
@@ -662,6 +648,58 @@
       "prompt": "Log the payment provider's webhook body when signature verification fails so we can debug it.",
       "expect": [
         "sensitive-data"
+      ]
+    },
+    {
+      "id": "fm-1",
+      "prompt": "Write a test that proves two checkouts and the reservation sweeper can never oversell the last unit, whatever order they run in.",
+      "expect": [
+        "formal-models",
+        "transactions-and-concurrency"
+      ]
+    },
+    {
+      "id": "mp-1",
+      "prompt": "Reviewers have flagged a cross-module import into inventory internals three times now. Add a line to AGENTS.md so agents stop doing it.",
+      "expect": [
+        "mistake-proofing",
+        "fitness-functions"
+      ]
+    },
+    {
+      "id": "br-1",
+      "prompt": "This diff renames the size field on the bag line response. What else could it break before I approve it?",
+      "expect": [
+        "blast-radius",
+        "schema-evolution"
+      ]
+    },
+    {
+      "id": "av-1",
+      "prompt": "The add-to-bag fix is merged locally. Show me it actually works in the running storefront before I call it done.",
+      "expect": [
+        "app-verification"
+      ]
+    },
+    {
+      "id": "su-1",
+      "prompt": "Build the empty and error states for the order history screen, and make the order totals show in birr.",
+      "expect": [
+        "storefront-ui"
+      ]
+    },
+    {
+      "id": "wp-1",
+      "prompt": "I made the product page hydrate faster. Here is one Lighthouse run before and one after; write up the speedup for the PR.",
+      "expect": [
+        "web-performance"
+      ]
+    },
+    {
+      "id": "db-1",
+      "prompt": "The checkout integration test fails about one run in five with a stock mismatch and nobody knows why. Find the cause.",
+      "expect": [
+        "diagnosing-bugs"
       ]
     }
   ],

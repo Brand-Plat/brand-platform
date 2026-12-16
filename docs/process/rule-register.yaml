@@ -156,7 +156,7 @@ rules:
     source: docs/testing/TESTING_GUIDE.md
     enforcement: {kind: review, checklist: "Does every bug fix in the diff add a test that fails when the fix is removed?"}
     stage: "0"
-    skills: [unit-test-design, test-audit-refactor]
+    skills: [unit-test-design, test-audit-refactor, diagnosing-bugs]
   - id: R-TEST-025
     rule: A test does not drive the code again after it has asserted; the next step is its own test.
     source: Khorikov ch. 3
@@ -1093,13 +1093,13 @@ rules:
     source: "Ford ch. 4"
     enforcement: {kind: review, checklist: "Is this finding one a tool could catch, and if so is there a task to add the gate?"}
     stage: "0"
-    skills: [fitness-functions]
+    skills: [fitness-functions, mistake-proofing]
   - id: R-EVO-004
     rule: "A fitness function is never weakened to let a change through: a failing gate is fixed in the code, and changing a gate's threshold, scope or blocking is its own code-owned pull request with a written reason."
     source: "Ford ch. 4; docs/testing/quality-gates.yaml (agent guard)"
     enforcement: {kind: review, checklist: "Does the diff lower a threshold, widen an exclusion or make a gate non-blocking in the same pull request as the change it lets through?"}
     stage: "0"
-    skills: [fitness-functions]
+    skills: [fitness-functions, web-performance]
   - id: R-EVO-005
     rule: "Holistic and dynamic fitness functions (load at three times peak, restore drill, failure injection, performance budgets, penetration test) run on their declared triggers and leave a recorded result; a gate with no recorded run is not evidence."
     source: "Ford ch. 2; docs/testing/VERIFICATION_LOG.md"
@@ -1204,3 +1204,163 @@ rules:
     enforcement: {kind: review, checklist: "Is there a recorded comparison of old and new implementations on the same inputs before the cutover?"}
     stage: "C"
     skills: [characterization-tests]
+  # ---- Agent skill repositories (MIT): Lauren Tan's pstack (cursor/plugins at ddb8f8d), Matt Pocock's skills (at
+  # 0cf239c) and Addy Osmani's agent-skills (at 57d90c8), read on 2026-12-16. Ideas are adapted to this project in our
+  # own words; no text is copied. Where they disagree with our docs (tests first, expand and contract, founder gates),
+  # our docs win.
+  - id: R-MODEL-001
+    rule: "A flow where concurrent actors share money or stock state (reservation, payment confirmation, the reservation sweeper, refunds, gift-card and store-credit redemption) has its invariant checked by exhaustive exploration, not only by example tests: a fast-check model-based test against real PostgreSQL, and for a change to the flow's design, a model checked over every ordering of its steps."
+    source: "pstack: create-formal-verification-skill, statechart; docs/testing/TESTING_GUIDE.md (Required invariants); ADR-0032"
+    enforcement: {kind: review, checklist: "Does the change touch a shared money or stock flow without an exhaustive check (model-based test or model) of the invariant it relies on?"}
+    stage: "0"
+    skills: [formal-models]
+  - id: R-MODEL-002
+    rule: "A model or model-based test states its property in one plain sentence tied to a named invariant, maps each atomic step to exactly one transaction in the code (with file and function), and is shown failing on a broken variant of the code (a removed guard or a reordered step) that is kept as a fixture."
+    source: "pstack: create-formal-verification-skill"
+    enforcement: {kind: review, checklist: "Does each model step map to one real transaction, and is there a kept broken variant that makes the property fail?"}
+    stage: "0"
+    skills: [formal-models]
+  - id: R-MODEL-003
+    rule: "A counterexample is a finding: it is reported as a numbered sequence of steps in the code's words, and the property, the bounds or the model is never weakened to make the check pass; every result states its bounds and assumptions."
+    source: "pstack: create-formal-verification-skill, statechart"
+    enforcement: {kind: review, checklist: "Was a property, bound or model step loosened in the same change that made the check pass, or is a result reported without its bounds?"}
+    stage: "0"
+    skills: [formal-models]
+  - id: R-MODEL-004
+    rule: "Each model records the files and functions it covers and the commit it was last confirmed against; a change to covered code reruns the check and moves the confirmed commit forward only after the model is shown to match the new code."
+    source: "pstack: maintain-formal-verification-skill"
+    enforcement: {kind: review, checklist: "Does the diff change code a model covers without rerunning the model and updating its confirmed commit?"}
+    stage: "0"
+    skills: [formal-models]
+  - id: R-PROOF-001
+    rule: "A mistake that has happened twice (a review finding, a founder correction, a revert) is fixed at the highest level that works, in this order: remove it by structure (one owner, one supported way, hidden internals), make it unrepresentable in types, add a lint or check whose message names the fix, add a test; a written rule is used only for a judgement no tool can make."
+    source: "pstack: correct, principle-encode-lessons-in-structure"
+    enforcement: {kind: review, checklist: "Does the change answer a repeated mistake with prose when a structural, type, lint or test fix would work?"}
+    stage: "0"
+    skills: [mistake-proofing]
+  - id: R-PROOF-002
+    rule: "A new check that encodes a lesson is proven on a real past instance of the mistake: its fixture reproduces the actual commit, finding or correction, and the check fails on it before it passes on the fixed code."
+    source: "pstack: correct"
+    enforcement: {kind: review, checklist: "Is the new check's failing fixture taken from a real past instance of the mistake?"}
+    stage: "0"
+    skills: [mistake-proofing]
+  - id: R-PROOF-003
+    rule: "Agent-facing prose (AGENTS.md files, skills, worker and stage files) does not restate what a check, type, script or config already enforces; when a check lands, the prose rule becomes a pointer to the rule register row, and always-loaded files keep only what no check can catch."
+    source: "pstack: no-prose; Pocock: writing-for-agents"
+    enforcement: {kind: review, checklist: "Does the change add or keep agent-facing prose that only restates something a check already enforces?"}
+    stage: "0"
+    skills: [mistake-proofing]
+  - id: R-BLAST-001
+    rule: "Before a change to money, stock, identity, a contract, a migration or a shared module is approved, its author names the one fact it is safe because of and proves it by running real code (a test or script), and reports how far the proof got: claimed, cited at file and line, walked through, run, or reproduced in the running app."
+    source: "pstack: blast-radius"
+    enforcement: {kind: review, checklist: "Does a risky change name the fact it is safe because of, and is that fact proven by a run rather than asserted?"}
+    stage: "0"
+    skills: [blast-radius]
+  - id: R-BLAST-002
+    rule: "The search for what a change breaks goes past the callers grep finds: readers of the same contract, event or job payload, column, config key or flag; the storefront, back office and mobile clients; rows and events written by older versions; and timing (transactions, retries, the outbox relay, the sweeper)."
+    source: "pstack: blast-radius"
+    enforcement: {kind: review, checklist: "Did the review check readers of the changed payload, column, key or flag beyond direct callers, including stored data from older versions?"}
+    stage: "0"
+    skills: [blast-radius]
+  - id: R-BLAST-003
+    rule: "Every blocker and should-fix finding states how to show it (the test to add, the command to run, or the input with expected and actual result); the implementer first adds it as a failing test, and a finding that cannot be made to fail is answered with the attempt, never dropped without a word."
+    source: "pstack: interrogate; factory/stages/review.md"
+    enforcement: {kind: review, checklist: "Does each blocker or should-fix finding say how to show it, and was each one either turned into a failing test or answered with the attempt?"}
+    stage: "0"
+    skills: [blast-radius]
+  - id: R-VERIFY-001
+    rule: "A user-visible change is done only when it has been driven in the running app through the real user path (never internal setters or test-only routes), with evidence of the action, the resulting screen or response, and its side effects: rows written, outbox events, provider sandbox calls."
+    source: "pstack: create-verification-skill, principle-prove-it-works; factory/stages/e2e.md"
+    enforcement: {kind: review, checklist: "Is there evidence that the user-visible change was driven through the real user path, including its side effects?"}
+    stage: "0"
+    skills: [app-verification]
+  - id: R-VERIFY-002
+    rule: "A verification run launches the app to a usable state from empty data (migrations and synthetic seed), runs a doctor check before driving (right commit, port owned by this run, seed loaded, sandbox providers), and cleans up only what it started while keeping the evidence."
+    source: "pstack: create-verification-skill"
+    enforcement: {kind: review, checklist: "Did the verification run start from empty data, confirm it drove the right build, and keep its evidence after cleanup?"}
+    stage: "0"
+    skills: [app-verification]
+  - id: R-VERIFY-003
+    rule: "E2e journeys and verification scripts find elements by role and accessible name, label, route or a data attribute, never by coordinates, CSS position or tab order; a journey whose seed precondition is missing fails and records why, and is never weakened to pass."
+    source: "pstack: create-verification-skill; Osmani: browser-testing-with-devtools"
+    enforcement: {kind: review, checklist: "Does a journey use coordinates, positional selectors or tab order, or was a journey weakened to pass?"}
+    stage: "0"
+    skills: [app-verification]
+  - id: R-VERIFY-004
+    rule: "Each surface keeps a journey map: every user journey with how a user reaches it and the end state that proves it works; a change to a journey updates its entry, and a verification that drives one entry point is incomplete when the map lists others."
+    source: "pstack: create-verification-skill, maintain-verification-skill"
+    enforcement: {kind: review, checklist: "Does the change alter a user journey without updating its journey map entry?"}
+    stage: "0"
+    skills: [app-verification]
+  - id: R-UI-001
+    rule: "Storefront and back-office screens have no critical or serious axe violations: semantic elements first, an accessible name on every control, labels on every input, keyboard reachable with visible focus, and ARIA only where no element fits."
+    source: "Osmani: accessibility-engineering, frontend-ui-engineering; ADR-0032"
+    enforcement: {kind: gate, gate: G-036}
+    stage: "0"
+    skills: [storefront-ui]
+  - id: R-UI-002
+    rule: "Every screen that shows server data has a designed and tested loading, empty, error and partial state; an error is shown by its problem `code`, never by matching message text, and a failed mutation keeps what the user typed."
+    source: "Osmani: frontend-ui-engineering; docs/api/API_GUIDELINES.md"
+    enforcement: {kind: review, checklist: "Does a screen with server data lack a loading, empty, error or partial state, or branch on error message text?"}
+    stage: "0"
+    skills: [storefront-ui]
+  - id: R-UI-003
+    rule: "Money is shown in the MONEY_AND_ROUNDING.md display format (ETB 2,355 or ETB 2,355.50) by one shared function, never formatted inside a component; times in East Africa Time from Africa/Addis_Ababa with Gregorian dates, the interface text is English, every free-text input accepts Ethiopic script, and layouts survive long Ethiopic and English names."
+    source: "docs/ethiopia/MONEY_AND_ROUNDING.md; docs/ethiopia/CALENDAR_CLOCK_ET.md; docs/modules/content/SPEC.md"
+    enforcement: {kind: review, checklist: "Does the screen format money, time or dates by hand, reject Ethiopic input, or break on a long name?"}
+    stage: "0"
+    skills: [storefront-ui]
+  - id: R-UI-004
+    rule: "Client apps read and write data only through the typed client generated from packages/contracts, and build screens from the existing components and tokens; a new colour, spacing value or one-off component that duplicates an existing one is not added."
+    source: "Osmani: frontend-ui-engineering; docs/architecture/ARCHITECTURE.md"
+    enforcement: {kind: review, checklist: "Does a client call the API with a hand-written request or response shape, or add a component or token that duplicates an existing one?"}
+    stage: "0"
+    skills: [storefront-ui]
+  - id: R-UI-005
+    rule: "Before each stage exit, the core journeys of each customer and staff surface pass a manual keyboard-only and screen-reader check, recorded in docs/testing/VERIFICATION_LOG.md; an automated pass alone does not count."
+    source: "Osmani: accessibility-engineering"
+    enforcement: {kind: review, checklist: "Is there a recorded manual keyboard and screen-reader check of the core journeys for this stage exit?"}
+    stage: "A"
+    skills: [storefront-ui]
+  - id: R-PERF-001
+    rule: "A change to the home, product or bag page keeps the storefront performance budgets of docs/testing/TESTING_GUIDE.md (early interaction, hydration, images); budgets only tighten."
+    source: "docs/testing/TESTING_GUIDE.md (Storefront performance)"
+    enforcement: {kind: gate, gate: G-040}
+    stage: "0"
+    skills: [web-performance]
+  - id: R-PERF-002
+    rule: "Storefront pages render on the server by default; a client component is added only for interaction and kept as small as the interaction; data for a page is fetched without request waterfalls; images go through next/image with explicit size or `sizes` (ADR-0044) and reserve their space so nothing shifts."
+    source: "Osmani: performance-optimization, frontend-ui-engineering; ADR-0044"
+    enforcement: {kind: review, checklist: "Does the change move rendering to the client without an interaction that needs it, add a request waterfall, or add an image without size or sizes?"}
+    stage: "0"
+    skills: [web-performance]
+  - id: R-PERF-003
+    rule: "A performance claim (a speedup, a regression, a budget or load result) is reported only with at least five alternating runs per side, the median and range, the error count, proof the measured work happened, both sides configured like production, and the limiting resource named; otherwise it is reported as inconclusive."
+    source: "pstack: benchmark-checklist, principle-explain-the-number"
+    enforcement: {kind: review, checklist: "Is a performance number reported without repeated alternating runs, range, error count, proof the work ran, or the limiter?"}
+    stage: "0"
+    skills: [web-performance]
+  - id: R-DEBUG-001
+    rule: "Before reasoning about the cause of a bug, build one command that goes red on the reported symptom (a test at the seam that reaches it, an HTTP script, a Playwright script, or a replay of a captured and redacted payload) and show it running; if none can be built, say what was tried and ask for the missing artifact or access."
+    source: "Pocock: diagnosing-bugs"
+    enforcement: {kind: review, checklist: "Was the bug fixed without a command that first showed the reported symptom failing?"}
+    stage: "0"
+    skills: [diagnosing-bugs]
+  - id: R-DEBUG-002
+    rule: "A repro is shrunk until every remaining part is needed, and three to five falsifiable hypotheses, each with the observation that would refute it, are written down before code is changed; probes change one thing at a time."
+    source: "Pocock: diagnosing-bugs; pstack: principle-attack-the-premise"
+    enforcement: {kind: review, checklist: "Does the fix note show a minimised repro and the hypotheses that were tested and refuted?"}
+    stage: "0"
+    skills: [diagnosing-bugs]
+  - id: R-DEBUG-003
+    rule: "Temporary debug output carries one unique tag per session so it can be found and removed before commit, never prints personal data or secrets, and captured requests, logs and traces are redacted before they are shown or stored."
+    source: "Pocock: diagnosing-bugs; docs/security/PRIVACY_AND_RETENTION.md"
+    enforcement: {kind: review, checklist: "Does the diff leave tagged or untagged debug output behind, or show unredacted captured data?"}
+    stage: "0"
+    skills: [diagnosing-bugs]
+  - id: R-DEBUG-004
+    rule: "A bug is fixed at the first place the system went wrong, not where the symptom showed; a guard counts as a fix only when the state it handles is legitimate; when no test seam reaches the real bug pattern, that gap is recorded as a finding with a task."
+    source: "pstack: principle-fix-root-causes; Pocock: diagnosing-bugs"
+    enforcement: {kind: review, checklist: "Does the fix add a guard where the symptom appeared instead of fixing the state where it went wrong?"}
+    stage: "0"
+    skills: [diagnosing-bugs]
