@@ -228,6 +228,85 @@
       "expect": [
         "none"
       ]
+    },
+    {
+      "id": "tc-1",
+      "prompt": "Two customers can check out the last unit of an offer at the same time. How do I stop an oversell in the reservation code?",
+      "expect": [
+        "transactions-and-concurrency",
+        "idempotent-effects"
+      ]
+    },
+    {
+      "id": "tc-2",
+      "prompt": "The staff product editor loads a product, the user edits it for a few minutes, then saves. Is a plain UPDATE fine?",
+      "expect": [
+        "transactions-and-concurrency"
+      ]
+    },
+    {
+      "id": "ie-1",
+      "prompt": "Write the handler for Chapa's payment webhook; it can arrive twice or before our transaction commits.",
+      "expect": [
+        "idempotent-effects"
+      ]
+    },
+    {
+      "id": "ie-2",
+      "prompt": "The SMS provider call timed out. Should the job mark the message as failed and send it again?",
+      "expect": [
+        "idempotent-effects"
+      ]
+    },
+    {
+      "id": "se-1",
+      "prompt": "I want to rename the total field in the order.approved event payload to orderTotal.",
+      "expect": [
+        "schema-evolution"
+      ]
+    },
+    {
+      "id": "se-2",
+      "prompt": "Can I remove the paymentIntentId field from the order.approved event now that nothing reads it?",
+      "expect": [
+        "schema-evolution"
+      ]
+    },
+    {
+      "id": "rf-1",
+      "prompt": "Let's send the order history page's queries to the read replica to take load off the primary.",
+      "expect": [
+        "replication-and-failover"
+      ]
+    },
+    {
+      "id": "dd-1",
+      "prompt": "When a price changes, should the pricing service also update the search document directly?",
+      "expect": [
+        "derived-data"
+      ]
+    },
+    {
+      "id": "dd-2",
+      "prompt": "Add a Redis cache in front of the product detail endpoint.",
+      "expect": [
+        "derived-data",
+        "stability-patterns"
+      ]
+    },
+    {
+      "id": "dd-neg-1",
+      "prompt": "Fix the typo in the README heading.",
+      "expect": [
+        "none"
+      ]
+    },
+    {
+      "id": "rp-3",
+      "prompt": "A customer edits their address and the next page still shows the old one. Where is the stale read coming from?",
+      "expect": [
+        "replication-and-failover"
+      ]
     }
   ],
   "lastRun": {

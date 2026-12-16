@@ -1119,6 +1119,7 @@ tasks:
   - T0-098
   - T0-099
   - T0-100
+  - T0-101
   - T0-080
   - T0-041
   - T0-042
@@ -2710,3 +2711,16 @@ tasks:
   requirements:
   - docs/STAGES.md
   - docs/process/rule-register.yaml
+- id: T0-101
+  kind: task
+  stage: '0'
+  title: Data-system skills (Kleppmann)
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-DATA rules from Kleppmann, Designing Data-Intensive Applications (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and five skills that teach them across every stage: `transactions-and-concurrency` (ch. 7 to 9), `idempotent-effects` (ch. 8, 11 and 12), `schema-evolution` (ch. 4), `replication-and-failover` (ch. 5 and 9) and `derived-data` (ch. 3, 10 to 12). The skills apply the decisions already made in CONSISTENCY_AND_SAGAS.md, EVENTS.md, DATA_CONVENTIONS.md, MIGRATIONS.md, SEARCH.md, SCALING.md and RELIABILITY_AND_DR.md and add no new product rule.'
+  acceptance: 'Every R-DATA rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids tc-1,tc-2,ie-1,ie-2,se-1,se-2,rf-1,dd-1,dd-2,dd-neg-1` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/architecture/CONSISTENCY_AND_SAGAS.md

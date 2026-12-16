@@ -263,3 +263,112 @@ rules:
     enforcement: {kind: review, checklist: "Does the review record which red flags it checked, and name the symptom and flag for each design finding?"}
     stage: "0"
     skills: [design-review]
+  # ---- Data systems (Kleppmann, Designing Data-Intensive Applications, 1st edition)
+  - id: R-DATA-001
+    rule: "An invariant that depends on a read (stock available, one open intent, a balanced entry, a unique number) is enforced by a database constraint, a conditional write in the same statement, or a lock on the rows read; never by reading, deciding in code and writing later."
+    source: "Kleppmann ch. 7"
+    enforcement: {kind: review, checklist: "Does any code read a value, decide in application code and write, with no constraint, conditional write or row lock protecting the decision from a concurrent request?"}
+    stage: "0"
+    skills: [transactions-and-concurrency]
+  - id: R-DATA-002
+    rule: "A transaction locks rows in the documented order, sets lock and statement timeouts, makes no network call, and is retried only as a whole."
+    source: "Kleppmann ch. 7 and 8; docs/architecture/CONSISTENCY_AND_SAGAS.md"
+    enforcement: {kind: review, checklist: "Does any transaction call a provider, queue or HTTP service, lock rows out of the documented order, lack timeouts, or retry only part of its work?"}
+    stage: "0"
+    skills: [transactions-and-concurrency]
+  - id: R-DATA-003
+    rule: "Transactions run at read committed with explicit row locks or conditional writes; code that needs serializable isolation states it at the call site and retries the whole transaction on a serialization failure."
+    source: "Kleppmann ch. 7"
+    enforcement: {kind: review, checklist: "Does any transaction rely on an isolation level stronger than read committed without stating it and retrying on serialization failure?"}
+    stage: "0"
+    skills: [transactions-and-concurrency]
+  - id: R-DATA-004
+    rule: "An aggregate edited from data read in an earlier request is updated by compare-and-set on its version column; a version mismatch is a conflict returned to the caller, never a silent overwrite."
+    source: "Kleppmann ch. 7; docs/architecture/DATA_CONVENTIONS.md"
+    enforcement: {kind: review, checklist: "Can a staff edit or a client update overwrite a change made after its data was read, without a version check?"}
+    stage: "0"
+    skills: [transactions-and-concurrency]
+  - id: R-DATA-005
+    rule: "A lock, lease or flag held outside the database (Redis, memory) is an optimisation only; the work it guards is also protected by a database constraint, conditional write or version check."
+    source: "Kleppmann ch. 8 and 9"
+    enforcement: {kind: review, checklist: "Would two workers or instances holding the same Redis or in-memory lock at once corrupt data, or is a database check behind it?"}
+    stage: "0"
+    skills: [transactions-and-concurrency, idempotent-effects]
+  - id: R-DATA-006
+    rule: "A timeout or lost connection to a provider or another process means the outcome is unknown; record it as unknown and resolve it by lookup or reconciliation, never assume it failed or succeeded."
+    source: "Kleppmann ch. 8; docs/adr/0023-payments-provider-interface-with-capability-flags-explicit-u.md"
+    enforcement: {kind: review, checklist: "Does any timeout or connection error on an external call get treated as a definite failure or success instead of an unknown outcome to resolve?"}
+    stage: "0"
+    skills: [idempotent-effects]
+  - id: R-DATA-007
+    rule: "Every external effect and every message handler is idempotent under redelivery, keyed by one operation id created at the origin and carried end to end (idempotency key, provider reference, eventId with consumer name)."
+    source: "Kleppmann ch. 11 and 12"
+    enforcement: {kind: review, checklist: "If each request, webhook, job and event in the diff arrived twice, or after a crash mid-way, would the effect still happen exactly once, and which id makes it so?"}
+    stage: "0"
+    skills: [idempotent-effects]
+  - id: R-DATA-008
+    rule: "A state change and the events and jobs it causes commit in one transaction through the outbox; a request never publishes, enqueues or writes to a second system itself."
+    source: "Kleppmann ch. 11 and 12; docs/adr/0038-background-jobs-on-a-transactional-outbox-and-a-postgresql-queue.md"
+    enforcement: {kind: review, checklist: "Does any code enqueue a job, publish an event, or write to search, cache or a provider as a second write that could succeed while the database change fails, or the reverse?"}
+    stage: "0"
+    skills: [idempotent-effects, derived-data]
+  - id: R-DATA-009
+    rule: "Every derived copy and every outside party (search, caches, read models, analytics, provider and bank records, ledger balances) has a reconciliation that finds and repairs drift from the source of truth; correctness never depends on a copy being current."
+    source: "Kleppmann ch. 12"
+    enforcement: {kind: review, checklist: "For each copy or outside record the diff creates or feeds, what job detects drift from the source of truth, and what repairs it?"}
+    stage: "0"
+    skills: [derived-data, idempotent-effects]
+  - id: R-DATA-010
+    rule: "Never order, deduplicate or decide freshness by wall-clock time from different machines; use the entity version, a database sequence or the operation id, and treat a client or device timestamp as data."
+    source: "Kleppmann ch. 8"
+    enforcement: {kind: review, checklist: "Does any code compare timestamps written by different machines or devices to decide order, freshness or which write wins?"}
+    stage: "0"
+    skills: [idempotent-effects]
+  - id: R-DATA-011
+    rule: "Contracts, event payloads and stored JSON stay backward and forward compatible: add optional fields only, never remove, rename or change the type or meaning of one, and readers tolerate unknown fields and unknown enum values."
+    source: "Kleppmann ch. 4; docs/api/API_GUIDELINES.md; docs/architecture/EVENTS.md"
+    enforcement: {kind: review, checklist: "Would an old reader break on data the new code writes, or the new reader break on data old code wrote, including unknown enum values?"}
+    stage: "0"
+    skills: [schema-evolution]
+  - id: R-DATA-012
+    rule: "Code runs correctly while old and new versions coexist: during a deploy, against both the old and new schema, and on jobs and events old code queued; code that reads and writes back a record keeps the fields it does not know."
+    source: "Kleppmann ch. 4; docs/architecture/MIGRATIONS.md"
+    enforcement: {kind: review, checklist: "Does the change work while the previous release is still running, and with queued jobs and events the previous release wrote?"}
+    stage: "0"
+    skills: [schema-evolution]
+  - id: R-DATA-013
+    rule: "A field or value an installed mobile app reads or sends is retired only after the app version gate blocks every version that uses it."
+    source: "Kleppmann ch. 4; docs/adr/0034-joint-mobile-release-versioning-and-platform-headers.md"
+    enforcement: {kind: review, checklist: "Does the change remove or redefine anything a still-supported mobile app version reads or sends?"}
+    stage: "B"
+    skills: [schema-evolution]
+  - id: R-DATA-014
+    rule: "Reads that decide a write, a payment, a stock or money outcome, or show a user their own change go to the primary; only reads that tolerate stale data (browsing, reporting, index builds) use a replica, chosen in one place in the repository layer."
+    source: "Kleppmann ch. 5"
+    enforcement: {kind: review, checklist: "Could any read routed to a replica return stale data that leads to a wrong decision, or hide a change the user just made?"}
+    stage: "A"
+    skills: [replication-and-failover]
+  - id: R-DATA-015
+    rule: "Failover plans and runbooks state which committed writes can be lost and how orders, payments and ledger entries after the last replicated position are found and repaired; reporting and analytics never run on the primary's hot path."
+    source: "Kleppmann ch. 5 and 9; docs/architecture/RELIABILITY_AND_DR.md"
+    enforcement: {kind: review, checklist: "Does the change say what a failover can lose, how that loss is found and repaired, and keep heavy reads off the primary?"}
+    stage: "A"
+    skills: [replication-and-failover]
+  - id: R-DATA-016
+    rule: "Each piece of data has one system of record; search documents, caches, read models, summaries and analytics are derived from it, can be rebuilt from it, and are never written by a request as a second copy."
+    source: "Kleppmann ch. 11 and 12"
+    enforcement: {kind: review, checklist: "Is each new store either the system of record or rebuildable from one, and is it written only from that source?"}
+    stage: "0"
+    skills: [derived-data]
+  - id: R-DATA-017
+    rule: "A cache has an owner, a key that includes everything its value depends on, an invalidation event or a short expiry, and defined behaviour when it is down; no cache sits in front of checkout, stock decisions or money."
+    source: "Kleppmann ch. 12; docs/architecture/SCALING.md; docs/architecture/RELIABILITY_AND_DR.md"
+    enforcement: {kind: review, checklist: "For each cache in the diff, what invalidates it, what happens when it is down, and does it sit in front of checkout, stock or money?"}
+    stage: "0"
+    skills: [derived-data]
+  - id: R-DATA-018
+    rule: "Moving derived data to a new store (OpenSearch, a columnar store) feeds old and new from the same ordered change stream, compares them on a judged set or counts, and switches by configuration; the system of record does not change."
+    source: "Kleppmann ch. 11 and 12; docs/architecture/SEARCH.md"
+    enforcement: {kind: review, checklist: "Is the new store fed from the outbox or change capture rather than from request handlers, compared against the old one, and switched by configuration?"}
+    stage: "C"
+    skills: [derived-data]
