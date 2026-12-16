@@ -28,7 +28,7 @@ For the modules in `SENSITIVE` in [`tools/check_pr_scope.py`](../../tools/check_
 
 ## Enforcement
 Hooks are a guardrail; the vendors say so themselves. The boundary is on the server.
-1. **Agent guard** (G-061): one policy, [`tools/agent-guard/`](../../tools/agent-guard/policy.mjs), wired into `.claude/settings.json`, `.codex/hooks.json` and `.agents/hooks.json`. It fails closed: an event it cannot read is refused. Codex runs a project hook only after the founder trusts it in `/hooks`, again after every change to it.
+1. **Agent guard** (G-061): one policy, [`tools/agent-guard/`](../../tools/agent-guard/policy.mjs), wired into `.claude/settings.json`, `.codex/hooks.json` and `.agents/hooks.json`. In Claude Code it also checks every command a skill runs as it loads (the `PreSkillShellCommand` event, set to block if the hook fails); G-069 keeps such commands out of skills that merge without the founder. It fails closed: an event it cannot read is refused. Codex runs a project hook only after the founder trusts it in `/hooks`, again after every change to it.
 2. **Git hooks** in `.githooks/`, for every contributor and harness (ENGINEERING_WORKFLOW.md section 8).
 3. **CI and the ruleset on `main`** ([`.github/rulesets/main.json`](../../.github/rulesets/main.json)): the `gates` check, code-owner review, no force push. Nothing that passes locally merges without them.
 4. **T3 Code thread settings.** Builder threads run Supervised or with auto-accepted edits, each on its own worktree and branch; never Full access, and never on the main checkout.

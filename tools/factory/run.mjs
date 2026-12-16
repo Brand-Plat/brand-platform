@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { compileBlueprint, runTask } from './runtime/engine.mjs';
-import { agentEnv, chooseHarness, finalMessage, harnessArgs, READ_ONLY, readPlan, readVerdict, runProcess, saveStageFile, stagePrompt } from './runtime/harness.mjs';
+import { agentEnv, chooseHarness, finalMessage, harnessArgs, READ_ONLY, readPlan, readVerdict, reviewHarnesses, reviewProblems, runProcess, saveStageFile, stagePrompt } from './runtime/harness.mjs';
 import { changedFiles, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, verify } from './runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -175,7 +175,7 @@ async function prepareWorktree(root, runner, task) {
   return { dir, branch };
 }
 
-function prBody({ task, plan, verified, builder, reviewer }) {
+export function prBody({ task, plan, verified, builder, reviewer, crossReviewer }) {
   return [
     '## What and why',
     plan?.summary ?? task.title,
@@ -185,6 +185,7 @@ function prBody({ task, plan, verified, builder, reviewer }) {
     '',
     `Built-by: ${builder}`,
     `Reviewed-by: ${reviewer}`,
+    `Cross-reviewed-by: ${crossReviewer}`,
     '',
     `Task: ${task.id}`,
     '',
@@ -198,6 +199,7 @@ async function commandRun(taskId) {
   const identity = runner['x-local'].gitIdentity;
   const founders = codeOwners(readFileSync(path.join(ROOT, '.github/CODEOWNERS'), 'utf8'));
   const { problems, ghEnv } = await preflight(identity, founders);
+  problems.push(...(await harnessProblems(factory, workers)));
   if (problems.length) throw new Error(problems.join('\n'));
 
   const task = loadTask(ROOT, taskId);
@@ -263,7 +265,7 @@ async function commandRun(taskId) {
       if (dirty) return { outcome: 'fail', reason: `uncommitted changes remain:\n${dirty}`, harness: type };
       return { outcome: 'pass', sha: after, harness: type };
     }
-    const v = readVerdict(text, sha);
+    const v = readVerdict(text, sha, stage);
     if (v.verdict) verdicts[stage] = v.verdict;
     return { ...v, harness: type };
   };
@@ -273,11 +275,15 @@ async function commandRun(taskId) {
     agent,
     deterministic: {
       verify: () => verify(sys, { cwd, recordDir, python }),
-      publish: (ctx) => {
+      publish: async (ctx) => {
         const plan = ctx.plan ?? readPlan(readIf(path.join(recordDir, 'plan.md')) ?? '', task.id).plan;
-        const reviewer = harnesses[chooseHarnessSafe(workers, harnesses, builderType)].provider;
+        // the providers the review and the cross-review will run on, for this change's sensitive modules
+        const sensitive = await sensitiveModules(python, cwd, await changedFiles(sys, cwd));
+        const builderProvider = harnesses[builderType].provider;
+        const chosen = reviewHarnesses({ worker: workers.reviewer, builderProvider, harnesses, sensitive });
         const verified = (ctx.history.findLast((h) => h.stage === 'verify') ?? last('verify'))?.gates;
-        return publish(sys, { cwd, recordDir, branch, title: plan?.title ?? `feat(repo): ${task.title.toLowerCase()}`, body: prBody({ task, plan, verified, builder: harnesses[builderType].provider, reviewer }), ghEnv, repo: REPO });
+        const body = prBody({ task, plan, verified, builder: builderProvider, reviewer: harnesses[chosen.review].provider, crossReviewer: harnesses[chosen.crossReview].provider });
+        return publish(sys, { cwd, recordDir, branch, title: plan?.title ?? `feat(repo): ${task.title.toLowerCase()}`, body, ghEnv, repo: REPO });
       },
       merge: async (ctx) => {
         const pub = ctx.history.findLast((h) => h.stage === 'publish') ?? last('publish');
@@ -310,9 +316,20 @@ async function commandRun(taskId) {
   return result.status === 'stopped' ? 1 : 0;
 }
 
-// the provider that would review a non-sensitive change; the pull request names it
-function chooseHarnessSafe(workers, harnesses, builderType) {
-  return chooseHarness({ stage: 'review', worker: workers.reviewer, builderProvider: harnesses[builderType].provider, sensitive: [], harnesses });
+/** What stops this machine from running both reviews: no second provider, or a harness program that is missing. */
+async function harnessProblems(factory, workers) {
+  const harnesses = factory['x-local'].harnesses;
+  const builderProvider = harnesses[workers.implementer.harness.type].provider;
+  const problems = reviewProblems({ worker: workers.reviewer, builderProvider, harnesses });
+  for (const [type, h] of Object.entries(harnesses)) {
+    if (type === 'antigravity') continue;
+    try {
+      await resolveCommand(h.command);
+    } catch (e) {
+      problems.push(`${type}: ${e.message}`);
+    }
+  }
+  return problems;
 }
 
 function commandAnswer(taskId, answer, note) {
@@ -326,20 +343,14 @@ function commandAnswer(taskId, answer, note) {
 }
 
 async function commandDoctor() {
-  const { runner } = loadFactory(ROOT);
+  const { factory, workers, runner } = loadFactory(ROOT);
   const founders = codeOwners(readFileSync(path.join(ROOT, '.github/CODEOWNERS'), 'utf8'));
   const { problems } = await preflight(runner['x-local'].gitIdentity, founders);
+  problems.push(...(await harnessProblems(factory, workers)));
   // an SSH key can push as its owner but cannot approve or merge: reported, not refused
   const ssh = await run('ssh', ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', 'git@github.com']);
   const sshLogin = /Hi ([\w-]+)!/.exec(`${ssh.stdout}${ssh.stderr}`)?.[1];
   if (sshLogin && founders.includes(sshLogin)) console.log(`note: an SSH key here authenticates as ${sshLogin}; an agent program could push branches as that account, though not approve or merge`);
-  for (const name of ['claude', 'codex']) {
-    try {
-      await resolveCommand(name);
-    } catch (e) {
-      problems.push(e.message);
-    }
-  }
   console.log(problems.length ? problems.join('\n') : 'factory doctor OK');
   return problems.length ? 1 : 0;
 }

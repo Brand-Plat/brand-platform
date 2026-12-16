@@ -413,6 +413,41 @@ describe("Claude Code adapter", () => {
   })
 })
 
+describe("Claude Code skill commands (PreSkillShellCommand)", () => {
+  const skill = (input) => hook("claude", "skill", input)
+  const event = (tool_name, command) => ({ hook_event_name: "PreSkillShellCommand", tool_name, tool_input: { command }, command_name: "x", command_source: "projectSettings", invoked_by: "claude" })
+
+  it("blocks a bypass command a skill runs as it loads, in Bash and in PowerShell", () => {
+    for (const tool_name of ["Bash", "PowerShell"]) {
+      const r = skill(event(tool_name, "git commit --no-verify"))
+      assert.equal(r.status, 0)
+      assert.equal(r.json.hookSpecificOutput.hookEventName, "PreSkillShellCommand")
+      assert.equal(claudeDecision(r), "deny", tool_name)
+      assert.ok(r.json.hookSpecificOutput.permissionDecisionReason.length > 0)
+    }
+  })
+
+  it("refuses, with the reason, a command it would ask a human about", () => {
+    const r = skill(event("Bash", "git reset --hard HEAD~1"))
+    assert.equal(claudeDecision(r), "deny")
+    assert.match(r.json.hookSpecificOutput.permissionDecisionReason, /^Needs a human: /)
+  })
+
+  it("prints nothing for an allowed command", () => {
+    assert.equal(skill(event("Bash", "git log -1")).stdout, "")
+  })
+
+  it("refuses what it cannot check", () => {
+    for (const input of ["not json", event("Read", "x"), { tool_name: "Bash", tool_input: {} }]) {
+      const r = skill(input)
+      assert.equal(r.status, 0)
+      assert.equal(r.json.hookSpecificOutput.hookEventName, "PreSkillShellCommand")
+      assert.equal(claudeDecision(r), "deny", JSON.stringify(input))
+    }
+    assert.equal(claudeDecision(hook("codex", "skill", event("Bash", "git log -1"))), "deny")
+  })
+})
+
 describe("Codex adapter", () => {
   it("denies a bypass command", () => {
     const r = hook("codex", "pre", { tool_name: "Bash", tool_input: { command: "git push -f origin main" }, cwd: process.cwd() })
@@ -520,6 +555,17 @@ describe("hook configuration", () => {
       assert.ok(commands(e.Stop).some((c) => c.endsWith(`hook.mjs" ${harness} stop`)), `${p}: no Stop hook`)
     })
   }
+
+  it(".claude/settings.json sends every command a skill runs as it loads to the guard, and blocks when it fails", () => {
+    const groups = JSON.parse(readFileSync(".claude/settings.json", "utf8")).hooks.PreSkillShellCommand ?? []
+    const group = groups.find((g) => commands([g]).some((c) => c.endsWith('hook.mjs" claude skill')))
+    assert.ok(group, "no PreSkillShellCommand hook runs the guard")
+    for (const tool of ["Bash", "PowerShell"]) assert.ok(new RegExp(`^(?:${group.matcher})$`).test(tool), `matcher misses ${tool}`)
+    const h = group.hooks.find((x) => x.command.endsWith('hook.mjs" claude skill'))
+    assert.equal(h.type, "command")
+    assert.equal(h.onFailure, "block", "a failing or timed-out hook must block the command")
+    assert.notEqual(h.async, true, "an async hook cannot block")
+  })
 })
 
 describe("generated-file guard list", () => {

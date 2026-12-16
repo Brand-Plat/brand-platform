@@ -649,7 +649,7 @@ gates:
     proof: tests/agent-skills/sync.test.mjs (missing, changed, stale and line-ending cases, and symlinked third-party skills left alone)
     source: docs/process/rule-register.md
   - id: G-061
-    gate: Agent guard - for Claude Code, Codex and Antigravity alike, commands that bypass the gates and edits or shell writes to generated or protected files are refused, a hook that cannot read its event refuses instead of letting the action through, and a failing test-quality gate stops the agent finishing
+    gate: Agent guard - for Claude Code, Codex and Antigravity alike, commands that bypass the gates and edits or shell writes to generated or protected files are refused (in Claude Code, also when a skill runs the command as it loads), a hook that cannot read its event refuses instead of letting the action through, and a failing test-quality gate stops the agent finishing
     tool: tools/agent-guard/hook.mjs
     command: node --test tests/agent-guard/guard.test.mjs
     when: [pr]
@@ -657,7 +657,7 @@ gates:
     owner: T0-027
     status: exists
     ci_job: tools-gate
-    proof: tests/agent-guard/guard.test.mjs (one trigger and one near-miss per rule; each harness's event shape and output through the real command line; unreadable and incomplete events are denied)
+    proof: tests/agent-guard/guard.test.mjs (one trigger and one near-miss per rule; each harness's event shape and output through the real command line, including Claude Code's skill commands; unreadable and incomplete events are denied)
     source: docs/process/AGENT_OPERATING_MANUAL.md
   - id: G-062
     gate: Read order and routing bundles - every path in context-routing-manifest.yaml exists, no bundle loads an absent folder, and every read-whole bundle (each module measured) fits the 8000-token context budget

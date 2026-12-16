@@ -36,8 +36,9 @@ INSTRUCTION_DIRS = ("docs/process/", "factory/", ".claude/", ".codex/", ".agents
 # no hooks, pre-approved tools, model or subagent settings
 SKILL_DIRS = (".claude/skills/", ".agents/skills/")
 SKILL_KEYS = {"name", "description"}
-# Claude Code runs a skill's shell commands when the skill loads, outside the tool calls the agent guard sees:
-# an inline !`command`, or a fenced block opened with ```! (tildes too, in case a harness accepts them).
+# Claude Code runs a skill's shell commands when the skill loads: an inline !`command`, or a fenced block opened
+# with ```! (tildes too, in case a harness accepts them). The agent guard checks them in Claude Code; this check
+# keeps them out of skills the founder does not review, for every harness.
 SKILL_SHELL = re.compile(r"!`|^[ \t]*(?:`{3,}|~{3,})[ \t]*!", re.M)
 LICENCE_NAMES = {"license", "license.md", "license.txt", "licence", "licence.md", "licence.txt", "copying"}
 
@@ -157,7 +158,7 @@ def skill_errors(root: pathlib.Path, files: list[str], patterns: list[re.Pattern
             continue
         text = (root / f).read_text(encoding="utf-8")
         if f.lower().endswith(".md") and SKILL_SHELL.search(text):
-            errs.append(f"{f}: a !`command` runs a shell command when the skill loads, unseen by the agent guard; only a skill the founder reviews may hold one")
+            errs.append(f"{f}: a !`command` runs a shell command when the skill loads; only a skill the founder reviews may hold one")
         if pathlib.PurePosixPath(f).name.lower() != "skill.md":
             continue
         m = re.match(r"---\r?\n(.*?)\r?\n---\r?\n", text, re.S)
