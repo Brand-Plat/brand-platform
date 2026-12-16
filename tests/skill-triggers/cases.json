@@ -388,6 +388,49 @@
       ]
     },
     {
+      "id": "blp-1",
+      "prompt": "We're starting the brands module. Should it get a full domain model with aggregates, or something simpler?",
+      "expect": [
+        "business-logic-patterns"
+      ]
+    },
+    {
+      "id": "blp-2",
+      "prompt": "Should we build our own SMS delivery and retry service, or use a provider?",
+      "expect": [
+        "business-logic-patterns"
+      ]
+    },
+    {
+      "id": "ag-1",
+      "prompt": "Should the sales order aggregate hold the payment intent object and its attempts?",
+      "expect": [
+        "aggregate-design"
+      ]
+    },
+    {
+      "id": "ag-2",
+      "prompt": "Can the cancel-order handler update orders.sales_orders and inventory.reservations in one transaction?",
+      "expect": [
+        "aggregate-design",
+        "transactions-and-concurrency"
+      ]
+    },
+    {
+      "id": "ci-1",
+      "prompt": "The payments adapter returns the wallet's raw status string. Can orders store it in the order status column?",
+      "expect": [
+        "context-integration"
+      ]
+    },
+    {
+      "id": "ci-2",
+      "prompt": "The returns module needs the order's lines. Can it query orders.order_lines directly?",
+      "expect": [
+        "context-integration"
+      ]
+    },
+    {
       "id": "rp-3",
       "prompt": "A customer edits their address and the next page still shows the old one. Where is the stale read coming from?",
       "expect": [

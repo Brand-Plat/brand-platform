@@ -588,3 +588,77 @@ rules:
     enforcement: {kind: review, checklist: "Does each new expensive or costly operation have a limit, and does a test show the limit holds under abuse?"}
     stage: "A"
     skills: [security-tests]
+  # ---- Domain-driven design (Khononov, Learning Domain-Driven Design, 1st edition). Modules are the bounded
+  # contexts; their boundaries and schema ownership are one-way doors (docs/architecture/ARCHITECTURE.md).
+  - id: R-DDD-001
+    rule: "A plan for a module's business logic names the module's subdomain type (core, supporting or generic) from docs/product/COMPANY.md and the module spec, and a generic capability is integrated behind a seam, never built in-house."
+    source: "Khononov ch. 1 and 10"
+    enforcement: {kind: review, checklist: "Does the plan say whether the module is core, supporting or generic, and does it build anything a provider behind a seam should supply?"}
+    stage: "0"
+    skills: [business-logic-patterns]
+  - id: R-DDD-002
+    rule: "Choose the business-logic pattern by complexity and record it: a transaction script for simple flows, active-record style for simple data, and a domain model with aggregates for complex invariants and lifecycles, which money, stock, order and fiscal logic always use."
+    source: "Khononov ch. 5, 6 and 10"
+    enforcement: {kind: review, checklist: "Does the module's logic use a pattern that fits its complexity, with money, stock, order and fiscal rules in a domain model rather than in scripts or handlers?"}
+    stage: "0"
+    skills: [business-logic-patterns]
+  - id: R-DDD-003
+    rule: "Do not make an aggregate event-sourced (state rebuilt from its events) without an ADR; the ledger, order events and stock movements are append-only records beside current state."
+    source: "Khononov ch. 7; docs/architecture/DATA_CONVENTIONS.md"
+    enforcement: {kind: review, checklist: "Does the change derive an aggregate's current state by replaying events, without an ADR deciding it?"}
+    stage: "0"
+    skills: [business-logic-patterns, aggregate-design]
+  - id: R-DDD-004
+    rule: "An aggregate is the consistency boundary: its invariants hold within one transaction, it changes only through its commands, and it references other aggregates by id; a transaction changes one aggregate unless an ADR names the coordinator, as ADR-0035 does for checkout and ADR-0048 (proposed) does for payment confirmation and the reservation sweeper."
+    source: "Khononov ch. 6; docs/adr/0035-checkout-transaction-coordinator-and-caller-owned-transaction.md"
+    enforcement: {kind: review, checklist: "Does any transaction change several aggregates without an ADR-named coordinator, or does any aggregate hold another aggregate's object instead of its id?"}
+    stage: "0"
+    skills: [aggregate-design]
+  - id: R-DDD-005
+    rule: "Keep aggregates small: an aggregate holds only the data its invariants need to be strongly consistent; anything that may be eventually consistent lives in another aggregate updated by events."
+    source: "Khononov ch. 6"
+    enforcement: {kind: review, checklist: "Does any aggregate load or lock data its invariants do not need to be consistent in the same transaction?"}
+    stage: "0"
+    skills: [aggregate-design]
+  - id: R-DDD-006
+    rule: "A domain event names, in the past tense, a business fact raised by the aggregate that changed; it leaves its module only through the outbox and only if it is in the event catalogue, so a module's private events never become public by accident."
+    source: "Khononov ch. 6, 9 and 15; docs/architecture/EVENTS.md"
+    enforcement: {kind: review, checklist: "Is every event that crosses a module in the catalogue and published through the outbox, and is every new event a past-tense business fact?"}
+    stage: "0"
+    skills: [aggregate-design, context-integration]
+  - id: R-DDD-007
+    rule: "Each outside model (payment, SMS, fiscal, delivery, maps, identity verification) is translated by an anticorruption layer inside its adapter; no vendor term, status or field crosses into domain code or a facade."
+    source: "Khononov ch. 4 and 9"
+    enforcement: {kind: review, checklist: "Does any provider's status, field name or error reach domain code, a facade, an event or the database outside its adapter?"}
+    stage: "0"
+    skills: [context-integration]
+  - id: R-DDD-008
+    rule: "A module's facade and its catalogue events are its published language: designed for their consumers, evolved additively, and the only things another module depends on; shared code across modules is limited to owned packages under packages/."
+    source: "Khononov ch. 4; docs/architecture/ARCHITECTURE.md"
+    enforcement: {kind: review, checklist: "Does any module depend on another module's internals, types or tables, or on shared code outside an owned package?"}
+    stage: "0"
+    skills: [context-integration]
+  - id: R-DDD-009
+    rule: "A business process that spans modules or time is a persisted saga or process manager with explicit state, idempotent steps and compensations; no flow lives only in a chain of event handlers that nothing tracks."
+    source: "Khononov ch. 9; docs/architecture/CONSISTENCY_AND_SAGAS.md"
+    enforcement: {kind: review, checklist: "Is each multi-step flow in the diff tracked by a persisted state row that a recovery job can resume, with a compensation for each step that can fail?"}
+    stage: "0"
+    skills: [context-integration]
+  - id: R-DDD-010
+    rule: "Module boundaries and schema ownership are one-way doors: creating a module or moving a responsibility, table or event between modules needs an ADR and the founder, never a refactor inside a task."
+    source: "Khononov ch. 3 and 11; docs/architecture/ARCHITECTURE.md (one-way doors)"
+    enforcement: {kind: review, checklist: "Does the diff move a responsibility, table, event or rule from one module to another, or add a module, without an accepted ADR?"}
+    stage: "0"
+    skills: [context-integration, business-logic-patterns]
+  - id: R-DDD-011
+    rule: "Analytical data is shaped and owned by the module that owns the source data: change capture and the columnar store follow a documented, versioned dataset per module, and no pipeline invents meaning from another module's tables."
+    source: "Khononov ch. 16; docs/modules/analytics-events/SPEC.md (ANL-008)"
+    enforcement: {kind: review, checklist: "Is each analytical dataset documented and versioned by the module that owns the source data?"}
+    stage: "C"
+    skills: [context-integration]
+  - id: R-DDD-012
+    rule: "A module is extracted into a service only with a measured need, keeping its facade as the service API and its schema whole; no aggregate, table set or saga is split across services."
+    source: "Khononov ch. 14; docs/architecture/SCALING.md"
+    enforcement: {kind: review, checklist: "Is the extraction backed by a recorded measurement, and does it keep the module's aggregates, schema and sagas together?"}
+    stage: "D"
+    skills: [context-integration]

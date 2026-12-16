@@ -1122,6 +1122,7 @@ tasks:
   - T0-101
   - T0-102
   - T0-103
+  - T0-104
   - T0-080
   - T0-041
   - T0-042
@@ -2752,3 +2753,16 @@ tasks:
   requirements:
   - docs/process/rule-register.yaml
   - docs/security/SECURITY_COMPLIANCE.md
+- id: T0-104
+  kind: task
+  stage: '0'
+  title: Domain-driven design skills (Khononov)
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-DDD rules from Khononov, Learning Domain-Driven Design (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and three skills that teach them across every stage: `business-logic-patterns` (ch. 1, 5, 6, 7, 10 and 11), `aggregate-design` (ch. 6, 7 and 9) and `context-integration` (ch. 3, 4, 9, 11, 14 and 16). Module boundaries stay owned by docs/architecture and the ADRs; the skills change no boundary.'
+  acceptance: 'Every R-DDD rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids blp-1,blp-2,ag-1,ag-2,ci-1,ci-2` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/architecture/ARCHITECTURE.md
