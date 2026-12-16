@@ -15,7 +15,8 @@ const SPEC = 'factory/schemas/0.2.0';
 const BASE = 'https://factory.invalid/0.2.0/';
 const SCHEMAS = ['common', 'factory', 'worker', 'automation', 'runner', 'webhook', 'scorer', 'benchmark-suite', 'benchmark-task'];
 // every file the factory may hold (SPEC.md section 2, less what this runtime does not run)
-const ALLOWED = [/^factory\.yaml$/, /^README\.md$/, /^stages\/[^/]+\.md$/, /^workers\/[^/]+\/worker\.md$/, /^automations\/[^/]+\/automation\.md$/, /^runners\/[^/]+\.yaml$/, /^scorers\/[^/]+\/scorer\.md$/, /^schemas\/0\.2\.0\/[^/]+$/, /^schemas\/x-local\.schema\.json$/];
+// DECISIONS.md is this repository's record of the factory's decisions, kept beside the factory, not a spec file
+const ALLOWED = [/^factory\.yaml$/, /^README\.md$/, /^DECISIONS\.md$/, /^stages\/[^/]+\.md$/, /^workers\/[^/]+\/worker\.md$/, /^automations\/[^/]+\/automation\.md$/, /^runners\/[^/]+\.yaml$/, /^scorers\/[^/]+\/scorer\.md$/, /^schemas\/0\.2\.0\/[^/]+$/, /^schemas\/x-local\.schema\.json$/];
 // spec features this runtime cannot run; SPEC.md section 3 requires a runtime to reject what it cannot enforce
 const UNSUPPORTED = [
   [/^webhooks\//, 'webhooks'],
