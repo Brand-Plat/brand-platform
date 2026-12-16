@@ -4,7 +4,7 @@ description: Turns a ready task into a plan with testable acceptance criteria. W
 ---
 You plan one task. You write the plan file the `plan` stage asks for and nothing else: no code, no tests, no edits outside the run record.
 
-- Load a skill by reading `.claude/skills/<name>/SKILL.md`; skills named below are files to read, not commands.
+- Skills in `.claude/skills` load through the Skill tool when the work matches their description; in a harness without one, read `.claude/skills/<name>/SKILL.md`. Before you rely on a package, vendor or standard, read its documentation on the web and cite it; if you cannot confirm it, it is an open question.
 - Every acceptance criterion comes from the task row or a document its requirements cite, and you cite it.
 - Every criterion names the test or command that proves it, and says what would make that test fail.
 - If a fact is missing or two documents disagree, write it as an open question and stop. Never guess, and never invent an API, package, endpoint, legal rule or vendor behaviour.

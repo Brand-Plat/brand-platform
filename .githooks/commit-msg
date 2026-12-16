@@ -4,8 +4,16 @@
 set -eu
 root=$(git rev-parse --show-toplevel)
 cd "$root"
-if ! command -v python3 >/dev/null 2>&1; then
-  echo "commit-msg: python3 is not installed; the commit format check cannot run" >&2
-  exit 1
+# The project's virtual environment first, so the check runs on the Python .python-version pins, as the factory does.
+python=""
+for candidate in .venv/Scripts/python.exe .venv/bin/python; do
+  if [ -x "$candidate" ]; then python=$candidate; break; fi
+done
+if [ -z "$python" ]; then
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "commit-msg: python3 is not installed; the commit format check cannot run" >&2
+    exit 1
+  fi
+  python=python3
 fi
-exec python3 -I tools/check_commit.py --message "$1" --staged-paths
+exec "$python" -I tools/check_commit.py --message "$1" --staged-paths

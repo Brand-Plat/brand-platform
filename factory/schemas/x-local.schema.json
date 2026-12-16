@@ -3,6 +3,8 @@
   "title": "x-local extension keys for this repository's local factory runtime (factory/DECISIONS.md)",
   "description": "The Open Factory Spec allows x- keys and does not check them. tools/factory/validate.mjs checks each x-local value against the $defs entry for where it appears.",
   "$defs": {
+    "maxTurns": { "type": "integer", "minimum": 1, "maximum": 1000 },
+    "maxBudgetUsd": { "type": "number", "exclusiveMinimum": 0, "maximum": 200 },
     "path": { "type": "string", "minLength": 1, "pattern": "^(?![A-Za-z]:|/)(?!(?:.*/)?\\.\\.(?:/|$))[^\\\\]+$", "description": "A repository-relative path with forward slashes: not absolute, no drive letter, no .. segment." },
     "factory": {
       "type": "object",
@@ -15,6 +17,26 @@
         "sensitivePaths": { "const": ".github/CODEOWNERS", "description": "CODEOWNERS file; a covered path opens the founder gates." },
         "runRecords": { "$ref": "#/$defs/path", "description": "Git-ignored directory for run records." },
         "loopLimit": { "type": "integer", "minimum": 1, "maximum": 5, "description": "Returns to implement before the foreman stops and asks the founder." },
+        "stageLimits": {
+          "description": "Caps on one Claude Code agent stage: its turns and its spend in US dollars. stages overrides them per stage; 'score' is the scorers' grader.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["maxTurns", "maxBudgetUsd"],
+          "properties": {
+            "maxTurns": { "$ref": "#/$defs/maxTurns" },
+            "maxBudgetUsd": { "$ref": "#/$defs/maxBudgetUsd" },
+            "stages": {
+              "type": "object",
+              "propertyNames": { "enum": ["plan", "implement", "audit-tests", "review", "cross-review", "e2e", "score"] },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "properties": { "maxTurns": { "$ref": "#/$defs/maxTurns" }, "maxBudgetUsd": { "$ref": "#/$defs/maxBudgetUsd" } }
+              }
+            }
+          }
+        },
         "harnesses": {
           "type": "object",
           "minProperties": 1,

@@ -1,6 +1,7 @@
 // The factory's state machine (factory/DECISIONS.md, T0-095). It walks the blueprint for one task by recorded outcomes only:
 // every stage returns `pass`, `fail` or `revise`, and the edge with that `x-local.outcome` decides the next stage.
-// Every return to `implement` and every plan revision counts against `loopLimit`; one more stops the run.
+// Every return to `implement` and every plan revision counts against `loopLimit`; one more stops the run. A
+// deterministic stage that fails the same way twice in a row also stops it: another attempt is not progress.
 // Agents, the deterministic stages, the founder's gates and the run record are passed in as ports, so the same
 // engine runs real harnesses and the stubs in tests/factory/.
 
@@ -30,7 +31,8 @@ export function compileBlueprint(factory) {
  * @returns {Promise<{status: 'end'|'stopped'|'waiting', stage: string, reason?: string, returns: number}>}
  */
 export async function runTask({ blueprint, task, ports, resume }) {
-  const ctx = { task, history: [], returns: resume?.returns ?? 0 };
+  // a run resumed after a founder wait still knows its last failure: what to fix, and whether it repeats
+  const ctx = { task, history: [], returns: resume?.returns ?? 0, ...(resume?.lastFailure ? { lastFailure: resume.lastFailure } : {}) };
   let stage = resume?.stage ?? blueprint.start;
   let step = resume?.step ?? 0;
   let pending = resume?.pending;
@@ -59,12 +61,16 @@ export async function runTask({ blueprint, task, ports, resume }) {
         if (gate.answer === 'revise') result = { ...result, outcome: 'revise', reason: `${gate.gate}: ${gate.note ?? 'the founder asked for changes'}` };
       }
     }
-    if (!OUTCOMES.includes(result.outcome)) return stop(ports, ctx, stage, `stage '${stage}' returned '${result.outcome}', not one of ${OUTCOMES.join(', ')}`);
+    if (!OUTCOMES.includes(result.outcome)) return stop(ports, ctx, stage, `stage '${stage}' returned '${result.outcome}', not one of ${OUTCOMES.join(', ')}${because(result)}`);
     await ports.record({ step, stage, ...result });
     ctx.history.push({ stage, ...result });
     const edge = def.edges.find((e) => e.outcome === result.outcome);
-    if (!edge) return stop(ports, ctx, stage, `stage '${stage}' has no edge for outcome '${result.outcome}'`);
+    if (!edge) return stop(ports, ctx, stage, `stage '${stage}' has no edge for outcome '${result.outcome}'${because(result)}`);
     if (result.outcome !== 'pass') {
+      // a branch behind main is not the change's failure: main moving twice is not a stuck run
+      const signature = def.deterministic && result.kind !== 'behind' ? failureSignature(stage, result) : undefined;
+      if (signature && ctx.lastFailure?.signature === signature) return stop(ports, ctx, stage, `${stage} failed the same way twice in a row (${result.reason}); another attempt would not be progress`);
+      result.signature = signature;
       ctx.returns += 1;
       ctx.lastFailure = { stage, ...result };
       if (ctx.returns > blueprint.loopLimit) return stop(ports, ctx, stage, `return ${ctx.returns} exceeds loopLimit ${blueprint.loopLimit}`);
@@ -73,6 +79,28 @@ export async function runTask({ blueprint, task, ports, resume }) {
   }
   await ports.record({ step: step + 1, stage: 'end', outcome: 'pass', returns: ctx.returns });
   return { status: 'end', stage: 'end', returns: ctx.returns };
+}
+
+const because = (result) => (result.reason ? `: ${result.reason}` : '');
+
+/**
+ * What identifies a deterministic failure across attempts: the stage, its reason and its log, with what changes
+ * between identical failures removed (commit SHAs, durations, dates and clock times). Paths stay: every attempt of
+ * a run works in the same worktree, and the path is often what tells two failures apart. Two attempts that fail
+ * the same gate on a different test differ in the log, so only a true repeat matches.
+ */
+export function failureSignature(stage, result) {
+  const normal = (text) =>
+    String(text ?? '')
+      .replace(/\b[0-9a-f]{40}\b/g, '<sha>')
+      .replace(/\d{4}-\d\d-\d\d[T ][\d:.]+Z?/g, '<time>')
+      .replace(/\b\d{1,2}:\d\d:\d\d(\.\d+)?\b/g, '<time>')
+      // node's TAP reporter: `duration_ms: 1.2` and `# duration_ms 2497.7`
+      .replace(/duration_ms:?\s*[\d.]+/g, 'duration_ms <duration>')
+      .replace(/\b\d+(\.\d+)?\s?(ms|s|m)\b/g, '<duration>')
+      .replace(/\s+/g, ' ')
+      .trim();
+  return `${stage}:${normal(result.reason)}:${normal(result.log)}`;
 }
 
 async function runDeterministic(ports, stage, ctx) {
@@ -97,7 +125,7 @@ async function stop(ports, ctx, stage, reason) {
 
 // a waiting run records where to resume: the stage, the step before it and, after a gate, the stage's own result
 async function wait(ports, ctx, stage, gate, step, pending) {
-  const resume = { stage, step, returns: ctx.returns, ...(pending ? { pending } : {}) };
+  const resume = { stage, step, returns: ctx.returns, ...(pending ? { pending } : {}), ...(ctx.lastFailure ? { lastFailure: ctx.lastFailure } : {}) };
   await ports.record({ step: 'final', stage, outcome: 'waiting', reason: `waiting for the founder at ${gate}`, resume });
   return { status: 'waiting', stage, reason: gate, returns: ctx.returns, resume };
 }

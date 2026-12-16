@@ -61,3 +61,6 @@ graphify-out/
 
 # factory run records (factory/DECISIONS.md)
 .factory/runs/
+
+# Turborepo's local task cache, written by every `pnpm test` or `pnpm build`
+.turbo/
