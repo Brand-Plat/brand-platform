@@ -46,7 +46,7 @@
             "ciJobs": { "type": "array", "minItems": 3, "uniqueItems": true, "items": { "enum": ["tools-gate", "docs-gate", "workspace-gate"] }, "description": "All three CI jobs whose gates run before a pull request exists." }
           }
         },
-        "provider": { "enum": ["differs-from-builder-when-sensitive"] },
+        "provider": { "enum": ["differs-from-builder-when-sensitive", "differs-from-review"] },
         "requiresApp": { "type": "boolean" }
       }
     },

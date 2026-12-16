@@ -91,6 +91,26 @@ class Required(unittest.TestCase):
         self.assertNotIn("docs/architecture/MONEY.md", " ".join(errors))
         self.assertNotIn("apps/web/page.ts", " ".join(errors))
 
+    def test_skills_are_not_required(self):
+        extra = [".claude/skills/x/SKILL.md", ".agents/skills/x/SKILL.md", "skills-lock.json"]
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            for rel, text in {"docs/testing/quality-gates.yaml": GATES, ".github/workflows/ci.yml": CI, ".github/CODEOWNERS": ALL}.items():
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text(text, encoding="utf-8")
+            errors = owners.check(root, FILES + extra + ["docs/testing/quality-gates.yaml", ".github/workflows/ci.yml", ".github/CODEOWNERS"])
+        self.assertEqual(errors, [])
+
+    def test_the_agent_hook_configuration_must_be_owned(self):
+        files = FILES + [".claude/settings.json", ".agents/hooks.json", "docs/testing/quality-gates.yaml", ".github/workflows/ci.yml", ".github/CODEOWNERS"]
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            for rel, text in {"docs/testing/quality-gates.yaml": GATES, ".github/workflows/ci.yml": CI, ".github/CODEOWNERS": ALL}.items():
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text(text, encoding="utf-8")
+            errors = owners.check(root, files)
+        self.assertEqual(sorted(e.split(":")[0] for e in errors), [".agents/hooks.json", ".claude/settings.json"])
+
     def test_a_missing_codeowners_file_fails(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(owners.check(pathlib.Path(d), []), [".github/CODEOWNERS: missing"])

@@ -6,7 +6,8 @@ A path must match a pattern in .github/CODEOWNERS when it is:
   - any tracked file under CHECK_ROOTS (tools, tests, workflows, git hooks, the shared tsconfig, the factory), so a
     config that no gate names, such as a new test runner's, is owned from its first commit;
   - any tracked file at the repository root, except ROOT_ALLOWED;
-  - an agent instruction file (AGENTS.md or CLAUDE.md anywhere), or under docs/process/, .claude/, .codex/ or .agents/;
+  - an agent instruction file (AGENTS.md or CLAUDE.md anywhere), under docs/process/ or .codex/, or an agent hook
+    configuration (.claude/settings.json, .agents/hooks.json);
   - one of the files in CONFIG (the gate catalogue, the Definition of Done, the Python tool requirements);
   - check code or configuration named in a gate's tool, command or proof in docs/testing/quality-gates.yaml, or in
     a `run:` step of a workflow in .github/workflows/.
@@ -25,10 +26,11 @@ import sys
 import yaml
 
 CONFIG = ["docs/testing/quality-gates.yaml", "docs/testing/DEFINITION_OF_DONE.md", "docs/testing/test-quality-rules.md", "tools/requirements.txt"]
-# root files that define no check and give no agent instructions
-ROOT_ALLOWED = {"README.md", ".gitmessage"}
+# root files that define no check and give no agent instructions; skills-lock.json records the skills' sources
+ROOT_ALLOWED = {"README.md", ".gitmessage", "skills-lock.json"}
 CHECK_ROOTS = ("tools/", "tests/", ".github/", ".githooks/", "packages/config-ts/", "factory/")
-INSTRUCTION_DIRS = ("docs/process/", "factory/", ".claude/", ".codex/", ".agents/")
+# the agent hook configuration; skills are guidance, merged after two reviews (factory/DECISIONS.md item 8)
+INSTRUCTION_DIRS = ("docs/process/", "factory/", ".claude/settings.json", ".codex/", ".agents/hooks.json")
 INSTRUCTION_NAMES = ("AGENTS.md", "CLAUDE.md")
 TOKEN = re.compile(r"[A-Za-z0-9_.@/-]+")
 

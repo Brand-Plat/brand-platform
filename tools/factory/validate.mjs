@@ -35,11 +35,12 @@ const PIPELINE = [
   { name: 'publish', deterministic: true },
   { name: 'audit-tests', role: 'verify' },
   { name: 'review', role: 'review' },
+  { name: 'cross-review', role: 'review' },
   { name: 'e2e', role: 'verify' },
   { name: 'merge', deterministic: true },
   { name: 'handoff', deterministic: true },
 ];
-const RETURNS_TO_IMPLEMENT = ['verify', 'publish', 'audit-tests', 'review', 'e2e', 'merge'];
+const RETURNS_TO_IMPLEMENT = ['verify', 'publish', 'audit-tests', 'review', 'cross-review', 'e2e', 'merge'];
 // a command that needs a pull request, staged files or a placeholder cannot run in verify
 const PLACEHOLDER = /\b(FILE|TITLE|NAME)\b|--staged|^\.github\//;
 
@@ -302,6 +303,7 @@ function checkPipeline(ctx, stages) {
   }
   if (!local('verify').gates) problems.push(`${file}: /blueprint/stages/verify: x-local.gates must select the gates it runs`);
   if (local('review').provider !== 'differs-from-builder-when-sensitive') problems.push(`${file}: /blueprint/stages/review: x-local.provider must be differs-from-builder-when-sensitive`);
+  if (local('cross-review').provider !== 'differs-from-review') problems.push(`${file}: /blueprint/stages/cross-review: x-local.provider must be differs-from-review`);
   if (local('e2e').requiresApp !== true) problems.push(`${file}: /blueprint/stages/e2e: x-local.requiresApp must be true`);
   const gate = (stage, name, opens, paths) => {
     const value = top[stage]?.gates?.[name]?.['x-local'];
