@@ -48,7 +48,7 @@ export function decide({ sha, pr, behindBy, files, codeowners, tasksBase, tasksH
   if (!taskId) reasons.commit.push('the pull request body has no Task: line');
   if (files.count !== pr.changed_files || pr.changed_files >= FILE_LIMIT) reasons.setup.push(`GitHub listed ${files.count} of ${pr.changed_files} changed files`);
 
-  const runs = checkRuns.filter((r) => r.name !== 'factory-merge');
+  const runs = latestRuns(checkRuns.filter((r) => r.name !== 'factory-merge'));
   const gates = runs.filter((r) => r.name === REQUIRED_CHECK);
   if (!gates.length || !gates.every((r) => r.status === 'completed' && r.conclusion === 'success')) reasons.commit.push(`the required check '${REQUIRED_CHECK}' has not succeeded on ${sha}`);
   for (const r of runs) {
@@ -68,6 +68,16 @@ export function decide({ sha, pr, behindBy, files, codeowners, tasksBase, tasksH
   const kind = ['setup', 'founder', 'commit', 'behind'].find((k) => reasons[k].length);
   const all = Object.values(reasons).flat();
   return kind ? { ok: false, kind, reasons: all } : { ok: true, reasons: [] };
+}
+
+/**
+ * The newest check run of each name. A run cancelled by a later one on the same commit still runs `gates` (it has
+ * `if: always()`), which concludes `failure` and stays on the commit beside the later run's.
+ */
+export function latestRuns(runs) {
+  const byName = new Map();
+  for (const r of runs) if (!byName.has(r.name) || (r.id ?? 0) > (byName.get(r.name).id ?? 0)) byName.set(r.name, r);
+  return [...byName.values()];
 }
 
 export const taskOf = (body) => /^Task: (T[0-9A-Z]+-\d{3})\s*$/m.exec(body ?? '')?.[1];

@@ -228,6 +228,15 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
     assert.equal(decide({ ...good(), files: { count: 3000, names: ['a'] }, pr: { ...good().pr, changed_files: 3000 } }).ok, false);
   });
 
+  it('judges each check by its newest run, so a cancelled run\'s failed gates does not block a later success', () => {
+    const runs = [
+      { id: 1, name: 'gates', status: 'completed', conclusion: 'failure' },
+      { id: 2, name: 'gates', status: 'completed', conclusion: 'success' },
+    ];
+    assert.equal(decide({ ...good(), checkRuns: runs }).ok, true);
+    assert.equal(decide({ ...good(), checkRuns: [...runs, { id: 3, name: 'gates', status: 'completed', conclusion: 'failure' }] }).ok, false, 'a newer failure still refuses');
+  });
+
   it("requires 'gates' to have succeeded, not been skipped", () => {
     for (const conclusion of ['skipped', 'neutral']) {
       assert.equal(decide({ ...good(), checkRuns: [{ name: 'gates', status: 'completed', conclusion }] }).ok, false);
@@ -355,20 +364,28 @@ describe('the local merge stage', () => {
     assert.deepEqual(mergeResult('FACTORY-MERGE-RESULT: ok a\nFACTORY-MERGE-RESULT: setup b c'), { kind: 'setup', detail: 'b c' });
   });
 
-  it("publish waits for the 'gates' check, which appears only after every other job", async () => {
+  it("publish waits until CI is idle on the commit and reads each check's newest run", async () => {
     const lint = '{"id":1,"name":"lint","status":"completed","conclusion":"success"}\n';
-    // a run cancelled by a later one on the same commit reports gates cancelled until the later gates exists
-    const cancelled = '{"id":2,"name":"gates","status":"completed","conclusion":"cancelled"}\n';
-    const pages = [
-      lint,
-      lint + cancelled,
-      `${lint}${cancelled}{"id":4,"name":"lint","status":"in_progress","conclusion":null}\n`,
-      `${lint}${cancelled}{"id":4,"name":"lint","status":"completed","conclusion":"success"}\n{"id":5,"name":"gates","status":"completed","conclusion":"success"}\n`,
+    // a run cancelled by a later one still runs gates (if: always()), which fails
+    const stale = '{"id":2,"name":"gates","status":"completed","conclusion":"failure"}\n';
+    const states = [
+      [lint, 0],
+      [lint + stale, 1],
+      [`${lint}${stale}{"id":4,"name":"lint","status":"completed","conclusion":"success"}\n`, 1],
+      [`${lint}${stale}{"id":4,"name":"lint","status":"completed","conclusion":"success"}\n{"id":5,"name":"gates","status":"completed","conclusion":"success"}\n`, 0],
     ];
     let polls = 0;
-    const s = { run: async () => ({ code: 0, stdout: pages[Math.min(polls++, 3)], stderr: '' }), sleep: async () => {} };
+    const s = {
+      async run(cmd, args) {
+        // each poll reads the checks, then the active runs, of the same moment
+        if (args[0] === 'run') return { code: 0, stdout: `${states[Math.min(polls - 1, 3)][1]}\n`, stderr: '' };
+        polls += 1;
+        return { code: 0, stdout: states[Math.min(polls - 1, 3)][0], stderr: '' };
+      },
+      sleep: async () => {},
+    };
     const runs = await waitForChecks(s, { repo: 'o/r', sha: SHA, pollMs: 0 });
-    assert.equal(polls, 4);
+    assert.equal(polls, 4, 'the stale failed gates alone, with a run still active, is not the answer');
     assert.deepEqual(runs.map((r) => [r.name, r.id, r.conclusion]), [['lint', 4, 'success'], ['gates', 5, 'success']]);
   });
 

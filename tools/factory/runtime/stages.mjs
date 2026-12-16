@@ -5,6 +5,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
+import { latestRuns } from '../merge-gate.mjs';
 import { founderFiles } from './codeowners.mjs';
 
 const VERIFY_JOBS = ['tools-gate', 'docs-gate', 'workspace-gate'];
@@ -78,25 +79,19 @@ export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv,
   return bad.length ? { outcome: 'fail', sha, pr: number, reason: `checks not green on ${sha}: ${bad.map((c) => `${c.name} ${c.conclusion}`).join(', ')}` } : { outcome: 'pass', sha, pr: number };
 }
 
-/** The newest check run of each name: a rerun or a later workflow run replaces an earlier, cancelled one. */
-export function latestRuns(runs) {
-  const byName = new Map();
-  for (const r of runs) if (!byName.has(r.name) || (r.id ?? 0) > (byName.get(r.name).id ?? 0)) byName.set(r.name, r);
-  return [...byName.values()];
-}
-
 /**
- * Waits until the newest `gates` check run on `sha` has completed without being cancelled, and every newest check run
- * has completed, then returns them. `gates` needs every other job, so it appears last, and a run cancelled by a later
- * one on the same commit reports `gates` cancelled until the later run's `gates` exists.
+ * Waits until no workflow run for `sha` is queued or in progress, a `gates` check run exists, and the newest check run
+ * of every name has completed; then returns those newest runs. `gates` needs every other job, so it appears last, and
+ * a run cancelled by a later one on the same commit leaves a failed `gates` until the later run's `gates` exists.
  */
 export async function waitForChecks(sys, { cwd, env, repo, sha, pollMs = 20000, timeoutMs = 3600000 }) {
   const until = Date.now() + timeoutMs;
   for (;;) {
     const out = await sys.run('gh', ['api', '--paginate', `repos/${repo}/commits/${sha}/check-runs?per_page=100`, '--jq', '.check_runs[] | {id, name, status, conclusion}'], { cwd, env });
     const runs = latestRuns(out.code === 0 ? out.stdout.split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)) : []);
-    const gates = runs.find((r) => r.name === 'gates');
-    if (gates && gates.conclusion !== 'cancelled' && runs.every((r) => r.status === 'completed')) return runs;
+    const active = await sys.run('gh', ['run', 'list', '--repo', repo, '--commit', sha, '--json', 'status', '--jq', '[.[] | select(.status != "completed")] | length'], { cwd, env });
+    const busy = active.code !== 0 || Number(active.stdout.trim()) !== 0;
+    if (!busy && runs.some((r) => r.name === 'gates') && runs.every((r) => r.status === 'completed')) return runs;
     if (Date.now() > until) return [...runs, { name: 'timeout', status: 'completed', conclusion: 'timed_out' }];
     await sys.sleep(pollMs);
   }
