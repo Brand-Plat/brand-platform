@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // The last step of the factory's merge (ADR-0047): approve and squash-merge one commit with the founder's token.
-// It runs in the `land` job of .github/workflows/factory-merge.yml, after the `decide` job (tools/factory/merge-gate.mjs)
-// found the commit may land. This job holds the token, so this file imports nothing but Node's built-ins and the job
-// installs no packages: no dependency's code ever runs next to the token.
-// Before using the token it re-checks two things GitHub could have changed since `decide`: the environment still
+// It is the last step of .github/workflows/factory-merge.yml, after tools/factory/merge-gate.mjs found the commit may
+// land. That job holds the token, so it installs no packages and checks out only these scripts, which import nothing
+// but Node's built-ins: no dependency's code ever runs next to the token.
+// Before using the token it re-checks two things GitHub could have changed since the decision step: the environment still
 // admits `main` alone, and the pull request's head is still the reviewed SHA.
 //   node tools/factory/land.mjs   (environment: FOUNDER_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, REVIEWED_SHA)
 import { appendFileSync } from 'node:fs';
@@ -22,7 +22,7 @@ export function branchPolicyOk(environment, policies) {
 export function landProblem({ sha, pr, environment, policies }) {
   if (!/^[0-9a-f]{40}$/.test(sha)) return `'${sha}' is not a full commit SHA`;
   if (!branchPolicyOk(environment, policies)) return `the ${ENVIRONMENT} environment must admit the branch main alone (Settings, Environments, Deployment branches: Selected branches, main)`;
-  if (pr.state !== 'open') return `the pull request is ${pr.state}`;
+  if (pr.state !== 'open') return `the pull request is ${pr.state}, not open`;
   if (pr.head?.sha !== sha) return `the head is ${pr.head?.sha}, not the reviewed ${sha}`;
   return null;
 }
@@ -58,7 +58,7 @@ async function main() {
     : [];
   const pull = await api(token, 'GET', `/repos/${repo}/pulls/${pr}`);
   const problem = landProblem({ sha, pr: pull, environment, policies });
-  if (problem) return report(problem.startsWith('the head') || problem.startsWith('the pull') ? 'commit' : 'setup', problem), 1;
+  if (problem) return report(problem.startsWith('the head') ? 'commit' : 'setup', problem), 1;
   const note = `Approved by the factory's merge stage (ADR-0047) for ${sha}: every check on it is green, and the factory's audit, review and e2e verdicts are for this commit. No human read this diff.`;
   await api(token, 'POST', `/repos/${repo}/pulls/${pr}/reviews`, { commit_id: sha, event: 'APPROVE', body: note });
   try {

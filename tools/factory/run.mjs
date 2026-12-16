@@ -62,9 +62,12 @@ export function credentialProblems(statusJson, founders, agentLogin) {
  * The login Git Credential Manager (or any configured helper) would hand out for github.com, read with the user's
  * own git configuration. A code owner's stored HTTPS token can approve, so the run refuses while one is stored.
  */
-export function gitCredentialProblems(fillOutput, founders) {
-  const user = /^username=(.*)$/m.exec(fillOutput ?? '')?.[1]?.trim();
-  return user && founders.includes(user) ? [`git's credential helper holds a github.com login for ${user}, who owns code; remove it (git credential-manager github logout ${user}, or delete the Windows credential git:https://github.com)`] : [];
+export function gitCredentialProblems(fillOutput, founders, gcmAccounts = '') {
+  // `fill` returns one login; with several stored, Git Credential Manager's account list names them all
+  const users = new Set([/^username=(.*)$/m.exec(fillOutput ?? '')?.[1], ...String(gcmAccounts).split(/\r?\n/)].map((u) => u?.trim()).filter(Boolean));
+  return [...users]
+    .filter((user) => founders.includes(user))
+    .map((user) => `git's credential helper holds a github.com login for ${user}, who owns code; remove it (git credential-manager github logout ${user}, or delete the Windows credential git:https://github.com)`);
 }
 
 const ENVIRONMENT = 'factory-merge';
@@ -80,7 +83,8 @@ async function preflight(identity, founders) {
   const problems = credentialProblems((await run('gh', ['auth', 'status', '--json', 'hosts'])).stdout, founders, identity.login);
   const quiet = { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' };
   const fill = await run('git', ['credential', 'fill'], { env: quiet, input: 'protocol=https\nhost=github.com\n\n' });
-  problems.push(...gitCredentialProblems(fill.stdout, founders));
+  const gcm = await run('git', ['credential-manager', 'github', 'list'], { env: quiet });
+  problems.push(...gitCredentialProblems(fill.stdout, founders, gcm.code === 0 ? gcm.stdout : ''));
   if (problems.length) return { problems };
   const token = (await run('gh', ['auth', 'token', '--user', identity.login])).stdout.trim();
   const ghEnv = { ...process.env, GH_TOKEN: token };

@@ -4,12 +4,12 @@ Deterministic: code runs this stage, not an agent (ADR-0047). The founder's appr
 
 1. If any changed file is covered by `.github/CODEOWNERS` on `main`, the `founder_merge` gate opens first. One exception: when `docs/product/tasks.yaml` changes only the task's own `status`, that file, `docs/product/TASKS.md` and `docs/process/current-status.md` do not count, because G-064 proves the two are generated from it. The founder answers on GitHub: merging the pull request approves it, and a change request on the head commit sends the task back to `implement`.
 2. Otherwise the runtime posts the factory's verdict comment from the agent account, one line each for `audit-tests`, `review` and `e2e`, all for the reviewed SHA. Then it dispatches `.github/workflows/factory-merge.yml` with the pull request number and that SHA.
-3. The workflow's `decide` job runs `tools/factory/merge-gate.mjs` with a read-only token, and re-checks everything from GitHub's own records:
+3. The workflow's one job installs nothing and checks out only the merge scripts. First `tools/factory/merge-gate.mjs` runs with a read-only token, and re-checks everything from GitHub's own records:
    - the head is the reviewed SHA, and the branch is not behind `main`;
    - every check run on it is green, and `gates` succeeded;
    - the verdict comment is the pull request author's and names that SHA;
    - no changed file needs the founder.
-4. Only then does its `land` job, which alone holds the token and installs nothing, run `tools/factory/land.mjs`. It approves on the founder's account, with a note saying no human read the diff, and squash-merges with the SHA pinned.
+4. Only then does `tools/factory/land.mjs`, the one step given the token, run. It approves on the founder's account, with a note saying no human read the diff, and squash-merges with the SHA pinned.
 
 The runtime reads the workflow's `FACTORY-MERGE-RESULT` line and writes `merge.json` in the run record directory:
 - `commit`: a head, check or verdict problem sends the task back to `implement`, through every check again.

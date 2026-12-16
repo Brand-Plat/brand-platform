@@ -1,7 +1,7 @@
 // Which changed files need the founder's approval (ADR-0046 item 6). The pattern rules are GitHub's, the same as
 // tools/check_codeowners_gates.py: a pattern with a leading or inner slash is anchored at the root, `*` stays in
 // one directory, `**` crosses them, and a pattern also covers everything under a directory it names.
-import { parse } from 'yaml';
+// It imports nothing: it runs in the factory-merge job next to the founder's token (ADR-0047).
 
 /** A CODEOWNERS pattern as a regular expression over repository-relative paths. */
 export function patternRegex(pattern) {
@@ -45,13 +45,27 @@ const TASKS = 'docs/product/tasks.yaml';
 // generated from tasks.yaml; G-064 fails CI when they are not
 const GENERATED = ['docs/product/TASKS.md', 'docs/process/current-status.md'];
 
-/** True when the backlog differs only in this task's `status`. */
+const TASK_START = /^- id: (\S+)\s*$/;
+const STATUS = /^ {2}status: [a-z_]+\s*$/;
+
+/**
+ * True when the backlog differs in one line only: this task's own `status: <value>` line. It compares lines, not
+ * parsed YAML, so it needs no parser; any other difference, a reformatting included, counts as a change.
+ * A `status:` line indented two spaces is a key of the task above it: a scalar's text is indented deeper.
+ */
 export function onlyStatusChanged(baseText, headText, taskId) {
-  const base = parse(baseText);
-  const head = parse(headText);
-  const strip = (doc) =>
-    JSON.stringify({ ...doc, tasks: (doc?.tasks ?? []).map((t) => (t.id === taskId ? { ...t, status: null } : t)) });
-  return strip(base) === strip(head);
+  const base = String(baseText).split('\n');
+  const head = String(headText).split('\n');
+  if (base.length !== head.length) return false;
+  let task;
+  let changed = 0;
+  for (let i = 0; i < head.length; i++) {
+    task = TASK_START.exec(head[i])?.[1] ?? task;
+    if (base[i] === head[i]) continue;
+    if (task !== taskId || !STATUS.test(base[i]) || !STATUS.test(head[i])) return false;
+    changed += 1;
+  }
+  return changed <= 1;
 }
 
 /**

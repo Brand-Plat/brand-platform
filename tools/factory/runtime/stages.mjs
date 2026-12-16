@@ -58,15 +58,15 @@ export async function verify(sys, { cwd, recordDir, python }) {
 /** publish: pushes as the agent account, opens or updates the pull request, and waits for CI on the head. */
 export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv, repo }) {
   const sha = await head(sys, cwd);
-  const push = await sys.run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'push', '-u', 'origin', `HEAD:refs/heads/${branch}`], { cwd, env: ghEnv });
-  if (push.code !== 0) return { outcome: 'fail', sha, reason: 'the push was refused', log: push.stderr };
   const bodyFile = path.join(recordDir, 'pr-body.md');
   writeFileSync(bodyFile, body);
   const found = await sys.run('gh', ['pr', 'list', '--repo', repo, '--head', branch, '--state', 'open', '--json', 'number', '--jq', '.[0].number // empty'], { cwd, env: ghEnv });
   let number = Number(found.stdout.trim()) || 0;
-  if (number) {
-    await sys.run('gh', ['pr', 'edit', String(number), '--repo', repo, '--title', title, '--body-file', bodyFile], { cwd, env: ghEnv });
-  } else {
+  // an edit starts CI on the head it finds: edit before the push, so no cancelled run lands on the new commit
+  if (number) await sys.run('gh', ['pr', 'edit', String(number), '--repo', repo, '--title', title, '--body-file', bodyFile], { cwd, env: ghEnv });
+  const push = await sys.run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'push', '-u', 'origin', `HEAD:refs/heads/${branch}`], { cwd, env: ghEnv });
+  if (push.code !== 0) return { outcome: 'fail', sha, reason: 'the push was refused', log: push.stderr };
+  if (!number) {
     const made = await sys.run('gh', ['pr', 'create', '--repo', repo, '--base', 'main', '--head', branch, '--title', title, '--body-file', bodyFile], { cwd, env: ghEnv });
     if (made.code !== 0) return { outcome: 'fail', sha, reason: 'the pull request could not be opened', log: made.stderr };
     number = Number(/\/pull\/(\d+)/.exec(made.stdout)?.[1]);
@@ -78,16 +78,25 @@ export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv,
   return bad.length ? { outcome: 'fail', sha, pr: number, reason: `checks not green on ${sha}: ${bad.map((c) => `${c.name} ${c.conclusion}`).join(', ')}` } : { outcome: 'pass', sha, pr: number };
 }
 
+/** The newest check run of each name: a rerun or a later workflow run replaces an earlier, cancelled one. */
+export function latestRuns(runs) {
+  const byName = new Map();
+  for (const r of runs) if (!byName.has(r.name) || (r.id ?? 0) > (byName.get(r.name).id ?? 0)) byName.set(r.name, r);
+  return [...byName.values()];
+}
+
 /**
- * Waits until the `gates` check run on `sha` exists and every check run has completed, then returns them. `gates`
- * needs every other job, so it appears last: stopping when the existing runs are done would miss it.
+ * Waits until the newest `gates` check run on `sha` has completed without being cancelled, and every newest check run
+ * has completed, then returns them. `gates` needs every other job, so it appears last, and a run cancelled by a later
+ * one on the same commit reports `gates` cancelled until the later run's `gates` exists.
  */
 export async function waitForChecks(sys, { cwd, env, repo, sha, pollMs = 20000, timeoutMs = 3600000 }) {
   const until = Date.now() + timeoutMs;
   for (;;) {
-    const out = await sys.run('gh', ['api', '--paginate', `repos/${repo}/commits/${sha}/check-runs?per_page=100`, '--jq', '.check_runs[] | {name, status, conclusion}'], { cwd, env });
-    const runs = out.code === 0 ? out.stdout.split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)) : [];
-    if (runs.some((r) => r.name === 'gates') && runs.every((r) => r.status === 'completed')) return runs;
+    const out = await sys.run('gh', ['api', '--paginate', `repos/${repo}/commits/${sha}/check-runs?per_page=100`, '--jq', '.check_runs[] | {id, name, status, conclusion}'], { cwd, env });
+    const runs = latestRuns(out.code === 0 ? out.stdout.split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)) : []);
+    const gates = runs.find((r) => r.name === 'gates');
+    if (gates && gates.conclusion !== 'cancelled' && runs.every((r) => r.status === 'completed')) return runs;
     if (Date.now() > until) return [...runs, { name: 'timeout', status: 'completed', conclusion: 'timed_out' }];
     await sys.sleep(pollMs);
   }
@@ -122,12 +131,29 @@ export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch,
     // GitHub merges main into the branch; the new head goes through every check again, and implement has nothing to do
     const update = await sys.run('gh', ['api', '-X', 'PUT', `repos/${repo}/pulls/${pr}/update-branch`, '-f', `expected_head_sha=${sha}`], { cwd, env: ghEnv });
     if (update.code !== 0) return record(recordDir, { outcome: 'waiting', reason: `the branch is behind main and could not be updated: ${update.stderr.trim()}` });
-    await sys.run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'pull', '--ff-only', 'origin', branch], { cwd, env: ghEnv });
-    return record(recordDir, { outcome: 'fail', kind: 'behind', reason: 'the branch was behind main; GitHub merged main into it, so the new head is checked again', run: run.url });
+    // GitHub merges main in after it answers: wait for the new head, then move the worktree to exactly that commit
+    const updated = await newHead(sys, { cwd, env: ghEnv, repo, pr, from: sha });
+    if (!updated) return record(recordDir, { outcome: 'waiting', reason: `GitHub accepted the branch update, but the head is still ${sha}` });
+    const fetch = await sys.run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'fetch', 'origin', branch], { cwd, env: ghEnv });
+    const move = fetch.code === 0 ? await sys.run('git', ['merge', '--ff-only', updated], { cwd }) : fetch;
+    if (move.code !== 0 || (await head(sys, cwd)) !== updated) return record(recordDir, { outcome: 'waiting', reason: `the worktree could not move to the updated head ${updated}: ${move.stderr.trim()}` });
+    return record(recordDir, { outcome: 'fail', kind: 'behind', reason: `the branch was behind main; GitHub merged main into it as ${updated}, which is checked again`, run: run.url });
   }
   if (kind === 'commit') return record(recordDir, { outcome: 'fail', reason: `factory-merge did not land ${sha}: ${detail}`, log: run.log, run: run.url });
   // a founder or setup problem is not the implementer's to fix: the run waits here
   return record(recordDir, { outcome: 'waiting', reason: `factory-merge did not land ${sha} (${kind ?? run.conclusion}): ${detail ?? 'see the workflow run'}`, run: run.url });
+}
+
+/** The pull request's head once it is no longer `from`, or undefined after the timeout. */
+async function newHead(sys, { cwd, env, repo, pr, from, pollMs = 5000, timeoutMs = 300000 }) {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const out = await sys.run('gh', ['api', `repos/${repo}/pulls/${pr}`, '--jq', '.head.sha'], { cwd, env });
+    const sha = out.stdout.trim();
+    if (out.code === 0 && /^[0-9a-f]{40}$/.test(sha) && sha !== from) return sha;
+    if (Date.now() > until) return undefined;
+    await sys.sleep(pollMs);
+  }
 }
 
 /** The last FACTORY-MERGE-RESULT line in a workflow log: its kind and detail. */

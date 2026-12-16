@@ -1,15 +1,16 @@
 #!/usr/bin/env node
-// The `decide` job of the factory's merge (.github/workflows/factory-merge.yml, ADR-0047). With the workflow's own
-// read-only token, and no access to the founder's, it decides whether one reviewed commit may land:
+// The decision step of the factory's merge (.github/workflows/factory-merge.yml, ADR-0047). With the workflow's own
+// read-only token, never the founder's, it decides whether one reviewed commit may land. It imports nothing but
+// Node's built-ins and ./runtime/codeowners.mjs, which imports nothing: no package code runs in that job.
 //   - the pull request is open against main and up to date with it, and its head is the requested SHA;
 //   - every check run on that SHA has finished green, and the `gates` check succeeded;
 //   - the pull request author's verdict comment records, for that SHA, audit-tests PASS, review APPROVE, and e2e
 //     PASS or NO-APP;
 //   - no changed file needs the founder (CODEOWNERS on main, with the status-only backlog exception).
-// When every rule holds it sets the step output `ok=true`, and the `land` job (tools/factory/land.mjs) merges.
+// When every rule holds it exits 0, and the next step (tools/factory/land.mjs) merges; otherwise the job stops.
 // It fails closed: anything it cannot read refuses the merge.
 //   node tools/factory/merge-gate.mjs --pr <number> --sha <full SHA>
-// Environment: GITHUB_TOKEN, GITHUB_REPOSITORY (owner/name), and GITHUB_OUTPUT when run in Actions.
+// Environment: GITHUB_TOKEN and GITHUB_REPOSITORY (owner/name).
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { founderFiles, ownedPatterns } from './runtime/codeowners.mjs';
@@ -34,7 +35,7 @@ export function verdictLines(sha) {
  * `founder` (the founder decides) or `setup` (the founder fixes the repository's configuration).
  * @returns {{ok: boolean, kind?: string, reasons: string[]}}
  */
-export function decide({ sha, pr, files, codeowners, tasksBase, tasksHead, taskId, checkRuns, comments }) {
+export function decide({ sha, pr, behindBy, files, codeowners, tasksBase, tasksHead, taskId, checkRuns, comments }) {
   if (!/^[0-9a-f]{40}$/.test(sha)) return { ok: false, kind: 'setup', reasons: [`'${sha}' is not a full commit SHA`] };
   if (!ownedPatterns(codeowners ?? '').length) return { ok: false, kind: 'setup', reasons: ['CODEOWNERS on main could not be read or owns nothing'] };
   const reasons = { commit: [], behind: [], founder: [], setup: [] };
@@ -42,7 +43,8 @@ export function decide({ sha, pr, files, codeowners, tasksBase, tasksHead, taskI
   if (pr.draft) reasons.setup.push('the pull request is a draft');
   if (pr.base?.ref !== 'main') reasons.setup.push(`the pull request targets ${pr.base?.ref}, not main`);
   if (pr.head?.sha !== sha) reasons.commit.push(`the head is ${pr.head?.sha}, not the reviewed ${sha}`);
-  if (pr.mergeable_state === 'behind') reasons.behind.push('the branch is behind main');
+  if (!Number.isInteger(behindBy)) reasons.setup.push('the branch could not be compared with main');
+  else if (behindBy > 0) reasons.behind.push(`the branch is ${behindBy} commit(s) behind main`);
   if (!taskId) reasons.commit.push('the pull request body has no Task: line');
   if (files.count !== pr.changed_files || pr.changed_files >= FILE_LIMIT) reasons.setup.push(`GitHub listed ${files.count} of ${pr.changed_files} changed files`);
 
@@ -111,7 +113,9 @@ export async function gather(token, repo, prNumber, sha) {
   const [tasksBase, tasksHead] = files.names.includes(tasks) ? [await fileAt(token, repo, tasks, pr.base.sha), await fileAt(token, repo, tasks, sha)] : [];
   const checkRuns = await all(token, `/repos/${repo}/commits/${sha}/check-runs`, 'check_runs');
   const comments = await all(token, `/repos/${repo}/issues/${prNumber}/comments`);
-  return { sha, pr, files, codeowners, tasksBase, tasksHead, taskId: taskOf(pr.body), checkRuns, comments };
+  // mergeable_state reports `blocked` before the approval exists, whether or not the branch is behind
+  const { behind_by: behindBy } = await api(token, `/repos/${repo}/compare/${pr.base.ref}...${sha}`);
+  return { sha, pr, behindBy, files, codeowners, tasksBase, tasksHead, taskId: taskOf(pr.body), checkRuns, comments };
 }
 
 function report(result, detail) {
@@ -131,7 +135,6 @@ async function main(argv) {
   const result = decide(await gather(token, repo, prNumber, sha));
   if (!result.ok) return report(result.kind, result.reasons.join('; ')), 2;
   report('ok', `${sha} of #${prNumber} may land`);
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'ok=true\n');
   return 0;
 }
 

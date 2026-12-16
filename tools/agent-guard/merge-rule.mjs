@@ -175,9 +175,10 @@ function mergesIn(words, depth, ctx) {
   if (["pnpm", "npm", "npx", "yarn"].includes(program)) {
     const f = args.indexOf("factory");
     if (f !== -1 && FACTORY_ACTIONS.includes(args[f + 1])) return true;
-    if (/factory[\\/]run\.mjs\s+(run|approve|revise)\b/.test(text)) return true;
+    if (/(^|[\s\\/])run\.mjs\s+(run|approve|revise)\b/.test(text)) return true;
   }
-  if (program === "node" && /factory[\\/]run\.mjs$/.test(args[0] ?? "") && FACTORY_ACTIONS.includes(args[1])) return true;
+  // any script named run.mjs, wherever it is run from and whatever node flags come first
+  if (program === "node" && args.some((a, i) => /(^|[\\/])run\.mjs$/.test(a) && FACTORY_ACTIONS.includes(args[i + 1]))) return true;
   if (program === "gh") {
     if (args.includes("workflow") && args[args.indexOf("workflow") + 1] === "run") return true;
     if (args.includes("run") && args[args.indexOf("run") + 1] === "rerun") return true;

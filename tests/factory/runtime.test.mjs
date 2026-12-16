@@ -13,7 +13,7 @@ import { codeOwners, credentialProblems, environmentProblems, gitCredentialProbl
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { compileBlueprint, runTask } from '../../tools/factory/runtime/engine.mjs';
 import { agentEnv, chooseHarness, harnessArgs, READ_TOOLS, readPlan, readVerdict, runProcess } from '../../tools/factory/runtime/harness.mjs';
-import { founderMergeGate, founderPlanGate, merge, mergeResult, verifyGates, waitForChecks, withPython } from '../../tools/factory/runtime/stages.mjs';
+import { founderMergeGate, founderPlanGate, merge, mergeResult, publish, verifyGates, waitForChecks, withPython } from '../../tools/factory/runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHA = 'a'.repeat(40);
@@ -135,7 +135,8 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
 
 describe('which changed files need the founder', () => {
   const codeowners = '/tools/ @f\n/docs/product/tasks.yaml @f\n/docs/product/TASKS.md @f\n/docs/process/ @f\n*.sql @f\n';
-  const tasks = (status, title = 'x') => `tasks:\n  - id: T0-001\n    title: ${title}\n    status: ${status}\n  - id: T0-002\n    title: y\n    status: planned\n`;
+  // the layout of docs/product/tasks.yaml
+  const tasks = (status, title = 'x') => `tasks:\n- id: T0-001\n  title: ${title}\n  status: ${status}\n- id: T0-002\n  title: y\n  status: planned\n`;
 
   it('a CODEOWNERS path opens founder_merge', () => {
     assert.deepEqual(founderFiles({ changed: ['tools/x.mjs', 'apps/web/a.ts'], codeowners, taskId: 'T0-001' }), ['tools/x.mjs']);
@@ -149,7 +150,21 @@ describe('which changed files need the founder', () => {
   it('any other backlog change does', () => {
     const changed = ['docs/product/tasks.yaml', 'docs/product/TASKS.md'];
     assert.deepEqual(founderFiles({ changed, codeowners, taskId: 'T0-001', tasksBase: tasks('planned'), tasksHead: tasks('done', 'renamed') }), changed);
-    assert.equal(onlyStatusChanged(tasks('planned'), tasks('planned').replace('id: T0-002\n    title: y\n    status: planned', 'id: T0-002\n    title: y\n    status: done'), 'T0-001'), false);
+    assert.equal(onlyStatusChanged(tasks('planned'), tasks('planned').replace('id: T0-002\n  title: y\n  status: planned', 'id: T0-002\n  title: y\n  status: done'), 'T0-001'), false, "another task's status");
+    assert.equal(onlyStatusChanged(tasks('planned'), tasks('done').replace('- id: T0-002', '- id: T0-002\n  owner: x'), 'T0-001'), false, 'an added line');
+    assert.equal(onlyStatusChanged(tasks('planned'), tasks('planned').replace('  title: x', '    status: done'), 'T0-001'), false, 'a deeper line that only looks like a status');
+  });
+
+  it('the line comparison agrees with the real backlog', () => {
+    const real = readFileSync(path.join(ROOT, 'docs/product/tasks.yaml'), 'utf8');
+    const id = 'T0-095';
+    const at = real.indexOf(`- id: ${id}\n`);
+    const line = real.indexOf('\n  status: ', at) + 1;
+    const end = real.indexOf('\n', line);
+    assert.ok(at >= 0 && line > at && real.slice(at, line).split('\n- id: ').length === 1, 'the status line belongs to the task');
+    const changed = `${real.slice(0, line)}  status: done${real.slice(end)}`;
+    assert.equal(onlyStatusChanged(real, changed, id), true);
+    assert.equal(onlyStatusChanged(real, changed, 'T0-001'), false);
   });
 
   it('matches patterns the way GitHub does', () => {
@@ -166,7 +181,8 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
   const good = () => ({
     sha: SHA,
     taskId: 'T0-001',
-    pr: { state: 'open', draft: false, base: { ref: 'main' }, head: { sha: SHA }, user: { login: 'agent' }, changed_files: 1, mergeable_state: 'clean' },
+    pr: { state: 'open', draft: false, base: { ref: 'main' }, head: { sha: SHA }, user: { login: 'agent' }, changed_files: 1, mergeable_state: 'blocked' },
+    behindBy: 0,
     files: { count: 1, names: ['apps/web/a.ts'] },
     codeowners: '/tools/ @f\n',
     checkRuns: [{ name: 'gates', status: 'completed', conclusion: 'success' }, { name: 'post', status: 'completed', conclusion: 'skipped' }],
@@ -219,7 +235,8 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
   });
 
   it('a branch behind main is the runtime\'s to update, not the implementer\'s', () => {
-    assert.equal(decide({ ...good(), pr: { ...good().pr, mergeable_state: 'behind' } }).kind, 'behind');
+    assert.equal(decide({ ...good(), behindBy: 2 }).kind, 'behind');
+    assert.equal(decide({ ...good(), behindBy: undefined }).kind, 'setup', 'no comparison: refuse');
     assert.equal(decide({ ...good(), pr: { ...good().pr, head: { sha: OTHER } } }).kind, 'commit');
   });
 
@@ -245,25 +262,36 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
     assert.equal(landProblem({ sha: SHA, pr, environment: env, policies: main }), null);
     assert.match(landProblem({ sha: SHA, pr: { ...pr, head: { sha: OTHER } }, environment: env, policies: main }), /not the reviewed/);
     assert.match(landProblem({ sha: SHA, pr, environment: null, policies: [] }), /main alone/);
+    assert.match(landProblem({ sha: SHA, pr: { ...pr, state: 'closed' }, environment: env, policies: main }), /^the pull request is closed/);
   });
 
-  it('the workflow keeps the token in a job that runs only from main, installs nothing and imports nothing', () => {
+  it('the workflow keeps the token in one job that runs only from main and runs no package code', () => {
     const wf = parse(readFileSync(path.join(ROOT, '.github/workflows/factory-merge.yml'), 'utf8'));
     assert.deepEqual(Object.keys(wf.on), ['workflow_dispatch']);
     assert.deepEqual(wf.permissions, {});
-    const { decide: d, land } = wf.jobs;
-    assert.equal(d.environment, undefined, 'decide never sees the secret');
-    assert.ok(!JSON.stringify(d).includes('secrets.'));
-    assert.equal(land.environment, 'factory-merge');
-    assert.deepEqual(land.permissions, {});
-    assert.match(land.if, /github\.ref == 'refs\/heads\/main'/);
-    assert.match(land.if, /needs\.decide\.outputs\.ok == 'true'/);
-    const steps = JSON.stringify(land.steps);
-    assert.doesNotMatch(steps, /install|setup-node|action-setup/, 'no package code runs next to the token');
-    assert.equal(land.steps[0].with['sparse-checkout'], 'tools/factory/land.mjs');
-    for (const job of [d, land]) for (const step of job.steps) assert.doesNotMatch(step.run ?? '', /\$\{\{/, 'inputs reach scripts only through env');
-    const imports = [...readFileSync(path.join(ROOT, 'tools/factory/land.mjs'), 'utf8').matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]);
-    assert.ok(imports.every((m) => m.startsWith('node:')), `land.mjs imports only Node built-ins, not ${imports}`);
+    assert.deepEqual(Object.keys(wf.jobs), ['merge']);
+    const job = wf.jobs.merge;
+    assert.equal(job.environment, 'factory-merge');
+    assert.match(job.if, /^github\.ref == 'refs\/heads\/main'$/);
+    assert.ok(Object.values(job.permissions).every((p) => p === 'read'), 'the workflow token only reads');
+    assert.doesNotMatch(JSON.stringify(job.steps), /install|setup-node|action-setup|cache/, 'no package code runs next to the token');
+    const checkout = job.steps[0];
+    assert.equal(checkout.with.ref, 'main');
+    assert.equal(checkout.with['persist-credentials'], false);
+    const scripts = checkout.with['sparse-checkout'].trim().split('\n');
+    assert.deepEqual(scripts, ['tools/factory/merge-gate.mjs', 'tools/factory/land.mjs', 'tools/factory/runtime/codeowners.mjs']);
+    const withSecret = job.steps.filter((step) => JSON.stringify(step).includes('secrets.'));
+    assert.deepEqual(withSecret.map((step) => step.run), ['node tools/factory/land.mjs'], 'only the landing step gets the token');
+    assert.equal(job.steps.at(-1), withSecret[0], 'it runs last, after the decision step');
+    for (const step of job.steps) assert.doesNotMatch(step.run ?? '', /\$\{\{/, 'inputs reach scripts only through env');
+    // every module those scripts load is a Node built-in or another of the checked-out scripts
+    for (const file of scripts) {
+      const text = readFileSync(path.join(ROOT, file), 'utf8');
+      for (const [, spec] of text.matchAll(/^import [^;]* from '([^']+)';$/gm)) {
+        const local = spec.startsWith('.') && scripts.includes(path.posix.join(path.posix.dirname(file), spec));
+        assert.ok(spec.startsWith('node:') || local, `${file} imports ${spec}`);
+      }
+    }
   });
 
   it('accepts only a whole verdict line', () => {
@@ -279,6 +307,9 @@ describe('the local merge stage', () => {
       if (cmd === 'git' && args[0] === 'rev-parse') return { code: 0, stdout: `${head}\n`, stderr: '' };
       if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'view') return { code: 0, stdout: JSON.stringify(prView), stderr: '' };
       if (cmd === 'gh' && args[0] === 'run' && args[1] === 'view') return { code: 0, stdout: log, stderr: '' };
+      // after update-branch, GitHub reports the new head and the worktree moves to it
+      if (cmd === 'gh' && args[0] === 'api' && args.includes('.head.sha')) return { code: 0, stdout: `${OTHER}\n`, stderr: '' };
+      if (cmd === 'git' && args[0] === 'merge') head = args[2];
       if (cmd === 'gh' && args[0] === 'run' && args[1] === 'list') return { code: 0, stdout: JSON.stringify([{ databaseId: 1, createdAt: '9999', status: 'completed', conclusion: 'success', url: 'u' }]), stderr: '' };
       return { code: 0, stdout: '', stderr: '' };
     },
@@ -318,21 +349,48 @@ describe('the local merge stage', () => {
     rmSync(dir, { recursive: true, force: true });
     assert.deepEqual([updated.outcome, updated.kind], ['fail', 'behind']);
     assert.ok(behind.calls.some((c) => c.includes(`pulls/3/update-branch -f expected_head_sha=${SHA}`)));
-    assert.ok(behind.calls.some((c) => c.endsWith('pull --ff-only origin feat/t0-001-x')));
+    assert.ok(behind.calls.some((c) => c.endsWith('fetch origin feat/t0-001-x')));
+    assert.ok(behind.calls.some((c) => c === `git merge --ff-only ${OTHER}`), 'the worktree moves to exactly the new head');
+    assert.match(updated.reason, new RegExp(OTHER));
     assert.deepEqual(mergeResult('FACTORY-MERGE-RESULT: ok a\nFACTORY-MERGE-RESULT: setup b c'), { kind: 'setup', detail: 'b c' });
   });
 
   it("publish waits for the 'gates' check, which appears only after every other job", async () => {
+    const lint = '{"id":1,"name":"lint","status":"completed","conclusion":"success"}\n';
+    // a run cancelled by a later one on the same commit reports gates cancelled until the later gates exists
+    const cancelled = '{"id":2,"name":"gates","status":"completed","conclusion":"cancelled"}\n';
     const pages = [
-      '{"name":"lint","status":"completed","conclusion":"success"}\n',
-      '{"name":"lint","status":"completed","conclusion":"success"}\n{"name":"gates","status":"queued","conclusion":null}\n',
-      '{"name":"lint","status":"completed","conclusion":"success"}\n{"name":"gates","status":"completed","conclusion":"success"}\n',
+      lint,
+      lint + cancelled,
+      `${lint}${cancelled}{"id":4,"name":"lint","status":"in_progress","conclusion":null}\n`,
+      `${lint}${cancelled}{"id":4,"name":"lint","status":"completed","conclusion":"success"}\n{"id":5,"name":"gates","status":"completed","conclusion":"success"}\n`,
     ];
     let polls = 0;
-    const s = { run: async () => ({ code: 0, stdout: pages[Math.min(polls++, 2)], stderr: '' }), sleep: async () => {} };
+    const s = { run: async () => ({ code: 0, stdout: pages[Math.min(polls++, 3)], stderr: '' }), sleep: async () => {} };
     const runs = await waitForChecks(s, { repo: 'o/r', sha: SHA, pollMs: 0 });
-    assert.equal(polls, 3);
-    assert.ok(runs.some((r) => r.name === 'gates' && r.conclusion === 'success'));
+    assert.equal(polls, 4);
+    assert.deepEqual(runs.map((r) => [r.name, r.id, r.conclusion]), [['lint', 4, 'success'], ['gates', 5, 'success']]);
+  });
+
+  it('publish edits an open pull request before it pushes, so no cancelled run lands on the new commit', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-publish-'));
+    const calls = [];
+    const s = {
+      async run(cmd, args) {
+        calls.push(`${cmd} ${args.join(' ')}`);
+        if (cmd === 'git' && args[0] === 'rev-parse') return { code: 0, stdout: `${SHA}\n`, stderr: '' };
+        if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'list') return { code: 0, stdout: '7\n', stderr: '' };
+        if (cmd === 'gh' && args[0] === 'api') return { code: 0, stdout: '{"id":1,"name":"gates","status":"completed","conclusion":"success"}\n', stderr: '' };
+        return { code: 0, stdout: '', stderr: '' };
+      },
+      sleep: async () => {},
+    };
+    const result = await publish(s, { cwd: dir, recordDir: dir, branch: 'feat/t0-001-x', title: 't', body: 'b', ghEnv: {}, repo: 'o/r' });
+    rmSync(dir, { recursive: true, force: true });
+    assert.deepEqual([result.outcome, result.pr], ['pass', 7]);
+    const edit = calls.findIndex((c) => c.startsWith('gh pr edit 7'));
+    const push = calls.findIndex((c) => c.includes(' push '));
+    assert.ok(edit >= 0 && push > edit, calls.join('\n'));
   });
 
   it('founder_merge waits, then follows a founder merge or a change request on the head', async () => {
@@ -414,6 +472,7 @@ describe('agents run without any GitHub credential', () => {
     assert.match(gitCredentialProblems('protocol=https\nhost=github.com\nusername=founder\npassword=x\n', ['founder']).join(), /founder/);
     assert.deepEqual(gitCredentialProblems('protocol=https\nhost=github.com\nusername=agent\npassword=x\n', ['founder']), []);
     assert.deepEqual(gitCredentialProblems('', ['founder']), []);
+    assert.equal(gitCredentialProblems('username=agent\n', ['founder'], 'agent\nfounder\n').length, 1, 'a second stored login is found');
   });
 
   it('the run refuses unless the factory-merge environment admits main alone', () => {
