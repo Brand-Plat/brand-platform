@@ -372,3 +372,114 @@ rules:
     enforcement: {kind: review, checklist: "Is the new store fed from the outbox or change capture rather than from request handlers, compared against the old one, and switched by configuration?"}
     stage: "C"
     skills: [derived-data]
+  # ---- SQL (Karwin, SQL Antipatterns, 1st edition). Where the book and DATA_CONVENTIONS.md differ, the project wins:
+  # money is integer santim in bigint (not NUMERIC), statuses are text with CHECK, media lives in the object store,
+  # and module schemas never reference each other by foreign key.
+  - id: R-SQL-001
+    rule: "A multi-valued attribute gets a dependent or intersection table, never a delimited string, an array of ids or numbered columns (tag1, tag2); arrays are allowed only in derived documents."
+    source: "Karwin ch. 2 and 8"
+    enforcement: {kind: review, checklist: "Does any new column hold several values (a list in a string, an array of ids, or numbered columns) in a system-of-record table?"}
+    stage: "0"
+    skills: [schema-design]
+  - id: R-SQL-002
+    rule: "Inside a module schema every relationship and invariant is a declared constraint (foreign key, unique, NOT NULL, CHECK); across module schemas a reference is a plain id, checked by the owning module and reconciled."
+    source: "Karwin ch. 5; docs/architecture/DATA_CONVENTIONS.md"
+    enforcement: {kind: review, checklist: "Is every relationship inside the module a foreign key and every rule the database can hold a constraint, with no foreign key across module schemas?"}
+    stage: "0"
+    skills: [schema-design]
+  - id: R-SQL-003
+    rule: "Do not build a generic attribute-value table or a dual-purpose reference (a type column plus an id column whose target table depends on it); model subtypes as columns or tables, keep display-only attributes in JSONB validated against a schema, and give each reference its own column and constraint. Append-only log and envelope tables (the outbox, the audit log, stock movements) may record a type and id with no foreign key, with a CHECK on the type where its set is closed."
+    source: "Karwin ch. 6 and 7"
+    enforcement: {kind: review, checklist: "Does the diff add an entity-attribute-value table or a column whose meaning depends on a type column beside it?"}
+    stage: "0"
+    skills: [schema-design]
+  - id: R-SQL-004
+    rule: "A hierarchy such as categories is read with a recursive CTE, or through a path its owner maintains; no fixed-depth chains of self-joins, and the owner forbids cycles."
+    source: "Karwin ch. 3"
+    enforcement: {kind: review, checklist: "Does any query walk a hierarchy with a fixed number of self-joins, or can a write create a cycle?"}
+    stage: "0"
+    skills: [schema-design, query-design]
+  - id: R-SQL-005
+    rule: "Values staff manage (labels, rates, ordering, zones) live in rows of a table; a CHECK list holds only states the code's state machine knows, and changing it follows expand/contract."
+    source: "Karwin ch. 11; docs/architecture/DATA_CONVENTIONS.md"
+    enforcement: {kind: review, checklist: "Is any value list in a CHECK constraint something staff would want to change without a migration?"}
+    stage: "0"
+    skills: [schema-design]
+  - id: R-SQL-006
+    rule: "No table is cloned per period, category or market (orders_2026, prices_kids); use a column, or declarative partitioning on the documented key."
+    source: "Karwin ch. 9; docs/architecture/DATA_CONVENTIONS.md"
+    enforcement: {kind: review, checklist: "Does the diff create tables or columns whose names encode a date, a category or another value?"}
+    stage: "0"
+    skills: [schema-design]
+  - id: R-SQL-007
+    rule: "Gaps in primary keys are normal and never filled or renumbered; a number that must have no gaps (invoice, credit note) comes from its own series assigned in the issuing transaction."
+    source: "Karwin ch. 22; docs/architecture/DATA_CONVENTIONS.md"
+    enforcement: {kind: review, checklist: "Does any code renumber, reuse or fill gaps in ids, or derive a gap-free number from a primary key or sequence?"}
+    stage: "0"
+    skills: [schema-design]
+  - id: R-SQL-008
+    rule: "No real or double precision column or value for anything summed or compared exactly (money, quantities, rates); money is bigint santim and rates are integer basis points."
+    source: "Karwin ch. 10; docs/architecture/DATA_CONVENTIONS.md"
+    enforcement: {kind: review, checklist: "Does any column, cast or literal use floating point for money, a quantity or a rate?"}
+    stage: "0"
+    skills: [schema-design]
+  - id: R-SQL-009
+    rule: "Passwords and secrets are stored only as argon2id hashes or in the secret store; they never appear in SQL text, logs or error details, and recovery issues a one-time token instead of a password."
+    source: "Karwin ch. 20; docs/modules/identity/SPEC.md (IDN-014)"
+    enforcement: {kind: review, checklist: "Can any password or secret be read back from a table, a log line, an error or a query parameter dump?"}
+    stage: "0"
+    skills: [schema-design]
+  - id: R-SQL-010
+    rule: "A stored file is referenced by one row that owns its lifecycle; failed uploads, deletes and restores are reconciled so no row points at a missing object and no object is left without a row."
+    source: "Karwin ch. 12; docs/architecture/MEDIA.md"
+    enforcement: {kind: review, checklist: "If the upload, the row insert or the delete fails halfway, or a backup is restored, what finds and repairs the mismatch between rows and objects?"}
+    stage: "A"
+    skills: [schema-design]
+  - id: R-SQL-011
+    rule: "Each index serves a named query, is checked with EXPLAIN on production-shaped synthetic data, is created CONCURRENTLY, and is dropped when unused; no index without a query and no hot query without one."
+    source: "Karwin ch. 13; docs/architecture/MIGRATIONS.md"
+    enforcement: {kind: review, checklist: "For each new query on a large table, which index serves it and was the plan checked; for each new index, which query needs it?"}
+    stage: "0"
+    skills: [query-design]
+  - id: R-SQL-012
+    rule: "SQL is correct with NULL: test with IS NULL or IS DISTINCT FROM, never = NULL or NOT IN over a nullable subquery, and store NULL for unknown rather than a sentinel such as 0, '' or a far-future date."
+    source: "Karwin ch. 14"
+    enforcement: {kind: review, checklist: "Does any condition compare with NULL using = or <>, use NOT IN over a column that can be NULL, or store a sentinel instead of NULL?"}
+    stage: "0"
+    skills: [query-design]
+  - id: R-SQL-013
+    rule: "Every selected column is grouped, aggregated or functionally dependent on the group, and a result that needs unrelated aggregates is built from separate queries or subqueries, not one join that multiplies rows."
+    source: "Karwin ch. 15 and 18"
+    enforcement: {kind: review, checklist: "Could any join multiply rows before a SUM or COUNT, or any grouped query return a value from an arbitrary row?"}
+    stage: "0"
+    skills: [query-design]
+  - id: R-SQL-014
+    rule: "Application queries name their columns in SELECT, INSERT and RETURNING; no selectAll() or SELECT * where rows reach a response, an event or a log, so a new column never leaks by default."
+    source: "Karwin ch. 19"
+    enforcement: {kind: review, checklist: "Does any query whose rows reach an API response, event or log select all columns instead of naming them?"}
+    stage: "0"
+    skills: [query-design]
+  - id: R-SQL-015
+    rule: "Values reach SQL only as bound parameters; an identifier chosen at runtime (a sort column, a filter field) is looked up in a fixed allow-list, and sql.raw, sql.lit, sql.ref, sql.table and sql.id never receive request data."
+    source: "Karwin ch. 21; docs/security/THREAT_MODEL.md (TM-017)"
+    enforcement: {kind: review, checklist: "Can any request value reach SQL text other than as a bound parameter, including through sql.raw, sql.ref, sql.table, sql.id or sql.lit?"}
+    stage: "0"
+    skills: [query-design]
+  - id: R-SQL-016
+    rule: "A database call that fails, or a write that changes no row when it should change one, is an error the caller sees; SQL lives only in the module's infra repositories, is versioned and tested like other code, and domain code never receives a query builder or a row."
+    source: "Karwin ch. 23, 24 and 25; docs/architecture/ARCHITECTURE.md"
+    enforcement: {kind: review, checklist: "Is every affected-row count that matters checked, and does any SQL or row object live outside the module's infra layer?"}
+    stage: "0"
+    skills: [query-design]
+  - id: R-SQL-017
+    rule: "Text search goes through SearchIndex and its tsvector and trigram indexes; request paths do not scan catalogue tables with LIKE '%term%' or regular expressions."
+    source: "Karwin ch. 17; docs/architecture/SEARCH.md"
+    enforcement: {kind: review, checklist: "Does any request path search text with a leading-wildcard LIKE, ILIKE or a regular expression instead of the search index?"}
+    stage: "A"
+    skills: [query-design]
+  - id: R-SQL-018
+    rule: "Never ORDER BY random() over a large table; choose from a bounded candidate set or a precomputed list."
+    source: "Karwin ch. 16"
+    enforcement: {kind: review, checklist: "Does any query sort a large or growing table by random() to pick rows?"}
+    stage: "A"
+    skills: [query-design]

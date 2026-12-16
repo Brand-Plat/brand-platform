@@ -54,7 +54,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-047 | task | Delivery adapter stub and delivery code | planned | T0-044, T0-027 | DEL-001..002 |
 | T0-048 | task | Refund path with approval and ledger reversal and credit note | planned | T0-045, T0-046, T0-035, T0-072, T0-027, T0-089, T0-090 | PAY-007, LED-003 (refund posting), FIS-004 (credit note) |
 | T0-049 | task | Wire storefront screens of this slice to the real API; fill missing states | planned | T0-001, T0-069, T0-027, T0-080, T0-042, T0-043 | docs/STAGES.md#stage-definitions, CAT-002, CAT-015, CHK-001..004 |
-| T0-050 | task | End-to-end test, failure-injection run, restore drill, deploy and rollback proven | planned | T0-094, T0-095, T0-096, T0-097, T0-098, T0-099, T0-100, T0-101, T0-080, T0-041, T0-042, T0-043, T0-044, T0-045, T0-046, T0-047, T0-048, T0-049, T0-012, T0-014, T0-027, T0-029, T0-034, T0-019, T0-025, T0-068, T0-069, T0-075, T0-077, T0-079, T0-002, T0-003, T0-004, T0-036, T0-051, S-004, S-007, S-009, T0-016, T0-018, T0-026, T0-038, T0-056, T0-058, T0-060, T0-061, T0-074, T0-076, T0-085, T0-087, T0-088, T0-092, T0-093 | docs/STAGES.md#stage-definitions, docs/architecture/CONSISTENCY_AND_SAGAS.md#10-failure-matrix-to-test-s-003-s-006-t0-050, docs/architecture/RELIABILITY_AND_DR.md#drills |
+| T0-050 | task | End-to-end test, failure-injection run, restore drill, deploy and rollback proven | planned | T0-094, T0-095, T0-096, T0-097, T0-098, T0-099, T0-100, T0-101, T0-102, T0-080, T0-041, T0-042, T0-043, T0-044, T0-045, T0-046, T0-047, T0-048, T0-049, T0-012, T0-014, T0-027, T0-029, T0-034, T0-019, T0-025, T0-068, T0-069, T0-075, T0-077, T0-079, T0-002, T0-003, T0-004, T0-036, T0-051, S-004, S-007, S-009, T0-016, T0-018, T0-026, T0-038, T0-056, T0-058, T0-060, T0-061, T0-074, T0-076, T0-085, T0-087, T0-088, T0-092, T0-093 | docs/STAGES.md#stage-definitions, docs/architecture/CONSISTENCY_AND_SAGAS.md#10-failure-matrix-to-test-s-003-s-006-t0-050, docs/architecture/RELIABILITY_AND_DR.md#drills |
 | T0-051 | task | Threat-model review and ASVS checklist (ADR-0043) | planned | T0-025 | — |
 | T0-052 | task | Documentation governance housekeeping (old prototype) | retired | T0-003, T0-018 | — |
 | T0-053 | task | Newsletter sign-up for more than one instance | retired | T0-023, T0-025 | — |
@@ -106,6 +106,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-099 | task | Software design skills (Ousterhout) | in_review | — | docs/process/rule-register.yaml |
 | T0-100 | task | Stage-aware agent skills | in_review | T0-099 | docs/STAGES.md, docs/process/rule-register.yaml |
 | T0-101 | task | Data-system skills (Kleppmann) | in_review | T0-100 | docs/process/rule-register.yaml, docs/architecture/CONSISTENCY_AND_SAGAS.md |
+| T0-102 | task | SQL skills (Karwin) | in_review | T0-100 | docs/process/rule-register.yaml, docs/architecture/DATA_CONVENTIONS.md |
 | S-001 | spike | NestJS + Fastify + nestjs-zod v5 + Zod v4 → OpenAPI 3.1 → client | planned | T0-070 | — |
 | S-002 | spike | Telecloud | planned | — | — |
 | S-003 | spike | Chapa sandbox | planned | — | — |

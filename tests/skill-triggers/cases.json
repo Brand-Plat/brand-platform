@@ -302,6 +302,42 @@
       ]
     },
     {
+      "id": "sd-1",
+      "prompt": "Products need tags. Can I add a tag_ids text column on catalogue.product_colours with comma-separated ids?",
+      "expect": [
+        "schema-design"
+      ]
+    },
+    {
+      "id": "sd-2",
+      "prompt": "Design the table for per-category attribute definitions (CAT-011).",
+      "expect": [
+        "schema-design",
+        "design-it-twice"
+      ]
+    },
+    {
+      "id": "qd-1",
+      "prompt": "The storefront sends sort=price_asc. How do I pass that to the Kysely orderBy safely?",
+      "expect": [
+        "query-design"
+      ]
+    },
+    {
+      "id": "qd-2",
+      "prompt": "My order total report doubles some orders when I join payments and refunds. What's wrong?",
+      "expect": [
+        "query-design"
+      ]
+    },
+    {
+      "id": "qd-3",
+      "prompt": "The category page query is slow on staging. Should I just add indexes on every filter column?",
+      "expect": [
+        "query-design"
+      ]
+    },
+    {
       "id": "rp-3",
       "prompt": "A customer edits their address and the next page still shows the old one. Where is the stale read coming from?",
       "expect": [

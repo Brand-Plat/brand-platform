@@ -1120,6 +1120,7 @@ tasks:
   - T0-099
   - T0-100
   - T0-101
+  - T0-102
   - T0-080
   - T0-041
   - T0-042
@@ -2724,3 +2725,16 @@ tasks:
   requirements:
   - docs/process/rule-register.yaml
   - docs/architecture/CONSISTENCY_AND_SAGAS.md
+- id: T0-102
+  kind: task
+  stage: '0'
+  title: SQL skills (Karwin)
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-SQL rules from Karwin, SQL Antipatterns (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `schema-design` (ch. 2 to 12, 20 and 22) and `query-design` (ch. 13 to 19, 21, 23 to 25). Where the book differs from DATA_CONVENTIONS.md (NUMERIC money, lookup tables for statuses, files in BLOBs, foreign keys everywhere), the project''s decision stands and the skills say so.'
+  acceptance: 'Every R-SQL rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids sd-1,sd-2,qd-1,qd-2,qd-3` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/architecture/DATA_CONVENTIONS.md
