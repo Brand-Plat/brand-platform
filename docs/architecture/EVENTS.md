@@ -17,13 +17,12 @@
 Rules: names are `domain.past_tense`, lowercase with dots; payloads are additive-only; never contain personal data (use pseudonymous ids); consumers are idempotent (inbox keyed by `eventId` and consumer name); per-entity ordering uses `entity.version`; a consumer that sees a gap waits then reconciles from the source tables. Events are written to `core.outbox` in the same transaction as the state change and relayed to the job queue by the worker.
 
 ### Trace context [0]
-A trace can be followed from the request, through the outbox, into every job and consumer it starts:
-1. **Write:** the code that writes a `core.outbox` row in the business transaction stores the active span's W3C `traceparent` in `trace_parent` (DATA_SCHEMA.md). It is null only when no span was active, such as a backfill script; a sweeper or scheduled job starts its own span first, so its rows carry one.
-2. **Envelope:** `traceId` is the 32-hex trace id taken from `trace_parent`.
-3. **Relay:** the relay copies `trace_parent` into the job it enqueues (ADR-0038), in the queue library's job metadata, never inside `data`.
-4. **Consume:** the job handler or consumer starts its span as a child of that `traceparent`, so the request, the outbox write and the job share one trace. A handler that processes many rows at once starts its own span and links each row's `traceparent` to it.
-
-The `traceparent` holds only random trace and span ids, so it is not personal data.
+A trace runs from the request, through the outbox, into every job and consumer it starts:
+1. **Write:** the outbox writer stores the active span's W3C `traceparent` in `core.outbox.trace_parent` (DATA_SCHEMA.md), null only when no span is active; sweepers and scheduled jobs start a span first.
+2. **Envelope:** `traceId` is the trace id in `trace_parent`.
+3. **Relay:** the relay copies `trace_parent` into the enqueued job's metadata (ADR-0038), never into `data`.
+4. **Consume:** the handler starts its span as a child of that `traceparent`; a batch handler starts its own span and links each row's.
+A `traceparent` holds only random ids, so it is not personal data.
 
 Payload schemas for every event below are in [EVENT_SCHEMAS.md](EVENT_SCHEMAS.md).
 

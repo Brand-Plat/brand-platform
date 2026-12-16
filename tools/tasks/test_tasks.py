@@ -221,6 +221,17 @@ class Selector(unittest.TestCase):
         self.assertEqual(next_task.pick(tasks, "0")["id"], next_task.pick(list(reversed(tasks)), "0")["id"])
 
 
+class Status(unittest.TestCase):
+    def test_work_in_progress_is_listed_by_id_grouped_by_status(self):
+        tasks = [task("T0-001", status="in_review"), task("T0-002", status="claimed"), task("T0-003", status="in_review"), task("T0-004")]
+        line = next(l for l in render.render_status(tasks, "0").splitlines() if l.startswith("- **In progress:**"))
+        self.assertEqual(line, "- **In progress:** claimed T0-002; in review T0-001, T0-003. Titles are in [TASKS.md](../product/TASKS.md).")
+
+    def test_no_work_in_progress_says_none(self):
+        line = next(l for l in render.render_status([task("T0-001")], "0").splitlines() if l.startswith("- **In progress:**"))
+        self.assertEqual(line, "- **In progress:** none.")
+
+
 class RealRepository(unittest.TestCase):
     def test_backlog_is_valid_and_generated_files_are_fresh(self):
         self.assertEqual(check.main(str(ROOT)), 0)

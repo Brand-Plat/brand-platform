@@ -4,7 +4,7 @@
 
 - **Stage:** 0 (see [STAGES.md](../STAGES.md)).
 - **Stage tasks by status:** planned 107, in_review 17, done 3, retired 12.
-- **In progress:** T0-095 Software factory: local runtime (in_review); T0-099 Software design skills (Ousterhout) (in_review); T0-100 Stage-aware agent skills (in_review); T0-101 Data-system skills (Kleppmann) (in_review); T0-102 SQL skills (Karwin) (in_review); T0-103 Security-by-design skills (Deogun, Johnsson, Sawano) (in_review); T0-104 Domain-driven design skills (Khononov) (in_review); T0-105 Stability and production-readiness skills (Nygard) (in_review); T0-106 API design skills (Geewax) (in_review); T0-107 Threat-modeling skills (Shostack) (in_review); T0-108 Observability skills (Majors, Fong-Jones, Miranda) (in_review); T0-109 Tidying and refactoring skills (Beck, Fowler), and trace context through the outbox (in_review); T0-110 Evolutionary architecture skills (Ford, Parsons, Kua, Sadalage) (in_review); T0-111 Legacy code skills (Feathers), and release-flag removal in the config spec (in_review); T0-117 Founder review for the documents and skills that steer money, stock and identity code (in_review); T0-126 Skills adapted from three agent-skill repositories (in_review); T0-128 Skills adapted from a second set of agent-skill repositories (in_review).
+- **In progress:** in review T0-095, T0-099, T0-100, T0-101, T0-102, T0-103, T0-104, T0-105, T0-106, T0-107, T0-108, T0-109, T0-110, T0-111, T0-117, T0-126, T0-128. Titles are in [TASKS.md](../product/TASKS.md).
 - **Next ready task:** T0-070 Make the server-stack spike decide, and fix the storefront and runtime rules.
 
 Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md). Compliance gates: [COMPLIANCE_REGISTER.md](../ethiopia/COMPLIANCE_REGISTER.md).

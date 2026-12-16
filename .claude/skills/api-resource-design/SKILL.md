@@ -7,7 +7,7 @@ description: Use when adding or changing an API route, path, resource, request o
 
 The API outlives the code behind it. Old Android and iOS apps call it for months, and a shipped field or code can never change meaning. Get the resources right first: what the nouns are, how they relate, and what each method does. Source: Geewax, API Design Patterns, chapters 3 to 9 and 12 to 16.
 
-Our guidelines win. API_GUIDELINES.md (Zalando base, camelCase JSON per ADR-0030) and the contract files decide wherever the book differs: UUIDv7 ids, not the book's Base32 ids; no URL versions; no `:verb` for state changes.
+Our guidelines win. API_GUIDELINES.md (camelCase JSON per ADR-0030) and the contract files decide wherever the book differs: UUIDv7 ids, not the book's Base32 ids; no URL versions; no `:verb` for state changes.
 
 ## Names and references
 

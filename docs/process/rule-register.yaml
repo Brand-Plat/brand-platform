@@ -760,7 +760,7 @@ rules:
     enforcement: {kind: review, checklist: "Has each degradation mode the change relies on been exercised by failure injection in staging, with a report?"}
     stage: "A"
     skills: [production-readiness]
-  # ---- API design (Geewax, API Design Patterns, 1st edition). docs/api/API_GUIDELINES.md (Zalando base) and the
+  # ---- API design (Geewax, API Design Patterns, 1st edition). docs/api/API_GUIDELINES.md and the
   # contract files win every conflict: UUIDv7 ids instead of the book's Base32, cursor and limit instead of page
   # tokens, typed filter parameters instead of filter strings, noun sub-resources instead of most ":verb" methods,
   # and no URL versioning.

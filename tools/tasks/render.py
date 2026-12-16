@@ -43,12 +43,14 @@ def render_index(tasks):
 
 def render_status(tasks, stage):
     counts = collections.Counter(t["status"] for t in tasks if str(t["stage"]) == stage)
-    busy = [t for t in tasks if t["status"] in ("claimed", "in_review")]
+    # ids only, so the file every route loads stays small however many tasks wait for review; titles are in TASKS.md
+    busy = {s: [t["id"] for t in tasks if t["status"] == s] for s in ("claimed", "in_review")}
+    in_progress = "; ".join(f"{s.replace('_', ' ')} {', '.join(ids)}" for s, ids in busy.items() if ids)
     nxt = next_task.pick(tasks, stage)
     out = [GENERATED, "# Current status\n",
            f"- **Stage:** {stage} (see [STAGES.md](../STAGES.md)).",
            "- **Stage tasks by status:** " + ", ".join(f"{s} {counts[s]}" for s in load.STATUSES if counts[s]) + ".",
-           "- **In progress:** " + ("; ".join(f"{t['id']} {t['title']} ({t['status']})" for t in busy) or "none") + ".",
+           "- **In progress:** " + (f"{in_progress}. Titles are in [TASKS.md](../product/TASKS.md)." if in_progress else "none."),
            "- **Next ready task:** " + (f"{nxt['id']} {nxt['title']}" if nxt else "none until the work in progress is done") + ".",
            ""]
     out.append("Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md). Compliance gates: "
