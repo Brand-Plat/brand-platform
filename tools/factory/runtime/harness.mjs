@@ -9,7 +9,7 @@ import path from 'node:path';
 import { parse } from 'yaml';
 
 // stages whose worker only reads; the rest may edit files in the worktree
-export const READ_ONLY = new Set(['plan', 'audit-tests', 'review', 'e2e']);
+export const READ_ONLY = new Set(['plan', 'audit-tests', 'review', 'cross-review', 'e2e']);
 // the commands an editing agent may run; everything else is refused by the harness, and the agent guard still applies
 const EDIT_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash(pnpm *)', 'Bash(node *)', 'Bash(python *)', 'Bash(python3 *)', 'Bash(git status*)', 'Bash(git diff*)', 'Bash(git log*)', 'Bash(git show*)', 'Bash(git add *)', 'Bash(git commit *)', 'Bash(git rev-parse*)'];
 // a read-only worker reads files and runs nothing: no interpreter, no package manager, and no git command that
@@ -123,10 +123,17 @@ export function readPlan(text, taskId) {
 
 /**
  * The harness for a stage. A review of a sensitive module runs on a provider other than the builder's
- * (docs/process/AGENT_OPERATING_MANUAL.md); with no other provider available the stage cannot run.
+ * (docs/process/AGENT_OPERATING_MANUAL.md). The cross-review always runs on a provider other than the one that
+ * ran the review (factory/DECISIONS.md item 8). With no such provider available the stage cannot run.
  */
-export function chooseHarness({ stage, worker, builderProvider, sensitive, harnesses }) {
+export function chooseHarness({ stage, worker, builderProvider, sensitive, harnesses, reviewProvider }) {
   const own = worker.harness?.type ?? 'claude-code';
+  if (stage === 'cross-review') {
+    if (!reviewProvider) throw new Error('the cross-review needs the provider that ran the review, and the review has not run');
+    const second = Object.entries(harnesses).find(([type, h]) => h.provider !== reviewProvider && type !== 'antigravity');
+    if (!second) throw new Error(`the cross-review needs a provider other than ${reviewProvider}, and none is configured`);
+    return second[0];
+  }
   if (stage !== 'review' || !sensitive.length || harnesses[own]?.provider !== builderProvider) return own;
   const other = Object.entries(harnesses).find(([type, h]) => h.provider !== builderProvider && type !== 'antigravity');
   if (!other) throw new Error(`a sensitive change (${sensitive.join(', ')}) needs a reviewer from a provider other than ${builderProvider}, and none is configured`);

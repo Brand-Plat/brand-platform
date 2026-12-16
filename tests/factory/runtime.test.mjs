@@ -12,15 +12,15 @@ import { decide, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs
 import { codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, shimTarget } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { compileBlueprint, runTask } from '../../tools/factory/runtime/engine.mjs';
-import { agentEnv, chooseHarness, harnessArgs, READ_TOOLS, readPlan, readVerdict, runProcess } from '../../tools/factory/runtime/harness.mjs';
-import { founderMergeGate, founderPlanGate, merge, mergeResult, publish, verifyGates, waitForChecks, withPython } from '../../tools/factory/runtime/stages.mjs';
+import { agentEnv, chooseHarness, harnessArgs, READ_ONLY, READ_TOOLS, readPlan, readVerdict, runProcess } from '../../tools/factory/runtime/harness.mjs';
+import { founderMergeGate, founderPlanGate, merge, mergeResult, publish, verdictComment, verifyGates, waitForChecks, withPython } from '../../tools/factory/runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHA = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);
 const { factory, workers } = loadFactory(ROOT);
 const blueprint = compileBlueprint(factory);
-const PASSING = ['plan', 'implement', 'verify', 'publish', 'audit-tests', 'review', 'e2e', 'merge', 'handoff', 'end'];
+const PASSING = ['plan', 'implement', 'verify', 'publish', 'audit-tests', 'review', 'cross-review', 'e2e', 'merge', 'handoff', 'end'];
 
 /** Ports whose stages pass unless `script[stage]` lists outcomes to return first, in order. */
 function stubPorts(script = {}, gate = () => ({ opened: false })) {
@@ -57,7 +57,7 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
   });
 
   it('every judgement and deterministic failure returns to implement', async () => {
-    for (const stage of ['verify', 'publish', 'audit-tests', 'review', 'e2e', 'merge']) {
+    for (const stage of ['verify', 'publish', 'audit-tests', 'review', 'cross-review', 'e2e', 'merge']) {
       const { ports, calls } = stubPorts({ [stage]: [{ outcome: 'fail' }] });
       await runTask({ blueprint, task: { id: 'T0-000' }, ports });
       assert.equal(calls[calls.indexOf(stage) + 1], 'implement', `${stage} fail goes to implement`);
@@ -177,7 +177,7 @@ describe('which changed files need the founder', () => {
 });
 
 describe('the merge gate in GitHub lands only the reviewed commit', () => {
-  const comment = (author, sha = SHA) => ({ user: { login: author }, body: `Factory verdicts\n\naudit-tests: VERDICT: PASS ${sha}\nreview: VERDICT: APPROVE ${sha}\ne2e: VERDICT: NO-APP ${sha}` });
+  const comment = (author, sha = SHA) => ({ user: { login: author }, body: `Factory verdicts\n\naudit-tests: VERDICT: PASS ${sha}\nreview: VERDICT: APPROVE ${sha}\ncross-review: VERDICT: APPROVE ${sha}\ne2e: VERDICT: NO-APP ${sha}` });
   const good = () => ({
     sha: SHA,
     taskId: 'T0-001',
@@ -208,6 +208,13 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
     assert.equal(decide({ ...good(), comments: [comment('someone')] }).ok, false);
     const noReview = { user: { login: 'agent' }, body: `audit-tests: VERDICT: PASS ${SHA}\ne2e: VERDICT: PASS ${SHA}` };
     assert.match(decide({ ...good(), comments: [noReview] }).reasons.join(), /no review verdict/);
+  });
+
+  it('refuses a commit the second reviewer did not approve', () => {
+    const one = { user: { login: 'agent' }, body: `audit-tests: VERDICT: PASS ${SHA}\nreview: VERDICT: APPROVE ${SHA}\ne2e: VERDICT: PASS ${SHA}` };
+    assert.match(decide({ ...good(), comments: [one] }).reasons.join(), /no cross-review verdict/);
+    const asked = { ...one, body: `${one.body}\ncross-review: VERDICT: CHANGES REQUESTED ${SHA}` };
+    assert.equal(decide({ ...good(), comments: [asked] }).ok, false);
   });
 
   it('refuses a change that needs the founder, and says the founder decides', () => {
@@ -303,6 +310,13 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
     }
   });
 
+  it('the verdict comment the runtime posts satisfies every line the gate requires', () => {
+    const verdicts = { 'audit-tests': 'PASS', review: 'APPROVE', 'cross-review': 'APPROVE', e2e: 'NO-APP' };
+    const body = verdictComment(SHA, verdicts, 'r');
+    for (const [stage, line] of Object.entries(verdictLines(SHA))) assert.ok(line.test(body), `${stage} line`);
+    assert.equal(decide({ ...good(), comments: [{ user: { login: 'agent' }, body }] }).ok, true);
+  });
+
   it('accepts only a whole verdict line', () => {
     assert.ok(!verdictLines(SHA).review.test(`review: VERDICT: APPROVE ${SHA}x`));
   });
@@ -337,7 +351,7 @@ describe('the local merge stage', () => {
   it('dispatches factory-merge for the reviewed SHA and passes only once GitHub shows the merge', async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-merge-'));
     const merged = sys(SHA, { state: 'MERGED', mergeCommit: { oid: OTHER } });
-    const pass = await merge(merged, { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, verdicts: { 'audit-tests': 'PASS', review: 'APPROVE', e2e: 'NO-APP' }, runId: 'r' });
+    const pass = await merge(merged, { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, verdicts: { 'audit-tests': 'PASS', review: 'APPROVE', 'cross-review': 'APPROVE', e2e: 'NO-APP' }, runId: 'r' });
     assert.equal(pass.outcome, 'pass');
     assert.ok(merged.calls.some((c) => c.includes(`workflow run factory-merge.yml --repo o/r --ref main -f pr=3 -f sha=${SHA}`)));
     rmSync(dir, { recursive: true, force: true });
@@ -526,6 +540,20 @@ describe('stage results', () => {
     assert.equal(chooseHarness({ ...input, stage: 'review', sensitive: [] }), 'claude-code');
     assert.equal(chooseHarness({ ...input, stage: 'audit-tests', sensitive: ['payments'] }), 'claude-code');
     assert.throws(() => chooseHarness({ ...input, stage: 'review', sensitive: ['ledger'], harnesses: { 'claude-code': harnesses['claude-code'] } }), /provider other than/);
+  });
+
+  it('the cross-review always runs on a provider other than the review, never on antigravity', () => {
+    const harnesses = factory['x-local'].harnesses;
+    const input = { worker: workers.reviewer, builderProvider: 'anthropic', harnesses, stage: 'cross-review', sensitive: [] };
+    assert.equal(chooseHarness({ ...input, reviewProvider: 'anthropic' }), 'codex');
+    assert.equal(chooseHarness({ ...input, reviewProvider: 'openai' }), 'claude-code');
+    assert.throws(() => chooseHarness({ ...input, reviewProvider: 'anthropic', harnesses: { 'claude-code': harnesses['claude-code'], antigravity: harnesses.antigravity } }), /provider other than anthropic/);
+    assert.throws(() => chooseHarness({ ...input }), /review has not run/);
+  });
+
+  it('every agent stage but implement is read-only', () => {
+    const agentStages = Object.values(blueprint.stages).filter((s) => !s.deterministic && s.name !== 'implement').map((s) => s.name);
+    assert.deepEqual([...READ_ONLY].sort(), agentStages.sort());
   });
 
   it('read-only stages cannot edit, and a harness without a headless mode is refused', () => {

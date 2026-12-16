@@ -99,7 +99,7 @@ export async function waitForChecks(sys, { cwd, env, repo, sha, pollMs = 20000, 
 
 /** The verdict comment merge-gate.mjs requires: one line per judgement stage, each for the same commit. */
 export function verdictComment(sha, verdicts, runId) {
-  return [`Factory verdicts for ${sha} (run ${runId})`, '', ...['audit-tests', 'review', 'e2e'].map((s) => `${s}: VERDICT: ${verdicts[s]} ${sha}`)].join('\n');
+  return [`Factory verdicts for ${sha} (run ${runId})`, '', ...['audit-tests', 'review', 'cross-review', 'e2e'].map((s) => `${s}: VERDICT: ${verdicts[s]} ${sha}`)].join('\n');
 }
 
 /**

@@ -745,10 +745,10 @@ gates:
     owner: T0-094
     status: exists
     ci_job: docs-gate
-    proof: tools/test_check_codeowners_gates.py (a gate command, a CI step script, an instruction file, the factory and a configuration file each fail when unowned; the data a check runs against is not required)
+    proof: tools/test_check_codeowners_gates.py (a gate command, a CI step script, an instruction file, the factory, a configuration file and anything the harnesses load from .claude/ or .agents/ other than a skill's SKILL.md, reference pages and licence each fail when unowned; a plain skill is not required, but an unowned SKILL.md (any case) whose front matter is not a mapping of only name and description fails, and so does an unowned skill file holding a !`command` or a fenced block opened with ```! or ~~~!; the agent folders are matched in any case; the data a check runs against is not required)
     source: factory/DECISIONS.md
   - id: G-070
-    gate: Factory runtime - the engine reaches end on a passing fixture, returns every failure and plan revision to implement and stops after loopLimit, opens founder_plan and founder_merge, lands only the reviewed green commit through factory-merge (one fail-closed job that installs nothing and runs only built-in-only scripts), runs a sensitive review on another provider, gives read-only stages no interpreter, and starts agents with no GitHub credential
+    gate: Factory runtime - the engine reaches end on a passing fixture, returns every failure and plan revision to implement and stops after loopLimit, opens founder_plan and founder_merge, lands only the reviewed green commit through factory-merge (one fail-closed job that installs nothing and runs only built-in-only scripts), runs a sensitive review on another provider, runs the cross-review on a provider other than the review's and requires both approvals, gives read-only stages no interpreter, and starts agents with no GitHub credential
     tool: tests/factory/runtime.test.mjs
     command: node --test tests/factory/runtime.test.mjs
     when: [pr]

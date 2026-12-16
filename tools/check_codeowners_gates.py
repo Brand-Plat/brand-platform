@@ -6,7 +6,9 @@ A path must match a pattern in .github/CODEOWNERS when it is:
   - any tracked file under CHECK_ROOTS (tools, tests, workflows, git hooks, the shared tsconfig, the factory), so a
     config that no gate names, such as a new test runner's, is owned from its first commit;
   - any tracked file at the repository root, except ROOT_ALLOWED;
-  - an agent instruction file (AGENTS.md or CLAUDE.md anywhere), or under docs/process/, .claude/, .codex/ or .agents/;
+  - an agent instruction file (AGENTS.md or CLAUDE.md anywhere), or under docs/process/, .claude/, .codex/ or .agents/,
+    except the skills in .claude/skills/ and .agents/skills/, whose SKILL.md front matter may hold only name and
+    description;
   - one of the files in CONFIG (the gate catalogue, the Definition of Done, the Python tool requirements);
   - check code or configuration named in a gate's tool, command or proof in docs/testing/quality-gates.yaml, or in
     a `run:` step of a workflow in .github/workflows/.
@@ -29,6 +31,30 @@ CONFIG = ["docs/testing/quality-gates.yaml", "docs/testing/DEFINITION_OF_DONE.md
 ROOT_ALLOWED = {"README.md", ".gitmessage"}
 CHECK_ROOTS = ("tools/", "tests/", ".github/", ".githooks/", "packages/config-ts/", "factory/")
 INSTRUCTION_DIRS = ("docs/process/", "factory/", ".claude/", ".codex/", ".agents/")
+# skills are guidance, merged after two reviews (factory/DECISIONS.md item 8); everything else the harnesses load
+# from .claude/ and .agents/ stays owned, and a skill's front matter may hold only these keys, so a skill can carry
+# no hooks, pre-approved tools, model or subagent settings
+SKILL_DIRS = (".claude/skills/", ".agents/skills/")
+SKILL_KEYS = {"name", "description"}
+# Claude Code runs a skill's shell commands when the skill loads, outside the tool calls the agent guard sees:
+# an inline !`command`, or a fenced block opened with ```! (tildes too, in case a harness accepts them).
+SKILL_SHELL = re.compile(r"!`|^[ \t]*(?:`{3,}|~{3,})[ \t]*!", re.M)
+LICENCE_NAMES = {"license", "license.md", "license.txt", "licence", "licence.md", "licence.txt", "copying"}
+
+
+def folded(path: str) -> str:
+    """The path as a case-insensitive checkout sees it, for the agent-folder tests."""
+    return path.lower()
+
+
+def plain_skill_file(path: str) -> bool:
+    """A skill file that may merge unowned: its SKILL.md, a reference page, or its licence."""
+    rest = pathlib.PurePosixPath(path).parts[2:]
+    if len(rest) == 2 and rest[1].lower() == "skill.md":
+        return True
+    if len(rest) == 2 and rest[1].lower() in LICENCE_NAMES:
+        return True
+    return len(rest) >= 3 and rest[1] == "references" and rest[-1].lower().endswith(".md")
 INSTRUCTION_NAMES = ("AGENTS.md", "CLAUDE.md")
 TOKEN = re.compile(r"[A-Za-z0-9_.@/-]+")
 
@@ -99,7 +125,9 @@ def required(root: pathlib.Path, files: list[str]) -> dict[str, str]:
                 for path in named_paths(step.get("run", ""), file_set):
                     need.setdefault(path, f"{workflow.name} step '{step.get('name', '')}'")
     for f in files:
-        if f.startswith(INSTRUCTION_DIRS) or pathlib.PurePosixPath(f).name in INSTRUCTION_NAMES:
+        if folded(f).startswith(SKILL_DIRS) and plain_skill_file(f):
+            continue
+        if folded(f).startswith(INSTRUCTION_DIRS) or pathlib.PurePosixPath(f).name in INSTRUCTION_NAMES:
             need.setdefault(f, "agent instructions or the factory")
         elif f.startswith(CHECK_ROOTS):
             need.setdefault(f, "check code")
@@ -117,7 +145,33 @@ def check(root: pathlib.Path, files: list[str] | None = None) -> list[str]:
     if not owners.exists():
         return [".github/CODEOWNERS: missing"]
     patterns = owned_patterns(owners.read_text(encoding="utf-8"))
-    return [f"{path}: defines a check ({why}) but no .github/CODEOWNERS pattern owns it" for path, why in sorted(required(root, files).items()) if not any(p.match(path) for p in patterns)]
+    unowned = [f"{path}: defines a check ({why}) but no .github/CODEOWNERS pattern owns it" for path, why in sorted(required(root, files).items()) if not any(p.match(path) for p in patterns)]
+    return unowned + skill_errors(root, files, patterns)
+
+
+def skill_errors(root: pathlib.Path, files: list[str], patterns: list[re.Pattern]) -> list[str]:
+    """An unowned skill may hold only a name and a description in its front matter, and never a !`command`."""
+    errs = []
+    for f in files:
+        if not (folded(f).startswith(SKILL_DIRS) and plain_skill_file(f)) or any(p.match(f) for p in patterns):
+            continue
+        text = (root / f).read_text(encoding="utf-8")
+        if f.lower().endswith(".md") and SKILL_SHELL.search(text):
+            errs.append(f"{f}: a !`command` runs a shell command when the skill loads, unseen by the agent guard; only a skill the founder reviews may hold one")
+        if pathlib.PurePosixPath(f).name.lower() != "skill.md":
+            continue
+        m = re.match(r"---\r?\n(.*?)\r?\n---\r?\n", text, re.S)
+        try:
+            data = yaml.safe_load(m.group(1)) if m else {}
+        except yaml.YAMLError:
+            data = None
+        keys = set(data) if isinstance(data, dict) else {"(front matter that is not a mapping)"}
+        extra = sorted(str(k) for k in keys - SKILL_KEYS)
+        if not m:
+            errs.append(f"{f}: a skill needs front matter with a name and a description")
+        elif extra:
+            errs.append(f"{f}: front matter key(s) {', '.join(extra)} can change what an agent may run; only name and description are allowed in a skill the founder does not review")
+    return errs
 
 
 def main(argv: list[str]) -> int:

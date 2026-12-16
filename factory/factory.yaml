@@ -135,6 +135,22 @@ blueprint:
         - stage: implement
           when: The verdict is CHANGES REQUESTED.
           x-local: { outcome: fail }
+        - stage: cross-review
+          when: The verdict is APPROVE for the head commit.
+          x-local: { outcome: pass }
+    cross-review:
+      worker: reviewer
+      description: A second, independent review of the same commit on a model provider other than the first reviewer's.
+      inputs: The task, the plan, the diff and the verify results, but neither the builder's reasoning nor the first review.
+      outputs: 'VERDICT: APPROVE or VERDICT: CHANGES REQUESTED for one commit SHA, with findings by severity.'
+      prompt:
+        file: stages/cross-review.md
+      x-local:
+        provider: differs-from-review
+      to:
+        - stage: implement
+          when: The verdict is CHANGES REQUESTED.
+          x-local: { outcome: fail }
         - stage: e2e
           when: The verdict is APPROVE for the head commit.
           x-local: { outcome: pass }

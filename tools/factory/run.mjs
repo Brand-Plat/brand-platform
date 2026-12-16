@@ -222,16 +222,18 @@ async function commandRun(taskId) {
     const sha = await head();
     const changed = await changedFiles(sys, cwd);
     const sensitive = stage === 'review' ? await sensitiveModules(python, cwd, changed) : [];
-    const type = chooseHarness({ stage, worker, builderProvider: harnesses[builderType].provider, sensitive, harnesses });
+    const reviewRun = stage === 'cross-review' ? (ctx.history.findLast((h) => h.stage === 'review') ?? last('review')) : undefined;
+    const reviewProvider = reviewRun?.harness ? harnesses[reviewRun.harness]?.provider : undefined;
+    const type = chooseHarness({ stage, worker, builderProvider: harnesses[builderType].provider, sensitive, harnesses, reviewProvider });
     commands[type] ??= await resolveCommand(harnesses[type].command);
     const inputs = {};
     if (stage !== 'plan') inputs['The approved plan'] = readIf(path.join(recordDir, 'plan.md')) ?? '';
     if (ctx.lastFailure && ['plan', 'implement'].includes(stage)) inputs['Why the run came back'] = `${ctx.lastFailure.stage}: ${ctx.lastFailure.reason}\n\n${ctx.lastFailure.log ?? ''}`;
-    if (['audit-tests', 'review', 'e2e'].includes(stage)) {
+    if (['audit-tests', 'review', 'cross-review', 'e2e'].includes(stage)) {
       inputs['verify.json'] = readIf(path.join(recordDir, 'verify.json')) ?? '';
       inputs['The diff against main'] = (await run('git', ['diff', 'origin/main...HEAD'], { cwd })).stdout.slice(0, 80000);
     }
-    if (stage === 'review') inputs['audit-tests.md'] = readIf(path.join(recordDir, 'audit-tests.md')) ?? '';
+    if (stage === 'review' || stage === 'cross-review') inputs['audit-tests.md'] = readIf(path.join(recordDir, 'audit-tests.md')) ?? '';
     const prompt = stagePrompt({ workerText: worker.text, stageText: stageText[stage], task, stageFile: `${stage}.md`, headSha: stage === 'plan' ? undefined : sha, inputs });
     const lastMessage = path.join(scratch, `${stage}-last.md`);
     mkdirSync(scratch, { recursive: true });
@@ -279,7 +281,7 @@ async function commandRun(taskId) {
       },
       merge: async (ctx) => {
         const pub = ctx.history.findLast((h) => h.stage === 'publish') ?? last('publish');
-        for (const s of ['audit-tests', 'review', 'e2e']) verdicts[s] ??= (ctx.history.findLast((h) => h.stage === s) ?? last(s))?.verdict;
+        for (const s of ['audit-tests', 'review', 'cross-review', 'e2e']) verdicts[s] ??= (ctx.history.findLast((h) => h.stage === s) ?? last(s))?.verdict;
         return merge(sys, { cwd, recordDir, repo: REPO, ghEnv, pr: pub.pr, sha: pub.sha, branch, verdicts, runId: state.runId, founderApproved: ctx.founderApproved });
       },
       handoff: async (ctx) => handoff(sys, { cwd, recordDir, python, mergeCommit: (ctx.history.findLast((h) => h.stage === 'merge') ?? last('merge'))?.mergeCommit, taskId: task.id }),

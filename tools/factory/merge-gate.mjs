@@ -4,7 +4,7 @@
 // Node's built-ins and ./runtime/codeowners.mjs, which imports nothing: no package code runs in that job.
 //   - the pull request is open against main and up to date with it, and its head is the requested SHA;
 //   - every check run on that SHA has finished green, and the `gates` check succeeded;
-//   - the pull request author's verdict comment records, for that SHA, audit-tests PASS, review APPROVE, and e2e
+//   - the pull request author's verdict comment records, for that SHA, audit-tests PASS, review and cross-review APPROVE, and e2e
 //     PASS or NO-APP;
 //   - no changed file needs the founder (CODEOWNERS on main, with the status-only backlog exception).
 // When every rule holds it exits 0, and the next step (tools/factory/land.mjs) merges; otherwise the job stops.
@@ -25,6 +25,7 @@ export function verdictLines(sha) {
   return {
     'audit-tests': new RegExp(`^audit-tests: VERDICT: PASS ${sha}$`, 'm'),
     review: new RegExp(`^review: VERDICT: APPROVE ${sha}$`, 'm'),
+    'cross-review': new RegExp(`^cross-review: VERDICT: APPROVE ${sha}$`, 'm'),
     e2e: new RegExp(`^e2e: VERDICT: (PASS|NO-APP) ${sha}$`, 'm'),
   };
 }
