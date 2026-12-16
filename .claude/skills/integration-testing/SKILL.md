@@ -1,6 +1,6 @@
 ---
 name: integration-testing
-description: Use when writing or reviewing an integration test, a repository or database test, a migration test, or a test that crosses a process boundary such as the database, Redis, an HTTP API or a webhook; also when deciding whether a case belongs in a unit test or an integration test. Most relevant from the first backend task onward.
+description: Use when writing or reviewing a test for a webhook handler, a provider callback, a repository, a database query, a migration, a job or an HTTP route, or any test that crosses a process boundary such as the database, Redis, an HTTP API or a webhook; also when deciding whether a case belongs in a unit test or an integration test. Most relevant from the first backend task onward.
 ---
 
 # Integration testing
@@ -31,6 +31,17 @@ Unit tests cover the domain; integration tests cover the controllers that wire i
 ## Fail fast is not a substitute
 
 Contracts, assertions and constraints in the code and schema that fail loudly on bad state catch bugs early, and are worth adding. They complement integration tests; they do not replace the happy-path run.
+
+## By stage
+
+Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGES.md. Apply every row up to it. A later row only tells you what to keep compatible; build nothing from it.
+
+| Stage | What applies |
+|---|---|
+| [0] | Testcontainers with real PostgreSQL and Redis; migrations, outbox, inbox and replay tests; the failure matrix in CONSISTENCY_AND_SAGAS.md §10; the restore drill (T0-050). |
+| [A] | Load (k6 at 3× peak) and failure injection run on staging before the stage gate, not in pull-request CI. Tests cover replica routing and a monthly point-in-time restore. |
+| [B] | Automated failover, second-site restore, and the reconciliation engine against settlement fixtures. |
+| [C] | Change-data-capture replay and the daily count reconciliation with the columnar store (TC-008). The OpenSearch implementation passes the `SearchIndex` contract tests. |
 
 ## Project binding
 

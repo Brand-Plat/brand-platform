@@ -16,7 +16,7 @@ If a test needs many mocks, the design is the problem, and more mocks only hide 
 | Controller | Simple, many collaborators (wires parts together, calls I/O) | Cover briefly with one integration test. |
 | Overcomplicated | Complex and many collaborators | Split it into a domain part and a controller. (R-TEST-018) |
 
-Code can be deep (complex) or wide (many collaborators), not both.
+Code can be deep (complex) or wide (many collaborators), not both. Here, "deep" is Khorikov's word for complex logic. Ousterhout's "deep module" (`module-design`) means much behaviour behind a small interface. The two fit together: keep the deep core inside the module, behind a small facade.
 
 ## How to split
 
@@ -32,6 +32,17 @@ Code can be deep (complex) or wide (many collaborators), not both.
 The server layering in AGENTS.md is the same idea: `domain` is plain TypeScript with no framework imports and gets the unit tests; `infra` and `http` are controllers and get integration tests. In the storefront, the commerce rules (money, catalogue queries, bag logic) are the core; server actions, pages and route handlers are the shell.
 
 Do not refactor working code only for taste. Split when a test would otherwise need mocks of our own modules, or when a function is both important and busy with collaborators.
+
+## By stage
+
+Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGES.md. Apply every row up to it. A later row only tells you what to keep compatible; build nothing from it.
+
+| Stage | What applies |
+|---|---|
+| [0] | A functional core in `domain`, a thin shell in `infra` and `http`; time through `Clock`; providers behind the Stage 0 seams. |
+| [A] | Live adapters stay thin shells. Returns, warehouse and delivery rules go in the domain, where unit tests reach them. |
+| [B] | The second provider's differences are expressed as capability flags the domain reads, not as branches inside adapters. |
+| [D] | A well-separated core is what makes a measured extraction cheap: the core moves, and the shell is rewritten. |
 
 ## Project binding
 

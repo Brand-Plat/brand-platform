@@ -19,6 +19,9 @@ Every requirement ID in SPEC.md has at least one test named `CFG-NNN` in its tit
 | CFG-003 | contract | `CFG-003: request below minimum App-Version returns HTTP 426 APP_VERSION_UNSUPPORTED` |
 | CFG-004 | contract | `CFG-004: public config endpoint excludes secret keys` |
 | CFG-005 | integration | `CFG-005: pause-looks kill switch hides creator looks from public reads` |
+| CFG-010 | unit | `CFG-010: release flag without an existing removal task fails the flag check` |
+| CFG-010 | integration | `CFG-010: seeding a flag with no kind is refused` |
+| CFG-011 | integration | `CFG-011: release flag fully on past RELEASE_FLAG_REMOVAL_DAYS is reported; kill switch is not` |
 
 ## Invariants (property or database level)
 - A setting not in CONFIG_CATALOGUE.md must not exist

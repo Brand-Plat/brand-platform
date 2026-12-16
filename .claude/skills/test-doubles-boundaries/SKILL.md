@@ -1,6 +1,6 @@
 ---
 name: test-doubles-boundaries
-description: Use when a test needs a mock, stub, spy or fake, when you are tempted to use vi.mock or vi.fn, or when deciding what to replace with a double (network, clock, cookies, next/headers, payment, SMS, fiscal, email). Decides what may be faked and how.
+description: Use when a test needs a mock, stub, spy or fake, when cleaning up, reducing or removing vi.mock or vi.fn calls in existing tests, when you are tempted to use vi.mock or vi.fn, or when deciding what to replace with a double (network, clock, cookies, next/headers, payment, SMS, fiscal, email). Decides what may be faked and how.
 ---
 
 # Test doubles and boundaries
@@ -42,6 +42,17 @@ expect(smsSpy.sent).toEqual([{ to: ETHIOPIAN_TEST_NUMBER, template: "otp" }])
 ```
 
 A suppression with no real reason, or on a stub, is a review failure.
+
+## By stage
+
+Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGES.md. Apply every row up to it. A later row only tells you what to keep compatible; build nothing from it.
+
+| Stage | What applies |
+|---|---|
+| [0] | Fakes at the seams: the Chapa sandbox adapter, the SMS mock (T0-028), fiscal and delivery stubs, `Clock`. Never mock our own modules. |
+| [A] | Live adapters get contract tests that replay recorded sandbox responses. Fakes must model duplicate, late and unknown outcomes, not only success. New seams (`NotificationProvider`, `MapSource`, `PlaceSearch`, `AnalyticsSink`) get fakes built against the same interface tests. |
+| [B] | The second payment provider and `IdentityVerification` get fakes that pass the same interface contract tests as the real adapters. Push notifications are a boundary. |
+| [C] | `SearchIndex` contract tests run against both `PostgresSearchIndex` and `OpenSearchIndex`. Module tests never mock the search engine. |
 
 ## Project binding
 

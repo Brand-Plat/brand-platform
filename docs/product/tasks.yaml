@@ -634,11 +634,12 @@ tasks:
   - T0-065
   - T0-027
   description: 'Outbox relay to the PostgreSQL job queue chosen in S-006 (ADR-0038); inbox dedupe; worker bootstrap; DB-backed reservation sweeper'
-  acceptance: 'Kill a worker and its database connection mid-job: no event lost, no job run twice with effect, no stock leaked'
-  verification: '`pnpm test:int -- outbox` passes the worker-kill failure-injection case'
+  acceptance: 'Kill a worker and its database connection mid-job: no event lost, no job run twice with effect, no stock leaked. A request that writes an outbox row and the job the relay starts from it share one trace id (`core.outbox.trace_parent`, EVENTS.md trace context)'
+  verification: '`pnpm test:int -- outbox` passes the worker-kill failure-injection case and the trace-propagation case'
   requirements:
   - docs/architecture/ARCHITECTURE.md#consistency-and-events-all
   - docs/architecture/CONSISTENCY_AND_SAGAS.md#3-reservation-expiry-sweeper-0
+  - docs/architecture/EVENTS.md#trace-context-0
   - INV-003
 - id: T0-034
   kind: task
@@ -684,9 +685,10 @@ tasks:
   - T0-030
   - T0-027
   acceptance: Old version receives upgrade-required problem
-  verification: '`pnpm test -- config` passes every case of CFG-001..003 in docs/modules/config/TESTS.md'
+  verification: '`pnpm test -- config` passes every case of CFG-001..003 and CFG-010 in docs/modules/config/TESTS.md'
   requirements:
   - CFG-001..003
+  - CFG-010
 - id: T0-040
   kind: task
   stage: '0'
@@ -1117,6 +1119,39 @@ tasks:
   - T0-096
   - T0-097
   - T0-098
+  - T0-099
+  - T0-100
+  - T0-101
+  - T0-102
+  - T0-103
+  - T0-104
+  - T0-105
+  - T0-106
+  - T0-107
+  - T0-108
+  - T0-109
+  - T0-110
+  - T0-111
+  - T0-112
+  - T0-113
+  - T0-114
+  - T0-115
+  - T0-116
+  - T0-117
+  - T0-118
+  - T0-119
+  - T0-120
+  - T0-121
+  - T0-122
+  - T0-123
+  - T0-124
+  - T0-125
+  - T0-126
+  - T0-127
+  - T0-128
+  - T0-129
+  - T0-130
+  - T0-131
   - T0-080
   - T0-041
   - T0-042
@@ -1743,6 +1778,7 @@ tasks:
   - T0-035
   requirements:
   - CFG-004..005
+  - CFG-011
   - PRM-005..007
   description: 'Config and permissions depth: remote config, version gate, scoped roles'
   ui_status: not started
@@ -1908,6 +1944,7 @@ tasks:
   title: Security gate
   status: planned
   depends:
+  - TA-035
   - TA-001
   - TA-002
   - TA-003
@@ -2302,7 +2339,7 @@ tasks:
   requirements:
   - SRC-010
   description: 'Search engine seam: second implementation'
-  acceptance: Both implementations pass the conformance suite; dual-run comparison before cutover
+  acceptance: Both implementations pass the conformance suite; dual-run comparison before cutover; after cutover the `search.engine_opensearch` release flag, its PostgreSQL search path and its catalogue row are removed (CFG-010)
   verification: '`pnpm test:contract -- search`; judged query set'
 - id: TC-008
   kind: task
@@ -2490,7 +2527,7 @@ tasks:
   status: planned
   depends: []
   depends_note: 'Documentation task: it must merge before T0-023, T0-041, T0-042, T0-043, T0-044, T0-086, which depend on it.'
-  description: 'Documentation only, before the reservation, checkout and order code. (1) Stock is reserved at order placement by moving quantity from free to reserved atomically on the exact size and location row, respecting safety stock, with one stable lock order, and the payment deadline is a config key; (2) a late payment success after expiry has legal order and line transitions and an index consistent with them: the spec separates recording funds received from deciding which payment fulfils the order, and defines what happens to a duplicate capture, without simply dropping the uniqueness the index gives; (3) a replayed `placeOrder` returns the stored response after provider initiation, or a redirect that can be fetched again: durable initiation and result states, the deduplication scope, recovery after an ambiguous provider outcome, and one idempotency-retention table per operation (checkout, payments, refunds); (4) the transaction isolation level of every money write is stated, with a counter column where an aggregate trigger would be unsafe; (5) the money type mapping between bigint, JSON and TypeScript, with safe integer bounds; (6) partial fulfilment and cancel rules for orders and lines; (7) stock locations carry the market column the conventions require, or the conventions say why not'
+  description: 'Documentation only, before the reservation, checkout and order code. (1) Stock is reserved at order placement by moving quantity from free to reserved atomically on the exact size and location row, respecting safety stock, with one stable lock order, and the payment deadline is a config key; (2) a late payment success after expiry has legal order and line transitions and an index consistent with them: the spec separates recording funds received from deciding which payment fulfils the order, and defines what happens to a duplicate capture, without simply dropping the uniqueness the index gives; (3) a replayed `placeOrder` returns the stored response after provider initiation, or a redirect that can be fetched again: durable initiation and result states, the deduplication scope, recovery after an ambiguous provider outcome, and one idempotency-retention table per operation (checkout, payments, refunds); (4) the transaction isolation level of every money write is stated, with a counter column where an aggregate trigger would be unsafe; (5) the money type mapping between bigint, JSON and TypeScript, with safe integer bounds; (6) partial fulfilment and cancel rules for orders and lines; (7) stock locations carry the market column the conventions require, or the conventions say why not; (8) a reservation links to its order (today `inventory.reservations` has only `checkout_session_id`, and neither `checkout.checkout_sessions` nor `orders.sales_orders` holds the other id), so the ADR-0048 coordinators can find each other''s rows; (9) the refund saga''s success step (refund, ledger, line and order) and shipping (allocated stock and the line) each say whether they are one transaction, which then needs an ADR naming it as a coordinator, or separate steps linked by outbox events'
   acceptance: Each point is answered in the cited documents or the DDL, with a test title in the owning module TESTS.md. SQL tests on the documented DDL show that two sequential reservations of the last unit leave one refused, that two concurrent ones do the same, that reservations at two locations stay on their own rows, and that an expired reservation returns its quantity. Test titles exist for a crash just before and just after provider initiation and for a replay on the second day. The founder approves every changed state machine
   verification: '`bash tests/sql/run.sh`, `python3 -I tools/check_docs.py` and `python3 -I tools/tasks/check.py` exit 0, with the new SQL cases in the suite; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
   requirements:
@@ -2684,3 +2721,454 @@ tasks:
   verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
   requirements:
   - docs/adr/README.md
+- id: T0-099
+  kind: task
+  stage: '0'
+  title: Software design skills (Ousterhout)
+  status: in_review
+  depends: []
+  description: 'Documentation only. Add the R-DESIGN rules from Ousterhout, A Philosophy of Software Design, to docs/process/rule-register.yaml, and six agent skills in `.claude/skills` that teach them: `module-design` (ch. 4 to 9), `design-it-twice` (ch. 11), `error-design` (ch. 10), `interface-comments` (ch. 12, 13 and 15), `naming-and-obviousness` (ch. 14, 17 and 18) and `design-review` (ch. 2, 3, 16 and the red flags). The planner, implementer and reviewer workers name the skills they load. The book''s case for long-term design investment is read as investment in interface quality inside the task''s scope, never as abstraction for a later stage (AGENTS.md); its case against test-first development (ch. 19) is not adopted.'
+  acceptance: 'Every R-DESIGN rule names its source chapter, a review checklist question and a skill; each skill names each of its rules and has a project binding; the mirror in `.agents/skills` matches; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids md-1,md-2,dt-1,ed-1,ed-2,ic-1,nm-1,dr-1,dr-neg-1` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+- id: T0-100
+  kind: task
+  stage: '0'
+  title: Stage-aware agent skills
+  status: in_review
+  depends:
+  - T0-099
+  description: 'Documentation and tooling. Every skill in `.claude/skills` carries a `## By stage` table with one row per stage tag, saying what applies at that stage; agents apply the rows up to the task''s stage (never later than `CURRENT_STAGE` in docs/STAGES.md) and read later rows only to keep interfaces compatible. A rule''s `stage` in docs/process/rule-register.yaml is the stage it applies from, and the reviewer answers its checklist only from then. `tools/check_rules.py` fails a skill with no `By stage` table, or with no row for the stage of a rule it teaches. The planner, implementer and reviewer workers apply the rows by stage.'
+  acceptance: 'Every skill has a `By stage` table with a row for the stage of each of its rules; a fixture skill without the table, or missing a row for a later-stage rule, fails the checker'
+  verification: '`python3 -I tools/test_check_rules.py` and `python3 -I tools/check_rules.py` exit 0'
+  requirements:
+  - docs/STAGES.md
+  - docs/process/rule-register.yaml
+- id: T0-101
+  kind: task
+  stage: '0'
+  title: Data-system skills (Kleppmann)
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-DATA rules from Kleppmann, Designing Data-Intensive Applications (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and five skills that teach them across every stage: `transactions-and-concurrency` (ch. 7 to 9), `idempotent-effects` (ch. 8, 11 and 12), `schema-evolution` (ch. 4), `replication-and-failover` (ch. 5 and 9) and `derived-data` (ch. 3, 10 to 12). The skills apply the decisions already made in CONSISTENCY_AND_SAGAS.md, EVENTS.md, DATA_CONVENTIONS.md, MIGRATIONS.md, SEARCH.md, SCALING.md and RELIABILITY_AND_DR.md and add no new product rule.'
+  acceptance: 'Every R-DATA rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids tc-1,tc-2,ie-1,ie-2,se-1,se-2,rf-1,dd-1,dd-2,dd-neg-1` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/architecture/CONSISTENCY_AND_SAGAS.md
+- id: T0-102
+  kind: task
+  stage: '0'
+  title: SQL skills (Karwin)
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-SQL rules from Karwin, SQL Antipatterns (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `schema-design` (ch. 2 to 12, 20 and 22) and `query-design` (ch. 13 to 19, 21, 23 to 25). Where the book differs from DATA_CONVENTIONS.md (NUMERIC money, lookup tables for statuses, files in BLOBs, foreign keys everywhere), the project''s decision stands and the skills say so.'
+  acceptance: 'Every R-SQL rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids sd-1,sd-2,qd-1,qd-2,qd-3` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/architecture/DATA_CONVENTIONS.md
+- id: T0-103
+  kind: task
+  stage: '0'
+  title: Security-by-design skills (Deogun, Johnsson, Sawano)
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-SEC rules from Deogun, Johnsson and Sawano, Secure by Design (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and four skills that teach them across every stage: `domain-primitives` (ch. 4, 5 and 12), `entity-integrity` (ch. 2, 6 and 7), `sensitive-data` (ch. 5, 9, 10, 12 and 13) and `security-tests` (ch. 8). The controls stay owned by docs/security; the skills are the code design that makes them hold, and add no new control.'
+  acceptance: 'Every R-SEC rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids dp-1,dp-2,ei-1,ei-2,sdt-1,sdt-2,st-1` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/security/SECURITY_COMPLIANCE.md
+- id: T0-104
+  kind: task
+  stage: '0'
+  title: Domain-driven design skills (Khononov)
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-DDD rules from Khononov, Learning Domain-Driven Design (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and three skills that teach them across every stage: `business-logic-patterns` (ch. 1, 5, 6, 7, 10 and 11), `aggregate-design` (ch. 6, 7 and 9) and `context-integration` (ch. 3, 4, 9, 11, 14 and 16). Module boundaries stay owned by docs/architecture and the ADRs; the skills change no boundary.'
+  acceptance: 'Every R-DDD rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids blp-1,blp-2,ag-1,ag-2,ci-1,ci-2` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/architecture/ARCHITECTURE.md
+- id: T0-105
+  kind: task
+  stage: '0'
+  title: Stability and production-readiness skills (Nygard)
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-OPS rules from Nygard, Release It! (2nd edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `stability-patterns` (ch. 4 and 5) and `production-readiness` (ch. 7 to 10, 13 to 15 and 17). Service levels, degradation modes, drills and the delivery pipeline stay owned by docs/architecture; the skills add no new target.'
+  acceptance: 'Every R-OPS rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids sp-1,sp-2,sp-3,pr-1,pr-2` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/architecture/RELIABILITY_AND_DR.md
+- id: T0-106
+  kind: task
+  stage: '0'
+  title: API design skills (Geewax)
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-API rules from Geewax, API Design Patterns (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `api-resource-design` (ch. 3 to 9 and 12 to 16) and `api-operations` (ch. 10, 11, 18 to 23 and 25 to 29). docs/api/API_GUIDELINES.md and the contract files win every conflict with the book. Also corrects `schema-evolution`, which said the docs leave strict request parsing open; contracts/README.md decides it. Adds shared rule 7 (partial updates) to docs/api/contracts/README.md, matching every existing PATCH contract.'
+  acceptance: 'Every R-API rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids ar-1,ar-2,ao-1,ao-2,ao-3` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/api/API_GUIDELINES.md
+  - docs/api/contracts/README.md
+- id: T0-107
+  kind: task
+  stage: '0'
+  title: Threat-modeling skills (Shostack)
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-THREAT rules from Shostack, Threat Modeling: Designing for Security (2014), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `threat-modeling` (ch. 1 to 10 and 17) and `account-security` (ch. 13 to 16). docs/security/THREAT_MODEL.md stays the model and founder-owned; the skills say when and how a change adds to it, and accept no risk.'
+  acceptance: 'Every R-THREAT rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids tmo-1,tmo-2,as-1,as-2,as-3` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/security/THREAT_MODEL.md
+- id: T0-108
+  kind: task
+  stage: '0'
+  title: Observability skills (Majors, Fong-Jones, Miranda)
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-OBS rules from Majors, Fong-Jones and Miranda, Observability Engineering (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `instrumentation` (ch. 5 to 8, 11, 14 and 18) and `slo-alerting` (ch. 8 to 10, 12, 13 and 17). The stack, metric names, log fields, alerts and service levels stay owned by docs/architecture; the book''s wide events map to log fields and span attributes because our metric and Loki labels stay low-cardinality.'
+  acceptance: 'Every R-OBS rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids in-1,in-2,sa-1,sa-2` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/architecture/OBSERVABILITY.md
+- id: T0-109
+  kind: task
+  stage: '0'
+  title: Tidying and refactoring skills (Beck, Fowler), and trace context through the outbox
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-REF rules from Beck, Tidy First? (1st edition), and Fowler, Refactoring (2nd edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `tidying` (Beck ch. 1 to 32) and `refactoring` (Fowler ch. 1 to 11). Ousterhout wins clashes on function size. Also adds `core.outbox.trace_parent` (W3C traceparent) to DATA_SCHEMA.md and the trace-context rules to EVENTS.md and OBSERVABILITY.md, so a trace runs from the request through the outbox into the job; T0-033 tests it.'
+  acceptance: 'Every R-REF rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill; core.outbox has trace_parent and EVENTS.md says how it is written, relayed and consumed'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py`, `python3 -I tools/check_docs.py` and `python3 -I tools/check_naming.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids ty-1,ty-2,rfc-1,rfc-2` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/process/ENGINEERING_WORKFLOW.md
+  - docs/architecture/EVENTS.md
+- id: T0-110
+  kind: task
+  stage: '0'
+  title: Evolutionary architecture skills (Ford, Parsons, Kua, Sadalage)
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-EVO rules from Ford, Parsons, Kua and Sadalage, Building Evolutionary Architectures (2nd edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `fitness-functions` (ch. 2 and 4) and `evolutionary-change` (ch. 3 and 5 to 8). docs/testing/quality-gates.yaml stays the catalogue of fitness functions; the skills add no gate.'
+  acceptance: 'Every R-EVO rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py`, `python3 -I tools/check_docs.py` and `python3 -I tools/check_naming.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids ff-1,ff-2,ev-1,ev-2` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/testing/quality-gates.yaml
+- id: T0-111
+  kind: task
+  stage: '0'
+  title: Legacy code skills (Feathers), and release-flag removal in the config spec
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Add the R-LEG rules from Feathers, Working Effectively with Legacy Code (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `legacy-code` (ch. 2, 4, 6, 14 to 16, 22, 23 and 25) and `characterization-tests` (ch. 11 to 13). Dependency-breaking techniques are limited to those that respect R-TEST-009 and R-TEST-016. Also adds CFG-010 (every flag has a kind; a release flag names its owner and removal task) and CFG-011 (stale release flags are reported) to the config spec, with the catalogue, schema, contract and test titles.'
+  acceptance: 'Every R-LEG rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill; CFG-010 and CFG-011 have test titles in docs/modules/config/TESTS.md and owner tasks T0-036 and TA-026'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py`, `python3 -I tools/check_docs.py`, `python3 -I tools/check_contracts.py` and `python3 -I tools/check_naming.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids lg-1,lg-2,ch-1,ch-2` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+  - CFG-010..011
+- id: T0-112
+  kind: task
+  stage: '0'
+  title: 'Factory agents load skills headless, routed by task area'
+  status: planned
+  depends:
+  - T0-100
+  description: 'Audit D1, D4, D15. Read-only stages run with an allow-list that has no Skill tool (tools/factory/runtime/harness.mjs), so skills are reached only by reading SKILL.md files. Decide between adding Skill to both tool lists and keeping file reads, and test it. Add a skills list to each task type, module type and conditional addition in docs/process/context-routing-manifest.yaml; the runtime computes the skills from the requirements and plan files, prepends them to every stage prompt, passes the sensitive-module list to review and cross-review, and records the loaded skills in the stage file.'
+  acceptance: 'A headless review stage provably reads the routed skills (runtime test); every routing-manifest entry names its skills and check_rules validates the names; the stage file records the skills loaded'
+  verification: '`node --test tests/factory/runtime.test.mjs` and `python3 -I tools/check_rules.py` exit 0'
+  requirements:
+  - docs/process/context-routing-manifest.yaml
+  - docs/process/ENGINEERING_WORKFLOW.md
+- id: T0-113
+  kind: task
+  stage: '0'
+  title: 'Rule checklists routed into reviews and answered'
+  status: planned
+  depends:
+  - T0-112
+  description: 'Audit D3 and B8. Add tools/rules_for.py, which selects the review-enforced rules whose stage is at most the task stage and whose area matches the changed paths. The runtime injects that checklist into review and cross-review; the stage file ends with a RULES block (rule id, pass, fail or n/a, file and line) before the verdict, and readVerdict fails a review that leaves out an injected rule.'
+  acceptance: 'A review missing an injected rule id fails the merge gate; rules_for.py has failing and passing fixtures; the reviewer worker, design-review skill and review stage give the same rule'
+  verification: '`node --test tests/factory/runtime.test.mjs` and `python3 -I tools/test_rules_for.py` exit 0'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/process/ENGINEERING_WORKFLOW.md
+- id: T0-114
+  kind: task
+  stage: '0'
+  title: 'Factory scorers run, and the plan records design, threats, skills and rules'
+  status: planned
+  depends:
+  - T0-112
+  description: 'Audit D2 and D5. factory.yaml routes on the plan scorer, but run.mjs checks only the plan structure. Run the scorers as a read-only judge whose result feeds the edges, or remove the routing claim; extend review-quality to cross-review. Add stage, design (options, choice, why), threats, skills and rules to the plan front matter; readPlan requires design when the plan touches a facade, contract, migration or event, and threats when it touches a sensitive area.'
+  acceptance: 'A plan scorer failure routes back to plan in a runtime test; cross-review is scored; a plan touching a contract without a design block is refused'
+  verification: '`node --test tests/factory/runtime.test.mjs` and `node tools/factory/validate.mjs` exit 0'
+  requirements:
+  - docs/process/ENGINEERING_WORKFLOW.md
+- id: T0-115
+  kind: task
+  stage: '0'
+  title: 'Verify checks plan scope and red-to-green test evidence'
+  status: planned
+  depends:
+  - T0-112
+  description: 'Audit D8 and D9. In the verify stage, fail when files changed since the plan commit are not in the plan files list, and run each acceptance criterion proof at the plan commit (must fail or be absent) and at the head (must pass), recording both exit codes in verify.json.'
+  acceptance: 'A change outside plan.files fails verify; a proof that already passes at the plan commit fails verify; verify.json records both exit codes'
+  verification: '`node --test tests/factory/runtime.test.mjs` exits 0'
+  requirements:
+  - docs/process/ENGINEERING_WORKFLOW.md
+- id: T0-116
+  kind: task
+  stage: '0'
+  title: 'Review findings tagged by rule and fed back into gates'
+  status: planned
+  depends:
+  - T0-113
+  description: 'Audit D10 and D12. Findings use the form [rule id] severity file:line. tools/factory/findings.mjs counts rule ids across runs; a rule failed three or more times in the last ten runs is proposed in the handoff as a gate task (R-EVO-003). Decide the severity of design-only judgement findings that change no behaviour, facade, contract or schema, so two reviewers on different providers do not drive runs into the loop limit.'
+  acceptance: 'findings.mjs reports a fixture rule failed three times; the handoff lists the proposal; the severity decision is recorded in factory/DECISIONS.md'
+  verification: '`node --test tests/factory/findings.test.mjs` exits 0'
+  requirements:
+  - docs/process/rule-register.yaml
+  - factory/DECISIONS.md
+- id: T0-117
+  kind: task
+  stage: '0'
+  title: 'Founder review for the documents and skills that steer money, stock and identity code'
+  status: in_review
+  depends:
+  - T0-095
+  description: 'Audit D11; founder decision, reopening factory/DECISIONS.md on skills merging after two reviews. Decide whether .github/CODEOWNERS covers CONSISTENCY_AND_SAGAS.md, PAYMENTS_AND_LEDGER.md, DATA_SCHEMA*.md, STATE_MACHINES.md and IDENTITY_AND_SESSIONS.md, and the skills transactions-and-concurrency, idempotent-effects, account-security, sensitive-data, schema-design and domain-primitives, or whether check_pr_scope treats them as sensitive. The reservation statement error found by the audit lived in one of these documents.'
+  acceptance: 'The decision is recorded in factory/DECISIONS.md and CODEOWNERS or the sensitive-path list matches it'
+  verification: '`python3 -I tools/check_codeowners_gates.py` exits 0'
+  requirements:
+  - docs/process/ENGINEERING_WORKFLOW.md
+  - factory/DECISIONS.md
+- id: T0-118
+  kind: task
+  stage: '0'
+  title: 'The e2e stage keeps working when the storefront lands before its suite'
+  status: planned
+  depends:
+  - T0-098
+  description: 'Audit D13. factory/stages/e2e.md allows NO-APP only when no app exists, and runs a suite T0-098 builds, but T0-017 can import apps/storefront before T0-098 is done. Make T0-098 a dependency of T0-017, or add a NO-SUITE verdict that the merge gate accepts until T0-098 is done.'
+  acceptance: 'A run on a repository with apps/storefront and no e2e suite ends with a defined verdict, tested in the runtime tests'
+  verification: '`node --test tests/factory/runtime.test.mjs` exits 0'
+  requirements:
+  - docs/process/ENGINEERING_WORKFLOW.md
+- id: T0-119
+  kind: task
+  stage: '0'
+  title: 'Gate G-071 - skill references are true, and skills stay current at stage gates'
+  status: planned
+  depends:
+  - T0-100
+  description: 'Audit F1, F12 and D14. Add tools/check_skill_refs.py: requirement ids cited by a skill exist and their stage matches the By stage row that cites them; section references resolve; table and column names in skill SQL exist in the DATA_SCHEMA DDL; error codes are in the catalogue; config keys and flag kinds match CONFIG_CATALOGUE.md; links resolve. Extend check_rules.py so every skill has By stage rows for CURRENT_STAGE and the next stage, and add skill review to the stage-gate checklist.'
+  acceptance: 'Fixtures with a wrong column, a wrong flag kind and a dead requirement id fail; the gate is in quality-gates.yaml with status exists'
+  verification: '`python3 -I tools/check_skill_refs.py` and `python3 -I tools/test_check_skill_refs.py` exit 0'
+  requirements:
+  - docs/testing/quality-gates.yaml
+  - docs/process/rule-register.yaml
+- id: T0-120
+  kind: task
+  stage: '0'
+  title: 'Gate G-072 - every feature flag is declared with its kind (CFG-010)'
+  status: planned
+  depends:
+  - T0-036
+  description: 'Audit F2 and E10. tools/check_flags.py checks that every catalogue flag has a kind, that a RELEASE flag names an owner and an existing removal task that is not done, and that seeded core.feature_flags rows match the catalogue. Add the CFG-005 kill switches (pause creator looks, maintenance mode, disable a payment method) to the flag table.'
+  acceptance: 'Fixtures with a release flag lacking a removal task, or with an unknown kind, fail; the CFG-005 switches are in the table'
+  verification: '`python3 -I tools/check_flags.py` exits 0'
+  requirements:
+  - CFG-005
+  - CFG-010
+- id: T0-121
+  kind: task
+  stage: '0'
+  title: 'Promote review rules to lint, event-name and list-route checks'
+  status: planned
+  depends:
+  - T0-010
+  description: 'Audit F7, F9 and F10. Lint rules for R-THREAT-011 (Math.random and plain equality on token, code or hash values), R-SEC-010 (logging request bodies, rows or error causes), R-SEC-006 (writing a request body straight into a query), R-OPS-001 (fetch without a signal), R-OPS-009 (synchronous file and hashing calls in request code) and strict parsing in event, job or webhook consumers. Extend check_events.py to refuse technical event names (R-DDD-006) with an allow-list, and check_contracts.py to require cursor and limit on every list route (R-API-010). Move each promoted rule to kind gate in the register.'
+  acceptance: 'Each new check has a failing fixture; the promoted rules name their gate in rule-register.yaml'
+  verification: '`pnpm lint`, `python3 -I tools/check_events.py`, `python3 -I tools/check_contracts.py` and `python3 -I tools/check_rules.py` exit 0'
+  requirements:
+  - docs/process/rule-register.yaml
+  - docs/testing/quality-gates.yaml
+- id: T0-122
+  kind: task
+  stage: '0'
+  title: 'SQL antipattern tests and race-test presence'
+  status: planned
+  depends:
+  - T0-031
+  description: 'Audit F8 and F11. SQL tests over information_schema: id arrays outside an allow-list of derived tables (R-SQL-001), type and id pairs without a CHECK on the type (R-SQL-003), floating-point columns and non-bigint minor-unit columns (R-SQL-008), a PII comment on every column. A diff that touches inventory, payments, ledger or stored-value write paths must keep or add a two-connection test tagged race (INV-002 first).'
+  acceptance: 'Each check has a failing fixture; the race-test check fails a fixture diff with no race test'
+  verification: '`pnpm test:sql` exits 0'
+  requirements:
+  - docs/architecture/DATA_CONVENTIONS.md
+  - INV-002
+- id: T0-123
+  kind: task
+  stage: '0'
+  title: 'Settle the schema and event exceptions before migrations are written'
+  status: planned
+  depends:
+  - T0-100
+  description: 'Audit B3, B4 and B5. Add a CHECK listing the reference types of inventory.stock_movements; replace the uuid arrays of media ids in DATA_SCHEMA_STAGE_A.md (evidence, photo and asset ids) with intersection tables or record a reasoned exception; rename technical event names in EVENTS.md (such as index.updated) to business facts, or record the derived-data exception. Nothing has shipped, so renames are cheap now.'
+  acceptance: 'DATA_SCHEMA.md, DATA_SCHEMA_STAGE_A.md and EVENTS.md agree with R-SQL-001, R-SQL-003 and R-DDD-006 or name their exceptions'
+  verification: '`python3 -I tools/check_docs.py` and `python3 -I tools/check_events.py` exit 0'
+  requirements:
+  - docs/architecture/DATA_SCHEMA.md
+  - docs/architecture/EVENTS.md
+- id: T0-124
+  kind: task
+  stage: '0'
+  title: 'Payment initiation timeouts and the lookup-hash keys'
+  status: planned
+  depends:
+  - T0-100
+  description: 'Audit B2 and A6; money and security documents, founder review. CONSISTENCY_AND_SAGAS.md says a provider failure on initiation leaves the intent CREATED for retry, without separating a definitive failure from a timeout; a timeout must mark the attempt TIMEOUT and verify by provider reference before any new attempt, and whether a retry may reuse the reference is a provider fact for OPEN_QUESTIONS. Add the phone-lookup and OTP HMAC keys to the key inventory in PRIVACY_AND_RETENTION.md with a rotation plan (key version and dual lookup, or re-hash from the vault).'
+  acceptance: 'The saga doc separates timeout from failure; the key inventory lists both keys with their rotation; the provider question is in OPEN_QUESTIONS.md'
+  verification: '`python3 -I tools/check_docs.py` exits 0. Human: the founder reviews both documents'
+  requirements:
+  - docs/architecture/CONSISTENCY_AND_SAGAS.md
+  - docs/security/PRIVACY_AND_RETENTION.md
+- id: T0-125
+  kind: task
+  stage: '0'
+  title: 'Test ids for the checkout and payment failure matrix'
+  status: planned
+  depends:
+  - T0-100
+  description: 'Audit E6. Give each case of CONSISTENCY_AND_SAGAS.md section 10 a test title in the owning module TESTS.md (checkout, payments, inventory, ledger), including confirmation racing the sweeper on one reservation (ADR-0048), so the test auditor can check them by name.'
+  acceptance: 'Every section 10 case has a named test title; the race case is listed'
+  verification: '`python3 -I tools/check_docs.py` exits 0'
+  requirements:
+  - docs/architecture/CONSISTENCY_AND_SAGAS.md
+- id: T0-126
+  kind: task
+  stage: '0'
+  title: Skills adapted from three agent-skill repositories
+  status: in_review
+  depends:
+  - T0-100
+  description: 'Documentation only. Adapt seven skills, in our own words and in the stage-aware format, from three MIT-licensed agent-skill repositories read on 2026-12-16 (Lauren Tan''s pstack in cursor/plugins at ddb8f8d, Matt Pocock''s skills at 0cf239c, Addy Osmani''s agent-skills at 57d90c8): `formal-models`, `mistake-proofing`, `blast-radius`, `app-verification`, `storefront-ui`, `web-performance` and `diagnosing-bugs`, with the R-MODEL, R-PROOF, R-BLAST, R-VERIFY, R-UI, R-PERF and R-DEBUG rules in docs/process/rule-register.yaml. Where a source disagrees with our docs (tests first, expand and contract, founder gates), our docs win.'
+  acceptance: 'Every new rule names its source repository and skill, its stage, and a gate or review checklist question; each skill has a `By stage` row for each rule it teaches and a `Project binding` section; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py`, `python3 -I tools/check_docs.py` and `python3 -I tools/check_naming.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids fm-1,mp-1,br-1,av-1,su-1,wp-1,db-1` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+- id: T0-127
+  kind: task
+  stage: '0'
+  title: Model-check the reservation and payment-confirmation race
+  status: planned
+  depends:
+  - T0-126
+  - T0-027
+  description: 'Write fast-check model-based tests (`fc.scheduledModelRun` against PostgreSQL in Testcontainers) for reservation, the reservation sweeper and payment confirmation as described in docs/architecture/CONSISTENCY_AND_SAGAS.md and ADR-0048, checking INV-002, INV-003, INV-004 and PAY-004 to PAY-006, each with a kept broken-variant fixture. Propose, as a new ADR for the founder, whether to add TLA+ with the TLC model checker for design-level models; if accepted, add the TLA+ model of the same flows with its covered files and confirmed commit.'
+  acceptance: 'Each property fails on its broken-variant fixture (the conditional update without `available >= q`, the sweeper release split into two transactions, two confirmations of one intent) and passes on the real code; each model lists the files and functions it covers and the commit it was confirmed against; the ADR is written with status Proposed'
+  verification: '`pnpm test` runs the model-based tests and they pass; removing the guard in a fixture makes them fail with a shrunk counterexample'
+  requirements:
+  - INV-002..004
+  - PAY-004..006
+  - docs/architecture/CONSISTENCY_AND_SAGAS.md
+- id: T0-128
+  kind: task
+  stage: '0'
+  title: Skills adapted from a second set of agent-skill repositories
+  status: in_review
+  depends:
+  - T0-126
+  description: 'Documentation only. Adapt six skills, in our own words and in the stage-aware format, from agent-skill repositories read on 2026-12-16: `vulnerability-review` (Cloudflare security-audit-skill, MIT; attack classes from SnailSploit claude-red, MIT), `factory-loops` (Affaan Mustafa''s ECC, MIT), `completion-evidence` (Jesse Vincent''s superpowers and Julius Brussee''s caveman, MIT), `skill-authoring` (superpowers; Anthropic skill-creator, Apache-2.0), `writing-migrations` (ECC and caveman) and `plan-review` (Google elephant-goldfish-model, Apache-2.0), with the R-VULN, R-LOOP, R-DONE, R-SKILL, R-MIG and R-PLAN rules and R-BLAST-004 in docs/process/rule-register.yaml. Repositories reviewed and not adopted: graphify, ponytail, headroom, the rest of caveman, ECC and claude-red. Our docs win where a source disagrees.'
+  acceptance: 'Every new rule names its source repository and skill, its stage, and a review checklist question; each skill has a `By stage` row for each rule it teaches and a `Project binding` section; tests/skill-triggers/cases.json has a positive case for each new skill'
+  verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py`, `python3 -I tools/check_docs.py` and `python3 -I tools/check_naming.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids vr-1,fl-1,ce-1,sk-1,wm-1,pv-1` and records the result in docs/testing/VERIFICATION_LOG.md'
+  requirements:
+  - docs/process/rule-register.yaml
+- id: T0-129
+  kind: task
+  stage: '0'
+  title: Plan-review stage before the founder_plan gate
+  status: planned
+  depends:
+  - T0-128
+  - T0-010
+  description: 'Founder-owned factory change. Add a read-only `plan-review` stage between plan and the founder_plan gate that runs the two fresh-context readers of the `plan-review` skill (plan only; plan with the code and cited documents) and writes `plan-review.md` with findings tied to plan lines. A finding returns the run to plan; the plan answers it in the plan or in `openQuestions`. The stage is designed against R-LOOP-001 to R-LOOP-003 (machine-decidable verdict, independent readers, counted in loopLimit).'
+  acceptance: 'factory:validate passes with the new stage; a fixture plan whose proof command does not build the changed package is returned with a finding; a clean fixture plan passes to founder_plan'
+  verification: '`pnpm factory:validate` and `node --test tests/factory/` pass, including the two fixture plans'
+  requirements:
+  - docs/process/ENGINEERING_WORKFLOW.md
+- id: T0-130
+  kind: task
+  stage: '0'
+  title: Evaluate Chrome DevTools MCP and Bombadil for verification and performance work
+  status: planned
+  depends:
+  - T0-017
+  - T0-098
+  description: 'Evaluate two tools on the imported storefront. Chrome DevTools MCP (Apache-style licence, Chromium Authors) for performance traces and LCP insights in `web-performance` and `app-verification`: it collects usage statistics and looks up CrUX field data by default, so it may only run with `--no-usage-statistics`, `--no-performance-crux` and `--isolated`, against local or preview hosts with synthetic data. Bombadil (MIT, Antithesis) for property-based exploration of the web UI by the e2e explorer. Record for each: what it found that the Playwright journeys did not, its cost per run, and a recommendation; adopting either is an ADR for the founder.'
+  acceptance: 'A written evaluation in docs/testing/ for each tool with one run on the imported storefront, the flags used, findings and a recommendation'
+  verification: 'Human: the founder reads the evaluation and accepts or rejects each recommendation'
+  requirements:
+  - docs/testing/TESTING_GUIDE.md
+- id: T0-131
+  kind: task
+  stage: '0'
+  title: Make the threat model machine-matchable for diff reviews
+  status: planned
+  depends:
+  - T0-128
+  description: 'Add to docs/security/THREAT_MODEL.md, without renumbering anything: path globs for each trust boundary B1 to B9 so a change''s files map to boundaries mechanically; a Validation section stating what a security finding must show before it is acted on (the six parts of R-VULN-001); and, per boundary, the invariants with the file and function that enforce them once code exists. Accepted risks stay in ACCEPTED_RISKS.md.'
+  acceptance: 'Every boundary row has path globs; the Validation section exists; check_docs passes'
+  verification: '`python3 -I tools/check_docs.py` exits 0. Human: the founder reviews the threat model change'
+  requirements:
+  - docs/security/THREAT_MODEL.md
+- id: TA-034
+  kind: task
+  stage: 'A'
+  title: 'Runbooks for the incident conditions the policy names'
+  status: planned
+  depends:
+  - T0-050
+  description: 'Audit E8. docs/ops/runbooks has no runbook for stock below zero, ledger imbalance, outbox or queue backlog and dead letters, a stalled fiscal queue, a full disk, OTP or SMS pumping, or a reconciliation mismatch, though docs/ops/incidents/README.md names them and every alert must link a runbook (R-OBS-009).'
+  acceptance: 'Each named condition has a runbook with first check, mitigation and escalation; every alert in OBSERVABILITY.md links one'
+  verification: '`python3 -I tools/check_docs.py` exits 0'
+  requirements:
+  - docs/ops/incidents/README.md
+  - docs/architecture/OBSERVABILITY.md
+- id: TA-035
+  kind: task
+  stage: 'A'
+  title: 'Alert taxonomy and burn-rate alerts'
+  status: planned
+  depends:
+  - TA-034
+  - T0-050
+  description: 'Audit B7 and E9. Classify every alert in OBSERVABILITY.md as an SLO symptom, an invariant or a cause that predicts a symptom; convert symptom alerts to multi-window burn-rate alerts on SLOs calibrated before the A gate; record why each cause pages.'
+  acceptance: 'Every alert row has a class and a runbook; symptom alerts use burn rate'
+  verification: '`python3 -I tools/check_docs.py` exits 0'
+  requirements:
+  - docs/architecture/OBSERVABILITY.md
+  - docs/architecture/RELIABILITY_AND_DR.md

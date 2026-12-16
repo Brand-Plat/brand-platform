@@ -42,6 +42,17 @@ When the diff fixes a bug, check that it adds a test that fails without the fix.
 - Do not chase coverage by adding tests of trivial code.
 - Do not rewrite a passing, behaviour-based test for style.
 
+## By stage
+
+Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGES.md. Apply every row up to it. A later row only tells you what to keep compatible; build nothing from it.
+
+| Stage | What applies |
+|---|---|
+| [0] | Audit the tests a change touches against the R-TEST rules. |
+| [A] | The mutation score on the strict zone is the signal; coverage is a floor. Playwright may retry once in CI, and a retried test is reported as flaky. Audit the suite before each stage gate. |
+| [B] | Maestro mobile flows are audited like web end-to-end tests: few, journey-level, no duplicated unit checks. |
+| [C] | Judged query sets and analytics checks are data tests: audit them for synthetic data and stable expectations. |
+
 ## Project binding
 
 - Independent review of every pull request is required by [docs/testing/TESTING_GUIDE.md](../../../docs/testing/TESTING_GUIDE.md), "Review rules"; this skill supplies the test half of that checklist. Answer each review-rule checklist question in [docs/process/rule-register.md](../../../docs/process/rule-register.md) and record the answers in the review.

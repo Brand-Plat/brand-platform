@@ -11,7 +11,9 @@ Checks on docs/process/rule-register.yaml and .claude/skills:
 3. a review-enforced rule carries a checklist question;
 4. every skill a rule names exists, has a valid header, a project binding and names each of its rules;
 5. every skill names only rules that exist and lists itself on each rule it names, and has at least one rule;
-6. docs/process/rule-register.md equals the table generated from the register.
+6. every skill has a '## By stage' table, rows tagged [0], [A] .. [E], with at least one row for the stage of
+   each of its rules, so an agent applies the rows up to the task's stage and keeps later rows compatible only;
+7. docs/process/rule-register.md equals the table generated from the register.
 """
 import re
 import subprocess
@@ -34,6 +36,8 @@ RULE_REF = re.compile(r"\bR-[A-Z]+-\d{3}\b")
 CHECK_ID = re.compile(r"^TQ-\d{3}$")
 MAX_DESCRIPTION = 600
 MAX_BODY_LINES = 400
+BY_STAGE = re.compile(r"^## By stage\s*$(.*?)(?=^## |\Z)", re.M | re.S)
+STAGE_ROW = re.compile(r"^\|\s*\[(0|A|B|C|D|E)\]", re.M)
 LINK = re.compile(r"\]\((references/[^)#\s]+)")
 
 
@@ -185,6 +189,15 @@ def check_skills(rules: list[dict], root: Path) -> list[str]:
             problems.append(f"{name}: no rule in the register lists this skill")
         for rid in sorted(owned - named):
             problems.append(f"{name}: the register lists this skill on {rid}, but SKILL.md never names it")
+        section = BY_STAGE.search(body)
+        if not section:
+            problems.append(f"{name}: missing a '## By stage' table that says what applies at each stage")
+            continue
+        rows = set(STAGE_ROW.findall(section.group(1)))
+        for rid in sorted(owned):
+            stage = str(by_id[rid].get("stage"))
+            if stage in STAGES and stage not in rows:
+                problems.append(f"{name}: {rid} applies from stage {stage}, but the By stage table has no [{stage}] row")
     return problems
 
 

@@ -53,6 +53,17 @@ When the change fixes a bug, write the test first and watch it fail without the 
 
 If the behaviour is not in the spec, add a question to `docs/process/OPEN_QUESTIONS.md`; do not invent expected values. If you cannot test the code without mocking half of the repository, stop and apply `testable-design` rather than adding more mocks.
 
+## By stage
+
+Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGES.md. Apply every row up to it. A later row only tells you what to keep compatible; build nothing from it.
+
+| Stage | What applies |
+|---|---|
+| [0] | Vitest unit tests on domain rules; fast-check property tests for money, stock, refunds, allocation and numbering; known-answer vectors for VAT, rounding and proration. Component tests once T0-017 imports the storefront. |
+| [A] | StrykerJS mutation testing on the strict zone (ledger, pricing, refunds, fiscal, stock) becomes the quality signal: a surviving mutant means a missing assertion. Playwright journeys cover flows end to end, so do not repeat them as unit tests. |
+| [B] | Gift cards, store credit, promotions depth and commissions add balances and limits: property tests for each. The Android and iOS apps' components follow the same rules. |
+| [C] | Ranking, fit and recommendation rules are domain functions tested with fixed vectors. Relevance itself is measured on the judged query set, not in unit tests. |
+
 ## Project binding
 
 - Test types, tools and invariants: [docs/testing/TESTING_GUIDE.md](../../../docs/testing/TESTING_GUIDE.md); commands and harness: [docs/testing/TEST_INFRASTRUCTURE.md](../../../docs/testing/TEST_INFRASTRUCTURE.md); the finishing checklist: [docs/testing/DEFINITION_OF_DONE.md](../../../docs/testing/DEFINITION_OF_DONE.md).

@@ -451,15 +451,15 @@ The append-only audit log, newest first. Filter by actor, entity or action.
 
 ### `GET /feature-flags`: listFeatureFlags
 
-Stage [0] · module `config` · auth: staff session, permission `admin.config` · no idempotency key · success `200` · requirements CFG-001
+Stage [0] · module `config` · auth: staff session, permission `admin.config` · no idempotency key · success `200` · requirements CFG-001, CFG-010
 
-Flags with stage tag and rollout.
+Flags with stage tag, kind (CFG-010) and rollout.
 
 **Response body**
 
 | Field | Type | Required | Rules |
 |---|---|---|---|
-| `items` | array<object> | yes | `key`, `enabled`, `stage`, `rolloutBps`, `updatedAt` |
+| `items` | array<object> | yes | `key`, `enabled`, `stage`, `kind` (STAGE, KILL_SWITCH, RELEASE), `rolloutBps`, `updatedAt` |
 
 ### `PATCH /feature-flags/{key}`: updateFeatureFlag
 

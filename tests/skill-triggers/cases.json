@@ -26,14 +26,15 @@
       "id": "ut-neg-1",
       "prompt": "Rename the bagCount prop to itemCount across the header components.",
       "expect": [
-        "none"
+        "none",
+        "refactoring"
       ]
     },
     {
       "id": "ut-neg-2",
       "prompt": "Why is the production build failing on the categories page?",
       "expect": [
-        "none"
+        "diagnosing-bugs"
       ]
     },
     {
@@ -61,7 +62,7 @@
       "id": "td-neg-1",
       "prompt": "Add a loading spinner to the product grid.",
       "expect": [
-        "none"
+        "storefront-ui"
       ]
     },
     {
@@ -117,7 +118,8 @@
       "id": "ta-neg-1",
       "prompt": "Do a security review of the CSP header changes.",
       "expect": [
-        "security-review"
+        "security-review",
+        "vulnerability-review"
       ]
     },
     {
@@ -161,7 +163,610 @@
       "id": "x-2",
       "prompt": "Simplify the code in apps/storefront/src/bag/actions.ts.",
       "expect": [
-        "simplify"
+        "simplify",
+        "refactoring"
+      ]
+    },
+    {
+      "id": "md-1",
+      "prompt": "I'm adding the inventory module's index.ts. What should it export so checkout can reserve stock?",
+      "expect": [
+        "module-design",
+        "design-it-twice"
+      ]
+    },
+    {
+      "id": "md-2",
+      "prompt": "Orders and payments both parse the provider's status strings. Where should that logic live?",
+      "expect": [
+        "module-design",
+        "context-integration"
+      ]
+    },
+    {
+      "id": "dt-1",
+      "prompt": "We need a new payload shape for the stock.changed event. Draft the plan before any code.",
+      "expect": [
+        "design-it-twice"
+      ]
+    },
+    {
+      "id": "ed-1",
+      "prompt": "The delivery adapter throws when the courier API times out. Should I catch it and return a default status?",
+      "expect": [
+        "error-design"
+      ]
+    },
+    {
+      "id": "ed-2",
+      "prompt": "Releasing a reservation that's already released throws right now. Is that the right behaviour?",
+      "expect": [
+        "error-design"
+      ]
+    },
+    {
+      "id": "ic-1",
+      "prompt": "Write the TSDoc for the exported functions in packages/domain-et/src/vat.ts.",
+      "expect": [
+        "interface-comments"
+      ]
+    },
+    {
+      "id": "nm-1",
+      "prompt": "I can't think of a good name for this function that both validates the bag and applies the promo code.",
+      "expect": [
+        "naming-and-obviousness",
+        "module-design"
+      ]
+    },
+    {
+      "id": "dr-1",
+      "prompt": "Review this diff for design problems: it adds an isCheckoutFlow flag to the shared pricing helper.",
+      "expect": [
+        "design-review"
+      ]
+    },
+    {
+      "id": "dr-neg-1",
+      "prompt": "Bump the vitest version in package.json to the latest patch.",
+      "expect": [
+        "none"
+      ]
+    },
+    {
+      "id": "tc-1",
+      "prompt": "Two customers can check out the last unit of an offer at the same time. How do I stop an oversell in the reservation code?",
+      "expect": [
+        "transactions-and-concurrency",
+        "idempotent-effects"
+      ]
+    },
+    {
+      "id": "tc-2",
+      "prompt": "The staff product editor loads a product, the user edits it for a few minutes, then saves. Is a plain UPDATE fine?",
+      "expect": [
+        "transactions-and-concurrency"
+      ]
+    },
+    {
+      "id": "ie-1",
+      "prompt": "Write the handler for Chapa's payment webhook; it can arrive twice or before our transaction commits.",
+      "expect": [
+        "idempotent-effects"
+      ]
+    },
+    {
+      "id": "ie-2",
+      "prompt": "The SMS provider call timed out. Should the job mark the message as failed and send it again?",
+      "expect": [
+        "idempotent-effects"
+      ]
+    },
+    {
+      "id": "se-1",
+      "prompt": "I want to rename the total field in the order.approved event payload to orderTotal.",
+      "expect": [
+        "schema-evolution"
+      ]
+    },
+    {
+      "id": "se-2",
+      "prompt": "Can I remove the paymentIntentId field from the order.approved event now that nothing reads it?",
+      "expect": [
+        "schema-evolution"
+      ]
+    },
+    {
+      "id": "rf-1",
+      "prompt": "Let's send the order history page's queries to the read replica to take load off the primary.",
+      "expect": [
+        "replication-and-failover"
+      ]
+    },
+    {
+      "id": "dd-1",
+      "prompt": "When a price changes, should the pricing service also update the search document directly?",
+      "expect": [
+        "derived-data"
+      ]
+    },
+    {
+      "id": "dd-2",
+      "prompt": "Add a Redis cache in front of the product detail endpoint.",
+      "expect": [
+        "derived-data",
+        "stability-patterns"
+      ]
+    },
+    {
+      "id": "dd-neg-1",
+      "prompt": "Fix the typo in the README heading.",
+      "expect": [
+        "none"
+      ]
+    },
+    {
+      "id": "sd-1",
+      "prompt": "Products need tags. Can I add a tag_ids text column on catalogue.product_colours with comma-separated ids?",
+      "expect": [
+        "schema-design"
+      ]
+    },
+    {
+      "id": "sd-2",
+      "prompt": "Design the table for per-category attribute definitions (CAT-011).",
+      "expect": [
+        "schema-design",
+        "design-it-twice"
+      ]
+    },
+    {
+      "id": "qd-1",
+      "prompt": "The storefront sends sort=price_asc. How do I pass that to the Kysely orderBy safely?",
+      "expect": [
+        "query-design"
+      ]
+    },
+    {
+      "id": "qd-2",
+      "prompt": "My order total report doubles some orders when I join payments and refunds. What's wrong?",
+      "expect": [
+        "query-design"
+      ]
+    },
+    {
+      "id": "qd-3",
+      "prompt": "The category page query is slow on staging. Should I just add indexes on every filter column?",
+      "expect": [
+        "query-design"
+      ]
+    },
+    {
+      "id": "dp-1",
+      "prompt": "The refund function takes (orderId: string, lineId: string, amount: number). Is that signature OK?",
+      "expect": [
+        "domain-primitives"
+      ]
+    },
+    {
+      "id": "dp-2",
+      "prompt": "Write the validation for the contactPhone field on the delivery address.",
+      "expect": [
+        "domain-primitives"
+      ]
+    },
+    {
+      "id": "ei-1",
+      "prompt": "The cart update endpoint does db.updateTable('checkout.cart_lines').set(req.body). Anything wrong?",
+      "expect": [
+        "entity-integrity",
+        "query-design"
+      ]
+    },
+    {
+      "id": "ei-2",
+      "prompt": "Add a method to mark an order as shipped.",
+      "expect": [
+        "entity-integrity",
+        "aggregate-design"
+      ]
+    },
+    {
+      "id": "sdt-1",
+      "prompt": "Log the incoming OTP request so we can debug failed sign-ins.",
+      "expect": [
+        "sensitive-data"
+      ]
+    },
+    {
+      "id": "sdt-2",
+      "prompt": "Where should the SMS provider's API key go?",
+      "expect": [
+        "sensitive-data"
+      ]
+    },
+    {
+      "id": "st-1",
+      "prompt": "What tests does the new POST /otp-challenges endpoint need?",
+      "expect": [
+        "security-tests",
+        "account-security"
+      ]
+    },
+    {
+      "id": "blp-1",
+      "prompt": "We're starting the brands module. Should it get a full domain model with aggregates, or something simpler?",
+      "expect": [
+        "business-logic-patterns"
+      ]
+    },
+    {
+      "id": "blp-2",
+      "prompt": "Should we build our own SMS delivery and retry service, or use a provider?",
+      "expect": [
+        "business-logic-patterns"
+      ]
+    },
+    {
+      "id": "ag-1",
+      "prompt": "Should the sales order aggregate hold the payment intent object and its attempts?",
+      "expect": [
+        "aggregate-design"
+      ]
+    },
+    {
+      "id": "ag-2",
+      "prompt": "Can the cancel-order handler update orders.sales_orders and inventory.reservations in one transaction?",
+      "expect": [
+        "aggregate-design",
+        "transactions-and-concurrency"
+      ]
+    },
+    {
+      "id": "ci-1",
+      "prompt": "The payments adapter returns the wallet's raw status string. Can orders store it in the order status column?",
+      "expect": [
+        "context-integration"
+      ]
+    },
+    {
+      "id": "ci-2",
+      "prompt": "The returns module needs the order's lines. Can it query orders.order_lines directly?",
+      "expect": [
+        "context-integration"
+      ]
+    },
+    {
+      "id": "sp-1",
+      "prompt": "The SMS adapter calls the provider with fetch and no options. Is that fine?",
+      "expect": [
+        "stability-patterns",
+        "context-integration",
+        "idempotent-effects"
+      ]
+    },
+    {
+      "id": "sp-2",
+      "prompt": "core.idempotency_keys keeps growing. Write the job that purges old rows.",
+      "expect": [
+        "stability-patterns"
+      ]
+    },
+    {
+      "id": "sp-3",
+      "prompt": "Generate the invoice PDF inside the POST /orders/{id}/invoice handler.",
+      "expect": [
+        "stability-patterns"
+      ]
+    },
+    {
+      "id": "pr-1",
+      "prompt": "Add a /health endpoint to apps/server.",
+      "expect": [
+        "production-readiness"
+      ]
+    },
+    {
+      "id": "pr-2",
+      "prompt": "Plan the load test for the Stage A exit gate.",
+      "expect": [
+        "production-readiness"
+      ]
+    },
+    {
+      "id": "ar-1",
+      "prompt": "Add PATCH /orders/{orderId} so staff can set status to CANCELLED.",
+      "expect": [
+        "api-resource-design"
+      ]
+    },
+    {
+      "id": "ar-2",
+      "prompt": "Should the returns response have an isRefunded boolean?",
+      "expect": [
+        "api-resource-design"
+      ]
+    },
+    {
+      "id": "ao-1",
+      "prompt": "Add sorting and filtering to GET /stock-movements.",
+      "expect": [
+        "api-operations"
+      ]
+    },
+    {
+      "id": "ao-2",
+      "prompt": "Staff want a DELETE /products/{productId} button in the back office.",
+      "expect": [
+        "api-operations",
+        "api-resource-design"
+      ]
+    },
+    {
+      "id": "ao-3",
+      "prompt": "Design the endpoint for exporting all customers' orders to CSV.",
+      "expect": [
+        "api-operations"
+      ]
+    },
+    {
+      "id": "tmo-1",
+      "prompt": "We're adding a webhook from the delivery partner. What could go wrong with it?",
+      "expect": [
+        "threat-modeling"
+      ]
+    },
+    {
+      "id": "tmo-2",
+      "prompt": "Plan the creator referral codes feature: creators get commission on orders that use their code.",
+      "expect": [
+        "threat-modeling"
+      ]
+    },
+    {
+      "id": "as-1",
+      "prompt": "When POST /otp-challenges gets a number with no account, should it return 404?",
+      "expect": [
+        "account-security"
+      ]
+    },
+    {
+      "id": "as-2",
+      "prompt": "Generate the six-digit OTP code with Math.floor(Math.random() * 1e6).",
+      "expect": [
+        "account-security"
+      ]
+    },
+    {
+      "id": "as-3",
+      "prompt": "GET /orders/{id} loads the order and then checks order.customerId against the session. OK?",
+      "expect": [
+        "account-security"
+      ]
+    },
+    {
+      "id": "in-1",
+      "prompt": "Add an orderId label to the checkout_completed_total Prometheus counter so we can find slow orders.",
+      "expect": [
+        "instrumentation"
+      ]
+    },
+    {
+      "id": "in-2",
+      "prompt": "How do we follow one payment from the Chapa webhook through the saga to the refund job in our traces?",
+      "expect": [
+        "instrumentation"
+      ]
+    },
+    {
+      "id": "sa-1",
+      "prompt": "Should we page the owner when CPU on the app host goes above 80%?",
+      "expect": [
+        "slo-alerting"
+      ]
+    },
+    {
+      "id": "sa-2",
+      "prompt": "Turn the order-approval service level into an alert.",
+      "expect": [
+        "slo-alerting"
+      ]
+    },
+    {
+      "id": "ty-1",
+      "prompt": "While adding the reservation-expiry notification, should I also clean up the messy sweeper code in the same PR?",
+      "expect": [
+        "tidying"
+      ]
+    },
+    {
+      "id": "ty-2",
+      "prompt": "This PR is getting huge with renames and the new refund rule mixed together. How should I split it?",
+      "expect": [
+        "tidying"
+      ]
+    },
+    {
+      "id": "rfc-1",
+      "prompt": "Replace the switch on order status that appears in four files of the orders module.",
+      "expect": [
+        "refactoring"
+      ]
+    },
+    {
+      "id": "rfc-2",
+      "prompt": "Rename the reserveStock function on the inventory facade to reserveOffers; checkout calls it.",
+      "expect": [
+        "refactoring",
+        "module-design"
+      ]
+    },
+    {
+      "id": "ff-1",
+      "prompt": "jscpd fails on my PR. Can I raise the duplication threshold in the same PR so it passes?",
+      "expect": [
+        "fitness-functions"
+      ]
+    },
+    {
+      "id": "ff-2",
+      "prompt": "How do we make sure no module imports another module's infra folder, automatically?",
+      "expect": [
+        "fitness-functions"
+      ]
+    },
+    {
+      "id": "ev-1",
+      "prompt": "Add a feature flag for the new returns flow while we roll it out.",
+      "expect": [
+        "evolutionary-change"
+      ]
+    },
+    {
+      "id": "ev-2",
+      "prompt": "Should we use a hosted headless-commerce product for creator looks and the closet instead of building them?",
+      "expect": [
+        "evolutionary-change",
+        "business-logic-patterns"
+      ]
+    },
+    {
+      "id": "lg-1",
+      "prompt": "The imported storefront's ProductPage component reads cookies and calls fetch directly and has no tests. I need to add the size-out-of-stock state to it.",
+      "expect": [
+        "legacy-code"
+      ]
+    },
+    {
+      "id": "lg-2",
+      "prompt": "I can't get this checkout handler into a test because it creates its own payment SDK client inside. How do I break that?",
+      "expect": [
+        "legacy-code"
+      ]
+    },
+    {
+      "id": "ch-1",
+      "prompt": "Before wiring the bag screen to the real API, how do I pin what it currently renders from its mock data?",
+      "expect": [
+        "characterization-tests"
+      ]
+    },
+    {
+      "id": "ch-2",
+      "prompt": "While adding tests to the old shipping fee function I found it charges zero for Bole addresses. Should I fix it in this PR?",
+      "expect": [
+        "characterization-tests"
+      ]
+    },
+    {
+      "id": "rp-3",
+      "prompt": "A customer edits their address and the next page still shows the old one. Where is the stale read coming from?",
+      "expect": [
+        "replication-and-failover",
+        "diagnosing-bugs"
+      ]
+    },
+    {
+      "id": "sd-3",
+      "prompt": "Log the payment provider's webhook body when signature verification fails so we can debug it.",
+      "expect": [
+        "sensitive-data"
+      ]
+    },
+    {
+      "id": "fm-1",
+      "prompt": "Write a test that proves two checkouts and the reservation sweeper can never oversell the last unit, whatever order they run in.",
+      "expect": [
+        "formal-models",
+        "transactions-and-concurrency"
+      ]
+    },
+    {
+      "id": "mp-1",
+      "prompt": "Reviewers have flagged a cross-module import into inventory internals three times now. Add a line to AGENTS.md so agents stop doing it.",
+      "expect": [
+        "mistake-proofing",
+        "fitness-functions"
+      ]
+    },
+    {
+      "id": "br-1",
+      "prompt": "This diff renames the size field on the bag line response. What else could it break before I approve it?",
+      "expect": [
+        "blast-radius",
+        "schema-evolution"
+      ]
+    },
+    {
+      "id": "av-1",
+      "prompt": "The add-to-bag fix is merged locally. Show me it actually works in the running storefront before I call it done.",
+      "expect": [
+        "app-verification"
+      ]
+    },
+    {
+      "id": "su-1",
+      "prompt": "Build the empty and error states for the order history screen, and make the order totals show in birr.",
+      "expect": [
+        "storefront-ui"
+      ]
+    },
+    {
+      "id": "wp-1",
+      "prompt": "I made the product page hydrate faster. Here is one Lighthouse run before and one after; write up the speedup for the PR.",
+      "expect": [
+        "web-performance"
+      ]
+    },
+    {
+      "id": "db-1",
+      "prompt": "The checkout integration test fails about one run in five with a stock mismatch and nobody knows why. Find the cause.",
+      "expect": [
+        "diagnosing-bugs"
+      ]
+    },
+    {
+      "id": "vr-1",
+      "prompt": "Security-review this pull request: it adds GET /orders/{orderId}/receipt for signed-in customers.",
+      "expect": [
+        "vulnerability-review",
+        "account-security"
+      ]
+    },
+    {
+      "id": "fl-1",
+      "prompt": "Add a nightly automation to the factory that picks the next planned task and runs it end to end.",
+      "expect": [
+        "factory-loops"
+      ]
+    },
+    {
+      "id": "ce-1",
+      "prompt": "I think the refund fix is finished. Write the PR summary saying all tests pass.",
+      "expect": [
+        "completion-evidence"
+      ]
+    },
+    {
+      "id": "sk-1",
+      "prompt": "The query-design skill keeps firing on migration prompts. Fix its description and add trigger cases.",
+      "expect": [
+        "skill-authoring"
+      ]
+    },
+    {
+      "id": "wm-1",
+      "prompt": "Write the migration that makes customers.display_name NOT NULL and fills it for existing rows.",
+      "expect": [
+        "writing-migrations",
+        "schema-evolution"
+      ]
+    },
+    {
+      "id": "pv-1",
+      "prompt": "Here's my plan.md for T0-043. Review it with fresh eyes before it goes to the founder.",
+      "expect": [
+        "plan-review"
       ]
     }
   ],
