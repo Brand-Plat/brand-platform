@@ -9,7 +9,7 @@
 // approval credential lives only in GitHub's factory-merge environment, never where an agent could read it.
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -163,10 +163,61 @@ export function loadFactory(root) {
   return { factory, workers, stageText, runner, scorers };
 }
 
-function loadTask(root, id) {
-  const task = parse(readFileSync(path.join(root, 'docs/product/tasks.yaml'), 'utf8')).tasks.find((t) => t.id === id);
-  if (!task) throw new Error(`no task ${id} in docs/product/tasks.yaml`);
+/** The task row `id` from the text of docs/product/tasks.yaml. */
+export function taskFromBacklog(backlogText, id) {
+  const task = parse(backlogText).tasks.find((t) => t.id === id);
+  if (!task) throw new Error(`no task ${id} in docs/product/tasks.yaml on origin/main`);
   return task;
+}
+
+/** The run record's JSON, or undefined when there is none or it cannot be read. */
+const parseRecord = (text) => {
+  try {
+    return text ? JSON.parse(text) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Whether a run record may resume after its task is done or retired: only a run waiting for the founder's merge
+ * (founder_merge), which the founder's merge made done. A run waiting at founder_plan, a merge stage waiting for
+ * another reason (a failed dispatch, a branch that could not be updated), or a finished record may not.
+ */
+export function resumesAfterDone(runJsonText) {
+  const resume = parseRecord(runJsonText)?.resume;
+  return resume?.stage === 'merge' && resume?.gate === 'founder_merge';
+}
+
+/**
+ * How a run starts. The task row comes from origin/main, never the checkout, so a stale branch cannot start a finished
+ * task; and the checkout must contain origin/main, so the factory's own code and rules are current. A waiting run
+ * resumes. A run that was interrupted (killed or crashed before its final step) starts again in its own worktree with
+ * its record, as before, so commits not yet pushed are kept. A finished earlier run of the same task is archived, so a
+ * new run gets a new id and none of the old run's stage files; its leftover worktree must be removed first, so the new
+ * run starts from origin/main.
+ */
+export function runStart({ task, checkoutCurrent, priorRecord, worktreeExists, worktreeDir, branch }) {
+  const prior = parseRecord(priorRecord);
+  const latest = prior?.steps?.at(-1);
+  const finished = Boolean(prior) && !prior.resume && (latest?.step === 'final' || latest?.stage === 'end');
+  const waiting = Boolean(prior) && !finished;
+  const problems = [];
+  if (!checkoutCurrent) problems.push("this checkout does not contain origin/main, so the factory's code and rules would be out of date; update it first (git switch main && git pull --ff-only)");
+  if (['done', 'retired'].includes(task.status) && !resumesAfterDone(priorRecord)) problems.push(`${task.id} is ${task.status} on origin/main; there is nothing to run`);
+  if (!waiting && worktreeExists) problems.push(`a worktree from an earlier run of ${task.id} is still at ${worktreeDir}; remove it and its branch first (git worktree remove ${worktreeDir} && git branch -D ${branch}), so the new run starts from origin/main`);
+  return { problems, resuming: waiting, archivePrior: priorRecord !== undefined && !waiting };
+}
+
+/** The task row from origin/main, after fetching it, and whether this checkout contains origin/main. */
+async function loadTask(root, id) {
+  const fetched = await run('git', ['fetch', '--quiet', 'origin', 'main'], { cwd: root });
+  // a run needs GitHub throughout (the task row, publish, the checks, the merge), so it does not start offline
+  if (fetched.code !== 0) throw new Error(`cannot fetch origin/main, and a run needs GitHub for its task row, publish and merge; check the network and try again (${fetched.stderr.trim()})`);
+  const backlog = await run('git', ['show', 'origin/main:docs/product/tasks.yaml'], { cwd: root });
+  if (backlog.code !== 0) throw new Error(`cannot read docs/product/tasks.yaml on origin/main: ${backlog.stderr.trim()}`);
+  const contained = await run('git', ['merge-base', '--is-ancestor', 'origin/main', 'HEAD'], { cwd: root });
+  return { task: taskFromBacklog(backlog.stdout, id), checkoutCurrent: contained.code === 0 };
 }
 
 const slug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40).replace(/-$/, '');
@@ -186,9 +237,15 @@ async function sensitiveModules(python, cwd, files) {
   return out.stdout.split(/\r?\n/).filter(Boolean);
 }
 
+/** Where a task's worktree lives. */
+const worktreeFor = (root, runner, task) => path.resolve(root, runner['x-local'].worktreeRoot, task.id.toLowerCase());
+
+/** The branch a task's run works on. */
+const branchFor = (task) => `feat/${task.id.toLowerCase()}-${slug(task.title)}`;
+
 async function prepareWorktree(root, runner, task) {
-  const dir = path.resolve(root, runner['x-local'].worktreeRoot, task.id.toLowerCase());
-  const branch = `feat/${task.id.toLowerCase()}-${slug(task.title)}`;
+  const dir = worktreeFor(root, runner, task);
+  const branch = branchFor(task);
   if (!existsSync(dir)) {
     await run('git', ['fetch', 'origin', 'main'], { cwd: root });
     const add = await run('git', ['worktree', 'add', '-b', branch, dir, 'origin/main'], { cwd: root });
@@ -235,11 +292,22 @@ async function commandRun(taskId) {
   problems.push(...(await harnessProblems(factory, workers)));
   if (problems.length) throw new Error(problems.join('\n'));
 
-  const task = loadTask(ROOT, taskId);
+  const { task, checkoutCurrent } = await loadTask(ROOT, taskId);
+  const recordDir = recordsFor(factory, task.id);
+  const priorRecord = readIf(path.join(recordDir, 'run.json'));
+  const worktreeDir = worktreeFor(ROOT, runner, task);
+  const start = runStart({ task, checkoutCurrent, priorRecord, worktreeExists: existsSync(worktreeDir), worktreeDir, branch: branchFor(task) });
+  if (start.problems.length) throw new Error(start.problems.join('\n'));
+  // a finished earlier run keeps its record under .archive/<task>-<run id>, where pending does not list it; the new run
+  // starts with an empty record
+  if (start.archivePrior) {
+    const archive = path.join(path.dirname(recordDir), '.archive');
+    mkdirSync(archive, { recursive: true });
+    renameSync(recordDir, path.join(archive, `${task.id}-${parseRecord(priorRecord)?.runId ?? Date.now()}`));
+  }
   const { dir: cwd, branch } = await prepareWorktree(ROOT, runner, task);
   const python = await resolvePython(cwd);
   // in the main checkout, outside the worktree the agents work in
-  const recordDir = recordsFor(factory, task.id);
   mkdirSync(recordDir, { recursive: true });
   const stateFile = path.join(recordDir, 'run.json');
   const state = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : { runId: randomUUID(), task: task.id, branch, steps: [] };
