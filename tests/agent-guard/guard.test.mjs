@@ -111,6 +111,8 @@ describe("command guard", () => {
     ["pnpm factory:mutate", "allow"],
     ["cd tools/factory && node run.mjs run T0-095", "deny"],
     ["node --no-warnings tools/factory/run.mjs run T0-095", "deny"],
+    // T0-134: stopping a run starts, approves and merges nothing
+    ["pnpm factory stop T0-095", "allow"],
     ["node tools/factory/run.mjs doctor", "allow"],
     ["pnpm factory doctor", "allow"],
     ["pnpm factory doctor", "allow"],

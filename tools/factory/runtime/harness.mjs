@@ -3,10 +3,10 @@
 // factory-merge workflow merges, so no agent needs one. agentEnv() removes every token from the environment and
 // points gh and git at empty configuration, so a program an agent starts finds no stored login either.
 // An agent's final message is its stage file (plan.md, review.md, ...); the runtime writes it to the run record.
-import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
+import { killTree, startProcess, whenDone } from './processes.mjs';
 
 // stages whose worker edits nothing and gets no git identity; implement is the only stage that edits
 export const READ_ONLY = new Set(['plan', 'audit-tests', 'review', 'cross-review', 'e2e']);
@@ -180,24 +180,24 @@ export function finalMessage(type, stdout, lastMessageText) {
 }
 
 /** Runs a harness process to completion. `command` overrides the executable (tests use a stub). */
-export function runProcess({ command, args, cwd, env, input, timeoutMs }) {
-  return new Promise((resolve) => {
-    const child = spawn(command[0], [...command.slice(1), ...args], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'], shell: false, windowsHide: true });
-    let stdout = '';
-    let stderr = '';
-    const timer = setTimeout(() => child.kill(), timeoutMs);
-    child.stdout.on('data', (d) => (stdout += d));
-    child.stderr.on('data', (d) => (stderr += d));
-    child.on('error', (e) => {
-      clearTimeout(timer);
-      resolve({ code: -1, stdout, stderr: `${stderr}${e.message}` });
-    });
-    child.on('close', (code, signal) => {
-      clearTimeout(timer);
-      resolve({ code: code ?? -1, signal, stdout, stderr });
-    });
-    child.stdin.end(input);
-  });
+export async function runProcess({ command, args, cwd, env, input, timeoutMs }) {
+  const child = startProcess(command[0], [...command.slice(1), ...args], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'], shell: false });
+  let stdout = '';
+  let stderr = '';
+  const timer = setTimeout(() => killTree(child), timeoutMs);
+  child.stdout.on('data', (d) => (stdout += d));
+  child.stderr.on('data', (d) => (stderr += d));
+  child.stdin.on('error', () => {}); // it ended before reading its prompt; its exit code says so
+  child.stdin.end(input);
+  const { code, signal, error } = await whenDone(child);
+  clearTimeout(timer);
+  return { code, signal, stdout, stderr: `${stderr}${error?.message ?? ''}` };
+}
+
+/** What an implementer asks the founder: the text of a last line `NEEDS FOUNDER: <question or reason>`, or undefined. */
+export function founderQuestion(text) {
+  const last = String(text).trimEnd().split(/\r?\n/).pop() ?? '';
+  return /^NEEDS FOUNDER: (.*\S)\s*$/.exec(last)?.[1];
 }
 
 const VERDICTS = { APPROVE: 'pass', PASS: 'pass', 'NO-APP': 'pass', 'CHANGES REQUESTED': 'fail', FAIL: 'fail' };
