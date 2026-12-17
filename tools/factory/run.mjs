@@ -17,7 +17,7 @@ import { parse } from 'yaml';
 import { compileBlueprint, runTask } from './runtime/engine.mjs';
 import { makeAgentStage } from './runtime/agent-stage.mjs';
 import { agentEnv, finalMessage, harnessArgs, hasApp, readPlan, reviewHarnesses, reviewProblems, runProcess, saveStageFile, stageLimits, usageOf } from './runtime/harness.mjs';
-import { changedFiles, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, verify } from './runtime/stages.mjs';
+import { changedFiles, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, reviewProviders, verify, withReviewers } from './runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const REPO = 'Inactionisaslowdeath/brand-platform';
@@ -358,15 +358,16 @@ async function commandRun(taskId) {
   const register = parse(readFileSync(path.join(cwd, 'docs/process/rule-register.yaml'), 'utf8'));
 
   /** Runs one headless agent: its exit, its final message (or why it could not be read) and its cost. */
-  const launch = async ({ type, stage, model, prompt, withIdentity, name }) => {
+  const launch = async ({ type, stage, model, prompt, withIdentity, name, effort }) => {
     commands[type] ??= await resolveCommand(harnesses[type].command);
     // a file of its own for every launch, so one grader can never read another's message
     const lastMessage = path.join(scratch, `${name ?? stage}-${randomUUID()}-last.md`);
     mkdirSync(scratch, { recursive: true });
-    const args = harnessArgs(type, { cwd, stage, model, lastMessage, limits: stageLimits(factory['x-local'], stage) });
+    const args = harnessArgs(type, { cwd, stage, model, lastMessage, effort, limits: stageLimits(factory['x-local'], stage) });
     const env = agentEnv(process.env, path.join(scratch, name ?? stage), withIdentity ? identity : undefined);
     const out = await runProcess({ command: commands[type], args, cwd, env, input: prompt, timeoutMs: STAGE_TIMEOUT_MS });
-    const result = { code: out.code, stderr: out.stderr, usage: usageOf(type, out.stdout) };
+    // a failed launch keeps the end of its output: a provider may report its outage there rather than on stderr
+    const result = { code: out.code, stderr: out.stderr, usage: usageOf(type, out.stdout), ...(out.code !== 0 ? { stdout: String(out.stdout ?? '').slice(-4000) } : {}) };
     if (out.code !== 0) return result;
     try {
       return { ...result, text: finalMessage(type, out.stdout, readIf(lastMessage)) };
@@ -419,7 +420,16 @@ async function commandRun(taskId) {
     gate: async (stage, gate, ctx) => {
       if (gate.name === 'founder_merge') {
         const pub = ctx.history.findLast((h) => h.stage === 'publish') ?? last('publish');
-        return founderMergeGate(sys, { cwd, repo: REPO, ghEnv, taskId: task.id, pr: pub.pr, founders });
+        // after a fallback the pull request names the providers that really reviewed, and two reviews on one
+        // provider are not enough for the factory to merge (factory/DECISIONS.md item 8)
+        const providers = reviewProviders([...(state.steps ?? []), ...ctx.history], harnesses);
+        if (providers.fallback) {
+          const body = await run('gh', ['pr', 'view', String(pub.pr), '--repo', REPO, '--json', 'body', '--jq', '.body'], { cwd, env: ghEnv });
+          const fixed = withReviewers(body.stdout.replace(/\r?\n$/, ''), providers);
+          if (body.code === 0 && fixed !== body.stdout.replace(/\r?\n$/, '')) await run('gh', ['pr', 'edit', String(pub.pr), '--repo', REPO, '--body', fixed], { cwd, env: ghEnv });
+        }
+        const because = providers.sameProvider ? `both reviews ran on ${providers.reviewer} during a provider outage` : undefined;
+        return founderMergeGate(sys, { cwd, repo: REPO, ghEnv, taskId: task.id, pr: pub.pr, founders, because });
       }
       const planText = readIf(path.join(recordDir, 'plan.md')) ?? '';
       const { plan } = readPlan(planText, task.id);

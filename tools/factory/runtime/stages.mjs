@@ -187,15 +187,36 @@ async function waitForWorkflow(sys, { cwd, env, repo, since, pollMs = 10000, tim
  * founder_merge: opens when a changed file needs the founder. The founder answers on GitHub: merging the pull
  * request approves, a change request on the head commit asks for a revision; anything else waits.
  */
-export async function founderMergeGate(sys, { cwd, repo, ghEnv, taskId, pr, founders }) {
+export async function founderMergeGate(sys, { cwd, repo, ghEnv, taskId, pr, founders, because }) {
   const changed = await changedFiles(sys, cwd);
   const files = await filesForFounder(sys, cwd, taskId, changed);
-  if (!files.length) return { opened: false };
+  // `because`: a reason the founder decides other than the files, such as two reviews on one provider
+  if (!files.length && !because) return { opened: false };
   const state = await prState(sys, { cwd, env: ghEnv, repo, pr });
   if (state.mergeCommit) return { opened: true, answer: 'approved', files };
   const asked = state.reviews.filter((r) => founders.includes(r.author?.login) && r.state === 'CHANGES_REQUESTED' && r.commit?.oid === state.head);
   if (asked.length) return { opened: true, answer: 'revise', note: asked.at(-1).body, files };
   return { opened: true, answer: 'waiting', files };
+}
+
+/**
+ * The providers that really reviewed a change, from the review and cross-review steps: a review that fell back to
+ * another harness during an outage ran on that harness's provider, not the one the pull request body named.
+ * `sameProvider` is true when both ran on one provider, which the merge rule does not accept without the founder.
+ */
+export function reviewProviders(steps, harnesses) {
+  const of = (stage) => harnesses[steps.findLast((s) => s.stage === stage && s.outcome === 'pass')?.harness]?.provider;
+  const reviewer = of('review');
+  const crossReviewer = of('cross-review');
+  return { reviewer, crossReviewer, sameProvider: Boolean(reviewer && reviewer === crossReviewer), fallback: steps.some((s) => s.fallback) };
+}
+
+/** The pull request body with its Reviewed-by and Cross-reviewed-by lines set to the providers that really reviewed. */
+export function withReviewers(body, { reviewer, crossReviewer }) {
+  let out = String(body);
+  if (reviewer) out = out.replace(/^Reviewed-by: .*$/m, `Reviewed-by: ${reviewer}`);
+  if (crossReviewer) out = out.replace(/^Cross-reviewed-by: .*$/m, `Cross-reviewed-by: ${crossReviewer}`);
+  return out;
 }
 
 /**

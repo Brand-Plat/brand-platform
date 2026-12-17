@@ -1,7 +1,7 @@
 // One agent stage of a factory run (factory/DECISIONS.md item 5): what an agent is given, how it is launched, and
 // how its result becomes an outcome. git, the agent launcher and the run record are ports, so the same code runs
 // real harnesses in tools/factory/run.mjs and stubs in tests/factory/runtime.test.mjs.
-import { chooseHarness, CHECK_STAGES, diffInput, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, SCORE, scorerPrompt, stagePrompt, taskStage } from './harness.mjs';
+import { chooseHarness, CHECK_STAGES, diffInput, FALLBACK_REVIEWER, fallbackEffort, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, SCORE, scorerPrompt, stagePrompt, taskStage } from './harness.mjs';
 
 /**
  * Why a stage that may not change the worktree did, comparing what git showed before and after it: a moved head;
@@ -19,14 +19,16 @@ export function worktreeChange({ before, after, statusBefore = '', statusAfter =
 
 const lines = (text) => String(text).split(/\r?\n/).map((l) => l.trimEnd()).filter(Boolean);
 
+const REVIEWS = new Set(['review', 'cross-review']);
+
 const CHECKLIST_INTRO = (stage) => `The questions of the review-enforced rules for stage ${stage} and earlier (docs/process/rule-register.yaml; gates already proved the rest). Answer each question whose area the diff touches; list the others in one line as not touched.`;
 
 /**
  * The agent port for runTask, and the grader. `ports`:
  * - git: { head(), status(), digest(), diff(), changedFiles() }: status lists every untracked file; digest is a
  *   hash of the content of every changed and untracked file
- * - launch({ type, stage, model, prompt, withIdentity, name }) => { code, stderr, text, error, usage }: runs one
- *   headless agent; `text` is its final message, `error` why that could not be read
+ * - launch({ type, stage, model, prompt, withIdentity, name, effort }) => { code, stderr, stdout, text, error, usage }:
+ *   runs one headless agent; `text` is its final message, `error` why that could not be read
  * - records: { read(name), save(name, text) } for the run record directory
  * - hasApp(), sensitiveModules(files), recorded(stage): the last recorded step of a stage from an earlier invocation
  * - now(): the time grades are stamped with
@@ -125,15 +127,30 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       records.save('e2e.md', `No runnable app exists under apps/ (no apps/<name>/package.json); the runtime recorded this without an agent.\n\nVERDICT: NO-APP ${sha}\n`);
       return { outcome: 'pass', verdict: 'NO-APP', reason: 'no app under apps/' };
     }
-    const type = await harnessFor(stage, worker, ctx);
+    let type = await harnessFor(stage, worker, ctx);
     const prompt = stagePrompt({ workerText: worker.text, stageText: stageText[stage], task, stageFile: `${stage}.md`, headSha: stage === 'plan' ? undefined : sha, inputs: await inputsFor(stage, ctx) });
-    const out = await launch({ type, stage, model: type === worker.harness.type ? worker.harness.model : undefined, prompt, withIdentity: !READ_ONLY.has(stage), name: stage });
+    let out = await launch({ type, stage, model: type === worker.harness.type ? worker.harness.model : undefined, prompt, withIdentity: !READ_ONLY.has(stage), name: stage });
     records.save(`${stage}.log`, `exit ${out.code}\n${out.stderr ?? ''}`);
+    // a provider that cannot serve the run is an outage, not a judgement: a review goes on in a fresh Claude Code
+    // session, given the same prompt and never the other review; anything else pauses until the provider is back
+    let fallback;
+    const outage = providerOutage(out);
+    if (outage) {
+      if (!REVIEWS.has(stage) || type === FALLBACK_REVIEWER || !harnesses[FALLBACK_REVIEWER]) return { outcome: 'waiting', reason: `provider outage: ${type}: ${outage}`, harness: type, usage: out.usage };
+      const effort = fallbackEffort(await ports.sensitiveModules(await git.changedFiles()));
+      fallback = { from: type, outage, effort };
+      type = FALLBACK_REVIEWER;
+      out = await launch({ type, stage, prompt, withIdentity: false, name: `${stage}-fallback`, effort });
+      records.save(`${stage}-fallback.log`, `exit ${out.code}\n${out.stderr ?? ''}`);
+      const again = providerOutage(out);
+      if (again) return { outcome: 'waiting', reason: `provider outage: ${fallback.from}: ${outage}; ${type}: ${again}`, harness: type, usage: out.usage, fallback };
+    }
     const failed = stage === 'plan' ? 'revise' : 'fail';
-    if (out.code !== 0) return { outcome: failed, reason: `${type} exited ${out.code}`, log: String(out.stderr ?? '').slice(-4000), harness: type, usage: out.usage };
-    if (out.error) return { outcome: failed, reason: out.error, harness: type, usage: out.usage };
+    if (out.code !== 0) return { outcome: failed, reason: `${type} exited ${out.code}`, log: String(out.stderr ?? '').slice(-4000), harness: type, usage: out.usage, ...(fallback ? { fallback } : {}) };
+    if (out.error) return { outcome: failed, reason: out.error, harness: type, usage: out.usage, ...(fallback ? { fallback } : {}) };
     records.save(`${stage}.md`, out.text.endsWith('\n') ? out.text : `${out.text}\n`);
-    return outcomeOf(stage, ctx, { type, text: out.text, sha, usage: out.usage });
+    const result = await outcomeOf(stage, ctx, { type, text: out.text, sha, usage: out.usage });
+    return fallback ? { ...result, fallback } : result;
   };
 
   /** runTask's agent port. A stage that may not change the worktree has its result refused if it did, on every path. */

@@ -126,6 +126,7 @@ async function stop(ports, ctx, stage, reason) {
 // a waiting run records where to resume: the stage, the step before it and, after a gate, the stage's own result
 async function wait(ports, ctx, stage, gate, step, pending) {
   const resume = { stage, gate, step, returns: ctx.returns, ...(pending ? { pending } : {}), ...(ctx.lastFailure ? { lastFailure: ctx.lastFailure } : {}) };
-  await ports.record({ step: 'final', stage, outcome: 'waiting', reason: `waiting for the founder at ${gate}`, resume });
+  const reason = String(gate).startsWith('provider outage') ? `waiting for the provider: ${gate}` : `waiting for the founder at ${gate}`;
+  await ports.record({ step: 'final', stage, outcome: 'waiting', reason, resume });
   return { status: 'waiting', stage, reason: gate, returns: ctx.returns, resume };
 }

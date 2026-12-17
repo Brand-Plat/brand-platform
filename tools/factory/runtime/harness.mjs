@@ -73,17 +73,37 @@ export function agentEnv(base, scratch, identity) {
  * Claude Code stage's turns and spend (factory.yaml `x-local.stageLimits`); Codex has no such flags, so its
  * stage is bounded by the runtime's timeout alone.
  */
-export function harnessArgs(type, { cwd, stage, model, lastMessage, limits }) {
+export function harnessArgs(type, { cwd, stage, model, lastMessage, limits, effort }) {
   const readOnly = readOnlyStage(stage);
   if (type === 'claude-code') {
     const caps = [...(limits?.maxTurns ? ['--max-turns', String(limits.maxTurns)] : []), ...(limits?.maxBudgetUsd ? ['--max-budget-usd', String(limits.maxBudgetUsd)] : [])];
-    return ['-p', '--output-format', 'json', '--permission-mode', readOnly ? 'dontAsk' : 'acceptEdits', '--allowedTools', stageTools(stage).join(','), ...caps, ...(model ? ['--model', model] : [])];
+    return ['-p', '--output-format', 'json', '--permission-mode', readOnly ? 'dontAsk' : 'acceptEdits', '--allowedTools', stageTools(stage).join(','), ...caps, ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])];
   }
   if (type === 'codex') {
     return ['exec', '--sandbox', readOnly ? 'read-only' : 'workspace-write', '-C', cwd, '--output-last-message', lastMessage, ...(model ? ['-m', model] : []), '-'];
   }
   throw new Error(`harness '${type}' has no headless mode this runtime can drive`);
 }
+
+// What a provider prints when it cannot serve the run right now (usage or rate limit, quota, overload, outage), as
+// opposed to an agent that ran and failed. Matched line by line on a failed launch's output only.
+const OUTAGE = /usage limit|rate[ -]?limit|\bquota\b|too many requests|\b429\b|\boverloaded\b|\b529\b|service unavailable|\b503\b|credit balance|insufficient_quota|try again (at|later|in)\b/i;
+
+/**
+ * Why a failed launch was the provider's outage rather than the agent's failure: the first line of its output that
+ * says so, or null. A provider outage pauses the run (factory/DECISIONS.md item 8); it is never a judgement.
+ */
+export function providerOutage({ code, stderr = '', stdout = '' }) {
+  if (code === 0) return null;
+  const line = `${stderr}\n${stdout}`.split(/\r?\n/).find((l) => OUTAGE.test(l));
+  return line ? line.trim().slice(0, 300) : null;
+}
+
+/** The reviewer a review falls back to when its provider is out: a fresh Claude Code session, never handed the other review. */
+export const FALLBACK_REVIEWER = 'claude-code';
+
+/** The fallback reviewer's effort: extra high for money, sign-in and security modules, high otherwise (founder decision, 2026-12-17). */
+export const fallbackEffort = (sensitive) => (sensitive.length ? 'xhigh' : 'high');
 
 /** A stage's limits: the factory's defaults with the stage's own overrides. */
 export function stageLimits(xLocal, stage) {
