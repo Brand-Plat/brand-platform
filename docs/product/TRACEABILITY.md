@@ -191,7 +191,7 @@ Stage 0 requirements are mostly built by the T0-0xx slices, which cite requireme
 | PAY-002 | [0] | payments | T0-043 | `PAY-002` in test title | not started |
 | PAY-003 | [0] | payments | T0-043 | `PAY-003` in test title | not started |
 | PAY-004 | [0] | payments | T0-043, T0-127 | `PAY-004` in test title | not started |
-| PAY-005 | [0] | payments | T0-043, T0-127 | `PAY-005` in test title | not started |
+| PAY-005 | [0] | payments | T0-043, T0-127, T0-133 | `PAY-005` in test title | not started |
 | PAY-006 | [0] | payments | T0-043, T0-127 | `PAY-006` in test title | not started |
 | PAY-007 | [0] | payments | T0-048 | `PAY-007` in test title | not started |
 | PAY-008 | [0] | payments | T0-043 | `PAY-008` in test title | not started |
