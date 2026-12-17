@@ -1,7 +1,7 @@
 // One agent stage of a factory run (factory/DECISIONS.md item 5): what an agent is given, how it is launched, and
 // how its result becomes an outcome. git, the agent launcher and the run record are ports, so the same code runs
 // real harnesses in tools/factory/run.mjs and stubs in tests/factory/runtime.test.mjs.
-import { chooseHarness, CHECK_STAGES, diffInput, FALLBACK_REVIEWER, isDeep, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, SCORE, scorerPrompt, stageModel, stagePrompt, taskStage } from './harness.mjs';
+import { chooseHarness, CHECK_STAGES, diffInput, FALLBACK_REVIEWER, founderQuestion, isDeep, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, SCORE, scorerPrompt, stageModel, stagePrompt, taskStage } from './harness.mjs';
 
 /**
  * Why a stage that may not change the worktree did, comparing what git showed before and after it: a moved head;
@@ -17,9 +17,15 @@ export function worktreeChange({ before, after, statusBefore = '', statusAfter =
   return null;
 }
 
+/** What a stage's log keeps of a launch: its exit code and errors and, when it failed, the end of its output. */
+const logOf = (out) => `exit ${out.code}\n${out.stderr ?? ''}${out.stdout ? `\n${out.stdout}` : ''}`;
+
 const lines = (text) => String(text).split(/\r?\n/).map((l) => l.trimEnd()).filter(Boolean);
 
 const REVIEWS = new Set(['review', 'cross-review']);
+
+// the founder's answers to an implementer's NEEDS FOUNDER (pnpm factory revise): [{ question, note, at, used }]
+const ANSWERS = 'founder-answers.json';
 
 const CHECKLIST_INTRO = (stage) => `The questions of the review-enforced rules for stage ${stage} and earlier (docs/process/rule-register.yaml; gates already proved the rest). Answer each question whose area the diff touches; list the others in one line as not touched.`;
 
@@ -75,6 +81,8 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     return entry;
   };
 
+  const answers = () => JSON.parse(records.read(ANSWERS) ?? '[]');
+
   const inputsFor = async (stage, ctx) => {
     const inputs = {};
     if (stage !== 'plan') inputs['The approved plan'] = records.read('plan.md') ?? '';
@@ -82,7 +90,11 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     // the builder and the planner see what earlier attempts did; the judges do not, so they stay independent
     const progress = records.read('progress.md');
     if (['plan', 'implement'].includes(stage) && progress) inputs['The run so far'] = progress;
+    const answered = answers();
+    if (stage === 'implement' && answered.length) inputs["The founder's answers"] = answered.map((a) => `- You asked: ${a.question}\n  The founder: ${a.note}`).join('\n');
     if (CHECK_STAGES.has(stage)) {
+      // the founder's own words only: the question is the builder's reasoning, which no judge is given
+      if (answered.length) inputs["The founder's decisions on this change"] = answered.map((a) => `- ${a.note}`).join('\n');
       inputs['verify.json'] = records.read('verify.json') ?? '';
       inputs['The diff against main'] = diffInput(await git.diff());
     }
@@ -111,14 +123,22 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       return { outcome: 'pass', harness: type, usage, toGrade: ['plan-quality', { 'The plan': text, 'The task': JSON.stringify(task, null, 2) }] };
     }
     if (stage === 'implement') {
+      const question = founderQuestion(text);
+      // what it committed before asking still counts when the run resumes
+      if (question) return { outcome: 'waiting', reason: `founder_answer: ${question}`, harness: type, usage, startSha: sha };
       const after = await git.head();
       const dirty = (await git.status()).trimEnd(); // trimEnd: porcelain's leading space is part of the status
       // a first attempt or a return that commits nothing changed nothing; running every check again is not progress
-      if (after === sha) return { outcome: 'fail', reason: ctx.history.some((h) => h.stage === 'implement') ? 'implement made no new commit on a return' : 'implement made no commit', harness: type, usage };
+      const settled = answers();
+      const ruled = settled.some((a) => !a.used) && (await git.changedFiles()).length > 0;
+      if (after === sha && !ruled) return { outcome: 'fail', reason: ctx.history.some((h) => h.stage === 'implement') ? 'implement made no new commit on a return' : 'implement made no commit', harness: type, usage };
       if (dirty) return { outcome: 'fail', reason: `uncommitted changes remain:\n${dirty}`, harness: type, usage };
-      return { outcome: 'pass', sha: after, harness: type, usage };
+      if (settled.length) records.save(ANSWERS, `${JSON.stringify(settled.map((a) => ({ ...a, used: true })), null, 2)}\n`);
+      return { outcome: 'pass', sha: after, ...(after === sha ? { reason: "nothing to change after the founder's answer" } : {}), harness: type, usage };
     }
     const v = readVerdict(text, sha, stage);
+    // an answer with no verdict for this commit judged nothing, so there is nothing for the implementer to fix
+    if (!v.verdict) return { outcome: 'waiting', reason: `machine problem: ${stage} gave no verdict: ${v.reason}`, harness: type, usage };
     const toGrade = stage === 'review' ? ['review-quality', { 'The review': text, 'The diff against main': diffInput(await git.diff()) }] : undefined;
     // a failed judgement's findings are what the implementer must fix
     return { ...v, ...(v.outcome === 'fail' ? { log: text.slice(-8000) } : {}), harness: type, usage, toGrade };
@@ -130,34 +150,35 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       records.save('e2e.md', `No runnable app exists under apps/ (no apps/<name>/package.json); the runtime recorded this without an agent.\n\nVERDICT: NO-APP ${sha}\n`);
       return { outcome: 'pass', verdict: 'NO-APP', reason: 'no app under apps/' };
     }
+    // an implement attempt that is interrupted at any point resumes measured from the head before it, keeping its commits
+    const since = stage === 'implement' ? (ctx.startSha ??= sha) : sha;
     let type = chooseHarness({ worker });
     const prompt = stagePrompt({ workerText: worker.text, stageText: stageText[stage], task, stageFile: `${stage}.md`, headSha: stage === 'plan' ? undefined : sha, inputs: await inputsFor(stage, ctx) });
     let out = await launch({ type, stage, ...(await modelFor(stage, worker, type)), prompt, withIdentity: !READ_ONLY.has(stage), name: stage });
-    records.save(`${stage}.log`, `exit ${out.code}\n${out.stderr ?? ''}`);
+    records.save(`${stage}.log`, logOf(out));
     // a provider that cannot serve the run is an outage, not a judgement: a review goes on in a fresh Claude Code
     // session, given the same prompt and never the other review; anything else pauses until the provider is back
     let fallback;
     const outage = providerOutage(type, out);
     if (outage) {
       // an implementer that committed before the outage keeps that commit: the resumed attempt is measured from here
-      if (!REVIEWS.has(stage) || type === FALLBACK_REVIEWER || !harnesses[FALLBACK_REVIEWER]) return { outcome: 'waiting', reason: `provider outage: ${type}: ${outage}`, harness: type, usage: out.usage, ...(stage === 'implement' ? { startSha: ctx.startSha ?? sha } : {}) };
+      if (!REVIEWS.has(stage) || type === FALLBACK_REVIEWER || !harnesses[FALLBACK_REVIEWER]) return { outcome: 'waiting', reason: `provider outage: ${type}: ${outage}`, harness: type, usage: out.usage, ...(stage === 'implement' ? { startSha: since } : {}) };
       // the stage's own tier, or the final model, so money code is not reviewed on a weaker default
       const tuned = await modelFor(stage, worker, FALLBACK_REVIEWER, 'final');
       fallback = { from: type, outage, effort: tuned.effort };
       type = FALLBACK_REVIEWER;
       out = await launch({ type, stage, ...tuned, prompt, withIdentity: false, name: `${stage}-fallback` });
-      records.save(`${stage}-fallback.log`, `exit ${out.code}\n${out.stderr ?? ''}`);
+      records.save(`${stage}-fallback.log`, logOf(out));
       const again = providerOutage(type, out);
       if (again) return { outcome: 'waiting', reason: `provider outage: ${fallback.from}: ${outage}; ${type}: ${again}`, harness: type, usage: out.usage, fallback };
     }
-    const failed = stage === 'plan' ? 'revise' : 'fail';
-    if (out.code !== 0) return { outcome: failed, reason: `${type} exited ${out.code}`, log: String(out.stderr ?? '').slice(-4000), harness: type, usage: out.usage, ...(fallback ? { fallback } : {}) };
-    if (out.error) return { outcome: failed, reason: out.error, harness: type, usage: out.usage, ...(fallback ? { fallback } : {}) };
+    // an agent that ended without an answer (it crashed, never started, or hit a cap) judged and built nothing: that
+    // is not the change's failure, and the implementer cannot fix it
+    const unanswered = out.code !== 0 ? `${type} exited ${out.code}${out.code === -1 && out.stderr ? `: ${out.stderr.trim().slice(-300)}` : ''}` : out.error;
+    if (unanswered) return { outcome: 'waiting', reason: `machine problem: ${stage} gave no answer: ${unanswered} (see ${stage}${fallback ? '-fallback' : ''}.log)`, harness: type, usage: out.usage, ...(stage === 'implement' ? { startSha: since } : {}), ...(fallback ? { fallback } : {}) };
     records.save(`${stage}.md`, out.text.endsWith('\n') ? out.text : `${out.text}\n`);
-    // a resumed implement is measured from the head before the attempt the outage interrupted
-    const since = stage === 'implement' ? (ctx.startSha ?? sha) : sha;
-    if (stage === 'implement') delete ctx.startSha;
     const result = await outcomeOf(stage, ctx, { type, text: out.text, sha: since, usage: out.usage });
+    if (stage === 'implement') delete ctx.startSha;
     return fallback ? { ...result, fallback } : result;
   };
 

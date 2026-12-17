@@ -2,10 +2,15 @@
 // every stage returns `pass`, `fail` or `revise`, and the edge with that `x-local.outcome` decides the next stage.
 // Every return to `implement` and every plan revision counts against `loopLimit`; one more stops the run. A
 // deterministic stage that fails the same way twice in a row also stops it: another attempt is not progress.
+// A stage that could not judge or build at all (`waiting`: a provider outage, a machine problem, a question for the
+// founder) pauses the run where it is; that is not a return. So does a stop that was asked for.
 // Agents, the deterministic stages, the founder's gates and the run record are passed in as ports, so the same
 // engine runs real harnesses and the stubs in tests/factory/.
 
+import { StopRequested } from './processes.mjs';
+
 export const OUTCOMES = ['pass', 'fail', 'revise'];
+export const STOPPED = 'stopped by request';
 
 /** The blueprint's stages as {name: {worker, deterministic, gates, edges}} with edges as [{to, outcome}]. */
 export function compileBlueprint(factory) {
@@ -25,7 +30,7 @@ export function compileBlueprint(factory) {
  * @param {object} input
  * @param {ReturnType<typeof compileBlueprint>} input.blueprint
  * @param {object} input.task the task row
- * @param {{agent: Function, deterministic: Record<string, Function>, gate: Function, record: Function}} input.ports
+ * @param {{agent: Function, deterministic: Record<string, Function>, gate: Function, record: Function, stopRequested?: () => boolean}} input.ports
  * @param {{stage: string, step: number, returns: number, pending?: object}} [input.resume] where a waiting run left off;
  *   `pending` is the result of a stage that finished before its gate opened, so the stage does not run again
  * @returns {Promise<{status: 'end'|'stopped'|'waiting', stage: string, reason?: string, returns: number}>}
@@ -39,28 +44,12 @@ export async function runTask({ blueprint, task, ports, resume }) {
   while (stage !== 'end') {
     const def = blueprint.stages[stage];
     if (!def) return stop(ports, ctx, stage, `the blueprint has no stage '${stage}'`);
+    if (ports.stopRequested?.()) return wait(ports, ctx, stage, STOPPED, step, pending, { startSha: ctx.startSha });
     step += 1;
-    let result;
-    // a gate on changed paths decides before the stage runs (the merge must not start without the founder);
-    // a gate on planned paths reads what the stage wrote, so it decides after
-    const before = def.gates.filter((g) => g.paths === 'changed');
-    const after = def.gates.filter((g) => g.paths !== 'changed');
-    const founder = await openGates(ports, before, stage, ctx);
-    if (founder.answer === 'waiting') return wait(ports, ctx, stage, founder.gate, step - 1);
-    if (founder.answer === 'revise') {
-      result = { outcome: 'revise', reason: `${founder.gate}: ${founder.note ?? 'the founder asked for changes'}` };
-    } else {
-      ctx.founderApproved = founder.answer === 'approved';
-      if (pending) result = pending;
-      else result = def.deterministic ? await runDeterministic(ports, stage, ctx) : await ports.agent(stage, def.worker, ctx);
-      pending = undefined;
-      if (result.outcome === 'waiting') return wait(ports, ctx, stage, result.reason, step - 1, undefined, { startSha: result.startSha, usage: result.usage });
-      if (result.outcome === 'pass' && after.length) {
-        const gate = await openGates(ports, after, stage, ctx);
-        if (gate.answer === 'waiting') return wait(ports, ctx, stage, gate.gate, step - 1, result);
-        if (gate.answer === 'revise') result = { ...result, outcome: 'revise', reason: `${gate.gate}: ${gate.note ?? 'the founder asked for changes'}` };
-      }
-    }
+    const done = await runStage(ports, def, ctx, pending);
+    pending = undefined;
+    if (done.waiting) return wait(ports, ctx, stage, done.waiting, step - 1, done.pending, done);
+    const { result } = done;
     if (!OUTCOMES.includes(result.outcome)) return stop(ports, ctx, stage, `stage '${stage}' returned '${result.outcome}', not one of ${OUTCOMES.join(', ')}${because(result)}`);
     await ports.record({ step, stage, ...result });
     ctx.history.push({ stage, ...result });
@@ -79,6 +68,36 @@ export async function runTask({ blueprint, task, ports, resume }) {
   }
   await ports.record({ step: step + 1, stage: 'end', outcome: 'pass', returns: ctx.returns });
   return { status: 'end', stage: 'end', returns: ctx.returns };
+}
+
+/**
+ * One stage with its founder gates: { result }, or { waiting: <what for> } with what the resume needs. `pending` is the
+ * result of a stage that finished before its gate opened. A stop asked for while it ran pauses the run here.
+ */
+async function runStage(ports, def, ctx, pending) {
+  const { name: stage } = def;
+  // a gate on changed paths decides before the stage runs (the merge must not start without the founder);
+  // a gate on planned paths reads what the stage wrote, so it decides after
+  const before = def.gates.filter((g) => g.paths === 'changed');
+  const after = def.gates.filter((g) => g.paths !== 'changed');
+  let result = pending;
+  try {
+    const founder = await openGates(ports, before, stage, ctx);
+    if (founder.answer === 'waiting') return { waiting: founder.gate };
+    if (founder.answer === 'revise') return { result: { outcome: 'revise', reason: `${founder.gate}: ${founder.note ?? 'the founder asked for changes'}` } };
+    ctx.founderApproved = founder.answer === 'approved';
+    result ??= def.deterministic ? await runDeterministic(ports, stage, ctx) : await ports.agent(stage, def.worker, ctx);
+    if (result.outcome === 'waiting') return { waiting: ports.stopRequested?.() ? STOPPED : result.reason, startSha: result.startSha, usage: result.usage };
+    if (result.outcome === 'pass' && after.length) {
+      const gate = await openGates(ports, after, stage, ctx);
+      if (gate.answer === 'waiting') return { waiting: gate.gate, pending: result };
+      if (gate.answer === 'revise') return { result: { ...result, outcome: 'revise', reason: `${gate.gate}: ${gate.note ?? 'the founder asked for changes'}` } };
+    }
+    return { result };
+  } catch (e) {
+    if (!(e instanceof StopRequested)) throw e;
+    return { waiting: STOPPED, pending: result, startSha: ctx.startSha };
+  }
 }
 
 const because = (result) => (result.reason ? `: ${result.reason}` : '');
@@ -123,12 +142,19 @@ async function stop(ports, ctx, stage, reason) {
   return { status: 'stopped', stage, reason, returns: ctx.returns };
 }
 
+/** What a paused run says it waits for. */
+function waitReason(gate) {
+  if (gate.startsWith('provider outage')) return `waiting for the provider: ${gate}`;
+  if (gate.startsWith('machine problem') || gate === STOPPED) return `paused: ${gate}`;
+  return `waiting for the founder at ${gate}`;
+}
+
 // a waiting run records where to resume: the stage, the step before it and, after a gate, the stage's own result.
 // `extra`: the head before an implement attempt an outage interrupted (`startSha`), and
 // what the interrupted launch cost (`usage`)
 async function wait(ports, ctx, stage, gate, step, pending, extra = {}) {
   const resume = { stage, gate, step, returns: ctx.returns, ...(pending ? { pending } : {}), ...(ctx.lastFailure ? { lastFailure: ctx.lastFailure } : {}), ...(extra.startSha ? { startSha: extra.startSha } : {}) };
-  const reason = String(gate).startsWith('provider outage') ? `waiting for the provider: ${gate}` : `waiting for the founder at ${gate}`;
+  const reason = waitReason(String(gate));
   await ports.record({ step: 'final', stage, outcome: 'waiting', reason, resume, ...(extra.usage ? { usage: extra.usage } : {}) });
   return { status: 'waiting', stage, reason: gate, returns: ctx.returns, resume };
 }

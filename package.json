@@ -22,6 +22,7 @@
     "format": "biome format --write",
     "knip": "knip",
     "jscpd": "jscpd && jscpd --config .jscpd.strict.json",
+    "gate": "node tools/factory/gate.mjs",
     "factory": "node tools/factory/run.mjs",
     "factory:validate": "node tools/factory/validate.mjs",
     "factory:mutate": "node tools/factory/mutate.mjs"

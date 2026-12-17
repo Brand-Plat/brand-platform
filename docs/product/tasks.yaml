@@ -1154,6 +1154,7 @@ tasks:
   - T0-131
   - T0-132
   - T0-133
+  - T0-134
   - T0-080
   - T0-041
   - T0-042
@@ -3181,6 +3182,19 @@ tasks:
   - docs/product/CONFIG_CATALOGUE.md
   - docs/product/BUSINESS_RULES.md
   - docs/adr/0048-payment-confirmation-and-reservation-sweeper-as-transaction-coordinators.md
+- id: T0-134
+  kind: task
+  stage: '0'
+  title: Pause a factory run when the machine, not the change, is at fault
+  status: done
+  depends:
+  - T0-095
+  - T0-132
+  description: 'From the factory audit of 2026-12-17. None of the first four real runs reached merge, and three stopped for reasons the change did not cause: gates that could not start, a reviewer process that crashed, and a worktree deleted under a live run all went back to the implementer, which had nothing to fix. The implementer had no way to say that a finding was wrong or that an action was refused, and reviewers could not run the Python checks. Change the runtime so that a machine problem pauses the run, one process at a time holds a task and `pnpm factory stop` ends it cleanly, the implementer can ask the founder, and a reviewer can run any check by its gate id.'
+  acceptance: 'A gate that cannot start, a missing or changed worktree, an unreachable GitHub, and an agent that crashes or gives no verdict pause the run at that stage without counting a return, and a gate that ran and failed still returns to implement; a second run of a task is refused while the first is alive, and a lock whose process is gone is replaced; `pnpm factory stop` ends the processes the run started, children included, and the run resumes at the same stage; an implementer ending with `NEEDS FOUNDER:` pauses the run, the answer reaches the implementer, and the judges get the answer without the question; `pnpm run gate <id>` runs a Python gate; each case has a test'
+  verification: '`node --test tests/factory/runtime.test.mjs tests/agent-guard/guard.test.mjs`, `pnpm factory:validate` and `python3 -I tools/check_docs.py` exit 0. Human: the founder approves the FD-001 change by merging the pull request'
+  requirements:
+  - factory/DECISIONS.md
 - id: TA-034
   kind: task
   stage: 'A'
