@@ -129,8 +129,26 @@ export function providerOutage(type, { code, stderr = '', stdout = '' }) {
 /** The reviewer a review falls back to when its provider is out: a fresh Claude Code session, never handed the other review. */
 export const FALLBACK_REVIEWER = 'claude-code';
 
-/** The fallback reviewer's effort: extra high for money, sign-in and security modules, high otherwise (founder decision, 2026-12-17). */
-export const fallbackEffort = (sensitive) => (sensitive.length ? 'xhigh' : 'high');
+// a change is deep when a weak review costs most: money, sign-in, privacy or a migration (the areas of
+// tools/check_pr_scope.py), or this many changed files outside docs/, such as a multi-file refactor
+export const DEEP_FILES = 5;
+
+/** Whether a change gets the final model and extra-high effort on both reviews (founder decision, 2026-12-17). */
+export function isDeep({ sensitive = [], files = [] }) {
+  return sensitive.length > 0 || files.filter((f) => !f.startsWith('docs/')).length >= DEEP_FILES;
+}
+
+/**
+ * The model and effort a Claude Code stage runs on, from its tier (factory.yaml x-local.models and the stage's
+ * x-local.model): `quick` (Sonnet) for the test audit and the graders, `final` (Opus) for the review every pull
+ * request gets, `by-depth` for the cross-review (final on a deep change, quick otherwise). Reviews run at
+ * extra-high effort on a deep change and high otherwise. A stage without a tier runs on its worker's model.
+ */
+export function stageModel({ tier, tiers, deep, workerModel }) {
+  if (!tier) return { model: workerModel };
+  const name = tier === 'by-depth' ? (deep ? 'final' : 'quick') : tier;
+  return { model: tiers?.[name] ?? workerModel, effort: deep ? 'xhigh' : 'high' };
+}
 
 /** A stage's limits: the factory's defaults with the stage's own overrides. */
 export function stageLimits(xLocal, stage) {
@@ -280,45 +298,12 @@ export function readPlan(text, taskId) {
 }
 
 /**
- * The harness for a stage. A review of a sensitive module runs on a provider other than the builder's
- * (docs/process/AGENT_OPERATING_MANUAL.md). The cross-review always runs on a provider other than the one that
- * ran the review (factory/DECISIONS.md item 8). With no such provider available the stage cannot run.
+ * The harness for a stage: its worker's own. Both reviews are fresh sessions given nothing from the build and, for
+ * the cross-review, not the first review; they may run on the builder's provider (founder decision, 2026-12-17,
+ * factory/DECISIONS.md item 5), so the merge does not wait for a second provider.
  */
-export function chooseHarness({ stage, worker, builderProvider, sensitive, harnesses, reviewProvider }) {
-  const own = worker.harness?.type ?? 'claude-code';
-  if (stage === 'cross-review') {
-    if (!reviewProvider) throw new Error('the cross-review needs the provider that ran the review, and the review has not run');
-    const second = Object.entries(harnesses).find(([type, h]) => h.provider !== reviewProvider && type !== 'antigravity');
-    if (!second) throw new Error(`the cross-review needs a provider other than ${reviewProvider}, and none is configured`);
-    return second[0];
-  }
-  if (stage !== 'review' || !sensitive.length || harnesses[own]?.provider !== builderProvider) return own;
-  const other = Object.entries(harnesses).find(([type, h]) => h.provider !== builderProvider && type !== 'antigravity');
-  if (!other) throw new Error(`a sensitive change (${sensitive.join(', ')}) needs a reviewer from a provider other than ${builderProvider}, and none is configured`);
-  return other[0];
-}
-
-/**
- * The harnesses that would run the review and the cross-review of a change, sensitive or not. Throws, naming
- * what is missing, when either cannot run, so a run can refuse to start rather than stop at the second review.
- */
-export function reviewHarnesses({ worker, builderProvider, harnesses, sensitive = [] }) {
-  const review = chooseHarness({ stage: 'review', worker, builderProvider, sensitive, harnesses });
-  const crossReview = chooseHarness({ stage: 'cross-review', worker, builderProvider, sensitive, harnesses, reviewProvider: harnesses[review].provider });
-  return { review, crossReview };
-}
-
-/** What stops the reviews from running on these harnesses, for a plain change and for a sensitive one. */
-export function reviewProblems({ worker, builderProvider, harnesses }) {
-  const problems = [];
-  for (const sensitive of [[], ['a sensitive module']]) {
-    try {
-      reviewHarnesses({ worker, builderProvider, harnesses, sensitive });
-    } catch (e) {
-      problems.push(e.message);
-    }
-  }
-  return [...new Set(problems)];
+export function chooseHarness({ worker }) {
+  return worker.harness?.type ?? 'claude-code';
 }
 
 /** The prompt for one stage: the worker's instructions, the stage's, the task row and what earlier stages left. */

@@ -202,13 +202,12 @@ export async function founderMergeGate(sys, { cwd, repo, ghEnv, taskId, pr, foun
 /**
  * The providers that really reviewed a change, from the review and cross-review steps: a review that fell back to
  * another harness during an outage ran on that harness's provider, not the one the pull request body named.
- * `sameProvider` is true when both ran on one provider, which the merge rule does not accept without the founder.
  */
 export function reviewProviders(steps, harnesses) {
   const of = (stage) => harnesses[steps.findLast((s) => s.stage === stage && s.outcome === 'pass')?.harness]?.provider;
   const reviewer = of('review');
   const crossReviewer = of('cross-review');
-  return { reviewer, crossReviewer, sameProvider: Boolean(reviewer && reviewer === crossReviewer), fallback: steps.some((s) => s.fallback) };
+  return { reviewer, crossReviewer, fallback: steps.some((s) => s.fallback) };
 }
 
 /**

@@ -302,8 +302,10 @@ function checkPipeline(ctx, stages) {
     }
   }
   if (!local('verify').gates) problems.push(`${file}: /blueprint/stages/verify: x-local.gates must select the gates it runs`);
-  if (local('review').provider !== 'differs-from-builder-when-sensitive') problems.push(`${file}: /blueprint/stages/review: x-local.provider must be differs-from-builder-when-sensitive`);
-  if (local('cross-review').provider !== 'differs-from-review') problems.push(`${file}: /blueprint/stages/cross-review: x-local.provider must be differs-from-review`);
+  // the review tiers (founder decision, 2026-12-17): a quick test audit, the final model on every pull request's review
+  for (const [stage, tier] of [['audit-tests', 'quick'], ['review', 'final'], ['cross-review', 'by-depth']]) {
+    if (local(stage).model !== tier) problems.push(`${file}: /blueprint/stages/${stage}: x-local.model must be ${tier}`);
+  }
   if (local('e2e').requiresApp !== true) problems.push(`${file}: /blueprint/stages/e2e: x-local.requiresApp must be true`);
   const gate = (stage, name, opens, paths) => {
     const value = top[stage]?.gates?.[name]?.['x-local'];
