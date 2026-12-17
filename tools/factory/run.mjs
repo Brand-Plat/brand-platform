@@ -243,17 +243,31 @@ const worktreeFor = (root, runner, task) => path.resolve(root, runner['x-local']
 /** The branch a task's run works on. */
 const branchFor = (task) => `feat/${task.id.toLowerCase()}-${slug(task.title)}`;
 
+/**
+ * The branch an existing worktree is on, from `git rev-parse --abbrev-ref HEAD`. A task's title can change after its
+ * worktree was made, so the name is read from the worktree, never rebuilt from the title. A worktree that is not on a
+ * branch (detached, or unreadable), or on a branch that is not this task's (feat/<task id>-...), cannot be published or
+ * merged: a worktree switched to main would otherwise push to main.
+ */
+export function worktreeBranch(revParse, dir, taskId) {
+  const name = revParse.code === 0 ? revParse.stdout.trim() : '';
+  if (!name || name === 'HEAD') throw new Error(`the worktree at ${dir} is not on a branch; remove it (git worktree remove ${dir}) and start the run again`);
+  if (!name.startsWith(`feat/${taskId.toLowerCase()}-`)) throw new Error(`the worktree at ${dir} is on ${name}, not a branch of ${taskId} (feat/${taskId.toLowerCase()}-...); switch it back or remove it (git worktree remove ${dir})`);
+  return name;
+}
+
+const branchOf = async (dir, taskId) => worktreeBranch(await run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: dir }), dir, taskId);
+
 async function prepareWorktree(root, runner, task) {
   const dir = worktreeFor(root, runner, task);
+  if (existsSync(dir)) return { dir, branch: await branchOf(dir, task.id) };
   const branch = branchFor(task);
-  if (!existsSync(dir)) {
-    await run('git', ['fetch', 'origin', 'main'], { cwd: root });
-    const add = await run('git', ['worktree', 'add', '-b', branch, dir, 'origin/main'], { cwd: root });
-    if (add.code !== 0) throw new Error(`git worktree add failed: ${add.stderr}`);
-    for (const line of runner.setupCommands ?? []) {
-      const out = await sys.shell(line, { cwd: dir });
-      if (out.code !== 0) throw new Error(`setup '${line}' failed: ${out.stderr.slice(-500)}`);
-    }
+  await run('git', ['fetch', 'origin', 'main'], { cwd: root });
+  const add = await run('git', ['worktree', 'add', '-b', branch, dir, 'origin/main'], { cwd: root });
+  if (add.code !== 0) throw new Error(`git worktree add failed: ${add.stderr}`);
+  for (const line of runner.setupCommands ?? []) {
+    const out = await sys.shell(line, { cwd: dir });
+    if (out.code !== 0) throw new Error(`setup '${line}' failed: ${out.stderr.slice(-500)}`);
   }
   return { dir, branch };
 }
@@ -296,7 +310,10 @@ async function commandRun(taskId) {
   const recordDir = recordsFor(factory, task.id);
   const priorRecord = readIf(path.join(recordDir, 'run.json'));
   const worktreeDir = worktreeFor(ROOT, runner, task);
-  const start = runStart({ task, checkoutCurrent, priorRecord, worktreeExists: existsSync(worktreeDir), worktreeDir, branch: branchFor(task) });
+  const worktreeExists = existsSync(worktreeDir);
+  // the branch the leftover worktree is really on, which differs from branchFor() if the task was renamed since
+  const leftoverBranch = worktreeExists ? await branchOf(worktreeDir, task.id).catch(() => branchFor(task)) : branchFor(task);
+  const start = runStart({ task, checkoutCurrent, priorRecord, worktreeExists, worktreeDir, branch: leftoverBranch });
   if (start.problems.length) throw new Error(start.problems.join('\n'));
   // a finished earlier run keeps its record under .archive/<task>-<run id>, where pending does not list it; the new run
   // starts with an empty record

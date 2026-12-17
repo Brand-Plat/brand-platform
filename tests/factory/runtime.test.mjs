@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { branchPolicyOk, landProblem } from '../../tools/factory/land.mjs';
 import { decide, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
-import { claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, prBody, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shimTarget, taskFromBacklog } from '../../tools/factory/run.mjs';
+import { claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, prBody, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shimTarget, taskFromBacklog, worktreeBranch } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { makeAgentStage } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, runTask } from '../../tools/factory/runtime/engine.mjs';
@@ -878,6 +878,13 @@ describe('stage results', () => {
     assert.equal(resumesAfterDone(record()), false, 'a finished record');
     assert.equal(resumesAfterDone(undefined), false, 'no record');
     assert.equal(resumesAfterDone('{not json'), false, 'an unreadable record');
+  });
+
+  it("uses the branch a worktree is really on, not one rebuilt from a renamed task's title", () => {
+    assert.equal(worktreeBranch({ code: 0, stdout: 'feat/t0-001-old-title\n' }, 'wt', 'T0-001'), 'feat/t0-001-old-title');
+    assert.throws(() => worktreeBranch({ code: 0, stdout: 'HEAD\n' }, 'wt', 'T0-001'), /not on a branch/, 'detached');
+    assert.throws(() => worktreeBranch({ code: 128, stdout: '', stderr: 'fatal' }, 'wt', 'T0-001'), /not on a branch/, 'unreadable');
+    for (const other of ['main', 'feat/t0-0010-x', 'feat/t0-002-x', 'fix/t0-001-x']) assert.throws(() => worktreeBranch({ code: 0, stdout: `${other}\n` }, 'wt', 'T0-001'), /not a branch of T0-001/, other);
   });
 
   it("finds the real executable behind npm's Windows shims", () => {
