@@ -232,7 +232,7 @@ test('every failure returns to the coding agent, and the founder gates stay', ()
   expect(withFactory((d) => edit(d, FACTORY, '        model: final\n', '        model: quick\n')), /\/stages\/review: x-local\.model must be final/);
   expect(withFactory((d) => edit(d, FACTORY, '        model: by-depth\n', '        model: final\n')), /\/stages\/cross-review: x-local\.model must be by-depth/);
   expect(withFactory((d) => edit(d, FACTORY, '      x-local:\n        model: quick\n', '')), /\/stages\/audit-tests: x-local\.model must be quick/);
-  expect(withFactory((d) => edit(d, FACTORY, '    quick: claude-sonnet-5-5\n', '')), /quick/);
+  expect(withFactory((d) => edit(d, FACTORY, '    quick: claude-sonnet-5-5\n', '')), /x-local.*must have required property 'quick'/);
   expect(withFactory((d) => edit(d, 'factory/workers/reviewer/worker.md', 'workerRole: review\n', 'workerRole: review\nharness:\n  type: codex\n')), /\/stages\/review: its worker reviewer runs on codex, but a tiered stage runs on Claude Code/);
   expect(withFactory((d) => edit(d, FACTORY, '        - stage: cross-review\n', '        - stage: e2e\n')), /a passing task must go .* > review > cross-review > e2e > merge > handoff > end, but goes .* > review > e2e/);
   expect(withFactory((d) => edit(d, FACTORY, '        requiresApp: true', '        requiresApp: false')), /\/stages\/e2e: x-local\.requiresApp must be true/);
