@@ -1062,7 +1062,7 @@ tasks:
   kind: task
   stage: '0'
   title: 'Software factory: local runtime'
-  status: in_review
+  status: done
   depends:
   - T0-094
   description: '`pnpm factory run <task-id>` walks the blueprint for one task (factory/DECISIONS.md): it creates the task''s worktree and branch, launches each agent stage headless in its harness (Claude Code `-p` or Codex `exec`; Antigravity only where it has a command-line mode) with the worker prompt, the stage prompt and the task row, runs the deterministic `verify`, `publish`, `merge` and `handoff` stages in its own code, follows each edge by its recorded `x-local.outcome`, opens the founder gates on CODEOWNERS paths, stops after `loopLimit` returns, and writes a run record per stage. Agents get no GitHub credential, and the runtime refuses to start while a code owner is logged in to `gh` on the machine. `publish` pushes from the agent account and waits for CI. The merge stage dispatches `.github/workflows/factory-merge.yml`, which re-checks GitHub''s records and lands only the reviewed SHA with every check green; the founder''s token is held only in the `factory-merge` environment.'
@@ -2726,7 +2726,7 @@ tasks:
   kind: task
   stage: '0'
   title: Software design skills (Ousterhout)
-  status: in_review
+  status: done
   depends: []
   description: 'Documentation only. Add the R-DESIGN rules from Ousterhout, A Philosophy of Software Design, to docs/process/rule-register.yaml, and six agent skills in `.claude/skills` that teach them: `module-design` (ch. 4 to 9), `design-it-twice` (ch. 11), `error-design` (ch. 10), `interface-comments` (ch. 12, 13 and 15), `naming-and-obviousness` (ch. 14, 17 and 18) and `design-review` (ch. 2, 3, 16 and the red flags). The planner, implementer and reviewer workers name the skills they load. The book''s case for long-term design investment is read as investment in interface quality inside the task''s scope, never as abstraction for a later stage (AGENTS.md); its case against test-first development (ch. 19) is not adopted.'
   acceptance: 'Every R-DESIGN rule names its source chapter, a review checklist question and a skill; each skill names each of its rules and has a project binding; the mirror in `.agents/skills` matches; tests/skill-triggers/cases.json has a positive case for each new skill'
@@ -2737,7 +2737,7 @@ tasks:
   kind: task
   stage: '0'
   title: Stage-aware agent skills
-  status: in_review
+  status: done
   depends:
   - T0-099
   description: 'Documentation and tooling. Every skill in `.claude/skills` carries a `## By stage` table with one row per stage tag, saying what applies at that stage; agents apply the rows up to the task''s stage (never later than `CURRENT_STAGE` in docs/STAGES.md) and read later rows only to keep interfaces compatible. A rule''s `stage` in docs/process/rule-register.yaml is the stage it applies from, and the reviewer answers its checklist only from then. `tools/check_rules.py` fails a skill with no `By stage` table, or with no row for the stage of a rule it teaches. The planner, implementer and reviewer workers apply the rows by stage.'
@@ -2750,7 +2750,7 @@ tasks:
   kind: task
   stage: '0'
   title: Data-system skills (Kleppmann)
-  status: in_review
+  status: done
   depends:
   - T0-100
   description: 'Documentation only. Add the R-DATA rules from Kleppmann, Designing Data-Intensive Applications (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and five skills that teach them across every stage: `transactions-and-concurrency` (ch. 7 to 9), `idempotent-effects` (ch. 8, 11 and 12), `schema-evolution` (ch. 4), `replication-and-failover` (ch. 5 and 9) and `derived-data` (ch. 3, 10 to 12). The skills apply the decisions already made in CONSISTENCY_AND_SAGAS.md, EVENTS.md, DATA_CONVENTIONS.md, MIGRATIONS.md, SEARCH.md, SCALING.md and RELIABILITY_AND_DR.md and add no new product rule.'
@@ -2763,7 +2763,7 @@ tasks:
   kind: task
   stage: '0'
   title: SQL skills (Karwin)
-  status: in_review
+  status: done
   depends:
   - T0-100
   description: 'Documentation only. Add the R-SQL rules from Karwin, SQL Antipatterns (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `schema-design` (ch. 2 to 12, 20 and 22) and `query-design` (ch. 13 to 19, 21, 23 to 25). Where the book differs from DATA_CONVENTIONS.md (NUMERIC money, lookup tables for statuses, files in BLOBs, foreign keys everywhere), the project''s decision stands and the skills say so.'
@@ -2776,7 +2776,7 @@ tasks:
   kind: task
   stage: '0'
   title: Security-by-design skills (Deogun, Johnsson, Sawano)
-  status: in_review
+  status: done
   depends:
   - T0-100
   description: 'Documentation only. Add the R-SEC rules from Deogun, Johnsson and Sawano, Secure by Design (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and four skills that teach them across every stage: `domain-primitives` (ch. 4, 5 and 12), `entity-integrity` (ch. 2, 6 and 7), `sensitive-data` (ch. 5, 9, 10, 12 and 13) and `security-tests` (ch. 8). The controls stay owned by docs/security; the skills are the code design that makes them hold, and add no new control.'
@@ -2789,7 +2789,7 @@ tasks:
   kind: task
   stage: '0'
   title: Domain-driven design skills (Khononov)
-  status: in_review
+  status: done
   depends:
   - T0-100
   description: 'Documentation only. Add the R-DDD rules from Khononov, Learning Domain-Driven Design (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and three skills that teach them across every stage: `business-logic-patterns` (ch. 1, 5, 6, 7, 10 and 11), `aggregate-design` (ch. 6, 7 and 9) and `context-integration` (ch. 3, 4, 9, 11, 14 and 16). Module boundaries stay owned by docs/architecture and the ADRs; the skills change no boundary.'
@@ -2802,7 +2802,7 @@ tasks:
   kind: task
   stage: '0'
   title: Stability and production-readiness skills (Nygard)
-  status: in_review
+  status: done
   depends:
   - T0-100
   description: 'Documentation only. Add the R-OPS rules from Nygard, Release It! (2nd edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `stability-patterns` (ch. 4 and 5) and `production-readiness` (ch. 7 to 10, 13 to 15 and 17). Service levels, degradation modes, drills and the delivery pipeline stay owned by docs/architecture; the skills add no new target.'
@@ -2815,7 +2815,7 @@ tasks:
   kind: task
   stage: '0'
   title: API design skills (Geewax)
-  status: in_review
+  status: done
   depends:
   - T0-100
   description: 'Documentation only. Add the R-API rules from Geewax, API Design Patterns (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `api-resource-design` (ch. 3 to 9 and 12 to 16) and `api-operations` (ch. 10, 11, 18 to 23 and 25 to 29). docs/api/API_GUIDELINES.md and the contract files win every conflict with the book. Also corrects `schema-evolution`, which said the docs leave strict request parsing open; contracts/README.md decides it. Adds shared rule 7 (partial updates) to docs/api/contracts/README.md, matching every existing PATCH contract.'
@@ -2829,7 +2829,7 @@ tasks:
   kind: task
   stage: '0'
   title: Threat-modeling skills (Shostack)
-  status: in_review
+  status: done
   depends:
   - T0-100
   description: 'Documentation only. Add the R-THREAT rules from Shostack, Threat Modeling: Designing for Security (2014), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `threat-modeling` (ch. 1 to 10 and 17) and `account-security` (ch. 13 to 16). docs/security/THREAT_MODEL.md stays the model and founder-owned; the skills say when and how a change adds to it, and accept no risk.'
@@ -2842,7 +2842,7 @@ tasks:
   kind: task
   stage: '0'
   title: Observability skills (Majors, Fong-Jones, Miranda)
-  status: in_review
+  status: done
   depends:
   - T0-100
   description: 'Documentation only. Add the R-OBS rules from Majors, Fong-Jones and Miranda, Observability Engineering (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `instrumentation` (ch. 5 to 8, 11, 14 and 18) and `slo-alerting` (ch. 8 to 10, 12, 13 and 17). The stack, metric names, log fields, alerts and service levels stay owned by docs/architecture; the book''s wide events map to log fields and span attributes because our metric and Loki labels stay low-cardinality.'
@@ -2855,7 +2855,7 @@ tasks:
   kind: task
   stage: '0'
   title: Tidying and refactoring skills (Beck, Fowler), and trace context through the outbox
-  status: in_review
+  status: done
   depends:
   - T0-100
   description: 'Documentation only. Add the R-REF rules from Beck, Tidy First? (1st edition), and Fowler, Refactoring (2nd edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `tidying` (Beck ch. 1 to 32) and `refactoring` (Fowler ch. 1 to 11). Ousterhout wins clashes on function size. Also adds `core.outbox.trace_parent` (W3C traceparent) to DATA_SCHEMA.md and the trace-context rules to EVENTS.md and OBSERVABILITY.md, so a trace runs from the request through the outbox into the job; T0-033 tests it.'
@@ -2869,7 +2869,7 @@ tasks:
   kind: task
   stage: '0'
   title: Evolutionary architecture skills (Ford, Parsons, Kua, Sadalage)
-  status: in_review
+  status: done
   depends:
   - T0-100
   description: 'Documentation only. Add the R-EVO rules from Ford, Parsons, Kua and Sadalage, Building Evolutionary Architectures (2nd edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `fitness-functions` (ch. 2 and 4) and `evolutionary-change` (ch. 3 and 5 to 8). docs/testing/quality-gates.yaml stays the catalogue of fitness functions; the skills add no gate.'
@@ -2882,7 +2882,7 @@ tasks:
   kind: task
   stage: '0'
   title: Legacy code skills (Feathers), and release-flag removal in the config spec
-  status: in_review
+  status: done
   depends:
   - T0-100
   description: 'Documentation only. Add the R-LEG rules from Feathers, Working Effectively with Legacy Code (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `legacy-code` (ch. 2, 4, 6, 14 to 16, 22, 23 and 25) and `characterization-tests` (ch. 11 to 13). Dependency-breaking techniques are limited to those that respect R-TEST-009 and R-TEST-016. Also adds CFG-010 (every flag has a kind; a release flag names its owner and removal task) and CFG-011 (stale release flags are reported) to the config spec, with the catalogue, schema, contract and test titles.'
@@ -2958,7 +2958,7 @@ tasks:
   kind: task
   stage: '0'
   title: 'Founder review for the documents and skills that steer money, stock and identity code'
-  status: in_review
+  status: done
   depends:
   - T0-095
   description: 'Audit D11; founder decision, reopening factory/DECISIONS.md on skills merging after two reviews. Decide whether .github/CODEOWNERS covers CONSISTENCY_AND_SAGAS.md, PAYMENTS_AND_LEDGER.md, DATA_SCHEMA*.md, STATE_MACHINES.md and IDENTITY_AND_SESSIONS.md, and the skills transactions-and-concurrency, idempotent-effects, account-security, sensitive-data, schema-design and domain-primitives, or whether check_pr_scope treats them as sensitive. The reservation statement error found by the audit lived in one of these documents.'
@@ -3073,7 +3073,7 @@ tasks:
   kind: task
   stage: '0'
   title: Skills adapted from three agent-skill repositories
-  status: in_review
+  status: done
   depends:
   - T0-100
   description: 'Documentation only. Adapt seven skills, in our own words and in the stage-aware format, from three MIT-licensed agent-skill repositories read on 2026-12-16 (Lauren Tan''s pstack in cursor/plugins at ddb8f8d, Matt Pocock''s skills at 0cf239c, Addy Osmani''s agent-skills at 57d90c8): `formal-models`, `mistake-proofing`, `blast-radius`, `app-verification`, `storefront-ui`, `web-performance` and `diagnosing-bugs`, with the R-MODEL, R-PROOF, R-BLAST, R-VERIFY, R-UI, R-PERF and R-DEBUG rules in docs/process/rule-register.yaml. Where a source disagrees with our docs (tests first, expand and contract, founder gates), our docs win.'
@@ -3100,7 +3100,7 @@ tasks:
   kind: task
   stage: '0'
   title: Skills adapted from a second set of agent-skill repositories
-  status: in_review
+  status: done
   depends:
   - T0-126
   description: 'Documentation only. Adapt six skills, in our own words and in the stage-aware format, from agent-skill repositories read on 2026-12-16: `vulnerability-review` (Cloudflare security-audit-skill, MIT; attack classes from SnailSploit claude-red, MIT), `factory-loops` (Affaan Mustafa''s ECC, MIT), `completion-evidence` (Jesse Vincent''s superpowers and Julius Brussee''s caveman, MIT), `skill-authoring` (superpowers; Anthropic skill-creator, Apache-2.0), `writing-migrations` (ECC and caveman) and `plan-review` (Google elephant-goldfish-model, Apache-2.0), with the R-VULN, R-LOOP, R-DONE, R-SKILL, R-MIG and R-PLAN rules and R-BLAST-004 in docs/process/rule-register.yaml. Repositories reviewed and not adopted: graphify, ponytail, headroom, the rest of caveman, ECC and claude-red. Our docs win where a source disagrees.'
@@ -3150,7 +3150,7 @@ tasks:
   kind: task
   stage: '0'
   title: Let factory agents prove their work and keep the run measured
-  status: in_review
+  status: done
   depends:
   - T0-095
   description: 'From the factory audit of 2026-12-16 (comparison with published practice from Anthropic, Lauren Tan, Addy Osmani and others). The runtime launched the e2e explorer and the reviewers with no command they could run, cut the diff at 80,000 characters without saying so, set no turn or cost cap and recorded no cost, never ran its scorers, kept going after the same failure, never gave the implementer the review findings, and gave headless agents no Skill tool. Fix those, record NO-APP in the runtime, keep a progress log, add pnpm factory pending, make CLAUDE.md import AGENTS.md so Claude Code loads it, and give interactive sessions a session-start status, a lint-on-edit hook that reports without rewriting, read-only subagents, a wider secrets read deny and the pinned Python in commit-msg. The project settings grant no command: Claude Code adds them to every headless agent, so an interactive allow list belongs in the untracked .claude/settings.local.json.'

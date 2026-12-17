@@ -3,8 +3,8 @@
 # Current status
 
 - **Stage:** 0 (see [STAGES.md](../STAGES.md)).
-- **Stage tasks by status:** planned 107, in_review 18, done 3, retired 12.
-- **In progress:** in review T0-095, T0-099, T0-100, T0-101, T0-102, T0-103, T0-104, T0-105, T0-106, T0-107, T0-108, T0-109, T0-110, T0-111, T0-117, T0-126, T0-128, T0-132. Titles are in [TASKS.md](../product/TASKS.md).
+- **Stage tasks by status:** planned 107, done 21, retired 12.
+- **In progress:** none.
 - **Next ready task:** T0-070 Make the server-stack spike decide, and fix the storefront and runtime rules.
 
 Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md). Compliance gates: [COMPLIANCE_REGISTER.md](../ethiopia/COMPLIANCE_REGISTER.md).
