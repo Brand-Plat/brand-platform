@@ -5,7 +5,7 @@
 // and the exit code is 1. The only mutation is deleting a rule's report; a weakened condition is not tried.
 //   node tools/factory/mutate.mjs [--jobs N] [--since REF]
 // With --since, it runs only if a file it reads changed between REF and HEAD (tools/factory/mutate-inputs.mjs). If git
-// cannot answer, it runs. CI passes a pull request's base; a push to main runs it all.
+// cannot answer, it runs. CI passes the base of a pull request into main; anything else runs it all.
 // Each mutant runs in its own copy of the files the tests read, so the working tree is never changed.
 import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';

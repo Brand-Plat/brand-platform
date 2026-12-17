@@ -18,7 +18,7 @@ describe('the factory mutation check skips only a change it cannot be affected b
   });
 
   it('reads everything that decides the result: what the tests mirror, the checkout, the packages and the check', () => {
-    const decides = ['tools/factory/mutate.mjs', 'tools/factory/mutate-inputs.mjs', '.gitattributes', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.pnpmfile.cjs'];
+    const decides = ['.github/workflows/ci.yml', 'tools/factory/mutate.mjs', 'tools/factory/mutate-inputs.mjs', '.gitattributes', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.pnpmfile.cjs'];
     for (const file of [...MIRRORED, ...decides]) assert.ok(INPUTS.includes(file), file);
     // the mutants read only what is mirrored, so the mirror is what the tests open; mutate.mjs copies exactly MIRRORED
     assert.match(readFileSync(path.join(ROOT, 'tools/factory/mutate.mjs'), 'utf8'), /for \(const rel of MIRRORED\)/);

@@ -3190,7 +3190,7 @@ tasks:
   depends:
   - T0-094
   description: 'From the factory audit of 2026-12-17. G-068 runs every factory validator mutant on every pull request and took 177 of the 236 seconds of the slowest CI job on a pull request that changed only documents, whose result it cannot change. On a pull request, run it only when a file it reads changed; keep the full run on a push to main and locally.'
-  acceptance: '`pnpm factory:mutate --since <ref>` skips only when no changed path is one of its inputs (the validator, its tests, every file they mirror, the mutation scripts, .gitattributes, package.json, the lockfile and the pnpm configuration), and runs when any is changed, deleted, moved away or added below an input directory, whatever characters its name has, or when git cannot list the change; CI passes the base commit on a pull request into main and runs the full check otherwise; each case has a test'
+  acceptance: '`pnpm factory:mutate --since <ref>` skips only when no changed path is one of its inputs (the validator, its tests, every file they mirror, the mutation scripts, the CI workflow, .gitattributes, package.json, the lockfile and the pnpm configuration), and runs when any is changed, deleted, moved away or added below an input directory, whatever characters its name has, or when git cannot list the change; CI passes the base commit on a pull request into main and runs the full check otherwise; each case has a test'
   verification: '`node --test tests/factory/mutate.test.mjs`, `pnpm factory:mutate` and `python3 -I tools/check_gates.py` exit 0. Human: the founder approves the change to G-068 by merging the pull request'
   requirements:
   - docs/testing/quality-gates.yaml
