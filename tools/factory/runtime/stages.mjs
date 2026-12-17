@@ -15,6 +15,35 @@ export function verifyGates(gatesYaml) {
   return parse(gatesYaml).gates.filter((g) => g.when.includes('pr') && g.status === 'exists' && VERIFY_JOBS.includes(g.ci_job));
 }
 
+// a command that needs a pull request, staged files or a placeholder cannot run on a checkout alone
+const NEEDS_MORE = /\b(FILE|TITLE|NAME)\b|--staged|^\.github\//;
+
+/** The gates anyone can run on a checkout (tools/factory/gate.mjs): verify's, and the pull-request job's that need no pull request. */
+export function localGates(gatesYaml) {
+  const jobs = [...VERIFY_JOBS, 'pr-checks'];
+  return parse(gatesYaml).gates.filter((g) => g.when.includes('pr') && g.status === 'exists' && jobs.includes(g.ci_job) && !NEEDS_MORE.test(g.command));
+}
+
+/**
+ * Why a failed gate says nothing about the change, or null: the shell could not start its command. Only the shell's own
+ * first words count; a tool that a script inside the gate cannot find may be the change's doing.
+ */
+export function cannotStart({ code, stdout = '', stderr = '', notStarted }) {
+  if (notStarted) return stderr.trim() || 'it could not be started';
+  if (stdout.trim()) return null;
+  const first = stderr.trim().split(/\r?\n/)[0] ?? '';
+  const cmd = /^('.*' is not recognized as an internal or external command|The system cannot find the (path|file) specified\.)/;
+  return cmd.test(first) || (code === 127 && /^(\/bin\/)?sh: /.test(first)) ? first : null;
+}
+
+/** The outcome of a stage this machine, not the change, kept from finishing: the run pauses (runtime/engine.mjs). */
+export const machineProblem = (reason, more = {}) => ({ outcome: 'waiting', reason: `machine problem: ${reason}`, ...more });
+
+export const isSha = (text) => /^[0-9a-f]{40}$/.test(text);
+
+/** The pause when a worktree's head cannot be read: it was removed, not changed. */
+export const worktreeGone = (more) => machineProblem('the worktree is missing or is not a git worktree', more);
+
 /** A gate command with `python3` replaced by the interpreter that has the tools' dependencies. */
 export const withPython = (command, python) => (python && /^python3\s/.test(command) ? `"${python}" ${command.slice(8)}` : command);
 
@@ -39,26 +68,50 @@ export async function filesForFounder(sys, cwd, taskId, changed) {
   return founderFiles({ changed, codeowners, taskId, tasksBase, tasksHead });
 }
 
-/** verify: runs every verify gate on the head commit and records each exit code. */
+/**
+ * verify: runs every verify gate on the head commit and records each exit code. A failure counts against the change only
+ * if every gate could start and the worktree was still whole afterwards; otherwise the run pauses.
+ */
 export async function verify(sys, { cwd, recordDir, python }) {
   const sha = await head(sys, cwd);
-  const gates = verifyGates(readFileSync(path.join(cwd, 'docs/testing/quality-gates.yaml'), 'utf8'));
+  const catalogue = path.join(cwd, 'docs/testing/quality-gates.yaml');
+  if (!isSha(sha)) return worktreeGone();
+  if (!existsSync(catalogue)) return machineProblem(`the worktree has no ${catalogue}`);
+  const gates = verifyGates(readFileSync(catalogue, 'utf8'));
   const results = [];
   for (const g of gates) {
     const command = withPython(g.command, python);
     const out = await sys.shell(command, { cwd });
-    results.push({ id: g.id, command, code: out.code, log: `${out.stdout}${out.stderr}`.slice(-4000) });
+    const why = out.code === 0 ? null : cannotStart(out);
+    results.push({ id: g.id, command, code: out.code, log: `${out.stdout}${out.stderr}`.slice(-4000), ...(why ? { cannotStart: why } : {}) });
   }
   writeFileSync(path.join(recordDir, 'verify.json'), `${JSON.stringify({ sha, results }, null, 2)}\n`);
+  const after = await head(sys, cwd);
+  if (after !== sha) return machineProblem(`the worktree changed while verify ran: its head was ${sha} and is now ${after || 'unreadable'}`);
   const failed = results.filter((r) => r.code !== 0);
+  if (failed.length) {
+    const status = (await sys.run('git', ['status', '--porcelain', '--untracked-files=no'], { cwd })).stdout;
+    const deleted = status.split(/\r?\n/).filter((l) => /^(.D|D.) /.test(l)).map((l) => l.slice(3));
+    if (deleted.length) return machineProblem(`${deleted.length} tracked file(s) disappeared from the worktree while verify ran, ${deleted[0]} first`);
+    const broken = results.find((r) => r.cannotStart);
+    if (broken) return machineProblem(`gate ${broken.id} could not start (${broken.command}): ${broken.cannotStart}`);
+  }
   return failed.length
     ? { outcome: 'fail', sha, reason: `gates failed: ${failed.map((r) => r.id).join(', ')}`, log: failed.map((r) => `${r.id} (${r.command}) exited ${r.code}\n${r.log}`).join('\n\n') }
     : { outcome: 'pass', sha, gates: results.length };
 }
 
-/** publish: pushes as the agent account, opens or updates the pull request, and waits for CI on the head. */
-export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv, repo }) {
+// git's own line that it could not reach GitHub or sign in to it, as opposed to GitHub refusing the commit. Only a line
+// git starts with fatal: or error: counts, because the pre-push hook's output, test names included, is in the same text
+const UNREACHABLE = /^(fatal|error): (unable to access|RPC failed|the remote end hung up|authentication failed|could not read (username|password))/im;
+
+/**
+ * publish: pushes as the agent account, opens or updates the pull request, and waits for CI on the head. GitHub being
+ * out of reach, a pull request it does not open, or checks that never finish pause the run; they are not the change's.
+ */
+export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv, repo, checksTimeoutMs }) {
   const sha = await head(sys, cwd);
+  if (!isSha(sha)) return worktreeGone();
   const bodyFile = path.join(recordDir, 'pr-body.md');
   writeFileSync(bodyFile, body);
   const found = await sys.run('gh', ['pr', 'list', '--repo', repo, '--head', branch, '--state', 'open', '--json', 'number', '--jq', '.[0].number // empty'], { cwd, env: ghEnv });
@@ -66,14 +119,16 @@ export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv,
   // an edit starts CI on the head it finds: edit before the push, so no cancelled run lands on the new commit
   if (number) await sys.run('gh', ['pr', 'edit', String(number), '--repo', repo, '--title', title, '--body-file', bodyFile], { cwd, env: ghEnv });
   const push = await sys.run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'push', '-u', 'origin', `HEAD:refs/heads/${branch}`], { cwd, env: ghEnv });
+  if (push.code !== 0 && UNREACHABLE.test(push.stderr)) return machineProblem(`the push did not reach GitHub: ${push.stderr.trim().slice(-300)}`, { sha });
   if (push.code !== 0) return { outcome: 'fail', sha, reason: 'the push was refused', log: push.stderr };
   if (!number) {
     const made = await sys.run('gh', ['pr', 'create', '--repo', repo, '--base', 'main', '--head', branch, '--title', title, '--body-file', bodyFile], { cwd, env: ghEnv });
-    if (made.code !== 0) return { outcome: 'fail', sha, reason: 'the pull request could not be opened', log: made.stderr };
+    if (made.code !== 0) return machineProblem(`the pull request could not be opened: ${made.stderr.trim().slice(-300)}`, { sha });
     number = Number(/\/pull\/(\d+)/.exec(made.stdout)?.[1]);
   }
-  const checks = await waitForChecks(sys, { cwd, env: ghEnv, repo, sha });
+  const checks = await waitForChecks(sys, { cwd, env: ghEnv, repo, sha, timeoutMs: checksTimeoutMs });
   writeFileSync(path.join(recordDir, 'publish.json'), `${JSON.stringify({ pr: number, sha, checks }, null, 2)}\n`);
+  if (checks.some((c) => c.name === 'timeout')) return machineProblem(`the checks on ${sha} did not finish in time`, { sha, pr: number });
   const bad = checks.filter((c) => !['success', 'skipped', 'neutral'].includes(c.conclusion));
   if (!checks.some((c) => c.name === 'gates' && c.conclusion === 'success')) bad.push({ name: 'gates', conclusion: 'not success' });
   return bad.length ? { outcome: 'fail', sha, pr: number, reason: `checks not green on ${sha}: ${bad.map((c) => `${c.name} ${c.conclusion}`).join(', ')}` } : { outcome: 'pass', sha, pr: number };
@@ -108,6 +163,7 @@ export function verdictComment(sha, verdicts, runId) {
  */
 export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch, verdicts, runId, founderApproved }) {
   const current = await head(sys, cwd);
+  if (!isSha(current)) return worktreeGone();
   if (current !== sha) return record(recordDir, { outcome: 'fail', reason: `the head is ${current}, not the reviewed ${sha}` });
   if (founderApproved) {
     const merged = await prState(sys, { cwd, env: ghEnv, repo, pr });
@@ -240,6 +296,7 @@ export function founderPlanGate({ plan, planHash, needFounder, answerFile }) {
 
 /** handoff: records the merged commit, the next task and what the founder still decides. */
 export async function handoff(sys, { cwd, recordDir, python, mergeCommit, taskId }) {
+  if (!isSha(await head(sys, cwd))) return worktreeGone();
   const next = await sys.run(python ?? 'python3', ['-I', 'tools/tasks/next.py'], { cwd });
   const text = [
     `# Handoff: ${taskId}`,

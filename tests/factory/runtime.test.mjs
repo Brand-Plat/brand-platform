@@ -1,8 +1,8 @@
 // T0-095: the factory's local runtime and its GitHub merge stage (factory/DECISIONS.md). Each acceptance case runs
 // the real blueprint in factory/factory.yaml with stub harnesses and a stub GitHub; no network, no real agent.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -10,12 +10,15 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { branchPolicyOk, landProblem } from '../../tools/factory/land.mjs';
 import { decide, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
-import { claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, prBody, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
+import { pickGates } from '../../tools/factory/gate.mjs';
+import { askedOfFounder, claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, openRecord, prBody, prepareWorktree, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unansweredQuestion, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { makeAgentStage } from '../../tools/factory/runtime/agent-stage.mjs';
-import { compileBlueprint, failureSignature, runTask } from '../../tools/factory/runtime/engine.mjs';
-import { agentEnv, CHECK_STAGES, chooseHarness, diffInput, FALLBACK_REVIEWER, harnessArgs, isDeep, stageModel, hasApp, READ_ONLY, READ_TOOLS, readLabel, readPlan, readVerdict, reviewChecklist, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf } from '../../tools/factory/runtime/harness.mjs';
-import { founderMergeGate, founderPlanGate, merge, mergeResult, publish, reviewProviders, verdictComment, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
+import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
+import { agentEnv, CHECK_STAGES, chooseHarness, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, isDeep, stageModel, hasApp, READ_ONLY, READ_TOOLS, readLabel, readPlan, readVerdict, reviewChecklist, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf } from '../../tools/factory/runtime/harness.mjs';
+import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
+import { StopRequested } from '../../tools/factory/runtime/processes.mjs';
+import { cannotStart, founderMergeGate, founderPlanGate, localGates, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHA = 'a'.repeat(40);
@@ -64,6 +67,47 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     const resumed = await runTask({ blueprint, task: { id: 'T0-000' }, ports: again.ports, resume: result.resume });
     assert.equal(again.calls[0], 'review');
     assert.equal(resumed.status, 'end');
+  });
+
+  it('a machine problem or a question for the founder pauses the run without counting a return', async () => {
+    for (const [stage, reason, says] of [['verify', 'machine problem: gate G-1 could not start', /^paused: machine problem: gate G-1/], ['implement', 'founder_answer: is this a false positive?', /^waiting for the founder at founder_answer: is this/]]) {
+      const { ports, records } = stubPorts({ [stage]: [{ outcome: 'waiting', reason }] });
+      const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
+      assert.deepEqual([result.status, result.stage, result.returns], ['waiting', stage, 0]);
+      assert.match(records.at(-1).reason, says);
+      const again = stubPorts();
+      assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports: again.ports, resume: result.resume })).status, 'end');
+      assert.equal(again.calls[0], stage);
+    }
+  });
+
+  it('a killed run continues at the stage it had reached, not where it last waited', async () => {
+    const { ports } = stubPorts({ verify: [{ outcome: 'fail', reason: 'gates failed: G-008', log: 'x' }] });
+    const saved = [];
+    ports.checkpoint = async (resume) => saved.push(resume);
+    await runTask({ blueprint, task: { id: 'T0-000' }, ports, resume: { stage: 'implement', gate: 'founder_answer: q?', step: 1, returns: 0 } });
+    assert.deepEqual(saved.slice(0, 3).map((r) => [r.stage, r.gate, r.step, r.returns]), [['verify', INTERRUPTED, 2, 0], ['implement', INTERRUPTED, 3, 1], ['verify', INTERRUPTED, 4, 1]]);
+    assert.equal(saved[1].lastFailure.reason, 'gates failed: G-008', 'the implementer still learns what to fix');
+    assert.equal(saved.at(-1).stage, 'handoff');
+    assert.equal(unansweredQuestion({ resume: saved[0] }, [{ question: 'q?', used: true }]), undefined, 'an answered question is not asked again');
+  });
+
+  it('a stop pauses the run at its stage: between stages, while one runs, and when it ends an agent', async () => {
+    for (const during of ['between', 'throws', 'agent']) {
+      let stopped = false;
+      const { ports } = stubPorts();
+      ports.stopRequested = () => stopped;
+      const agent = ports.agent;
+      ports.agent = async (stage) => {
+        if (stage !== 'review') return agent(stage);
+        stopped = true;
+        if (during === 'throws') throw new StopRequested();
+        return during === 'agent' ? { outcome: 'waiting', reason: 'machine problem: review gave no answer: claude-code exited 1' } : { outcome: 'pass' };
+      };
+      const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
+      // a review that had finished keeps its result; one that was cut short runs again
+      assert.deepEqual([result.status, result.resume.stage, result.resume.gate, result.returns], ['waiting', during === 'between' ? 'cross-review' : 'review', STOPPED, 0], during);
+    }
   });
 
   it('a failing gate in verify returns the run to implement', async () => {
@@ -454,6 +498,10 @@ describe('the local merge stage', () => {
     rmSync(dir, { recursive: true, force: true });
     assert.equal(result.outcome, 'fail');
     assert.ok(!s.calls.some((c) => c.includes('workflow run')));
+    const lost = await merge(sys('', {}), { cwd: dir, recordDir: os.tmpdir(), repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, verdicts: {}, runId: 'r' });
+    assert.deepEqual([lost.outcome, /^machine problem: the worktree/.test(lost.reason)], ['waiting', true], 'no worktree is not a moved head');
+    const noHandoff = await handoff(sys('', {}), { cwd: dir, recordDir: dir, python: 'p', mergeCommit: OTHER, taskId: 'T0-001' });
+    assert.equal(noHandoff.outcome, 'waiting', 'a handoff with no worktree cannot name the next task');
   });
 
   it('dispatches factory-merge for the reviewed SHA and passes only once GitHub shows the merge', async () => {
@@ -865,7 +913,16 @@ describe('stage results', () => {
     assert.equal(pendingSummary('T0-003', { steps: [{ step: 11, stage: 'end', outcome: 'pass' }] }).done, true);
     // a stopped run that was started again shows its newest step, not the old stop
     const restarted = pendingSummary('T0-004', { steps: [{ step: 'final', stage: 'verify', outcome: 'stopped', reason: 'old' }, { step: 1, stage: 'plan', outcome: 'pass' }] });
-    assert.match(restarted.line, /^T0-004: running, or interrupted after plan/);
+    assert.match(restarted.line, /^T0-004: interrupted after plan \(to continue: pnpm factory run T0-004\)/);
+    // the lock, not the record, says whether it is running
+    const live = pendingSummary('T0-004', { steps: [{ step: 1, stage: 'plan', outcome: 'pass' }] }, [], { live: true, pid: 42, startedAt: '2026-12-17T00:00:00Z' });
+    assert.match(live.line, /^T0-004: running since 2026-12-17T00:00:00Z \(process 42\), last step plan \(to pause it: pnpm factory stop T0-004\)/);
+    const dead = pendingSummary('T0-004', { steps: [{ step: 1, stage: 'plan', outcome: 'pass' }] }, [], { live: false, pid: 42 });
+    assert.match(dead.line, /^T0-004: interrupted after plan/);
+    const paused = (stage, gate) => pendingSummary('T0-005', { steps: [{ step: 'final', stage, outcome: 'waiting', reason: gate }], resume: { stage, gate } }).line;
+    assert.match(paused('verify', 'machine problem: x'), /after fixing the machine: pnpm factory run T0-005/);
+    assert.match(paused('verify', STOPPED), /to continue: pnpm factory run T0-005/);
+    assert.match(paused('implement', 'founder_answer: false positive?'), /answer: pnpm factory revise T0-005 "<your decision>", then pnpm factory run T0-005/);
   });
 
   it('the progress log keeps one line per step, without the logs a judge must not see', () => {
@@ -956,6 +1013,10 @@ describe('stage results', () => {
     assert.equal(resumesAfterDone(record({ stage: 'merge', gate: 'factory-merge could not be dispatched: offline', step: 7, returns: 0 })), false, 'a merge wait for another reason');
     assert.equal(resumesAfterDone(record({ stage: 'merge', step: 7, returns: 0 })), false, 'a record from before waits named their gate');
     assert.equal(resumesAfterDone(record({ stage: 'plan', gate: 'founder_plan', step: 0, returns: 0 })), false, 'waiting at founder_plan');
+    // a run stopped or killed while the workflow was merging: the merge may have landed and made the task done
+    for (const gate of [STOPPED, INTERRUPTED]) assert.equal(resumesAfterDone(record({ stage: 'merge', gate, step: 7, returns: 0 })), true, gate);
+    assert.equal(resumesAfterDone(record({ stage: 'handoff', gate: STOPPED, step: 8, returns: 0 })), true, 'merged; only the handoff is left');
+    assert.equal(resumesAfterDone(record({ stage: 'verify', gate: STOPPED, step: 3, returns: 0 })), false, 'nothing of this run was merged');
     assert.equal(resumesAfterDone(record()), false, 'a finished record');
     assert.equal(resumesAfterDone(undefined), false, 'no record');
     assert.equal(resumesAfterDone('{not json'), false, 'an unreadable record');
@@ -1113,8 +1174,8 @@ describe('agent stages', () => {
     // an attempt that crashed cost money too
     const crashed = world(() => ({ code: 1, stderr: 'budget exceeded' }));
     const failed = await crashed.agent('audit-tests', 'test-auditor', ctx());
-    assert.deepEqual([failed.outcome, failed.usage.costUsd], ['fail', 0.5]);
-    assert.match(failed.log, /budget exceeded/);
+    assert.deepEqual([failed.outcome, failed.usage.costUsd], ['waiting', 0.5]);
+    assert.match(crashed.files['audit-tests.log'], /budget exceeded/);
   });
 
   it('implement must leave a new, clean commit, and a return must commit its fix', async () => {
@@ -1125,6 +1186,91 @@ describe('agent stages', () => {
     assert.match((await dirty.agent('implement', 'implementer', ctx())).reason, /uncommitted changes remain:\n M a\.ts/);
     const clean = world((call, state) => ((state.head = OTHER), { text: 'done' }));
     assert.deepEqual(await clean.agent('implement', 'implementer', ctx()).then((r) => [r.outcome, r.sha]), ['pass', OTHER]);
+  });
+
+  it('an implementer that asks the founder pauses, and the answer reaches the implementer and the judges', async () => {
+    assert.equal(founderQuestion('I checked it.\n\nNEEDS FOUNDER: the finding is wrong, AC-2 says so\n'), 'the finding is wrong, AC-2 says so');
+    for (const text of ['NEEDS FOUNDER: x\nbut I fixed it', 'NEEDS FOUNDER:', 'done']) assert.equal(founderQuestion(text), undefined, text);
+
+    const w = world((call, state) => {
+      if (call.stage !== 'implement') return { text: approve(state.head) };
+      return w.files['founder-answers.json'] ? { text: 'nothing left to change' } : { text: 'NEEDS FOUNDER: BUILDER REASONING' };
+    });
+    const onReturn = () => ctx({ history: [{ stage: 'implement' }] });
+    const asked = await w.agent('implement', 'implementer', onReturn());
+    assert.deepEqual([asked.outcome, asked.reason, asked.startSha], ['waiting', 'founder_answer: BUILDER REASONING', SHA]);
+
+    w.files['founder-answers.json'] = JSON.stringify([{ question: 'BUILDER REASONING', note: 'Leave the limit at 5.', used: false }]);
+    const settled = await w.agent('implement', 'implementer', onReturn());
+    assert.deepEqual([settled.outcome, settled.sha], ['pass', SHA], 'the founder settled it, so no new commit is needed');
+    assert.match(prompts(w, 'implement')[1], /You asked: BUILDER REASONING\n {2}The founder: Leave the limit at 5\./);
+    await w.agent('review', 'reviewer', ctx());
+    assert.match(prompts(w, 'review')[0], /## The founder's decisions on this change\n\n- Leave the limit at 5\./);
+    assert.ok(!prompts(w, 'review')[0].includes('BUILDER REASONING'), "a judge is not given the builder's reasoning");
+    // one answer settles one return: the next return with no commit stops the run again
+    assert.equal((await w.agent('implement', 'implementer', onReturn())).reason, 'implement made no new commit on a return');
+  });
+
+  it('a worktree that disappears pauses any agent stage; a head the judge really moved is still refused', async () => {
+    for (const [stage, worker, text] of [['plan', 'planner', PLAN], ['review', 'reviewer', approve()], ['audit-tests', 'test-auditor', `VERDICT: PASS ${SHA}`], ['implement', 'implementer', 'done']]) {
+      for (const answer of [{ text }, { code: 1, stderr: 'ENOENT' }]) {
+        const lost = world((call, state) => ((state.head = ''), answer));
+        const result = await lost.agent(stage, worker, ctx());
+        assert.equal(result.outcome, 'waiting', stage);
+        assert.match(result.reason, /^machine problem: /);
+      }
+      const gone = world(() => ({ text }));
+      gone.head = '';
+      assert.deepEqual([(await gone.agent(stage, worker, ctx())).outcome, gone.launches.length], ['waiting', 0], `${stage}: no agent starts without a worktree`);
+    }
+    const moved = world((call, state) => ((state.head = OTHER), { text: approve() }));
+    assert.equal((await moved.agent('review', 'reviewer', ctx())).outcome, 'error');
+  });
+
+  it('an answer never lets a task through with no change at all', async () => {
+    const w = world(() => ({ text: 'nothing' }), { changed: [], files: { 'founder-answers.json': JSON.stringify([{ question: 'q', note: 'n', used: false }]) } });
+    assert.equal((await w.agent('implement', 'implementer', ctx())).outcome, 'fail');
+  });
+
+  it('an agent that crashes or gives no verdict for the commit judged nothing, so the run pauses', async () => {
+    for (const [answer, why] of [
+      [{ code: 1, stderr: 'boom' }, /review gave no answer: claude-code exited 1 \(see review\.log\)/],
+      [{ code: -1, stderr: 'spawn claude ENOENT' }, /exited -1: spawn claude ENOENT/],
+      [{ error: 'no final message' }, /no final message/],
+      [{ text: 'I ran out of time' }, /review gave no verdict/],
+      [{ text: approve(OTHER) }, /review gave no verdict/],
+    ]) {
+      const result = await world(() => answer).agent('review', 'reviewer', ctx());
+      assert.equal(result.outcome, 'waiting', String(why));
+      assert.match(result.reason, /^machine problem: /);
+      assert.match(result.reason, why);
+    }
+    // an implementer cut off after a commit keeps it, whether its launch failed or a stop cut the stage short
+    const cut = world((call, state) => ((state.head = OTHER), { code: 1, stderr: 'boom' }));
+    assert.deepEqual(await cut.agent('implement', 'implementer', ctx()).then((r) => [r.outcome, r.startSha]), ['waiting', SHA]);
+    const stopped = world((call, state) => {
+      state.head = OTHER;
+      throw new StopRequested();
+    });
+    const interrupted = ctx();
+    await assert.rejects(stopped.agent('implement', 'implementer', interrupted), StopRequested);
+    assert.equal(interrupted.startSha, SHA);
+  });
+
+  it('a run killed outright during implement keeps the commit the attempt made', async () => {
+    // the attempt committed, then the process was killed: nothing but the record directory survives
+    const killed = world((call, state) => {
+      state.head = OTHER;
+      throw new Error('killed');
+    });
+    await assert.rejects(killed.agent('implement', 'implementer', ctx()), /killed/);
+    assert.equal(killed.files['implement-start.txt'], `${SHA}\n`);
+    // resumed from the checkpoint, which has no startSha, the implementer finds its fix already committed
+    const resumed = world(() => ({ text: 'already committed' }), { files: killed.files });
+    resumed.head = OTHER;
+    const result = await resumed.agent('implement', 'implementer', ctx({ history: [{ stage: 'implement' }] }));
+    assert.deepEqual([result.outcome, result.sha], ['pass', OTHER]);
+    assert.equal(resumed.files['implement-start.txt'], '', 'the next attempt measures from its own start');
   });
 
   it('a passing plan and every review are graded on the quick model, in scores.json', async () => {
@@ -1213,7 +1359,7 @@ describe('agent stages', () => {
     assert.equal(result.outcome, 'pass');
   });
 
-  it('an outage with no fallback, or of the fallback too, pauses the run; an ordinary failure still fails', async () => {
+  it('an outage with no fallback, or of the fallback too, pauses the run; a crash pauses it too, with no fallback', async () => {
     const both = world(OUT, { sensitive: ['payments'], reviewerOn: 'codex' });
     const r1 = await both.agent('review', 'reviewer', ctx());
     assert.equal(r1.outcome, 'waiting');
@@ -1222,10 +1368,11 @@ describe('agent stages', () => {
     const r2 = await implement.agent('implement', 'implementer', ctx());
     assert.deepEqual([r2.outcome, implement.launches.length], ['waiting', 1]);
     assert.match(r2.reason, /^provider outage: /);
-    // a codex failure whose echoed prompt mentions rate limits is still a failure, not a silent fallback
+    // a codex failure whose echoed prompt mentions rate limits is a machine problem, not a silent fallback
     const broken = world(() => ({ code: 2, stderr: 'user\nR-OPS-007: a size and rate limit\nERROR: failed to spawn sandboxed process' }), { sensitive: ['payments'], reviewerOn: 'codex' });
     const r3 = await broken.agent('review', 'reviewer', ctx());
-    assert.deepEqual([r3.outcome, broken.launches.filter((l) => l.stage === 'review').length], ['fail', 1]);
+    assert.deepEqual([r3.outcome, broken.launches.filter((l) => l.stage === 'review').length], ['waiting', 1]);
+    assert.match(r3.reason, /^machine problem: review gave no answer: codex exited 2 \(see review\.log\)/);
   });
 
   it('the fallback reviewer runs on the stage\'s tier', async () => {
@@ -1276,5 +1423,326 @@ describe('agent stages', () => {
     assert.match(entry.error, /the grader changed the worktree/);
     assert.equal(entry.note, 'scores.json could not be read and was started again');
     assert.equal(scores(w).length, 1);
+  });
+});
+
+// T0-134: what the first real runs showed the runtime got wrong when the machine, not the change, was at fault
+describe('machine problems, the run lock and stopping', () => {
+  const temp = (t) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-recovery-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+    return dir;
+  };
+  const CATALOGUE = 'gates:\n  - {id: G-1, when: [pr], status: exists, ci_job: docs-gate, command: one}\n  - {id: G-2, when: [pr], status: exists, ci_job: docs-gate, command: two}\n';
+  /** verify on a checkout whose git answers and gate results are given. */
+  async function verifyWith(dir, { heads = [SHA], status = '', gates = {} }) {
+    mkdirSync(path.join(dir, 'docs/testing'), { recursive: true });
+    writeFileSync(path.join(dir, 'docs/testing/quality-gates.yaml'), CATALOGUE);
+    const answers = [...heads];
+    const sys = {
+      run: async (cmd, args) => (args[0] === 'rev-parse' ? { code: 0, stdout: `${answers.length > 1 ? answers.shift() : answers[0]}\n`, stderr: '' } : { code: 0, stdout: status, stderr: '' }),
+      shell: async (line) => ({ code: 0, stdout: '', stderr: '', ...gates[line] }),
+    };
+    return verify(sys, { cwd: dir, recordDir: path.join(dir, 'record'), python: 'python' });
+  }
+
+  it('verify blames the change only when its gates could start and the worktree stayed whole', async (t) => {
+    const dir = temp(t);
+    mkdirSync(path.join(dir, 'record'));
+    const red = { one: { code: 1, stdout: 'ERROR: a broken link' } };
+    const real = await verifyWith(dir, { gates: red });
+    assert.deepEqual([real.outcome, real.reason.includes('G-1')], ['fail', true], 'a real gate failure still goes to implement');
+    assert.equal((await verifyWith(dir, { gates: red, status: ' M docs/a.md\n' })).outcome, 'fail', 'a file a gate rewrote is not a lost file');
+
+    const noCatalogue = path.join(dir, 'empty');
+    mkdirSync(noCatalogue);
+    const sys = { run: async () => ({ code: 0, stdout: `${SHA}\n`, stderr: '' }) };
+    assert.equal((await verify(sys, { cwd: noCatalogue, recordDir: noCatalogue, python: 'p' })).outcome, 'waiting', 'half the worktree is gone');
+
+    const paused = async (input, why) => {
+      const result = await verifyWith(dir, input);
+      assert.equal(result.outcome, 'waiting', String(why));
+      assert.match(result.reason, why);
+    };
+    await paused({ heads: [''] }, /^machine problem: the worktree is missing or is not a git worktree/);
+    await paused({ heads: [SHA, ''], gates: red }, /its head was a{40} and is now unreadable/);
+    await paused({ heads: [SHA, OTHER] }, /is now b{40}/);
+    await paused({ gates: red, status: ' D .agents/hooks.json\n D factory/factory.yaml\n' }, /2 tracked file\(s\) disappeared .*\.agents\/hooks\.json first/);
+    await paused({ gates: { ...red, two: { code: 1, stderr: `'"python"' is not recognized as an internal or external command,\r\noperable program or batch file.` } } }, /gate G-2 could not start \(two\): '"python"' is not recognized/);
+  });
+
+  it('only the shell itself not finding a gate counts as a gate that could not start', async () => {
+    assert.ok(cannotStart(await shell('no-such-program-t0134 --check', { cwd: ROOT })), 'the real shell on this machine');
+    assert.ok(cannotStart(await shell('"./no-such-dir-t0134/python" -I x.py', { cwd: ROOT })), 'an interpreter whose directory is gone');
+    assert.ok(cannotStart(await shell('node -e 0', { cwd: path.join(ROOT, 'no-such-dir-t0134') })), 'a missing working directory');
+    assert.equal(cannotStart({ code: 1, stderr: 'The system cannot find the path specified.\r\n' }), 'The system cannot find the path specified.');
+    assert.equal(cannotStart({ code: 127, stderr: 'sh: 1: python3: not found' }), 'sh: 1: python3: not found');
+    for (const out of [
+      { code: 1, stdout: '> brand@ lint\n', stderr: "'biome' is not recognized as an internal or external command," },
+      { code: 1, stderr: 'ENOENT: no such file or directory' },
+      { code: 1, stderr: 'Error: x\nsh: 1: foo: not found' },
+      { code: 1, stdout: 'not ok 1' },
+      { code: -1, stderr: 'out of memory' }, // ended by a signal after it started
+    ])
+      assert.equal(cannotStart(out), null, JSON.stringify(out));
+  });
+
+  it('publish pauses when GitHub cannot be reached, and returns a refused push to implement', async (t) => {
+    const dir = temp(t);
+    const attempt = (over, extra) => {
+      const sys = {
+        run: async (cmd, args) => {
+          const key = cmd === 'git' ? (args.includes('push') ? 'push' : 'git') : args.slice(0, 2).join(' ');
+          const normal = { git: { stdout: `${SHA}\n` }, 'pr list': { stdout: '' }, 'pr create': { stdout: 'https://github.com/o/r/pull/7\n' } };
+          return { code: 0, stdout: '', stderr: '', ...normal[key], ...over[key] };
+        },
+        sleep: async () => {},
+      };
+      return publish(sys, { cwd: dir, recordDir: dir, branch: 'feat/t0-001-x', title: 't', body: 'b', ghEnv: {}, repo: 'o/r', ...extra });
+    };
+    const offline = await attempt({ push: { code: 128, stderr: "fatal: unable to access 'https://github.com/o/r/': Could not resolve host: github.com" } });
+    assert.equal(offline.outcome, 'waiting');
+    assert.match(offline.reason, /^machine problem: the push did not reach GitHub/);
+    assert.equal((await attempt({ push: { code: 1, stderr: 'pre-push: pnpm typecheck failed' } })).outcome, 'fail');
+    const hook = await attempt({ push: { code: 1, stderr: "not ok 3 - payment client retries when connection refused\nerror: failed to push some refs to 'https://github.com/o/r'" } });
+    assert.equal(hook.outcome, 'fail', "a test's words in the pre-push hook's output are not git's");
+    const reset = await attempt({ push: { code: 1, stderr: 'error: RPC failed; curl 55 Send failure: Connection was reset\nfatal: the remote end hung up unexpectedly' } });
+    assert.equal(reset.outcome, 'waiting');
+    const slow = await attempt({ 'run list': { stdout: '1\n' } }, { checksTimeoutMs: -1 });
+    assert.deepEqual([slow.outcome, /did not finish in time/.test(slow.reason)], ['waiting', true]);
+    const unopened = await attempt({ 'pr create': { code: 1, stdout: '', stderr: 'HTTP 502' } });
+    assert.match(unopened.reason, /^machine problem: the pull request could not be opened: HTTP 502/);
+    assert.equal((await attempt({ git: { stdout: '' } })).outcome, 'waiting', 'no worktree');
+  });
+
+  it('one run at a time holds a task, and a lock whose process is gone is replaced', (t) => {
+    const dir = temp(t);
+    const first = takeLock(dir, 'T0-001', { pid: 11, alive: () => true });
+    assert.equal(first.problem, undefined);
+    assert.match(takeLock(dir, 'T0-001', { pid: 12, alive: () => true }).problem, /a run of T0-001 is going already \(process 11, .*pnpm factory stop T0-001/);
+    assert.equal(takeLock(dir, 'T0-002', { pid: 12, alive: () => true }).problem, undefined, 'another task is free');
+    const second = takeLock(dir, 'T0-001', { pid: 12, alive: () => false });
+    assert.equal(second.problem, undefined);
+    assert.equal(readLock(dir, 'T0-001', () => true).pid, 12);
+    second.release();
+    assert.equal(readLock(dir, 'T0-001'), undefined);
+    const third = takeLock(dir, 'T0-001', { pid: 13, alive: () => true });
+    second.release(); // a second release must not take the next run's lock
+    assert.equal(readLock(dir, 'T0-001', () => true).pid, 13);
+    third.release();
+    writeFileSync(path.join(dir, '.locks/T0-001.json'), '{half');
+    assert.match(takeLock(dir, 'T0-001').problem, /process unknown/, 'an unreadable lock is taken to be live');
+    assert.equal(processAlive(process.pid), true);
+  });
+
+  it('stop asks the running process and waits until it has let go', async (t) => {
+    const dir = temp(t);
+    assert.match((await askToStop(dir, 'T0-001')).message, /no run of T0-001 is going/);
+    const lock = takeLock(dir, 'T0-001', { pid: 11, alive: () => true });
+    let polls = 0;
+    const result = await askToStop(dir, 'T0-001', { alive: () => true, sleep: async () => ((polls += 1), lock.stopAsked() && polls === 2 && lock.release()) });
+    assert.deepEqual([result.stopped, polls], [true, 2]);
+    const stuck = takeLock(dir, 'T0-001', { pid: 11, alive: () => true });
+    assert.equal(stuck.stopAsked(), false, 'an earlier stop does not stop a later run');
+    const refused = await askToStop(dir, 'T0-001', { alive: () => true, waitMs: 1000, sleep: async () => {} });
+    assert.equal(refused.stopped, false);
+    assert.match(refused.message, /has not stopped after 1 s; leave its worktree alone/);
+    const gone = await askToStop(dir, 'T0-001', { alive: () => false });
+    assert.deepEqual([gone.stopped, gone.stale], [true, true]);
+  });
+
+  it('stopping a live run from another process ends its agent, lets its work finish and frees the task', async (t) => {
+    const dir = temp(t);
+    const pidFile = path.join(dir, 'agent.pid');
+    const agent = "require('node:fs').writeFileSync(process.argv[1], String(process.pid)); setInterval(() => {}, 1000)";
+    // a stand-in for `pnpm factory run`, with the runtime's own lock and process code
+    const script = `
+      import { holdLock } from './tools/factory/runtime/lock.mjs';
+      import { run, StopRequested } from './tools/factory/runtime/processes.mjs';
+      await holdLock(${JSON.stringify(dir)}, 'T0-001', () => console.log('let go'), () =>
+        run(process.execPath, ['-e', ${JSON.stringify(agent)}, ${JSON.stringify(pidFile)}]).catch((e) => console.log(e instanceof StopRequested ? 'paused' : 'failed')));
+    `;
+    const factoryRun = spawn(process.execPath, ['--input-type=module', '-e', script], { cwd: ROOT });
+    t.after(() => factoryRun.kill());
+    let said = '';
+    factoryRun.stdout.on('data', (d) => (said += d));
+    factoryRun.stderr.on('data', (d) => (said += d));
+    const ended = new Promise((resolve) => factoryRun.on('close', resolve));
+    for (let i = 0; i < 100 && !(existsSync(pidFile) && readFileSync(pidFile, 'utf8')); i += 1) await new Promise((r) => setTimeout(r, 100));
+    const pid = Number(readFileSync(pidFile, 'utf8'));
+    assert.equal(readLock(dir, 'T0-001').pid, factoryRun.pid);
+    assert.match(takeLock(dir, 'T0-001').problem, /going already/);
+    assert.equal((await askToStop(dir, 'T0-001', { waitMs: 20000 })).stopped, true, said);
+    assert.equal(await ended, 0, said);
+    assert.equal(said, 'paused\nlet go\n');
+    assert.equal(processAlive(pid), false);
+    assert.equal(readLock(dir, 'T0-001'), undefined);
+  });
+
+  /** Runs a script that uses the runtime's own modules in a process of its own, and returns what it printed. */
+  const script = (t, text) => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', text], { cwd: ROOT });
+    t.after(() => child.kill());
+    const said = { text: '' };
+    for (const out of [child.stdout, child.stderr]) out.on('data', (d) => (said.text += d));
+    return { child, said, ended: new Promise((resolve) => child.on('close', resolve)) };
+  };
+  const until = async (ok) => {
+    for (let i = 0; i < 100 && !ok(); i += 1) await new Promise((r) => setTimeout(r, 100));
+    return ok();
+  };
+  const pidIn = async (file) => ((await until(() => existsSync(file) && readFileSync(file, 'utf8') !== '')) ? Number(readFileSync(file, 'utf8')) : assert.fail(`${file} was never written`));
+  // a program that starts one of its own, which shares its output, writes that one's id to argv[1], and then does `after`
+  const parentOf = (after, options = '') => `const c = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: ['ignore', 'inherit', 'inherit']${options} }); require('node:fs').writeFileSync(process.argv[1], String(c.pid)); ${after}`;
+
+  it('a stop ends a command together with the processes it started, and starts nothing more', async (t) => {
+    const pidFile = path.join(temp(t), 'grandchild.pid');
+    const { said, ended } = script(t, `
+      import { existsSync, readFileSync } from 'node:fs';
+      import { run, sleep, stopAll } from './tools/factory/runtime/processes.mjs';
+      const file = ${JSON.stringify(pidFile)};
+      const outcome = (p) => p.then(() => 'finished', (e) => e.name);
+      const running = outcome(run(process.execPath, ['-e', ${JSON.stringify(parentOf('setInterval(() => {}, 1000);'))}, file]));
+      while (!(existsSync(file) && readFileSync(file, 'utf8'))) await sleep(50);
+      stopAll();
+      console.log([await running, await outcome(run(process.execPath, ['-e', '0'])), await outcome(sleep(60000))].join(' '));
+    `);
+    const pid = await pidIn(pidFile);
+    assert.equal(await ended, 0, said.text);
+    assert.equal(said.text, 'StopRequested StopRequested StopRequested\n');
+    assert.ok(await until(() => !processAlive(pid)), 'the grandchild is gone too');
+  });
+
+  it('a command that ends but leaves a process holding its output neither hangs the run nor leaves that process', async (t) => {
+    const dir = temp(t);
+    // on Windows Node ends a child with its parent unless it is detached; elsewhere detaching would leave the group
+    const leaves = parentOf('c.unref(); process.exit(0);', process.platform === 'win32' ? ', detached: true' : '');
+    const viaRun = await run(process.execPath, ['-e', leaves, path.join(dir, 'a.pid')]);
+    const viaAgent = await runProcess({ command: [process.execPath], args: ['-e', leaves, path.join(dir, 'b.pid')], cwd: ROOT, env: process.env, input: '', timeoutMs: 60000 });
+    assert.deepEqual([viaRun.code, viaAgent.code], [0, 0], "the command's own exit code stands");
+    for (const name of ['a.pid', 'b.pid']) {
+      const pid = await pidIn(path.join(dir, name));
+      assert.ok(await until(() => !processAlive(pid)), name);
+    }
+  });
+
+  it('a timeout ends a command and says so', async () => {
+    const out = await run(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { timeoutMs: 300 });
+    assert.equal(out.timedOut, true);
+    assert.notEqual(out.code, 0);
+  });
+
+  it('a resumed run whose worktree is gone gets it back on its branch with its commits', async (t) => {
+    const dir = temp(t);
+    const git = (cwd, ...args) => {
+      const out = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=', ...args], { cwd, encoding: 'utf8' });
+      assert.equal(out.status, 0, `${args.join(' ')}: ${out.stderr}`);
+      return out.stdout.trim();
+    };
+    const root = path.join(dir, 'repo');
+    git(dir, 'init', '-q', '-b', 'main', root);
+    git(root, 'commit', '-q', '--allow-empty', '-m', 'start');
+    git(dir, 'clone', '-q', '--bare', root, path.join(dir, 'origin.git'));
+    git(root, 'remote', 'add', 'origin', path.join(dir, 'origin.git'));
+    const { runner: real } = loadFactory(ROOT);
+    const runner = { ...real, setupCommands: [] };
+    const task = { id: 'T0-001', title: 'New title' };
+    const branch = 'feat/t0-001-old-title';
+    const { dir: worktree } = await prepareWorktree(root, runner, { ...task, title: 'Old title' });
+    git(worktree, 'commit', '-q', '--allow-empty', '-m', 'built');
+    const built = git(worktree, 'rev-parse', 'HEAD');
+    assert.match(git(root, 'worktree', 'list', '--porcelain'), /^locked pnpm factory run T0-001/m, 'git refuses to remove it under a live run');
+    rmSync(worktree, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    assert.deepEqual(await prepareWorktree(root, runner, task, branch), { dir: worktree, branch });
+    assert.equal(git(worktree, 'rev-parse', 'HEAD'), built);
+
+    // a setup that failed or was stopped runs again; one that finished does not
+    const other = { id: 'T0-002', title: 'Setup' };
+    const setup = (line) => prepareWorktree(root, { ...runner, setupCommands: [line] }, other);
+    await assert.rejects(setup('node -e "process.exit(1)"'), /setup .* failed/);
+    await assert.rejects(setup('node -e "process.exit(1)"'), /setup .* failed/, 'the directory alone does not mean it is ready');
+    await setup('node -e 0');
+    assert.equal((await setup('node -e "process.exit(1)"')).branch, 'feat/t0-002-setup');
+  });
+
+  it('the commands use the lock: run refuses a task that is running or waits for an answer, and stop works from any checkout', async (t) => {
+    const links = [];
+    t.after(() => links.forEach((l) => unlinkSync(l))); // before temp()'s cleanup, so no recursive delete can reach through a link
+    const dir = temp(t);
+    const main = path.join(dir, 'repo');
+    for (const rel of ['tools', 'factory', '.github', 'package.json']) cpSync(path.join(ROOT, rel), path.join(main, rel), { recursive: true });
+    const linkModules = (checkout) => links.push((symlinkSync(path.join(ROOT, 'node_modules'), path.join(checkout, 'node_modules'), 'junction'), path.join(checkout, 'node_modules')));
+    const git = (...args) => assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=', ...args], { cwd: main, encoding: 'utf8' }).status, 0, args.join(' '));
+    git('init', '-q', '-b', 'main');
+    git('add', '.');
+    git('commit', '-q', '-m', 'start');
+    const linked = path.join(dir, 'linked');
+    git('worktree', 'add', '-q', '-b', 'other', linked);
+    linkModules(main);
+    linkModules(linked);
+    const records = path.join(main, '.factory/runs');
+    const factoryCommand = (checkout, ...args) => spawnSync(process.execPath, ['tools/factory/run.mjs', ...args], { cwd: checkout, encoding: 'utf8' });
+
+    const holder = script(t, `
+      import { holdLock } from './tools/factory/runtime/lock.mjs';
+      import { sleep } from './tools/factory/runtime/processes.mjs';
+      await holdLock(${JSON.stringify(records)}, 'T0-901', () => {}, () => sleep(60000).catch((e) => console.log(e.name)));
+    `);
+    assert.ok(await until(() => readLock(records, 'T0-901')?.pid));
+    // this repository has no origin, so even a run that wrongly got past the refusal could start nothing
+    const second = factoryCommand(main, 'run', 'T0-901');
+    assert.match(second.stderr, /a run of T0-901 is going already/);
+    assert.notEqual(second.status, 0);
+    const stopped = factoryCommand(linked, 'stop', 'T0-901');
+    assert.deepEqual([stopped.status, /the run of T0-901 stopped/.test(stopped.stdout)], [0, true], stopped.stdout + stopped.stderr);
+    await holder.ended;
+    assert.equal(holder.said.text, 'StopRequested\n');
+
+    mkdirSync(path.join(records, 'T0-902'), { recursive: true });
+    const resume = { stage: 'implement', gate: 'founder_answer: which limit?', step: 2, returns: 1 };
+    writeFileSync(path.join(records, 'T0-902/run.json'), JSON.stringify({ runId: 'r', task: 'T0-902', steps: [{ step: 'final', stage: 'implement', outcome: 'waiting' }], resume }));
+    assert.match(factoryCommand(main, 'run', 'T0-902').stderr, /waits for the founder's answer: pnpm factory revise T0-902 .*which limit\?/);
+  });
+
+  it('the run record is on disk from the start and says where a killed run continues', async (t) => {
+    const dir = path.join(temp(t), 'T0-001');
+    const onDisk = () => readFileSync(path.join(dir, 'run.json'), 'utf8');
+    const again = () => runStart({ task: { id: 'T0-001', status: 'planned' }, checkoutCurrent: true, priorRecord: onDisk(), worktreeExists: true, worktreeDir: 'wt', branch: 'b' });
+    const { record, checkpoint, setBranch } = openRecord(dir, 'T0-001');
+    assert.deepEqual(again(), { problems: [], resuming: true, archivePrior: false }, 'stopped during setup: its worktree is its own');
+    setBranch('feat/t0-001-x');
+    await record({ step: 'final', stage: 'implement', outcome: 'waiting', resume: { stage: 'implement', gate: 'founder_answer: q?' } });
+    await record({ step: 2, stage: 'implement', outcome: 'pass' });
+    await checkpoint({ stage: 'verify', gate: INTERRUPTED, step: 2, returns: 0 });
+    assert.deepEqual([JSON.parse(onDisk()).resume.stage, JSON.parse(onDisk()).branch], ['verify', 'feat/t0-001-x']);
+    assert.match(pendingSummary('T0-001', JSON.parse(onDisk())).line, /interrupted after implement \(to continue/);
+    assert.equal(openRecord(dir, 'T0-001').state.steps.length, 2, 'opened again, it keeps its steps');
+    await record({ step: 'final', stage: 'verify', outcome: 'stopped', reason: 'x' });
+    assert.equal(JSON.parse(onDisk()).resume, undefined);
+  });
+
+  it('a question stays open until the founder answers that question', () => {
+    const state = { resume: { stage: 'implement', gate: 'founder_answer: is it a false positive?' } };
+    assert.equal(askedOfFounder(state), 'is it a false positive?');
+    assert.equal(askedOfFounder({ resume: { stage: 'plan', gate: 'founder_plan' } }), undefined);
+    assert.equal(unansweredQuestion(state, undefined), 'is it a false positive?');
+    assert.equal(unansweredQuestion(state, [{ question: 'is it a false positive?', used: true }]), 'is it a false positive?', 'an answer already used settles nothing new');
+    assert.equal(unansweredQuestion(state, [{ question: 'is it a false positive?', used: false }]), undefined);
+    assert.equal(unansweredQuestion({ resume: { stage: 'verify', gate: STOPPED } }, []), undefined);
+  });
+
+  it('a reviewer can run any check that needs only a checkout, by its id', () => {
+    const yaml = readFileSync(path.join(ROOT, 'docs/testing/quality-gates.yaml'), 'utf8');
+    const gates = localGates(yaml);
+    const ids = gates.map((g) => g.id);
+    for (const g of verifyGates(yaml)) assert.ok(ids.includes(g.id), `${g.id} runs in verify`);
+    for (const g of gates) assert.doesNotMatch(g.command, /\b(FILE|TITLE|NAME)\b|--staged/, g.id);
+    assert.equal(pickGates(yaml, ['G-026']).gates[0].command, 'python3 -I tools/check_gates.py');
+    assert.match(pickGates(yaml, ['G-026', 'rm']).problem, /^rm: not a gate/);
+    const gate = (...args) => spawnSync(process.execPath, ['tools/factory/gate.mjs', ...args], { cwd: ROOT, encoding: 'utf8' });
+    assert.match(gate().stdout, /^G-026 {2}python3 -I tools\/check_gates\.py$/m);
+    const one = gate('G-026');
+    assert.equal(one.status, 0, one.stdout + one.stderr);
+    assert.match(one.stdout, /^G-026 .* exited 0$/m);
   });
 });

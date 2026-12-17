@@ -3,67 +3,37 @@
 //   pnpm factory run <task>            walk the blueprint for one task; run it again to resume a waiting run
 //   pnpm factory approve <task>        the founder approves the plan waiting at founder_plan
 //   pnpm factory revise <task> <note>  the founder sends that plan back with what to change
+//                                      or answers an implementer that ended with NEEDS FOUNDER
+//   pnpm factory stop <task>           stop a task's run where it is, from any terminal; `run` continues it
 //   pnpm factory pending               list every run that waits for the founder or stopped, with its cost and grades
 //   pnpm factory doctor                check this machine can run the factory
 // It refuses to start while an account that owns code in .github/CODEOWNERS is logged in to gh here: the founder's
 // approval credential lives only in GitHub's factory-merge environment, never where an agent could read it.
-import { spawn } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
-import { compileBlueprint, runTask } from './runtime/engine.mjs';
+import { compileBlueprint, INTERRUPTED, runTask, STOPPED } from './runtime/engine.mjs';
 import { makeAgentStage } from './runtime/agent-stage.mjs';
 import { agentEnv, chooseHarness, finalMessage, harnessArgs, hasApp, readPlan, runProcess, saveStageFile, stageLimits, usageOf } from './runtime/harness.mjs';
+import { askToStop, holdLock, readLock } from './runtime/lock.mjs';
+import { run, shell, sleep, stopRequested } from './runtime/processes.mjs';
+import { resolvePython } from './runtime/python.mjs';
 import { changedFiles, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, reviewProviders, verify, waitForChecks, withReviewers } from './runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const REPO = 'Inactionisaslowdeath/brand-platform';
 const STAGE_TIMEOUT_MS = 60 * 60 * 1000;
 
-/**
- * Runs a command and collects its output; never throws. With `timeoutMs`, a command still running then is killed and
- * the result is marked `timedOut`.
- */
-export function run(command, args, { cwd, env, input, timeoutMs, windowsVerbatimArguments } = {}) {
-  return new Promise((resolve) => {
-    const child = spawn(command, args, { cwd, env: env ?? process.env, windowsHide: true, windowsVerbatimArguments });
-    let stdout = '';
-    let stderr = '';
-    let timedOut = false;
-    const timer = timeoutMs
-      ? setTimeout(() => {
-          timedOut = true;
-          child.kill();
-        }, timeoutMs)
-      : null;
-    const done = (result) => {
-      if (timer) clearTimeout(timer);
-      resolve(timedOut ? { ...result, timedOut } : result);
-    };
-    child.stdout.on('data', (d) => (stdout += d));
-    child.stderr.on('data', (d) => (stderr += d));
-    child.on('error', (e) => done({ code: -1, stdout, stderr: e.message }));
-    child.on('close', (code) => done({ code: code ?? -1, stdout, stderr }));
-    child.stdin.end(input ?? '');
-  });
-}
-
-/**
- * Runs one command line in the platform's shell. On Windows the line goes to cmd.exe exactly as written: wrapped in one
- * pair of outer quotes, which `/s` strips, and passed verbatim, because Node's own argument quoting turns a quoted
- * interpreter path ("C:/venv/python.exe" -I ...) into \"...\", which cmd.exe cannot find.
- */
-export function shell(line, { cwd } = {}) {
-  return process.platform === 'win32' ? run('cmd.exe', ['/d', '/s', '/c', `"${line}"`], { cwd, windowsVerbatimArguments: true }) : run('sh', ['-c', line], { cwd });
-}
+export { run, shell };
 
 const sys = {
   run,
   shell: (line, { cwd }) => shell(line, { cwd }),
-  sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+  sleep,
 };
 
 /** The logins that own code in CODEOWNERS. */
@@ -121,7 +91,19 @@ async function preflight(identity, founders) {
 }
 
 /** The run record directory of a task, in the main checkout. */
-const recordsFor = (factory, taskId) => path.join(ROOT, factory['x-local'].runRecords, taskId);
+/** The main checkout, which holds the run records and the .venv, whichever checkout this is run from. */
+let home;
+function mainCheckout() {
+  if (!home) {
+    const common = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
+    if (common.status !== 0) throw new Error(`cannot find the main checkout: ${common.stderr}`);
+    home = path.dirname(common.stdout.trim());
+  }
+  return home;
+}
+
+const runsDir = (factory) => path.join(mainCheckout(), factory['x-local'].runRecords);
+const recordsFor = (factory, taskId) => path.join(runsDir(factory), taskId);
 
 /**
  * The real executable behind an npm .cmd shim on Windows: claude.exe, or node with codex.js. A shim for a JavaScript
@@ -198,20 +180,21 @@ const parseRecord = (text) => {
 };
 
 /**
- * Whether a run record may resume after its task is done or retired: only a run waiting for the founder's merge
- * (founder_merge), which the founder's merge made done. A run waiting at founder_plan, a merge stage waiting for
+ * Whether a run record may resume after its task is done or retired: only a run whose own merge may have made it done.
+ * That is one waiting for the founder's merge (founder_merge), one stopped or killed while the workflow was merging, or
+ * one with only its handoff left. A run waiting at founder_plan, a merge stage waiting for
  * another reason (a failed dispatch, a branch that could not be updated), or a finished record may not.
  */
 export function resumesAfterDone(runJsonText) {
   const resume = parseRecord(runJsonText)?.resume;
-  return resume?.stage === 'merge' && resume?.gate === 'founder_merge';
+  return resume?.stage === 'handoff' || (resume?.stage === 'merge' && ['founder_merge', STOPPED, INTERRUPTED].includes(resume.gate));
 }
 
 /**
  * How a run starts. The task row comes from origin/main, never the checkout, so a stale branch cannot start a finished
  * task; and the checkout must contain origin/main, so the factory's own code and rules are current. A waiting run
- * resumes. A run that was interrupted (killed or crashed before its final step) starts again in its own worktree with
- * its record, as before, so commits not yet pushed are kept. A finished earlier run of the same task is archived, so a
+ * resumes. A run that was interrupted (killed or crashed before its final step) continues in its own worktree with
+ * its record, at the stage it had reached, so commits not yet pushed are kept. A finished earlier run of the same task is archived, so a
  * new run gets a new id and none of the old run's stage files; its leftover worktree must be removed first, so the new
  * run starts from origin/main. A new run also needs every task it depends on to be done or retired on origin/main.
  */
@@ -245,12 +228,6 @@ const slug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const readIf = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : undefined);
 
-async function resolvePython(cwd) {
-  for (const candidate of [path.join(cwd, '.venv/Scripts/python.exe'), path.join(cwd, '.venv/bin/python')]) if (existsSync(candidate)) return candidate;
-  for (const name of ['python3', 'python']) if ((await run(name, ['-I', '-c', 'import yaml'])).code === 0) return name;
-  throw new Error('no Python with PyYAML: run `uv venv && uv pip install -r tools/requirements.txt` (README.md)');
-}
-
 /** The sensitive modules a change touches (tools/check_pr_scope.py's area()). */
 async function sensitiveModules(python, cwd, files) {
   const code = "import sys;sys.path.insert(0,'tools');import check_pr_scope as c;print('\\n'.join(sorted({c.area(p) for p in sys.argv[1:]}-{None})))";
@@ -281,18 +258,37 @@ export function worktreeBranch(revParse, dir, taskId) {
 
 const branchOf = async (dir, taskId) => worktreeBranch(await run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: dir }), dir, taskId);
 
-async function prepareWorktree(root, runner, task) {
+/**
+ * The task's worktree and its branch. `resumed` is the branch of a run that continues: its worktree, if gone, comes
+ * back from that branch, never from main. It is locked in git, which then refuses to remove it under a live run. Its
+ * setup runs until it has finished once: a directory that exists may hold only half an install.
+ */
+export async function prepareWorktree(root, runner, task, resumed) {
   const dir = worktreeFor(root, runner, task);
-  if (existsSync(dir)) return { dir, branch: await branchOf(dir, task.id) };
-  const branch = branchFor(task);
-  await run('git', ['fetch', 'origin', 'main'], { cwd: root });
-  const add = await run('git', ['worktree', 'add', '-b', branch, dir, 'origin/main'], { cwd: root });
-  if (add.code !== 0) throw new Error(`git worktree add failed: ${add.stderr}`);
-  for (const line of runner.setupCommands ?? []) {
-    const out = await sys.shell(line, { cwd: dir });
-    if (out.code !== 0) throw new Error(`setup '${line}' failed: ${out.stderr.slice(-500)}`);
+  const branch = existsSync(dir) ? await branchOf(dir, task.id) : await addWorktree(root, dir, task, resumed);
+  await run('git', ['worktree', 'lock', '--reason', `pnpm factory run ${task.id} is using it (process ${process.pid})`, dir], { cwd: root });
+  const done = path.join((await run('git', ['rev-parse', '--absolute-git-dir'], { cwd: dir })).stdout.trim(), 'factory-setup-done');
+  if (!existsSync(done)) {
+    for (const line of runner.setupCommands ?? []) {
+      const out = await sys.shell(line, { cwd: dir });
+      if (out.code !== 0) throw new Error(`setup '${line}' failed: ${`${out.stdout}${out.stderr}`.slice(-500)}`);
+    }
+    writeFileSync(done, '');
   }
   return { dir, branch };
+}
+
+async function addWorktree(root, dir, task, resumed) {
+  const branch = resumed ?? branchFor(task);
+  await run('git', ['fetch', 'origin', 'main'], { cwd: root });
+  // a worktree deleted without git is still registered, which would refuse a new one on its branch
+  if (resumed) {
+    await run('git', ['worktree', 'unlock', dir], { cwd: root });
+    await run('git', ['worktree', 'remove', dir], { cwd: root });
+  }
+  const add = await run('git', ['worktree', 'add', ...(resumed ? [dir, branch] : ['-b', branch, dir, 'origin/main'])], { cwd: root });
+  if (add.code !== 0) throw new Error(`git worktree add failed: ${add.stderr}`);
+  return branch;
 }
 
 export function prBody({ task, plan, verified, builder, reviewer, crossReviewer }) {
@@ -323,8 +319,57 @@ export function progressLine(entry) {
   return `- ${entry.at} step ${entry.step} ${entry.stage}: ${entry.outcome}${reason ? ` (${reason})` : ''}${entry.sha ? ` at ${String(entry.sha).slice(0, 12)}` : ''}${cost}\n`;
 }
 
+// synchronous, and not one of the run's own processes: it must still happen after a stop
+const unlockWorktree = (dir) => spawnSync('git', ['worktree', 'unlock', dir], { cwd: mainCheckout(), stdio: 'ignore', windowsHide: true });
+
 async function commandRun(taskId) {
-  const { factory, workers, stageText, runner, scorers } = loadFactory(ROOT);
+  const loaded = loadFactory(ROOT);
+  const prior = (name) => parseRecord(readIf(path.join(recordsFor(loaded.factory, taskId), name)));
+  const unanswered = unansweredQuestion(prior('run.json'), prior('founder-answers.json'));
+  if (unanswered) throw new Error(`${taskId} waits for the founder's answer: pnpm factory revise ${taskId} "<your decision>". It asks: ${unanswered}`);
+  return holdLock(runsDir(loaded.factory), taskId, () => unlockWorktree(worktreeFor(mainCheckout(), loaded.runner, { id: taskId })), () => runLocked(taskId, loaded));
+}
+
+async function commandStop(taskId) {
+  const { factory, runner } = loadFactory(ROOT);
+  const result = await askToStop(runsDir(factory), taskId);
+  if (result.stale) unlockWorktree(worktreeFor(mainCheckout(), runner, { id: taskId }));
+  console.log(result.message);
+  return result.stopped ? 0 : 1;
+}
+
+/**
+ * A task's run record, on disk from the moment it is opened: run.json (`state`) and the progress log. `record` adds a
+ * step; `checkpoint` saves where the run continues if it is killed before the next one.
+ */
+export function openRecord(recordDir, taskId) {
+  mkdirSync(recordDir, { recursive: true });
+  const file = path.join(recordDir, 'run.json');
+  const state = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { runId: randomUUID(), task: taskId, steps: [] };
+  const save = () => writeFileSync(file, `${JSON.stringify(state, null, 2)}\n`);
+  save();
+  return {
+    state,
+    setBranch: (branch) => {
+      state.branch = branch;
+      save();
+    },
+    record: async (entry) => {
+      const at = new Date().toISOString();
+      state.steps = [...(state.steps ?? []), { ...entry, at }];
+      appendFileSync(path.join(recordDir, 'progress.md'), progressLine({ ...entry, at }));
+      if (entry.resume) state.resume = entry.resume;
+      else if (entry.step === 'final' || entry.stage === 'end') delete state.resume;
+      save();
+    },
+    checkpoint: async (resume) => {
+      state.resume = resume;
+      save();
+    },
+  };
+}
+
+async function runLocked(taskId, { factory, workers, stageText, runner, scorers }) {
   const identity = runner['x-local'].gitIdentity;
   const founders = codeOwners(readFileSync(path.join(ROOT, '.github/CODEOWNERS'), 'utf8'));
   const { problems, ghEnv } = await preflight(identity, founders);
@@ -334,7 +379,7 @@ async function commandRun(taskId) {
   const { task, checkoutCurrent, unfinished } = await loadTask(ROOT, taskId);
   const recordDir = recordsFor(factory, task.id);
   const priorRecord = readIf(path.join(recordDir, 'run.json'));
-  const worktreeDir = worktreeFor(ROOT, runner, task);
+  const worktreeDir = worktreeFor(mainCheckout(), runner, task);
   const worktreeExists = existsSync(worktreeDir);
   // the branch the leftover worktree is really on, which differs from branchFor() if the task was renamed since
   const leftoverBranch = worktreeExists ? await branchOf(worktreeDir, task.id).catch(() => branchFor(task)) : branchFor(task);
@@ -347,12 +392,13 @@ async function commandRun(taskId) {
     mkdirSync(archive, { recursive: true });
     renameSync(recordDir, path.join(archive, `${task.id}-${parseRecord(priorRecord)?.runId ?? Date.now()}`));
   }
-  const { dir: cwd, branch } = await prepareWorktree(ROOT, runner, task);
-  const python = await resolvePython(cwd);
-  // in the main checkout, outside the worktree the agents work in
-  mkdirSync(recordDir, { recursive: true });
-  const stateFile = path.join(recordDir, 'run.json');
-  const state = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : { runId: randomUUID(), task: task.id, branch, steps: [] };
+  // in the main checkout, outside the worktree the agents work in; written before the worktree is made, so a run stopped
+  // during its setup continues instead of finding a worktree nobody owns
+  const saved = openRecord(recordDir, task.id);
+  const { state } = saved;
+  const { dir: cwd, branch } = await prepareWorktree(mainCheckout(), runner, task, state.branch);
+  saved.setBranch(branch);
+  const python = await resolvePython(run, [cwd, mainCheckout()]);
   const harnesses = factory['x-local'].harnesses;
   const builderType = workers.implementer.harness.type;
   const commands = {};
@@ -370,7 +416,6 @@ async function commandRun(taskId) {
     changedFiles: () => changedFiles(sys, cwd),
   };
   const scratch = path.join(os.tmpdir(), `factory-${state.runId}`);
-  const progressFile = path.join(recordDir, 'progress.md');
   const register = parse(readFileSync(path.join(cwd, 'docs/process/rule-register.yaml'), 'utf8'));
 
   /** Runs one headless agent: its exit, its final message (or why it could not be read) and its cost. */
@@ -415,6 +460,7 @@ async function commandRun(taskId) {
 
   const ports = {
     agent,
+    stopRequested,
     deterministic: {
       verify: () => verify(sys, { cwd, recordDir, python }),
       publish: async (ctx) => {
@@ -456,14 +502,8 @@ async function commandRun(taskId) {
       const needFounder = await filesForFounder(sys, cwd, task.id, plan.files);
       return founderPlanGate({ plan, planHash: sha256(planText), needFounder, answerFile: path.join(recordDir, 'founder-plan.json') });
     },
-    record: async (entry) => {
-      const at = new Date().toISOString();
-      state.steps = [...(state.steps ?? []), { ...entry, at }];
-      appendFileSync(progressFile, progressLine({ ...entry, at }));
-      if (entry.resume) state.resume = entry.resume;
-      else if (entry.step === 'final' || entry.stage === 'end') delete state.resume;
-      writeFileSync(stateFile, `${JSON.stringify(state, null, 2)}\n`);
-    },
+    record: saved.record,
+    checkpoint: saved.checkpoint,
   };
 
   const result = await runTask({ blueprint: compileBlueprint(factory), task, ports, resume: state.resume });
@@ -519,9 +559,32 @@ async function harnessProblems(factory, workers) {
   return problems;
 }
 
+const ANSWER_GATE = 'founder_answer: ';
+
+/** What the implementer of a paused run asks the founder, or undefined. */
+export function askedOfFounder(state) {
+  const gate = state?.resume?.stage === 'implement' ? String(state.resume.gate ?? '') : '';
+  return gate.startsWith(ANSWER_GATE) ? gate.slice(ANSWER_GATE.length) : undefined;
+}
+
+/** The question a paused run still has no answer to, or undefined: without one the implementer would only ask again. */
+export function unansweredQuestion(state, answers) {
+  const asked = askedOfFounder(state);
+  return asked && !(answers ?? []).some((a) => !a.used && a.question === asked) ? asked : undefined;
+}
+
 function commandAnswer(taskId, answer, note) {
   const { factory } = loadFactory(ROOT);
   const dir = recordsFor(factory, taskId);
+  const asked = askedOfFounder(parseRecord(readIf(path.join(dir, 'run.json'))));
+  if (asked) {
+    if (answer !== 'revise' || !note?.trim()) throw new Error(`${taskId} waits for an answer, not an approval; answer with: pnpm factory revise ${taskId} "<your decision>" (the reviewers read it too). It asks: ${asked}`);
+    const file = path.join(dir, 'founder-answers.json');
+    const earlier = JSON.parse(readIf(file) ?? '[]');
+    writeFileSync(file, `${JSON.stringify([...earlier, { question: asked, note: note.trim(), at: new Date().toISOString(), used: false }], null, 2)}\n`);
+    console.log(`${taskId}: answer saved; run 'pnpm factory run ${taskId}' to continue`);
+    return 0;
+  }
   const planText = readIf(path.join(dir, 'plan.md'));
   if (!planText) throw new Error(`no plan is waiting for ${taskId}`);
   writeFileSync(path.join(dir, 'founder-plan.json'), `${JSON.stringify({ answer, note, planHash: sha256(planText), at: new Date().toISOString() }, null, 2)}\n`);
@@ -535,7 +598,7 @@ async function commandDoctor() {
   const { problems } = await preflight(runner['x-local'].gitIdentity, founders);
   problems.push(...(await harnessProblems(factory, workers)));
   try {
-    const python = await resolvePython(ROOT);
+    const python = await resolvePython(run, [ROOT, mainCheckout()]);
     const problem = pythonVersionProblem((await run(python, ['--version'])).stdout, readIf(path.join(ROOT, '.python-version')));
     if (problem) problems.push(problem);
   } catch (e) {
@@ -550,7 +613,7 @@ async function commandDoctor() {
 }
 
 /** What a run is waiting for or why it stopped, its cost so far and its grades, from its run record. */
-export function pendingSummary(taskId, state, scores = []) {
+export function pendingSummary(taskId, state, scores = [], lock = undefined) {
   const steps = state.steps ?? [];
   // the latest step decides: a run started again after it stopped has newer steps than its old final one
   const latest = steps.at(-1);
@@ -558,27 +621,34 @@ export function pendingSummary(taskId, state, scores = []) {
   const grades = scores.filter((s) => s.label).map((s) => `${s.scorer} ${s.label}`).join(', ');
   let status;
   let next = '';
-  if (latest?.stage === 'end') status = 'done';
+  const gate = String(state.resume?.gate ?? '');
+  if (lock?.live) {
+    status = `running since ${lock.startedAt ?? 'unknown'} (process ${lock.pid ?? 'unknown'}), last step ${latest?.stage ?? 'none yet'}`;
+    next = ` (to pause it: pnpm factory stop ${taskId})`;
+  } else if (latest?.stage === 'end') status = 'done';
   else if (state.resume && latest?.outcome === 'waiting') {
     status = `waiting at ${state.resume.stage}: ${latest.reason ?? 'for the founder'}`;
-    if (String(state.resume.gate ?? '').startsWith('provider outage')) next = ` (when the provider is back: pnpm factory run ${taskId})`;
+    if (gate.startsWith('machine problem')) next = ` (after fixing the machine: pnpm factory run ${taskId})`;
+    else if (gate === STOPPED) next = ` (to continue: pnpm factory run ${taskId})`;
+    else if (askedOfFounder(state)) next = ` (answer: pnpm factory revise ${taskId} "<your decision>", then pnpm factory run ${taskId})`;
+    else if (gate.startsWith('provider outage')) next = ` (when the provider is back: pnpm factory run ${taskId})`;
     else if (state.resume.stage === 'plan') next = ` (answer: pnpm factory approve ${taskId}, or pnpm factory revise ${taskId} "<what to change>")`;
   } else if (latest?.step === 'final' && latest.outcome === 'stopped') {
     status = `stopped at ${latest.stage}: ${latest.reason}`;
     next = ` (after fixing the cause: pnpm factory run ${taskId})`;
   } else {
-    status = `running, or interrupted after ${latest?.stage ?? 'its start'}`;
-    next = ` (if nothing is running: pnpm factory run ${taskId})`;
+    status = `interrupted after ${latest?.stage ?? 'its start'}`;
+    next = ` (to continue: pnpm factory run ${taskId})`;
   }
   return { taskId, done: status === 'done', line: `${taskId}: ${status}${next}; cost $${cost.toFixed(2)}${grades ? `; grades: ${grades}` : ''}` };
 }
 
 function commandPending() {
   const { factory } = loadFactory(ROOT);
-  const dir = path.join(ROOT, factory['x-local'].runRecords);
+  const dir = runsDir(factory);
   const runs = existsSync(dir) ? readdirSync(dir).filter((id) => existsSync(path.join(dir, id, 'run.json'))) : [];
   const open = runs
-    .map((id) => pendingSummary(id, JSON.parse(readFileSync(path.join(dir, id, 'run.json'), 'utf8')), JSON.parse(readIf(path.join(dir, id, 'scores.json')) ?? '[]')))
+    .map((id) => pendingSummary(id, JSON.parse(readFileSync(path.join(dir, id, 'run.json'), 'utf8')), JSON.parse(readIf(path.join(dir, id, 'scores.json')) ?? '[]'), readLock(dir, id)))
     .filter((s) => !s.done);
   console.log(open.length ? open.map((s) => s.line).join('\n') : 'nothing waits for the founder');
   return 0;
@@ -595,8 +665,9 @@ export function pythonVersionProblem(versionOutput, pinned) {
 async function main([command, taskId, ...rest]) {
   if (command === 'doctor') return commandDoctor();
   if (command === 'pending') return commandPending();
-  if (!/^T[0-9A-Z]+-\d{3}$/.test(taskId ?? '')) throw new Error('usage: pnpm factory run|approve|revise <task-id> [note], pnpm factory pending, or pnpm factory doctor');
+  if (!/^T[0-9A-Z]+-\d{3}$/.test(taskId ?? '')) throw new Error('usage: pnpm factory run|stop|approve|revise <task-id> [note], pnpm factory pending, or pnpm factory doctor');
   if (command === 'run') return commandRun(taskId);
+  if (command === 'stop') return commandStop(taskId);
   if (command === 'approve') return commandAnswer(taskId, 'approved');
   if (command === 'revise') return commandAnswer(taskId, 'revise', rest.join(' '));
   throw new Error(`unknown command '${command}'`);
