@@ -19,7 +19,7 @@ Commands from the task and their output:
 - [ ] No dead code, no commented-out code, no TODO without a task ID, no unused or unlisted dependency
 - [ ] Independent review completed; for money, authentication or security code a different provider reviewed, or a fresh session with no context (docs/process/AGENT_OPERATING_MANUAL.md)
 
-<!-- Money, authentication or security code (tools/check_pr_scope.py): anthropic, openai, google or human -->
+<!-- Money, authentication or security code (tools/check_pr_scope.py): anthropic, openai, google or human. If both are the same provider, add 'Review-context: none' only when the reviewer was a fresh session given nothing from the build and no other review. -->
 Built-by: 
 Reviewed-by: 
 
