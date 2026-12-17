@@ -27,9 +27,9 @@ const STAGE_TIMEOUT_MS = 60 * 60 * 1000;
  * Runs a command and collects its output; never throws. With `timeoutMs`, a command still running then is killed and
  * the result is marked `timedOut`.
  */
-export function run(command, args, { cwd, env, input, timeoutMs } = {}) {
+export function run(command, args, { cwd, env, input, timeoutMs, windowsVerbatimArguments } = {}) {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { cwd, env: env ?? process.env, windowsHide: true });
+    const child = spawn(command, args, { cwd, env: env ?? process.env, windowsHide: true, windowsVerbatimArguments });
     let stdout = '';
     let stderr = '';
     let timedOut = false;
@@ -51,9 +51,18 @@ export function run(command, args, { cwd, env, input, timeoutMs } = {}) {
   });
 }
 
+/**
+ * Runs one command line in the platform's shell. On Windows the line goes to cmd.exe exactly as written: wrapped in one
+ * pair of outer quotes, which `/s` strips, and passed verbatim, because Node's own argument quoting turns a quoted
+ * interpreter path ("C:/venv/python.exe" -I ...) into \"...\", which cmd.exe cannot find.
+ */
+export function shell(line, { cwd } = {}) {
+  return process.platform === 'win32' ? run('cmd.exe', ['/d', '/s', '/c', `"${line}"`], { cwd, windowsVerbatimArguments: true }) : run('sh', ['-c', line], { cwd });
+}
+
 const sys = {
   run,
-  shell: (line, { cwd }) => (process.platform === 'win32' ? run('cmd.exe', ['/d', '/s', '/c', line], { cwd }) : run('sh', ['-c', line], { cwd })),
+  shell: (line, { cwd }) => shell(line, { cwd }),
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
 };
 

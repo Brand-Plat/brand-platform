@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { branchPolicyOk, landProblem } from '../../tools/factory/land.mjs';
 import { decide, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
-import { claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, prBody, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shimTarget, taskFromBacklog, worktreeBranch } from '../../tools/factory/run.mjs';
+import { claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, prBody, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, worktreeBranch } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { makeAgentStage } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, runTask } from '../../tools/factory/runtime/engine.mjs';
@@ -837,6 +837,16 @@ describe('stage results', () => {
     assert.deepEqual(ids, ['G-1']);
     assert.equal(withPython('python3 -I tools/x.py', 'C:/v/python.exe'), '"C:/v/python.exe" -I tools/x.py');
     assert.equal(withPython('node x.mjs', 'p'), 'node x.mjs');
+  });
+
+  it('runs a gate with a quoted interpreter through the real shell', async () => {
+    // the way verify runs a python3 gate: withPython quotes the interpreter, and the line goes through the platform shell
+    const line = withPython('python3 -e "process.stdout.write(String(1 + 1))" -- a "b c"', process.execPath);
+    const out = await shell(line, { cwd: ROOT });
+    assert.equal(out.code, 0, out.stderr);
+    assert.equal(out.stdout, '2');
+    const failing = await shell(withPython('python3 -e "process.exit(3)"', process.execPath), { cwd: ROOT });
+    assert.equal(failing.code, 3, 'the gate\'s own exit code comes back');
   });
 
   it('refuses to start on a finished task, from a checkout behind origin/main, or over a leftover worktree', () => {
