@@ -26,6 +26,15 @@ Every requirement ID in SPEC.md has at least one test named `INV-NNN` in its tit
 | INV-010 | integration | `INV-010: grade D return inspection posts WRITE_OFF movement with approval` |
 | INV-011 | integration | `INV-011: nightly reconciliation raises exception on movement/level drift` |
 
+## Failure matrix
+These titles cover this module's cases from [FAILURE_MATRIX.md](../../architecture/FAILURE_MATRIX.md).
+
+| Case | Requirement | Type | Test title |
+|---|---|---|---|
+| Redis down mid-saga | INV-003 | failure | `INV-003: reservation sweeper expires reservations using DB state when Redis is down` |
+| Two buyers for the last unit | INV-002 | integration | `INV-002: concurrent reservations for last unit allow one and reject other with STOCK_INSUFFICIENT` |
+| Payment confirmation racing the sweeper on one reservation | INV-003 | integration | `INV-003: payment confirmation racing the sweeper on one reservation either allocates the stock and approves the order, or releases the stock and sends the payment to re-reserve or auto-refund; never both, and never an approved order on released stock` |
+
 ## Invariants (property or database level)
 - Never UPDATE or DELETE stock_movements
 - Lock order: stock rows by offerId

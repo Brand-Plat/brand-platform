@@ -54,4 +54,4 @@ External calls: timeout 10 s (payments 15 s), up to 3 immediate retries only for
 `core.idempotency_keys(scope, key, request_hash, response, status, created_at, expires_at)` unique on (scope, key). Same key and hash → stored response; same key and different hash → 409 `IDEMPOTENCY_KEY_REUSED`. Expiry 24 hours (payments and refunds 7 days).
 
 ## 10. Failure matrix to test (S-003, S-006, T0-050)
-Duplicate webhook; out-of-order webhook; webhook before intent commit visible; late success after expiry; Redis down mid-saga; worker killed after commit before enqueue; provider verify timeout; amount mismatch; replica lag at failover; double submit of checkout; two buyers for the last unit.
+The cases and where each one's test title lives are in [FAILURE_MATRIX.md](FAILURE_MATRIX.md).

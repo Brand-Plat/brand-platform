@@ -1202,7 +1202,7 @@ tasks:
   acceptance: 'Every Stage 0 exit gate in docs/STAGES.md has a dated result in docs/testing/VERIFICATION_LOG.md; every staff step of the slice runs through the staff command-line tool (T0-092), and the storefront matches its baseline (T0-002); `pnpm check:trace` reports no orphan requirement, test or task; the founder approves the move to Stage A'
   requirements:
   - docs/STAGES.md#stage-definitions
-  - docs/architecture/CONSISTENCY_AND_SAGAS.md#10-failure-matrix-to-test-s-003-s-006-t0-050
+  - docs/architecture/FAILURE_MATRIX.md
   - docs/architecture/RELIABILITY_AND_DR.md#drills
   verification: 'Human: the founder checks that each Stage 0 exit gate in docs/STAGES.md has a dated result, with the command or CI run that proves it, in docs/testing/VERIFICATION_LOG.md'
 - id: S-001

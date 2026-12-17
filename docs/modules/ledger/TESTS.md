@@ -23,6 +23,13 @@ Every requirement ID in SPEC.md has at least one test named `LED-NNN` in its tit
 | LED-007 | integration | `LED-007: locked period rejects direct posting and routes late posting to open period` |
 | LED-008 | integration | `LED-008: settlement file balances bank and PSP clearing accounts` |
 
+## Failure matrix
+These titles cover this module's cases from [FAILURE_MATRIX.md](../../architecture/FAILURE_MATRIX.md).
+
+| Case | Requirement | Type | Test title |
+|---|---|---|---|
+| Duplicate webhook | LED-002 | replay | `LED-002: posting payment.captured twice for one payment, as webhook and customer return both confirming it would, leaves one ledger entry` |
+
 ## Invariants (property or database level)
 - No direct identifiers
 - Amounts are bigint santim
