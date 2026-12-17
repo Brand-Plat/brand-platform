@@ -2,7 +2,7 @@
 // the real blueprint in factory/factory.yaml with stub harnesses and a stub GitHub; no network, no real agent.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -11,13 +11,13 @@ import { parse } from 'yaml';
 import { branchPolicyOk, landProblem } from '../../tools/factory/land.mjs';
 import { decide, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
 import { pickGates } from '../../tools/factory/gate.mjs';
-import { askedOfFounder, claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, prBody, prepareWorktree, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unansweredQuestion, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
+import { askedOfFounder, claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, openRecord, prBody, prepareWorktree, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unansweredQuestion, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { makeAgentStage } from '../../tools/factory/runtime/agent-stage.mjs';
-import { compileBlueprint, failureSignature, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
+import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
 import { agentEnv, CHECK_STAGES, chooseHarness, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, isDeep, stageModel, hasApp, READ_ONLY, READ_TOOLS, readLabel, readPlan, readVerdict, reviewChecklist, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf } from '../../tools/factory/runtime/harness.mjs';
 import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
-import { resetStop, sleep, stopAll, StopRequested } from '../../tools/factory/runtime/processes.mjs';
+import { StopRequested } from '../../tools/factory/runtime/processes.mjs';
 import { cannotStart, founderMergeGate, founderPlanGate, localGates, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -79,6 +79,17 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
       assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports: again.ports, resume: result.resume })).status, 'end');
       assert.equal(again.calls[0], stage);
     }
+  });
+
+  it('a killed run continues at the stage it had reached, not where it last waited', async () => {
+    const { ports } = stubPorts({ verify: [{ outcome: 'fail', reason: 'gates failed: G-008', log: 'x' }] });
+    const saved = [];
+    ports.checkpoint = async (resume) => saved.push(resume);
+    await runTask({ blueprint, task: { id: 'T0-000' }, ports, resume: { stage: 'implement', gate: 'founder_answer: q?', step: 1, returns: 0 } });
+    assert.deepEqual(saved.slice(0, 3).map((r) => [r.stage, r.gate, r.step, r.returns]), [['verify', INTERRUPTED, 2, 0], ['implement', INTERRUPTED, 3, 1], ['verify', INTERRUPTED, 4, 1]]);
+    assert.equal(saved[1].lastFailure.reason, 'gates failed: G-008', 'the implementer still learns what to fix');
+    assert.equal(saved.at(-1).stage, 'handoff');
+    assert.equal(unansweredQuestion({ resume: saved[0] }, [{ question: 'q?', used: true }]), undefined, 'an answered question is not asked again');
   });
 
   it('a stop pauses the run at its stage: between stages, while one runs, and when it ends an agent', async () => {
@@ -487,6 +498,8 @@ describe('the local merge stage', () => {
     rmSync(dir, { recursive: true, force: true });
     assert.equal(result.outcome, 'fail');
     assert.ok(!s.calls.some((c) => c.includes('workflow run')));
+    const lost = await merge(sys('', {}), { cwd: dir, recordDir: os.tmpdir(), repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, verdicts: {}, runId: 'r' });
+    assert.deepEqual([lost.outcome, /^machine problem: the worktree/.test(lost.reason)], ['waiting', true], 'no worktree is not a moved head');
   });
 
   it('dispatches factory-merge for the reviewed SHA and passes only once GitHub shows the merge', async () => {
@@ -998,6 +1011,10 @@ describe('stage results', () => {
     assert.equal(resumesAfterDone(record({ stage: 'merge', gate: 'factory-merge could not be dispatched: offline', step: 7, returns: 0 })), false, 'a merge wait for another reason');
     assert.equal(resumesAfterDone(record({ stage: 'merge', step: 7, returns: 0 })), false, 'a record from before waits named their gate');
     assert.equal(resumesAfterDone(record({ stage: 'plan', gate: 'founder_plan', step: 0, returns: 0 })), false, 'waiting at founder_plan');
+    // a run stopped or killed while the workflow was merging: the merge may have landed and made the task done
+    for (const gate of [STOPPED, INTERRUPTED]) assert.equal(resumesAfterDone(record({ stage: 'merge', gate, step: 7, returns: 0 })), true, gate);
+    assert.equal(resumesAfterDone(record({ stage: 'handoff', gate: STOPPED, step: 8, returns: 0 })), true, 'merged; only the handoff is left');
+    assert.equal(resumesAfterDone(record({ stage: 'verify', gate: STOPPED, step: 3, returns: 0 })), false, 'nothing of this run was merged');
     assert.equal(resumesAfterDone(record()), false, 'a finished record');
     assert.equal(resumesAfterDone(undefined), false, 'no record');
     assert.equal(resumesAfterDone('{not json'), false, 'an unreadable record');
@@ -1190,6 +1207,22 @@ describe('agent stages', () => {
     assert.ok(!prompts(w, 'review')[0].includes('BUILDER REASONING'), "a judge is not given the builder's reasoning");
     // one answer settles one return: the next return with no commit stops the run again
     assert.equal((await w.agent('implement', 'implementer', onReturn())).reason, 'implement made no new commit on a return');
+  });
+
+  it('a worktree that disappears pauses any agent stage; a head the judge really moved is still refused', async () => {
+    for (const [stage, worker, text] of [['plan', 'planner', PLAN], ['review', 'reviewer', approve()], ['audit-tests', 'test-auditor', `VERDICT: PASS ${SHA}`], ['implement', 'implementer', 'done']]) {
+      for (const answer of [{ text }, { code: 1, stderr: 'ENOENT' }]) {
+        const lost = world((call, state) => ((state.head = ''), answer));
+        const result = await lost.agent(stage, worker, ctx());
+        assert.equal(result.outcome, 'waiting', stage);
+        assert.match(result.reason, /^machine problem: /);
+      }
+      const gone = world(() => ({ text }));
+      gone.head = '';
+      assert.deepEqual([(await gone.agent(stage, worker, ctx())).outcome, gone.launches.length], ['waiting', 0], `${stage}: no agent starts without a worktree`);
+    }
+    const moved = world((call, state) => ((state.head = OTHER), { text: approve() }));
+    assert.equal((await moved.agent('review', 'reviewer', ctx())).outcome, 'error');
   });
 
   it('an answer never lets a task through with no change at all', async () => {
@@ -1403,12 +1436,17 @@ describe('machine problems, the run lock and stopping', () => {
     assert.deepEqual([real.outcome, real.reason.includes('G-1')], ['fail', true], 'a real gate failure still goes to implement');
     assert.equal((await verifyWith(dir, { gates: red, status: ' M docs/a.md\n' })).outcome, 'fail', 'a file a gate rewrote is not a lost file');
 
+    const noCatalogue = path.join(dir, 'empty');
+    mkdirSync(noCatalogue);
+    const sys = { run: async () => ({ code: 0, stdout: `${SHA}\n`, stderr: '' }) };
+    assert.equal((await verify(sys, { cwd: noCatalogue, recordDir: noCatalogue, python: 'p' })).outcome, 'waiting', 'half the worktree is gone');
+
     const paused = async (input, why) => {
       const result = await verifyWith(dir, input);
       assert.equal(result.outcome, 'waiting', String(why));
       assert.match(result.reason, why);
     };
-    await paused({ heads: [''] }, /^machine problem: the worktree .* is missing or is not a git worktree/);
+    await paused({ heads: [''] }, /^machine problem: the worktree is missing or is not a git worktree/);
     await paused({ heads: [SHA, ''], gates: red }, /its head was a{40} and is now unreadable/);
     await paused({ heads: [SHA, OTHER] }, /is now b{40}/);
     await paused({ gates: red, status: ' D .agents/hooks.json\n D factory/factory.yaml\n' }, /2 tracked file\(s\) disappeared .*\.agents\/hooks\.json first/);
@@ -1417,20 +1455,23 @@ describe('machine problems, the run lock and stopping', () => {
 
   it('only the shell itself not finding a gate counts as a gate that could not start', async () => {
     assert.ok(cannotStart(await shell('no-such-program-t0134 --check', { cwd: ROOT })), 'the real shell on this machine');
-    assert.equal(cannotStart({ code: -1, stderr: 'spawn cmd.exe ENOENT' }), 'spawn cmd.exe ENOENT');
+    assert.ok(cannotStart(await shell('"./no-such-dir-t0134/python" -I x.py', { cwd: ROOT })), 'an interpreter whose directory is gone');
+    assert.ok(cannotStart(await shell('node -e 0', { cwd: path.join(ROOT, 'no-such-dir-t0134') })), 'a missing working directory');
+    assert.equal(cannotStart({ code: 1, stderr: 'The system cannot find the path specified.\r\n' }), 'The system cannot find the path specified.');
     assert.equal(cannotStart({ code: 127, stderr: 'sh: 1: python3: not found' }), 'sh: 1: python3: not found');
     for (const out of [
       { code: 1, stdout: '> brand@ lint\n', stderr: "'biome' is not recognized as an internal or external command," },
       { code: 1, stderr: 'ENOENT: no such file or directory' },
       { code: 1, stderr: 'Error: x\nsh: 1: foo: not found' },
       { code: 1, stdout: 'not ok 1' },
+      { code: -1, stderr: 'out of memory' }, // ended by a signal after it started
     ])
       assert.equal(cannotStart(out), null, JSON.stringify(out));
   });
 
   it('publish pauses when GitHub cannot be reached, and returns a refused push to implement', async (t) => {
     const dir = temp(t);
-    const attempt = (over) => {
+    const attempt = (over, extra) => {
       const sys = {
         run: async (cmd, args) => {
           const key = cmd === 'git' ? (args.includes('push') ? 'push' : 'git') : args.slice(0, 2).join(' ');
@@ -1439,12 +1480,18 @@ describe('machine problems, the run lock and stopping', () => {
         },
         sleep: async () => {},
       };
-      return publish(sys, { cwd: dir, recordDir: dir, branch: 'feat/t0-001-x', title: 't', body: 'b', ghEnv: {}, repo: 'o/r' });
+      return publish(sys, { cwd: dir, recordDir: dir, branch: 'feat/t0-001-x', title: 't', body: 'b', ghEnv: {}, repo: 'o/r', ...extra });
     };
     const offline = await attempt({ push: { code: 128, stderr: "fatal: unable to access 'https://github.com/o/r/': Could not resolve host: github.com" } });
     assert.equal(offline.outcome, 'waiting');
     assert.match(offline.reason, /^machine problem: the push did not reach GitHub/);
     assert.equal((await attempt({ push: { code: 1, stderr: 'pre-push: pnpm typecheck failed' } })).outcome, 'fail');
+    const hook = await attempt({ push: { code: 1, stderr: "not ok 3 - payment client retries when connection refused\nerror: failed to push some refs to 'https://github.com/o/r'" } });
+    assert.equal(hook.outcome, 'fail', "a test's words in the pre-push hook's output are not git's");
+    const reset = await attempt({ push: { code: 1, stderr: 'error: RPC failed; curl 55 Send failure: Connection was reset\nfatal: the remote end hung up unexpectedly' } });
+    assert.equal(reset.outcome, 'waiting');
+    const slow = await attempt({ 'run list': { stdout: '1\n' } }, { checksTimeoutMs: -1 });
+    assert.deepEqual([slow.outcome, /did not finish in time/.test(slow.reason)], ['waiting', true]);
     const unopened = await attempt({ 'pr create': { code: 1, stdout: '', stderr: 'HTTP 502' } });
     assert.match(unopened.reason, /^machine problem: the pull request could not be opened: HTTP 502/);
     assert.equal((await attempt({ git: { stdout: '' } })).outcome, 'waiting', 'no worktree');
@@ -1514,24 +1561,51 @@ describe('machine problems, the run lock and stopping', () => {
     assert.equal(readLock(dir, 'T0-001'), undefined);
   });
 
+  /** Runs a script that uses the runtime's own modules in a process of its own, and returns what it printed. */
+  const script = (t, text) => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', text], { cwd: ROOT });
+    t.after(() => child.kill());
+    const said = { text: '' };
+    for (const out of [child.stdout, child.stderr]) out.on('data', (d) => (said.text += d));
+    return { child, said, ended: new Promise((resolve) => child.on('close', resolve)) };
+  };
+  const until = async (ok) => {
+    for (let i = 0; i < 100 && !ok(); i += 1) await new Promise((r) => setTimeout(r, 100));
+    return ok();
+  };
+  const pidIn = async (file) => ((await until(() => existsSync(file) && readFileSync(file, 'utf8') !== '')) ? Number(readFileSync(file, 'utf8')) : assert.fail(`${file} was never written`));
+  // a program that starts one of its own, which shares its output, writes that one's id to argv[1], and then does `after`
+  const parentOf = (after, options = '') => `const c = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: ['ignore', 'inherit', 'inherit']${options} }); require('node:fs').writeFileSync(process.argv[1], String(c.pid)); ${after}`;
+
   it('a stop ends a command together with the processes it started, and starts nothing more', async (t) => {
-    const dir = temp(t);
-    t.after(resetStop);
-    const pidFile = path.join(dir, 'grandchild.pid');
-    const child = `const c = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }); require('node:fs').writeFileSync(process.argv[1], String(c.pid)); setInterval(() => {}, 1000);`;
-    const ended = assert.rejects(run(process.execPath, ['-e', child, pidFile], { cwd: ROOT }), StopRequested, 'a command a stop ended has no result to misread');
-    const until = async (ok) => {
-      for (let i = 0; i < 100 && !ok(); i += 1) await new Promise((r) => setTimeout(r, 100));
-      return ok();
-    };
-    assert.ok(await until(() => existsSync(pidFile) && readFileSync(pidFile, 'utf8') !== ''));
-    const pid = Number(readFileSync(pidFile, 'utf8'));
-    assert.equal(processAlive(pid), true);
-    stopAll();
-    await ended;
+    const pidFile = path.join(temp(t), 'grandchild.pid');
+    const { said, ended } = script(t, `
+      import { existsSync, readFileSync } from 'node:fs';
+      import { run, sleep, stopAll } from './tools/factory/runtime/processes.mjs';
+      const file = ${JSON.stringify(pidFile)};
+      const outcome = (p) => p.then(() => 'finished', (e) => e.name);
+      const running = outcome(run(process.execPath, ['-e', ${JSON.stringify(parentOf('setInterval(() => {}, 1000);'))}, file]));
+      while (!(existsSync(file) && readFileSync(file, 'utf8'))) await sleep(50);
+      stopAll();
+      console.log([await running, await outcome(run(process.execPath, ['-e', '0'])), await outcome(sleep(60000))].join(' '));
+    `);
+    const pid = await pidIn(pidFile);
+    assert.equal(await ended, 0, said.text);
+    assert.equal(said.text, 'StopRequested StopRequested StopRequested\n');
     assert.ok(await until(() => !processAlive(pid)), 'the grandchild is gone too');
-    await assert.rejects(run(process.execPath, ['-e', '0']), StopRequested);
-    await assert.rejects(sleep(60000), StopRequested);
+  });
+
+  it('a command that ends but leaves a process holding its output neither hangs the run nor leaves that process', async (t) => {
+    const dir = temp(t);
+    // on Windows Node ends a child with its parent unless it is detached; elsewhere detaching would leave the group
+    const leaves = parentOf('c.unref(); process.exit(0);', process.platform === 'win32' ? ', detached: true' : '');
+    const viaRun = await run(process.execPath, ['-e', leaves, path.join(dir, 'a.pid')]);
+    const viaAgent = await runProcess({ command: [process.execPath], args: ['-e', leaves, path.join(dir, 'b.pid')], cwd: ROOT, env: process.env, input: '', timeoutMs: 60000 });
+    assert.deepEqual([viaRun.code, viaAgent.code], [0, 0], "the command's own exit code stands");
+    for (const name of ['a.pid', 'b.pid']) {
+      const pid = await pidIn(path.join(dir, name));
+      assert.ok(await until(() => !processAlive(pid)), name);
+    }
   });
 
   it('a timeout ends a command and says so', async () => {
@@ -1559,10 +1633,74 @@ describe('machine problems, the run lock and stopping', () => {
     const { dir: worktree } = await prepareWorktree(root, runner, { ...task, title: 'Old title' });
     git(worktree, 'commit', '-q', '--allow-empty', '-m', 'built');
     const built = git(worktree, 'rev-parse', 'HEAD');
-    git(root, 'worktree', 'lock', worktree);
+    assert.match(git(root, 'worktree', 'list', '--porcelain'), /^locked pnpm factory run T0-001/m, 'git refuses to remove it under a live run');
     rmSync(worktree, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     assert.deepEqual(await prepareWorktree(root, runner, task, branch), { dir: worktree, branch });
     assert.equal(git(worktree, 'rev-parse', 'HEAD'), built);
+
+    // a setup that failed or was stopped runs again; one that finished does not
+    const other = { id: 'T0-002', title: 'Setup' };
+    const setup = (line) => prepareWorktree(root, { ...runner, setupCommands: [line] }, other);
+    await assert.rejects(setup('node -e "process.exit(1)"'), /setup .* failed/);
+    await assert.rejects(setup('node -e "process.exit(1)"'), /setup .* failed/, 'the directory alone does not mean it is ready');
+    await setup('node -e 0');
+    assert.equal((await setup('node -e "process.exit(1)"')).branch, 'feat/t0-002-setup');
+  });
+
+  it('the commands use the lock: run refuses a task that is running or waits for an answer, and stop works from any checkout', async (t) => {
+    const links = [];
+    t.after(() => links.forEach((l) => unlinkSync(l))); // before temp()'s cleanup, so no recursive delete can reach through a link
+    const dir = temp(t);
+    const main = path.join(dir, 'repo');
+    for (const rel of ['tools', 'factory', '.github', 'package.json']) cpSync(path.join(ROOT, rel), path.join(main, rel), { recursive: true });
+    const linkModules = (checkout) => links.push((symlinkSync(path.join(ROOT, 'node_modules'), path.join(checkout, 'node_modules'), 'junction'), path.join(checkout, 'node_modules')));
+    const git = (...args) => assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=', ...args], { cwd: main, encoding: 'utf8' }).status, 0, args.join(' '));
+    git('init', '-q', '-b', 'main');
+    git('add', '.');
+    git('commit', '-q', '-m', 'start');
+    const linked = path.join(dir, 'linked');
+    git('worktree', 'add', '-q', '-b', 'other', linked);
+    linkModules(main);
+    linkModules(linked);
+    const records = path.join(main, '.factory/runs');
+    const factoryCommand = (checkout, ...args) => spawnSync(process.execPath, ['tools/factory/run.mjs', ...args], { cwd: checkout, encoding: 'utf8' });
+
+    const holder = script(t, `
+      import { holdLock } from './tools/factory/runtime/lock.mjs';
+      import { sleep } from './tools/factory/runtime/processes.mjs';
+      await holdLock(${JSON.stringify(records)}, 'T0-901', () => {}, () => sleep(60000).catch((e) => console.log(e.name)));
+    `);
+    assert.ok(await until(() => readLock(records, 'T0-901')?.pid));
+    // this repository has no origin, so even a run that wrongly got past the refusal could start nothing
+    const second = factoryCommand(main, 'run', 'T0-901');
+    assert.match(second.stderr, /a run of T0-901 is going already/);
+    assert.notEqual(second.status, 0);
+    const stopped = factoryCommand(linked, 'stop', 'T0-901');
+    assert.deepEqual([stopped.status, /the run of T0-901 stopped/.test(stopped.stdout)], [0, true], stopped.stdout + stopped.stderr);
+    await holder.ended;
+    assert.equal(holder.said.text, 'StopRequested\n');
+
+    mkdirSync(path.join(records, 'T0-902'), { recursive: true });
+    const resume = { stage: 'implement', gate: 'founder_answer: which limit?', step: 2, returns: 1 };
+    writeFileSync(path.join(records, 'T0-902/run.json'), JSON.stringify({ runId: 'r', task: 'T0-902', steps: [{ step: 'final', stage: 'implement', outcome: 'waiting' }], resume }));
+    assert.match(factoryCommand(main, 'run', 'T0-902').stderr, /waits for the founder's answer: pnpm factory revise T0-902 .*which limit\?/);
+  });
+
+  it('the run record is on disk from the start and says where a killed run continues', async (t) => {
+    const dir = path.join(temp(t), 'T0-001');
+    const onDisk = () => readFileSync(path.join(dir, 'run.json'), 'utf8');
+    const again = () => runStart({ task: { id: 'T0-001', status: 'planned' }, checkoutCurrent: true, priorRecord: onDisk(), worktreeExists: true, worktreeDir: 'wt', branch: 'b' });
+    const { record, checkpoint, setBranch } = openRecord(dir, 'T0-001');
+    assert.deepEqual(again(), { problems: [], resuming: true, archivePrior: false }, 'stopped during setup: its worktree is its own');
+    setBranch('feat/t0-001-x');
+    await record({ step: 'final', stage: 'implement', outcome: 'waiting', resume: { stage: 'implement', gate: 'founder_answer: q?' } });
+    await record({ step: 2, stage: 'implement', outcome: 'pass' });
+    await checkpoint({ stage: 'verify', gate: INTERRUPTED, step: 2, returns: 0 });
+    assert.deepEqual([JSON.parse(onDisk()).resume.stage, JSON.parse(onDisk()).branch], ['verify', 'feat/t0-001-x']);
+    assert.match(pendingSummary('T0-001', JSON.parse(onDisk())).line, /interrupted after implement \(to continue/);
+    assert.equal(openRecord(dir, 'T0-001').state.steps.length, 2, 'opened again, it keeps its steps');
+    await record({ step: 'final', stage: 'verify', outcome: 'stopped', reason: 'x' });
+    assert.equal(JSON.parse(onDisk()).resume, undefined);
   });
 
   it('a question stays open until the founder answers that question', () => {

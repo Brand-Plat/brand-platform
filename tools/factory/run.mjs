@@ -16,7 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
-import { compileBlueprint, runTask, STOPPED } from './runtime/engine.mjs';
+import { compileBlueprint, INTERRUPTED, runTask, STOPPED } from './runtime/engine.mjs';
 import { makeAgentStage } from './runtime/agent-stage.mjs';
 import { agentEnv, chooseHarness, finalMessage, harnessArgs, hasApp, readPlan, runProcess, saveStageFile, stageLimits, usageOf } from './runtime/harness.mjs';
 import { askToStop, holdLock, readLock } from './runtime/lock.mjs';
@@ -91,7 +91,19 @@ async function preflight(identity, founders) {
 }
 
 /** The run record directory of a task, in the main checkout. */
-const recordsFor = (factory, taskId) => path.join(ROOT, factory['x-local'].runRecords, taskId);
+/** The main checkout, which holds the run records and the .venv, whichever checkout this is run from. */
+let home;
+function mainCheckout() {
+  if (!home) {
+    const common = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
+    if (common.status !== 0) throw new Error(`cannot find the main checkout: ${common.stderr}`);
+    home = path.dirname(common.stdout.trim());
+  }
+  return home;
+}
+
+const runsDir = (factory) => path.join(mainCheckout(), factory['x-local'].runRecords);
+const recordsFor = (factory, taskId) => path.join(runsDir(factory), taskId);
 
 /**
  * The real executable behind an npm .cmd shim on Windows: claude.exe, or node with codex.js. A shim for a JavaScript
@@ -168,20 +180,21 @@ const parseRecord = (text) => {
 };
 
 /**
- * Whether a run record may resume after its task is done or retired: only a run waiting for the founder's merge
- * (founder_merge), which the founder's merge made done. A run waiting at founder_plan, a merge stage waiting for
+ * Whether a run record may resume after its task is done or retired: only a run whose own merge may have made it done.
+ * That is one waiting for the founder's merge (founder_merge), one stopped or killed while the workflow was merging, or
+ * one with only its handoff left. A run waiting at founder_plan, a merge stage waiting for
  * another reason (a failed dispatch, a branch that could not be updated), or a finished record may not.
  */
 export function resumesAfterDone(runJsonText) {
   const resume = parseRecord(runJsonText)?.resume;
-  return resume?.stage === 'merge' && resume?.gate === 'founder_merge';
+  return resume?.stage === 'handoff' || (resume?.stage === 'merge' && ['founder_merge', STOPPED, INTERRUPTED].includes(resume.gate));
 }
 
 /**
  * How a run starts. The task row comes from origin/main, never the checkout, so a stale branch cannot start a finished
  * task; and the checkout must contain origin/main, so the factory's own code and rules are current. A waiting run
- * resumes. A run that was interrupted (killed or crashed before its final step) starts again in its own worktree with
- * its record, as before, so commits not yet pushed are kept. A finished earlier run of the same task is archived, so a
+ * resumes. A run that was interrupted (killed or crashed before its final step) continues in its own worktree with
+ * its record, at the stage it had reached, so commits not yet pushed are kept. A finished earlier run of the same task is archived, so a
  * new run gets a new id and none of the old run's stage files; its leftover worktree must be removed first, so the new
  * run starts from origin/main. A new run also needs every task it depends on to be done or retired on origin/main.
  */
@@ -247,11 +260,25 @@ const branchOf = async (dir, taskId) => worktreeBranch(await run('git', ['rev-pa
 
 /**
  * The task's worktree and its branch. `resumed` is the branch of a run that continues: its worktree, if gone, comes
- * back from that branch, never from main.
+ * back from that branch, never from main. It is locked in git, which then refuses to remove it under a live run. Its
+ * setup runs until it has finished once: a directory that exists may hold only half an install.
  */
 export async function prepareWorktree(root, runner, task, resumed) {
   const dir = worktreeFor(root, runner, task);
-  if (existsSync(dir)) return { dir, branch: await branchOf(dir, task.id) };
+  const branch = existsSync(dir) ? await branchOf(dir, task.id) : await addWorktree(root, dir, task, resumed);
+  await run('git', ['worktree', 'lock', '--reason', `pnpm factory run ${task.id} is using it (process ${process.pid})`, dir], { cwd: root });
+  const done = path.join((await run('git', ['rev-parse', '--absolute-git-dir'], { cwd: dir })).stdout.trim(), 'factory-setup-done');
+  if (!existsSync(done)) {
+    for (const line of runner.setupCommands ?? []) {
+      const out = await sys.shell(line, { cwd: dir });
+      if (out.code !== 0) throw new Error(`setup '${line}' failed: ${`${out.stdout}${out.stderr}`.slice(-500)}`);
+    }
+    writeFileSync(done, '');
+  }
+  return { dir, branch };
+}
+
+async function addWorktree(root, dir, task, resumed) {
   const branch = resumed ?? branchFor(task);
   await run('git', ['fetch', 'origin', 'main'], { cwd: root });
   // a worktree deleted without git is still registered, which would refuse a new one on its branch
@@ -261,11 +288,7 @@ export async function prepareWorktree(root, runner, task, resumed) {
   }
   const add = await run('git', ['worktree', 'add', ...(resumed ? [dir, branch] : ['-b', branch, dir, 'origin/main'])], { cwd: root });
   if (add.code !== 0) throw new Error(`git worktree add failed: ${add.stderr}`);
-  for (const line of runner.setupCommands ?? []) {
-    const out = await sys.shell(line, { cwd: dir });
-    if (out.code !== 0) throw new Error(`setup '${line}' failed: ${out.stderr.slice(-500)}`);
-  }
-  return { dir, branch };
+  return branch;
 }
 
 export function prBody({ task, plan, verified, builder, reviewer, crossReviewer }) {
@@ -297,20 +320,53 @@ export function progressLine(entry) {
 }
 
 // synchronous, and not one of the run's own processes: it must still happen after a stop
-const unlockWorktree = (dir) => spawnSync('git', ['worktree', 'unlock', dir], { cwd: ROOT, stdio: 'ignore', windowsHide: true });
+const unlockWorktree = (dir) => spawnSync('git', ['worktree', 'unlock', dir], { cwd: mainCheckout(), stdio: 'ignore', windowsHide: true });
 
 async function commandRun(taskId) {
   const loaded = loadFactory(ROOT);
-  const dir = path.join(ROOT, loaded.factory['x-local'].runRecords);
-  return holdLock(dir, taskId, () => unlockWorktree(worktreeFor(ROOT, loaded.runner, { id: taskId })), () => runLocked(taskId, loaded));
+  const prior = (name) => parseRecord(readIf(path.join(recordsFor(loaded.factory, taskId), name)));
+  const unanswered = unansweredQuestion(prior('run.json'), prior('founder-answers.json'));
+  if (unanswered) throw new Error(`${taskId} waits for the founder's answer: pnpm factory revise ${taskId} "<your decision>". It asks: ${unanswered}`);
+  return holdLock(runsDir(loaded.factory), taskId, () => unlockWorktree(worktreeFor(mainCheckout(), loaded.runner, { id: taskId })), () => runLocked(taskId, loaded));
 }
 
 async function commandStop(taskId) {
   const { factory, runner } = loadFactory(ROOT);
-  const result = await askToStop(path.join(ROOT, factory['x-local'].runRecords), taskId);
-  if (result.stale) unlockWorktree(worktreeFor(ROOT, runner, { id: taskId }));
+  const result = await askToStop(runsDir(factory), taskId);
+  if (result.stale) unlockWorktree(worktreeFor(mainCheckout(), runner, { id: taskId }));
   console.log(result.message);
   return result.stopped ? 0 : 1;
+}
+
+/**
+ * A task's run record, on disk from the moment it is opened: run.json (`state`) and the progress log. `record` adds a
+ * step; `checkpoint` saves where the run continues if it is killed before the next one.
+ */
+export function openRecord(recordDir, taskId) {
+  mkdirSync(recordDir, { recursive: true });
+  const file = path.join(recordDir, 'run.json');
+  const state = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { runId: randomUUID(), task: taskId, steps: [] };
+  const save = () => writeFileSync(file, `${JSON.stringify(state, null, 2)}\n`);
+  save();
+  return {
+    state,
+    setBranch: (branch) => {
+      state.branch = branch;
+      save();
+    },
+    record: async (entry) => {
+      const at = new Date().toISOString();
+      state.steps = [...(state.steps ?? []), { ...entry, at }];
+      appendFileSync(path.join(recordDir, 'progress.md'), progressLine({ ...entry, at }));
+      if (entry.resume) state.resume = entry.resume;
+      else if (entry.step === 'final' || entry.stage === 'end') delete state.resume;
+      save();
+    },
+    checkpoint: async (resume) => {
+      state.resume = resume;
+      save();
+    },
+  };
 }
 
 async function runLocked(taskId, { factory, workers, stageText, runner, scorers }) {
@@ -323,14 +379,12 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
   const { task, checkoutCurrent, unfinished } = await loadTask(ROOT, taskId);
   const recordDir = recordsFor(factory, task.id);
   const priorRecord = readIf(path.join(recordDir, 'run.json'));
-  const worktreeDir = worktreeFor(ROOT, runner, task);
+  const worktreeDir = worktreeFor(mainCheckout(), runner, task);
   const worktreeExists = existsSync(worktreeDir);
   // the branch the leftover worktree is really on, which differs from branchFor() if the task was renamed since
   const leftoverBranch = worktreeExists ? await branchOf(worktreeDir, task.id).catch(() => branchFor(task)) : branchFor(task);
   const start = runStart({ task, checkoutCurrent, priorRecord, worktreeExists, worktreeDir, branch: leftoverBranch, unfinished });
   if (start.problems.length) throw new Error(start.problems.join('\n'));
-  const unanswered = unansweredQuestion(parseRecord(priorRecord), parseRecord(readIf(path.join(recordDir, 'founder-answers.json'))));
-  if (unanswered) throw new Error(`${task.id} waits for the founder's answer: pnpm factory revise ${task.id} "<your decision>". It asks: ${unanswered}`);
   // a finished earlier run keeps its record under .archive/<task>-<run id>, where pending does not list it; the new run
   // starts with an empty record
   if (start.archivePrior) {
@@ -338,14 +392,13 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
     mkdirSync(archive, { recursive: true });
     renameSync(recordDir, path.join(archive, `${task.id}-${parseRecord(priorRecord)?.runId ?? Date.now()}`));
   }
-  const { dir: cwd, branch } = await prepareWorktree(ROOT, runner, task, start.resuming ? parseRecord(priorRecord)?.branch : undefined);
-  // git refuses to remove a locked worktree, so no other session takes it away from a live run
-  await run('git', ['worktree', 'lock', '--reason', `pnpm factory run ${task.id} is using it (process ${process.pid})`, cwd], { cwd: ROOT });
-  const python = await resolvePython(run, [cwd, ROOT]);
-  // in the main checkout, outside the worktree the agents work in
-  mkdirSync(recordDir, { recursive: true });
-  const stateFile = path.join(recordDir, 'run.json');
-  const state = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : { runId: randomUUID(), task: task.id, branch, steps: [] };
+  // in the main checkout, outside the worktree the agents work in; written before the worktree is made, so a run stopped
+  // during its setup continues instead of finding a worktree nobody owns
+  const saved = openRecord(recordDir, task.id);
+  const { state } = saved;
+  const { dir: cwd, branch } = await prepareWorktree(mainCheckout(), runner, task, state.branch);
+  saved.setBranch(branch);
+  const python = await resolvePython(run, [cwd, mainCheckout()]);
   const harnesses = factory['x-local'].harnesses;
   const builderType = workers.implementer.harness.type;
   const commands = {};
@@ -363,7 +416,6 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
     changedFiles: () => changedFiles(sys, cwd),
   };
   const scratch = path.join(os.tmpdir(), `factory-${state.runId}`);
-  const progressFile = path.join(recordDir, 'progress.md');
   const register = parse(readFileSync(path.join(cwd, 'docs/process/rule-register.yaml'), 'utf8'));
 
   /** Runs one headless agent: its exit, its final message (or why it could not be read) and its cost. */
@@ -450,14 +502,8 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
       const needFounder = await filesForFounder(sys, cwd, task.id, plan.files);
       return founderPlanGate({ plan, planHash: sha256(planText), needFounder, answerFile: path.join(recordDir, 'founder-plan.json') });
     },
-    record: async (entry) => {
-      const at = new Date().toISOString();
-      state.steps = [...(state.steps ?? []), { ...entry, at }];
-      appendFileSync(progressFile, progressLine({ ...entry, at }));
-      if (entry.resume) state.resume = entry.resume;
-      else if (entry.step === 'final' || entry.stage === 'end') delete state.resume;
-      writeFileSync(stateFile, `${JSON.stringify(state, null, 2)}\n`);
-    },
+    record: saved.record,
+    checkpoint: saved.checkpoint,
   };
 
   const result = await runTask({ blueprint: compileBlueprint(factory), task, ports, resume: state.resume });
@@ -552,7 +598,7 @@ async function commandDoctor() {
   const { problems } = await preflight(runner['x-local'].gitIdentity, founders);
   problems.push(...(await harnessProblems(factory, workers)));
   try {
-    const python = await resolvePython(run, [ROOT]);
+    const python = await resolvePython(run, [ROOT, mainCheckout()]);
     const problem = pythonVersionProblem((await run(python, ['--version'])).stdout, readIf(path.join(ROOT, '.python-version')));
     if (problem) problems.push(problem);
   } catch (e) {
@@ -599,7 +645,7 @@ export function pendingSummary(taskId, state, scores = [], lock = undefined) {
 
 function commandPending() {
   const { factory } = loadFactory(ROOT);
-  const dir = path.join(ROOT, factory['x-local'].runRecords);
+  const dir = runsDir(factory);
   const runs = existsSync(dir) ? readdirSync(dir).filter((id) => existsSync(path.join(dir, id, 'run.json'))) : [];
   const open = runs
     .map((id) => pendingSummary(id, JSON.parse(readFileSync(path.join(dir, id, 'run.json'), 'utf8')), JSON.parse(readIf(path.join(dir, id, 'scores.json')) ?? '[]'), readLock(dir, id)))

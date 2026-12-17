@@ -2,6 +2,7 @@
 // how its result becomes an outcome. git, the agent launcher and the run record are ports, so the same code runs
 // real harnesses in tools/factory/run.mjs and stubs in tests/factory/runtime.test.mjs.
 import { chooseHarness, CHECK_STAGES, diffInput, FALLBACK_REVIEWER, founderQuestion, isDeep, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, SCORE, scorerPrompt, stageModel, stagePrompt, taskStage } from './harness.mjs';
+import { isSha, worktreeGone } from './stages.mjs';
 
 /**
  * Why a stage that may not change the worktree did, comparing what git showed before and after it: a moved head;
@@ -69,7 +70,9 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     } catch (e) {
       entry.error = e.message;
     }
-    const touched = changeSince(before, await snapshot());
+    const after = await snapshot();
+    // a worktree that is gone was not changed by the grader; the next stage pauses the run
+    const touched = isSha(after.head) ? changeSince(before, after) : undefined;
     if (touched) entry.error = entry.changedWorktree = `the grader changed the worktree: ${touched}`;
     let earlier = [];
     try {
@@ -127,6 +130,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       // what it committed before asking still counts when the run resumes
       if (question) return { outcome: 'waiting', reason: `founder_answer: ${question}`, harness: type, usage, startSha: sha };
       const after = await git.head();
+      if (!isSha(after)) return worktreeGone({ harness: type, usage, startSha: sha });
       const dirty = (await git.status()).trimEnd(); // trimEnd: porcelain's leading space is part of the status
       // a first attempt or a return that commits nothing changed nothing; running every check again is not progress
       const settled = answers();
@@ -188,9 +192,12 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     if (stage === 'implement' && ctx.lastFailure?.kind === 'behind') return { outcome: 'pass', reason: 'the branch was updated from main' };
     const before = READ_ONLY.has(stage) ? await snapshot() : undefined;
     const sha = before?.head ?? (await git.head());
+    if (!isSha(sha)) return worktreeGone();
     const { toGrade, ...result } = await runStage(stage, workers[workerName], ctx, sha);
     if (before) {
-      const touched = changeSince(before, await snapshot());
+      const now = await snapshot();
+      if (!isSha(now.head)) return worktreeGone({ harness: result.harness, usage: result.usage });
+      const touched = changeSince(before, now);
       if (touched) return { outcome: 'error', reason: `${stage}: ${touched}`, harness: result.harness, usage: result.usage };
     }
     if (result.verdict) verdicts[stage] = result.verdict;

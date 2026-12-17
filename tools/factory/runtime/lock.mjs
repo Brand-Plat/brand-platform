@@ -32,7 +32,7 @@ export function readLock(dir, taskId, alive = processAlive) {
 
 /**
  * Takes the lock on a task for this process, or says why it cannot. A lock whose process is gone is replaced.
- * @returns {{problem?: string, stopAsked?: () => boolean, release?: () => void}}
+ * @returns {{problem?: string, replaced?: number, stopAsked?: () => boolean, release?: () => void}}
  */
 export function takeLock(dir, taskId, { pid = process.pid, now = () => new Date().toISOString(), alive = processAlive } = {}) {
   mkdirSync(path.join(dir, '.locks'), { recursive: true });
@@ -50,6 +50,7 @@ export function takeLock(dir, taskId, { pid = process.pid, now = () => new Date(
   rmSync(stop, { force: true }); // asked of an earlier run
   let released = false;
   return {
+    replaced: held?.pid,
     stopAsked: () => existsSync(stop),
     // once only: after it another run may hold the lock
     release: () => {
@@ -68,8 +69,10 @@ export function takeLock(dir, taskId, { pid = process.pid, now = () => new Date(
 export async function holdLock(dir, taskId, letGo, work) {
   const lock = takeLock(dir, taskId);
   if (lock.problem) throw new Error(lock.problem);
+  if (lock.replaced) console.error(`warning: the earlier run of ${taskId} (process ${lock.replaced}) ended without finishing; an agent it had started may still be working in the worktree`);
   process.on('exit', lock.release);
-  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, stopAll);
+  // SIGHUP: its terminal was closed
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, stopAll);
   const watch = setInterval(() => lock.stopAsked() && !stopRequested() && stopAll(), 1000);
   try {
     return await work();

@@ -11,6 +11,8 @@ import { StopRequested } from './processes.mjs';
 
 export const OUTCOMES = ['pass', 'fail', 'revise'];
 export const STOPPED = 'stopped by request';
+// what a run that was killed was doing: a checkpoint is its resume, never reported as a wait
+export const INTERRUPTED = 'interrupted';
 
 /** The blueprint's stages as {name: {worker, deterministic, gates, edges}} with edges as [{to, outcome}]. */
 export function compileBlueprint(factory) {
@@ -30,7 +32,8 @@ export function compileBlueprint(factory) {
  * @param {object} input
  * @param {ReturnType<typeof compileBlueprint>} input.blueprint
  * @param {object} input.task the task row
- * @param {{agent: Function, deterministic: Record<string, Function>, gate: Function, record: Function, stopRequested?: () => boolean}} input.ports
+ * @param {{agent: Function, deterministic: Record<string, Function>, gate: Function, record: Function, stopRequested?: () => boolean, checkpoint?: Function}} input.ports
+ *   `checkpoint` saves, after each stage, where the run would continue if it were killed
  * @param {{stage: string, step: number, returns: number, pending?: object}} [input.resume] where a waiting run left off;
  *   `pending` is the result of a stage that finished before its gate opened, so the stage does not run again
  * @returns {Promise<{status: 'end'|'stopped'|'waiting', stage: string, reason?: string, returns: number}>}
@@ -65,6 +68,7 @@ export async function runTask({ blueprint, task, ports, resume }) {
       if (ctx.returns > blueprint.loopLimit) return stop(ports, ctx, stage, `return ${ctx.returns} exceeds loopLimit ${blueprint.loopLimit}`);
     }
     stage = edge.to;
+    if (stage !== 'end') await ports.checkpoint?.({ stage, gate: INTERRUPTED, step, returns: ctx.returns, ...(ctx.lastFailure ? { lastFailure: ctx.lastFailure } : {}) });
   }
   await ports.record({ step: step + 1, stage: 'end', outcome: 'pass', returns: ctx.returns });
   return { status: 'end', stage: 'end', returns: ctx.returns };

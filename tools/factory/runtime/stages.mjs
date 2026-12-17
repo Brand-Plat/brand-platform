@@ -28,17 +28,21 @@ export function localGates(gatesYaml) {
  * Why a failed gate says nothing about the change, or null: the shell could not start its command. Only the shell's own
  * first words count; a tool that a script inside the gate cannot find may be the change's doing.
  */
-export function cannotStart({ code, stdout = '', stderr = '' }) {
-  if (code === -1) return stderr.trim() || 'it could not be started';
+export function cannotStart({ code, stdout = '', stderr = '', notStarted }) {
+  if (notStarted) return stderr.trim() || 'it could not be started';
   if (stdout.trim()) return null;
   const first = stderr.trim().split(/\r?\n/)[0] ?? '';
-  return /^'.*' is not recognized as an internal or external command/.test(first) || (code === 127 && /^(\/bin\/)?sh: /.test(first)) ? first : null;
+  const cmd = /^('.*' is not recognized as an internal or external command|The system cannot find the (path|file) specified\.)/;
+  return cmd.test(first) || (code === 127 && /^(\/bin\/)?sh: /.test(first)) ? first : null;
 }
 
 /** The outcome of a stage this machine, not the change, kept from finishing: the run pauses (runtime/engine.mjs). */
 export const machineProblem = (reason, more = {}) => ({ outcome: 'waiting', reason: `machine problem: ${reason}`, ...more });
 
-const isSha = (text) => /^[0-9a-f]{40}$/.test(text);
+export const isSha = (text) => /^[0-9a-f]{40}$/.test(text);
+
+/** The pause when a worktree's head cannot be read: it was removed, not changed. */
+export const worktreeGone = (more) => machineProblem('the worktree is missing or is not a git worktree', more);
 
 /** A gate command with `python3` replaced by the interpreter that has the tools' dependencies. */
 export const withPython = (command, python) => (python && /^python3\s/.test(command) ? `"${python}" ${command.slice(8)}` : command);
@@ -70,8 +74,10 @@ export async function filesForFounder(sys, cwd, taskId, changed) {
  */
 export async function verify(sys, { cwd, recordDir, python }) {
   const sha = await head(sys, cwd);
-  if (!isSha(sha)) return machineProblem(`the worktree ${cwd} is missing or is not a git worktree`);
-  const gates = verifyGates(readFileSync(path.join(cwd, 'docs/testing/quality-gates.yaml'), 'utf8'));
+  const catalogue = path.join(cwd, 'docs/testing/quality-gates.yaml');
+  if (!isSha(sha)) return worktreeGone();
+  if (!existsSync(catalogue)) return machineProblem(`the worktree has no ${catalogue}`);
+  const gates = verifyGates(readFileSync(catalogue, 'utf8'));
   const results = [];
   for (const g of gates) {
     const command = withPython(g.command, python);
@@ -95,16 +101,17 @@ export async function verify(sys, { cwd, recordDir, python }) {
     : { outcome: 'pass', sha, gates: results.length };
 }
 
-// git or gh could not reach GitHub or sign in to it, as opposed to GitHub or the pre-push hook refusing the commit
-const UNREACHABLE = /unable to access|could not resolve host|authentication failed|could not read (username|password)|connection (timed out|reset|refused)/i;
+// git's own line that it could not reach GitHub or sign in to it, as opposed to GitHub refusing the commit. Only a line
+// git starts with fatal: or error: counts, because the pre-push hook's output, test names included, is in the same text
+const UNREACHABLE = /^(fatal|error): (unable to access|RPC failed|the remote end hung up|authentication failed|could not read (username|password))/im;
 
 /**
  * publish: pushes as the agent account, opens or updates the pull request, and waits for CI on the head. GitHub being
  * out of reach, a pull request it does not open, or checks that never finish pause the run; they are not the change's.
  */
-export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv, repo }) {
+export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv, repo, checksTimeoutMs }) {
   const sha = await head(sys, cwd);
-  if (!isSha(sha)) return machineProblem(`the worktree ${cwd} is missing or is not a git worktree`);
+  if (!isSha(sha)) return worktreeGone();
   const bodyFile = path.join(recordDir, 'pr-body.md');
   writeFileSync(bodyFile, body);
   const found = await sys.run('gh', ['pr', 'list', '--repo', repo, '--head', branch, '--state', 'open', '--json', 'number', '--jq', '.[0].number // empty'], { cwd, env: ghEnv });
@@ -119,7 +126,7 @@ export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv,
     if (made.code !== 0) return machineProblem(`the pull request could not be opened: ${made.stderr.trim().slice(-300)}`, { sha });
     number = Number(/\/pull\/(\d+)/.exec(made.stdout)?.[1]);
   }
-  const checks = await waitForChecks(sys, { cwd, env: ghEnv, repo, sha });
+  const checks = await waitForChecks(sys, { cwd, env: ghEnv, repo, sha, timeoutMs: checksTimeoutMs });
   writeFileSync(path.join(recordDir, 'publish.json'), `${JSON.stringify({ pr: number, sha, checks }, null, 2)}\n`);
   if (checks.some((c) => c.name === 'timeout')) return machineProblem(`the checks on ${sha} did not finish in time`, { sha, pr: number });
   const bad = checks.filter((c) => !['success', 'skipped', 'neutral'].includes(c.conclusion));
@@ -156,6 +163,7 @@ export function verdictComment(sha, verdicts, runId) {
  */
 export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch, verdicts, runId, founderApproved }) {
   const current = await head(sys, cwd);
+  if (!isSha(current)) return worktreeGone();
   if (current !== sha) return record(recordDir, { outcome: 'fail', reason: `the head is ${current}, not the reviewed ${sha}` });
   if (founderApproved) {
     const merged = await prState(sys, { cwd, env: ghEnv, repo, pr });
