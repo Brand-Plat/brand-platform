@@ -114,12 +114,17 @@ async function preflight(identity, founders) {
 /** The run record directory of a task, in the main checkout. */
 const recordsFor = (factory, taskId) => path.join(ROOT, factory['x-local'].runRecords, taskId);
 
-/** The real executable behind an npm .cmd shim on Windows: claude.exe, or node with codex.js. */
+/**
+ * The real executable behind an npm .cmd shim on Windows: claude.exe, or node with codex.js. A shim for a JavaScript
+ * program first tests for a node.exe beside itself ("%dp0%\\node.exe"); that is the interpreter, not the program, so
+ * the script wins over it and a bare node.exe is never the target.
+ */
 export function shimTarget(shimText, shimDir) {
-  const m = /"%dp0%\\([^"]+\.(exe|js))"/i.exec(shimText);
-  if (!m) return null;
-  const target = path.join(shimDir, m[1]);
-  return m[2].toLowerCase() === 'exe' ? [target] : [process.execPath, target];
+  const found = [...shimText.matchAll(/"%dp0%\\([^"]+\.(exe|js))"/gi)].map((m) => ({ file: m[1], kind: m[2].toLowerCase() }));
+  const script = found.find((f) => f.kind === 'js');
+  if (script) return [process.execPath, path.join(shimDir, script.file)];
+  const exe = found.find((f) => f.kind === 'exe' && !/(^|\\)node\.exe$/i.test(f.file));
+  return exe ? [path.join(shimDir, exe.file)] : null;
 }
 
 async function resolveCommand(name) {

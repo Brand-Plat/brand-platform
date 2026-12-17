@@ -858,6 +858,22 @@ describe('stage results', () => {
     assert.equal(shimTarget('"%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*', 'C:/npm')[0], process.execPath);
     assert.equal(shimTarget('echo nothing', 'C:/npm'), null);
   });
+
+  it("skips the node.exe test in npm's shim for a JavaScript program (codex)", () => {
+    // The shape npm writes for codex.cmd: it tests for a node.exe beside the shim before running the script.
+    const codexShim = [
+      '@ECHO off',
+      'SET dp0=%~dp0',
+      'IF EXIST "%dp0%\\node.exe" (',
+      '  SET "_prog=%dp0%\\node.exe"',
+      ') ELSE (',
+      '  SET "_prog=node"',
+      ')',
+      'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*',
+    ].join('\r\n');
+    assert.deepEqual(shimTarget(codexShim, 'C:/npm'), [process.execPath, path.join('C:/npm', 'node_modules\\@openai\\codex\\bin\\codex.js')]);
+    assert.equal(shimTarget('IF EXIST "%dp0%\\node.exe" ( SET "_prog=%dp0%\\node.exe" )', 'C:/npm'), null);
+  });
 });
 
 // The agent stage's wiring (tools/factory/runtime/agent-stage.mjs), run with a stub git, stub agents and an
