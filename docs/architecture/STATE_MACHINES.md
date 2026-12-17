@@ -52,7 +52,7 @@ A DELIVERED line with no return stays DELIVERED; the order moves to CLOSED when 
 | PROCESSING, REQUIRES_ACTION | UNKNOWN | deadline passed and verify unavailable or inconclusive |
 | UNKNOWN | SUCCEEDED, FAILED, EXPIRED | re-verification resolves it; SUCCEEDED after the order expired is a late success |
 | CREATED | CANCELLED | customer abandons |
-| EXPIRED, FAILED | SUCCEEDED | **late success**: allowed only through the late-success handler (re-reserve or auto-refund) |
+| EXPIRED, FAILED | SUCCEEDED | paid after all: reservations still ACTIVE → converted (saga §2 step 4); reservations expired → **late success**, only through its handler (re-reserve or auto-refund) |
 Deadline, timeout job, stock hold and re-verification: [saga §2 step 6](CONSISTENCY_AND_SAGAS.md#2-payment-confirmation-saga-0).
 Attempt states: `INITIATED, PENDING_CUSTOMER, CONFIRMED, FAILED, TIMEOUT, UNKNOWN`. One CONFIRMED attempt per intent, one provider reference per intent (unique).
 

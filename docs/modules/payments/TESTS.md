@@ -38,6 +38,7 @@ These titles cover this module's cases from [FAILURE_MATRIX.md](../../architectu
 | Webhook before intent commit visible | PAY-003 | replay | `PAY-003: webhook processed before its intent is visible is kept and confirms the payment once the intent is visible` |
 | Late success after expiry | PAY-006 | integration | `PAY-006: late payment success with exhausted stock auto-refunds and cancels order` |
 | Late success after expiry | PAY-006 | integration | `PAY-006: late payment success with stock available re-reserves and approves the order` |
+| Late success after expiry | PAY-006 | integration | `PAY-006: payment after the deadline with reservations still ACTIVE converts them and approves the order without re-reserving or refunding` |
 | Redis down mid-saga | PAY-003 | failure | `PAY-003: stored webhook still confirms the payment once when Redis stops mid-saga` |
 | Worker killed after commit before enqueue | PAY-003 | failure | `PAY-003: worker killed after commit and before enqueue loses no provider event and confirms the payment once` |
 | Provider verify timeout | PAY-005 | failure | `PAY-005: verify outage at the deadline moves the intent to UNKNOWN, schedules re-verification and extends the reservations once in the same transaction` |
@@ -51,4 +52,4 @@ These titles cover this module's cases from [FAILURE_MATRIX.md](../../architectu
 | Replica lag at failover [A] | PAY-010 | failure | `PAY-010: captured payment whose order was lost to replica lag at failover gets an owned reconciliation exception` |
 
 ## Invariants (property or database level)
-The invariants in [AGENTS.md](AGENTS.md#invariants).
+See [AGENTS.md](AGENTS.md#invariants).
