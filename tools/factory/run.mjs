@@ -19,6 +19,7 @@ import { parse } from 'yaml';
 import { compileBlueprint, INTERRUPTED, runTask, STOPPED } from './runtime/engine.mjs';
 import { makeAgentStage } from './runtime/agent-stage.mjs';
 import { agentEnv, chooseHarness, finalMessage, harnessArgs, hasApp, readPlan, runProcess, saveStageFile, stageLimits, usageOf } from './runtime/harness.mjs';
+import { mainRegister, restoreBranchInstructions, useMainInstructions } from './runtime/instructions.mjs';
 import { askToStop, holdLock, readLock } from './runtime/lock.mjs';
 import { run, shell, sleep, stopRequested } from './runtime/processes.mjs';
 import { resolvePython } from './runtime/python.mjs';
@@ -416,7 +417,9 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
     changedFiles: () => changedFiles(sys, cwd),
   };
   const scratch = path.join(os.tmpdir(), `factory-${state.runId}`);
-  const register = parse(readFileSync(path.join(cwd, 'docs/process/rule-register.yaml'), 'utf8'));
+  // a judge's checklist is main's, as its skills are; a swap a killed run left in the worktree is undone first
+  const register = mainRegister(cwd);
+  restoreBranchInstructions(cwd);
 
   /** Runs one headless agent: its exit, its final message (or why it could not be read) and its cost. */
   const launch = async ({ type, stage, model, prompt, withIdentity, name, effort }) => {
@@ -455,6 +458,7 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
       sensitiveModules: (files) => sensitiveModules(python, cwd, files),
       recorded: last,
       now: () => new Date().toISOString(),
+      instructions: { useMain: () => useMainInstructions(cwd), restore: () => restoreBranchInstructions(cwd) },
     },
   });
 

@@ -748,13 +748,13 @@ gates:
     proof: tools/test_check_codeowners_gates.py (a gate command, a CI step script, an instruction file, the factory, a configuration file and anything the harnesses load from .claude/ or .agents/ other than a skill's SKILL.md, reference pages and licence each fail when unowned; a plain skill is not required, but an unowned SKILL.md (any case) whose front matter is not a mapping of only name and description fails, and so does an unowned skill file holding a !`command` or a fenced block opened with ```! or ~~~!; the agent folders are matched in any case; the data a check runs against is not required)
     source: factory/DECISIONS.md
   - id: G-070
-    gate: Factory runtime - the engine reaches end on a passing fixture, returns every failure and plan revision to implement and stops after loopLimit, opens founder_plan and founder_merge, lands only the reviewed green commit through factory-merge (one fail-closed job that installs nothing and runs only built-in-only scripts), runs the test audit on the quick model, the review on the final model and the cross-review on the final model for a deep change (founder decision, 2026-12-17) and requires both approvals, gives read-only stages no interpreter, starts agents with no GitHub credential, and pauses without counting a return on a machine problem, a question for the founder or a stop, with one run per task
-    tool: tests/factory/runtime.test.mjs
-    command: node --test tests/factory/runtime.test.mjs
+    gate: Factory runtime - the engine reaches end on a passing fixture, returns every failure and plan revision to implement and stops after loopLimit, opens founder_plan and founder_merge, lands only the reviewed green commit through factory-merge (one fail-closed job that installs nothing and runs only built-in-only scripts), runs the test audit on the quick model, the review on the final model and the cross-review on the final model for a deep change (founder decision, 2026-12-17) and requires both approvals, gives read-only stages no interpreter, starts agents with no GitHub credential, pauses without counting a return on a machine problem, a question for the founder or a stop, with one run per task, and runs every read-only stage and grader on main's skills and review checklist
+    tool: tests/factory/runtime.test.mjs, tests/factory/instructions.test.mjs
+    command: node --test tests/factory/runtime.test.mjs tests/factory/instructions.test.mjs
     when: [pr]
     blocking: "yes"
     owner: T0-095
     status: exists
     ci_job: workspace-gate
-    proof: tests/factory/runtime.test.mjs (each T0-095 acceptance case with stub harnesses, decide() and landProblem() on GitHub's records, the workflow file's structure, and a program started in the agent environment that finds no token)
+    proof: tests/factory/runtime.test.mjs (each T0-095 acceptance case with stub harnesses, decide() and landProblem() on GitHub's records, the workflow file's structure, and a program started in the agent environment that finds no token; tests/factory/instructions.test.mjs swaps the skills in real git repositories)
     source: factory/DECISIONS.md

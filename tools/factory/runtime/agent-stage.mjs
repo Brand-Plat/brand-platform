@@ -2,7 +2,7 @@
 // how its result becomes an outcome. git, the agent launcher and the run record are ports, so the same code runs
 // real harnesses in tools/factory/run.mjs and stubs in tests/factory/runtime.test.mjs.
 import { chooseHarness, CHECK_STAGES, diffInput, FALLBACK_REVIEWER, founderQuestion, isDeep, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, SCORE, scorerPrompt, stageModel, stagePrompt, taskStage } from './harness.mjs';
-import { isSha, worktreeGone } from './stages.mjs';
+import { isSha, machineProblem, worktreeGone } from './stages.mjs';
 
 /**
  * Why a stage that may not change the worktree did, comparing what git showed before and after it: a moved head;
@@ -41,6 +41,8 @@ const CHECKLIST_INTRO = (stage) => `The questions of the review-enforced rules f
  * - records: { read(name), save(name, text) } for the run record directory
  * - hasApp(), sensitiveModules(files), recorded(stage): the last recorded step of a stage from an earlier invocation
  * - now(): the time grades are stamped with
+ * - instructions: { useMain() => why it could not | undefined, restore() }: puts main's skills in the worktree for a
+ *   read-only stage and the branch's back after it (./instructions.mjs)
  * `models`: { tiers: { quick, final }, stages: { <stage>: 'quick' | 'final' | 'by-depth' } } from factory.yaml.
  */
 export function makeAgentStage({ task, workers, stageText, scorers, harnesses, builderType, register, models, ports }) {
@@ -52,6 +54,21 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
 
   const tiers = models?.tiers ?? {};
 
+  // a read-only stage, and the grade that follows it, work by main's skills, never the ones the branch changed
+  let onMainDepth = 0;
+  const onMain = async (work, refused) => {
+    if (onMainDepth) return work();
+    const why = ports.instructions.useMain();
+    if (why) return refused(why);
+    onMainDepth += 1;
+    try {
+      return await work();
+    } finally {
+      onMainDepth -= 1;
+      ports.instructions.restore();
+    }
+  };
+
   /**
    * Grades a stage or the whole run with a scorer, a quick-tier Claude Code session where one is configured.
    * Advisory: a grade never changes an outcome; it is the factory's eval record in scores.json. A grader that
@@ -62,6 +79,14 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     if (!scorer) return undefined;
     const type = harnesses['claude-code'] ? 'claude-code' : builderType;
     const entry = { scorer: scorerName, harness: type, at: ports.now() };
+    return onMain(
+      () => gradeOn(scorer, material, type, entry),
+      (why) => saveGrade({ ...entry, error: why }),
+    );
+  };
+
+  const gradeOn = async (scorer, material, type, entry) => {
+    const scorerName = entry.scorer;
     const before = await snapshot();
     try {
       const out = await launch({ type, stage: SCORE, ...(type === 'claude-code' ? { model: tiers.quick, effort: 'high' } : {}), prompt: scorerPrompt({ scorer, material }), name: `score-${scorerName}` });
@@ -76,6 +101,10 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     // a worktree that is gone was not changed by the grader; the next stage pauses the run
     const touched = isSha(after.head) ? changeSince(before, after) : undefined;
     if (touched) entry.error = entry.changedWorktree = `the grader changed the worktree: ${touched}`;
+    return saveGrade(entry);
+  };
+
+  const saveGrade = (entry) => {
     let earlier = [];
     try {
       earlier = JSON.parse(records.read('scores.json') ?? '[]');
@@ -200,6 +229,12 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
   const agent = async (stage, workerName, ctx) => {
     // after GitHub merged main into the branch there is nothing to implement; the new head goes through verify
     if (stage === 'implement' && ctx.lastFailure?.kind === 'behind') return { outcome: 'pass', reason: 'the branch was updated from main' };
+    // the implementer edits the branch, so it works in the branch as it is
+    if (!READ_ONLY.has(stage)) return attempt(stage, workerName, ctx);
+    return onMain(() => attempt(stage, workerName, ctx), machineProblem);
+  };
+
+  const attempt = async (stage, workerName, ctx) => {
     const before = READ_ONLY.has(stage) ? await snapshot() : undefined;
     const sha = before?.head ?? (await git.head());
     if (!isSha(sha)) return worktreeGone();
