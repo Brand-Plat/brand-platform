@@ -31,7 +31,7 @@ Every requirement ID in SPEC.md has at least one test named `PAY-NNN` in its tit
 ## Failure matrix
 These titles cover this module's cases from [FAILURE_MATRIX.md](../../architecture/FAILURE_MATRIX.md).
 
-| Section 10 case | Requirement | Type | Test title |
+| Case | Requirement | Type | Test title |
 |---|---|---|---|
 | Duplicate webhook | PAY-003 | replay | `PAY-003: duplicate provider webhook event is processed once asynchronously` |
 | Out-of-order webhook | PAY-003 | replay | `PAY-003: webhook for an earlier state arriving after SUCCEEDED changes no payment, stock or order state` |

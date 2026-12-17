@@ -16,6 +16,7 @@ This index is **navigation-only** and does not define module boundaries, schemas
 | [ENVIRONMENTS.md](ENVIRONMENTS.md) | Current — canonical | Environment topology, runtime pins, and promotion rules |
 | [EVENTS.md](EVENTS.md) | Current — canonical | Central domain event catalogue |
 | [EVENT_SCHEMAS.md](EVENT_SCHEMAS.md) | Current — canonical | Domain event payload schemas |
+| [FAILURE_MATRIX.md](FAILURE_MATRIX.md) | Current — canonical | The saga failure cases to test, and where each case's test title lives |
 | [HOSTING_AND_DEPLOYMENT.md](HOSTING_AND_DEPLOYMENT.md) | Current — canonical | Onshore hosting split, deployment topology, and runtime targets |
 | [IDENTITY_AND_SESSIONS.md](IDENTITY_AND_SESSIONS.md) | Current — canonical | Authentication, OTP, device binding, and session mechanics |
 | [MEDIA.md](MEDIA.md) | Current — canonical | Media upload, derivative processing, and storage rules |

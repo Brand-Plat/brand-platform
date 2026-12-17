@@ -28,9 +28,9 @@ Every requirement ID in SPEC.md has at least one test named `CHK-NNN` in its tit
 ## Failure matrix
 These titles cover this module's cases from [FAILURE_MATRIX.md](../../architecture/FAILURE_MATRIX.md).
 
-| Section 10 case | Requirement | Type | Test title |
+| Case | Requirement | Type | Test title |
 |---|---|---|---|
-| Double submit of checkout | CHK-005 | replay | `CHK-005: duplicate checkout submit with same idempotency key returns first response` |
+| Double submit of checkout | CHK-005 | integration | `CHK-005: two concurrent checkout submits with the same idempotency key create one order and the second returns the first response` |
 
 ## Invariants (property or database level)
 - No search, analytics or personalisation calls inside the checkout transaction

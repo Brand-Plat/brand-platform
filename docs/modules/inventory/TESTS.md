@@ -29,7 +29,7 @@ Every requirement ID in SPEC.md has at least one test named `INV-NNN` in its tit
 ## Failure matrix
 These titles cover this module's cases from [FAILURE_MATRIX.md](../../architecture/FAILURE_MATRIX.md).
 
-| Section 10 case | Requirement | Type | Test title |
+| Case | Requirement | Type | Test title |
 |---|---|---|---|
 | Redis down mid-saga | INV-003 | failure | `INV-003: reservation sweeper expires reservations using DB state when Redis is down` |
 | Two buyers for the last unit | INV-002 | integration | `INV-002: concurrent reservations for last unit allow one and reject other with STOCK_INSUFFICIENT` |

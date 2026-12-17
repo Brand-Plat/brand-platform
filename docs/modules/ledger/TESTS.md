@@ -26,9 +26,9 @@ Every requirement ID in SPEC.md has at least one test named `LED-NNN` in its tit
 ## Failure matrix
 These titles cover this module's cases from [FAILURE_MATRIX.md](../../architecture/FAILURE_MATRIX.md).
 
-| Section 10 case | Requirement | Type | Test title |
+| Case | Requirement | Type | Test title |
 |---|---|---|---|
-| Duplicate webhook | LED-002 | replay | `LED-002: duplicate payment webhook posts payment.captured once` |
+| Duplicate webhook | LED-002 | replay | `LED-002: webhook and customer return confirming one payment post payment.captured once` |
 
 ## Invariants (property or database level)
 - No direct identifiers
