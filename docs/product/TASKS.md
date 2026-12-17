@@ -99,29 +99,29 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-092 | task | Staff command-line tool for the Stage 0 slice | planned | T0-010, T0-027, T0-034, T0-035, T0-040, T0-041, T0-043, T0-044, T0-046, T0-047, T0-048, T0-079 | docs/architecture/ROLE_PERMISSION_MATRIX.md, docs/architecture/IDENTITY_AND_SESSIONS.md |
 | T0-093 | task | Bring the repository tooling under Biome | planned | T0-010 | docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md |
 | T0-094 | task | Software factory: definition and validator | done | T0-010 | factory/DECISIONS.md |
-| T0-095 | task | Software factory: local runtime | in_review | T0-094 | factory/DECISIONS.md |
+| T0-095 | task | Software factory: local runtime | done | T0-094 | factory/DECISIONS.md |
 | T0-096 | task | Definition of Done checked per task and per stage | planned | T0-094 | factory/DECISIONS.md |
 | T0-097 | task | Software factory: scheduled routines | planned | T0-095, T0-096 | factory/DECISIONS.md |
 | T0-098 | task | Verification: runtime validation, state-machine model check and e2e harness | planned | T0-095 | factory/DECISIONS.md, docs/architecture/STATE_MACHINES.md |
-| T0-099 | task | Software design skills (Ousterhout) | in_review | — | docs/process/rule-register.yaml |
-| T0-100 | task | Stage-aware agent skills | in_review | T0-099 | docs/STAGES.md, docs/process/rule-register.yaml |
-| T0-101 | task | Data-system skills (Kleppmann) | in_review | T0-100 | docs/process/rule-register.yaml, docs/architecture/CONSISTENCY_AND_SAGAS.md |
-| T0-102 | task | SQL skills (Karwin) | in_review | T0-100 | docs/process/rule-register.yaml, docs/architecture/DATA_CONVENTIONS.md |
-| T0-103 | task | Security-by-design skills (Deogun, Johnsson, Sawano) | in_review | T0-100 | docs/process/rule-register.yaml, docs/security/SECURITY_COMPLIANCE.md |
-| T0-104 | task | Domain-driven design skills (Khononov) | in_review | T0-100 | docs/process/rule-register.yaml, docs/architecture/ARCHITECTURE.md |
-| T0-105 | task | Stability and production-readiness skills (Nygard) | in_review | T0-100 | docs/process/rule-register.yaml, docs/architecture/RELIABILITY_AND_DR.md |
-| T0-106 | task | API design skills (Geewax) | in_review | T0-100 | docs/process/rule-register.yaml, docs/api/API_GUIDELINES.md, docs/api/contracts/README.md |
-| T0-107 | task | Threat-modeling skills (Shostack) | in_review | T0-100 | docs/process/rule-register.yaml, docs/security/THREAT_MODEL.md |
-| T0-108 | task | Observability skills (Majors, Fong-Jones, Miranda) | in_review | T0-100 | docs/process/rule-register.yaml, docs/architecture/OBSERVABILITY.md |
-| T0-109 | task | Tidying and refactoring skills (Beck, Fowler), and trace context through the outbox | in_review | T0-100 | docs/process/rule-register.yaml, docs/process/ENGINEERING_WORKFLOW.md, docs/architecture/EVENTS.md |
-| T0-110 | task | Evolutionary architecture skills (Ford, Parsons, Kua, Sadalage) | in_review | T0-100 | docs/process/rule-register.yaml, docs/testing/quality-gates.yaml |
-| T0-111 | task | Legacy code skills (Feathers), and release-flag removal in the config spec | in_review | T0-100 | docs/process/rule-register.yaml, CFG-010..011 |
+| T0-099 | task | Software design skills (Ousterhout) | done | — | docs/process/rule-register.yaml |
+| T0-100 | task | Stage-aware agent skills | done | T0-099 | docs/STAGES.md, docs/process/rule-register.yaml |
+| T0-101 | task | Data-system skills (Kleppmann) | done | T0-100 | docs/process/rule-register.yaml, docs/architecture/CONSISTENCY_AND_SAGAS.md |
+| T0-102 | task | SQL skills (Karwin) | done | T0-100 | docs/process/rule-register.yaml, docs/architecture/DATA_CONVENTIONS.md |
+| T0-103 | task | Security-by-design skills (Deogun, Johnsson, Sawano) | done | T0-100 | docs/process/rule-register.yaml, docs/security/SECURITY_COMPLIANCE.md |
+| T0-104 | task | Domain-driven design skills (Khononov) | done | T0-100 | docs/process/rule-register.yaml, docs/architecture/ARCHITECTURE.md |
+| T0-105 | task | Stability and production-readiness skills (Nygard) | done | T0-100 | docs/process/rule-register.yaml, docs/architecture/RELIABILITY_AND_DR.md |
+| T0-106 | task | API design skills (Geewax) | done | T0-100 | docs/process/rule-register.yaml, docs/api/API_GUIDELINES.md, docs/api/contracts/README.md |
+| T0-107 | task | Threat-modeling skills (Shostack) | done | T0-100 | docs/process/rule-register.yaml, docs/security/THREAT_MODEL.md |
+| T0-108 | task | Observability skills (Majors, Fong-Jones, Miranda) | done | T0-100 | docs/process/rule-register.yaml, docs/architecture/OBSERVABILITY.md |
+| T0-109 | task | Tidying and refactoring skills (Beck, Fowler), and trace context through the outbox | done | T0-100 | docs/process/rule-register.yaml, docs/process/ENGINEERING_WORKFLOW.md, docs/architecture/EVENTS.md |
+| T0-110 | task | Evolutionary architecture skills (Ford, Parsons, Kua, Sadalage) | done | T0-100 | docs/process/rule-register.yaml, docs/testing/quality-gates.yaml |
+| T0-111 | task | Legacy code skills (Feathers), and release-flag removal in the config spec | done | T0-100 | docs/process/rule-register.yaml, CFG-010..011 |
 | T0-112 | task | Factory agents load skills headless, routed by task area | planned | T0-100 | docs/process/context-routing-manifest.yaml, docs/process/ENGINEERING_WORKFLOW.md |
 | T0-113 | task | Rule checklists routed into reviews and answered | planned | T0-112 | docs/process/rule-register.yaml, docs/process/ENGINEERING_WORKFLOW.md |
 | T0-114 | task | Factory scorers run, and the plan records design, threats, skills and rules | planned | T0-112 | docs/process/ENGINEERING_WORKFLOW.md |
 | T0-115 | task | Verify checks plan scope and red-to-green test evidence | planned | T0-112 | docs/process/ENGINEERING_WORKFLOW.md |
 | T0-116 | task | Review findings tagged by rule and fed back into gates | planned | T0-113 | docs/process/rule-register.yaml, factory/DECISIONS.md |
-| T0-117 | task | Founder review for the documents and skills that steer money, stock and identity code | in_review | T0-095 | docs/process/ENGINEERING_WORKFLOW.md, factory/DECISIONS.md |
+| T0-117 | task | Founder review for the documents and skills that steer money, stock and identity code | done | T0-095 | docs/process/ENGINEERING_WORKFLOW.md, factory/DECISIONS.md |
 | T0-118 | task | The e2e stage keeps working when the storefront lands before its suite | planned | T0-098 | docs/process/ENGINEERING_WORKFLOW.md |
 | T0-119 | task | Gate G-071 - skill references are true, and skills stay current at stage gates | planned | T0-100 | docs/testing/quality-gates.yaml, docs/process/rule-register.yaml |
 | T0-120 | task | Gate G-072 - every feature flag is declared with its kind (CFG-010) | planned | T0-036 | CFG-005, CFG-010 |
@@ -130,13 +130,13 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-123 | task | Settle the schema and event exceptions before migrations are written | planned | T0-100 | docs/architecture/DATA_SCHEMA.md, docs/architecture/EVENTS.md |
 | T0-124 | task | Payment initiation timeouts and the lookup-hash keys | planned | T0-100 | docs/architecture/CONSISTENCY_AND_SAGAS.md, docs/security/PRIVACY_AND_RETENTION.md |
 | T0-125 | task | Test ids for the checkout and payment failure matrix | planned | T0-100 | docs/architecture/CONSISTENCY_AND_SAGAS.md |
-| T0-126 | task | Skills adapted from three agent-skill repositories | in_review | T0-100 | docs/process/rule-register.yaml |
+| T0-126 | task | Skills adapted from three agent-skill repositories | done | T0-100 | docs/process/rule-register.yaml |
 | T0-127 | task | Model-check the reservation and payment-confirmation race | planned | T0-126, T0-027 | INV-002..004, PAY-004..006, docs/architecture/CONSISTENCY_AND_SAGAS.md |
-| T0-128 | task | Skills adapted from a second set of agent-skill repositories | in_review | T0-126 | docs/process/rule-register.yaml |
+| T0-128 | task | Skills adapted from a second set of agent-skill repositories | done | T0-126 | docs/process/rule-register.yaml |
 | T0-129 | task | Plan-review stage before the founder_plan gate | planned | T0-128, T0-010 | docs/process/ENGINEERING_WORKFLOW.md |
 | T0-130 | task | Evaluate Chrome DevTools MCP and Bombadil for verification and performance work | planned | T0-017, T0-098 | docs/testing/TESTING_GUIDE.md |
 | T0-131 | task | Make the threat model machine-matchable for diff reviews | planned | T0-128 | docs/security/THREAT_MODEL.md |
-| T0-132 | task | Let factory agents prove their work and keep the run measured | in_review | T0-095 | factory/DECISIONS.md |
+| T0-132 | task | Let factory agents prove their work and keep the run measured | done | T0-095 | factory/DECISIONS.md |
 | S-001 | spike | NestJS + Fastify + nestjs-zod v5 + Zod v4 → OpenAPI 3.1 → client | planned | T0-070 | — |
 | S-002 | spike | Telecloud | planned | — | — |
 | S-003 | spike | Chapa sandbox | planned | — | — |
