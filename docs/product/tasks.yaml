@@ -1153,6 +1153,7 @@ tasks:
   - T0-130
   - T0-131
   - T0-132
+  - T0-133
   - T0-080
   - T0-041
   - T0-042
@@ -3158,6 +3159,20 @@ tasks:
   verification: '`node --test tests/factory/runtime.test.mjs tests/agent-guard/guard.test.mjs tests/hooks/hooks.test.mjs tests/hooks/claude-hooks.test.mjs`, `pnpm factory:validate` and `python3 -I tools/check_docs.py` exit 0. Human: the founder approves the FD-001 change and records it in docs/testing/VERIFICATION_LOG.md'
   requirements:
   - factory/DECISIONS.md
+- id: T0-133
+  kind: task
+  stage: '0'
+  title: 'Define the payment deadline and when a payment becomes UNKNOWN'
+  status: planned
+  depends:
+  - T0-100
+  description: 'Founder decision, 2026-12-17. CONSISTENCY_AND_SAGAS.md section 2 step 6 moves an intent to UNKNOWN as soon as the verify call is unavailable, while STATE_MACHINES.md section 4 and PAY-005 move it only once the deadline has passed. The deadline itself (payments.payment_intents.expires_at) is defined nowhere, and the one-time reservation extension for UNKNOWN races the reservation sweeper when the deadline equals the reservation expiry. Settle it as decided: an intent''s expires_at is its order''s reservation expiry minus PAYMENT_VERIFY_MARGIN_MINUTES (new config key, int, PROPOSED default 2, owner payments). Before expires_at a verify outage or inconclusive answer is retried and the intent stays PROCESSING (or REQUIRES_ACTION). At expires_at a timeout job, outside any database transaction, calls verify: unpaid moves the intent to EXPIRED; unavailable or inconclusive moves it to UNKNOWN, schedules re-verification (1, 2, 5, 10, 30 minutes, then hourly) and extends the reservation once up to PAYMENT_UNKNOWN_HOLD_MAX_MINUTES, before the sweeper reaches it. A timeout job that runs after the reservation expired falls back to the late-success rule (section 2 step 5). Update every document that states the rule so they agree, and name the tests.'
+  acceptance: 'CONSISTENCY_AND_SAGAS.md section 2, STATE_MACHINES.md section 4, payments SPEC.md (PAY-005 and the intent deadline) and the data schema comment on payment_intents.expires_at state the same rule; PAYMENT_VERIFY_MARGIN_MINUTES is in CONFIG_CATALOGUE.md as PROPOSED; payments TESTS.md has titles for a verify outage before the deadline (stays PROCESSING), at the deadline (UNKNOWN with one extension before the sweeper) and a timeout job later than the margin (late-success path)'
+  verification: '`python3 -I tools/check_docs.py` exits 0. Human: the founder approves the changed payment intent state machine'
+  requirements:
+  - docs/architecture/CONSISTENCY_AND_SAGAS.md
+  - docs/architecture/STATE_MACHINES.md
+  - docs/modules/payments/SPEC.md
 - id: TA-034
   kind: task
   stage: 'A'
