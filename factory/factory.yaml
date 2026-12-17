@@ -69,7 +69,7 @@ blueprint:
           x-local: { opensWhen: [codeowners, openQuestions], paths: planned }
       to:
         - stage: plan
-          when: The founder answered 'revise', or the plan scorer did not pass.
+          when: The founder answered 'revise'. A scorer's grade never sends a plan back (factory/DECISIONS.md, FD-001 item 5).
           x-local: { outcome: revise }
         - stage: implement
           when: The plan passes the Definition of Ready and is approved or needs no approval.

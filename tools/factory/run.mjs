@@ -158,10 +158,34 @@ export function loadFactory(root) {
   return { factory, workers, stageText, runner, scorers };
 }
 
-function loadTask(root, id) {
-  const task = parse(readFileSync(path.join(root, 'docs/product/tasks.yaml'), 'utf8')).tasks.find((t) => t.id === id);
-  if (!task) throw new Error(`no task ${id} in docs/product/tasks.yaml`);
+/** The task row `id` from the text of docs/product/tasks.yaml. */
+export function taskFromBacklog(backlogText, id) {
+  const task = parse(backlogText).tasks.find((t) => t.id === id);
+  if (!task) throw new Error(`no task ${id} in docs/product/tasks.yaml on origin/main`);
   return task;
+}
+
+/**
+ * Why a run may not start, or an empty list. The task row comes from origin/main, never the checkout, so a stale
+ * branch cannot start a finished task; and the checkout must contain origin/main, so the factory's own code and the
+ * rules it reads are current. A run that is waiting for the founder may resume after its task is done: its own merge
+ * is what made it done.
+ */
+export function runStartProblems({ task, checkoutCurrent, resuming }) {
+  const problems = [];
+  if (!checkoutCurrent) problems.push("this checkout does not contain origin/main, so the factory's code and rules would be out of date; update it first (git switch main && git pull --ff-only)");
+  if (!resuming && ['done', 'retired'].includes(task.status)) problems.push(`${task.id} is ${task.status} on origin/main; there is nothing to run`);
+  return problems;
+}
+
+/** The task row from origin/main, after fetching it, and whether this checkout contains origin/main. */
+async function loadTask(root, id) {
+  const fetched = await run('git', ['fetch', '--quiet', 'origin', 'main'], { cwd: root });
+  if (fetched.code !== 0) throw new Error(`cannot fetch origin/main: ${fetched.stderr.trim()}`);
+  const backlog = await run('git', ['show', 'origin/main:docs/product/tasks.yaml'], { cwd: root });
+  if (backlog.code !== 0) throw new Error(`cannot read docs/product/tasks.yaml on origin/main: ${backlog.stderr.trim()}`);
+  const contained = await run('git', ['merge-base', '--is-ancestor', 'origin/main', 'HEAD'], { cwd: root });
+  return { task: taskFromBacklog(backlog.stdout, id), checkoutCurrent: contained.code === 0 };
 }
 
 const slug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40).replace(/-$/, '');
@@ -230,7 +254,11 @@ async function commandRun(taskId) {
   problems.push(...(await harnessProblems(factory, workers)));
   if (problems.length) throw new Error(problems.join('\n'));
 
-  const task = loadTask(ROOT, taskId);
+  const { task, checkoutCurrent } = await loadTask(ROOT, taskId);
+  const prior = readIf(path.join(recordsFor(factory, task.id), 'run.json'));
+  const resuming = Boolean(prior && JSON.parse(prior).resume);
+  const startProblems = runStartProblems({ task, checkoutCurrent, resuming });
+  if (startProblems.length) throw new Error(startProblems.join('\n'));
   const { dir: cwd, branch } = await prepareWorktree(ROOT, runner, task);
   const python = await resolvePython(cwd);
   // in the main checkout, outside the worktree the agents work in

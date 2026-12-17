@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { branchPolicyOk, landProblem } from '../../tools/factory/land.mjs';
 import { decide, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
-import { claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, prBody, progressLine, pythonVersionProblem, run, shimTarget } from '../../tools/factory/run.mjs';
+import { claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, prBody, progressLine, pythonVersionProblem, run, runStartProblems, shimTarget, taskFromBacklog } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { makeAgentStage } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, runTask } from '../../tools/factory/runtime/engine.mjs';
@@ -827,6 +827,21 @@ describe('stage results', () => {
     assert.deepEqual(ids, ['G-1']);
     assert.equal(withPython('python3 -I tools/x.py', 'C:/v/python.exe'), '"C:/v/python.exe" -I tools/x.py');
     assert.equal(withPython('node x.mjs', 'p'), 'node x.mjs');
+  });
+
+  it('refuses to start on a finished task or from a checkout behind origin/main, but lets a waiting run resume', () => {
+    const backlog = 'tasks:\n  - id: T0-001\n    status: planned\n  - id: T0-002\n    status: done\n  - id: T0-003\n    status: retired\n';
+    assert.equal(taskFromBacklog(backlog, 'T0-001').status, 'planned');
+    assert.throws(() => taskFromBacklog(backlog, 'T0-999'), /no task T0-999/);
+    const open = taskFromBacklog(backlog, 'T0-001');
+    assert.deepEqual(runStartProblems({ task: open, checkoutCurrent: true, resuming: false }), []);
+    for (const id of ['T0-002', 'T0-003']) {
+      const task = taskFromBacklog(backlog, id);
+      assert.match(runStartProblems({ task, checkoutCurrent: true, resuming: false }).join(), /nothing to run/, id);
+      assert.deepEqual(runStartProblems({ task, checkoutCurrent: true, resuming: true }), [], `${id} resumes`);
+    }
+    assert.match(runStartProblems({ task: open, checkoutCurrent: false, resuming: false }).join(), /does not contain origin\/main/);
+    assert.match(runStartProblems({ task: open, checkoutCurrent: false, resuming: true }).join(), /does not contain origin\/main/);
   });
 
   it("finds the real executable behind npm's Windows shims", () => {

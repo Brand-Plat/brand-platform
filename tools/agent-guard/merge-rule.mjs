@@ -170,7 +170,7 @@ function mergesIn(words, depth, ctx) {
   const approves = approvingReview(args, text) || /addPullRequestReview|submitPullRequestReview/.test(text);
   // dispatching a workflow starts the factory's merge (factory/DECISIONS.md); answering founder_plan is the founder's
   if (/\/actions\/workflows\/[^/\s]+\/dispatches\b/.test(text) && (program !== "gh" || writes(args))) return true;
-  // a factory run reaches the merge stage, which dispatches the merge: only the founder starts one; doctor only reads
+  // a factory run reaches the merge stage, which dispatches the merge: no agent a run launches starts one (FD-001 items 5 and 9); doctor only reads
   const FACTORY_ACTIONS = ["run", "approve", "revise"];
   if (["pnpm", "npm", "npx", "yarn"].includes(program)) {
     const f = args.indexOf("factory");
