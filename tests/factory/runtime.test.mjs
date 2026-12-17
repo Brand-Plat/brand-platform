@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { branchPolicyOk, landProblem } from '../../tools/factory/land.mjs';
 import { decide, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
-import { claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, prBody, progressLine, pythonVersionProblem, run, runStartProblems, shimTarget, taskFromBacklog } from '../../tools/factory/run.mjs';
+import { claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, prBody, progressLine, pythonVersionProblem, run, resumesAfterDone, runStartProblems, shimTarget, taskFromBacklog } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { makeAgentStage } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, runTask } from '../../tools/factory/runtime/engine.mjs';
@@ -842,6 +842,15 @@ describe('stage results', () => {
     }
     assert.match(runStartProblems({ task: open, checkoutCurrent: false, resuming: false }).join(), /does not contain origin\/main/);
     assert.match(runStartProblems({ task: open, checkoutCurrent: false, resuming: true }).join(), /does not contain origin\/main/);
+  });
+
+  it('lets only a run waiting at the merge resume after its task is done', () => {
+    const record = (resume) => JSON.stringify({ runId: 'r', task: 'T0-001', steps: [], ...(resume ? { resume } : {}) });
+    assert.equal(resumesAfterDone(record({ stage: 'merge', step: 7, returns: 0 })), true);
+    assert.equal(resumesAfterDone(record({ stage: 'plan', step: 0, returns: 0 })), false, 'waiting at founder_plan');
+    assert.equal(resumesAfterDone(record()), false, 'a finished record');
+    assert.equal(resumesAfterDone(undefined), false, 'no record');
+    assert.equal(resumesAfterDone('{not json'), false, 'an unreadable record');
   });
 
   it("finds the real executable behind npm's Windows shims", () => {

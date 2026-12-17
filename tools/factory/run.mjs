@@ -168,14 +168,27 @@ export function taskFromBacklog(backlogText, id) {
 /**
  * Why a run may not start, or an empty list. The task row comes from origin/main, never the checkout, so a stale
  * branch cannot start a finished task; and the checkout must contain origin/main, so the factory's own code and the
- * rules it reads are current. A run that is waiting for the founder may resume after its task is done: its own merge
- * is what made it done.
+ * rules it reads are current. A run waiting at the merge may resume after its task is done: its own merge is what
+ * made it done (resumesAfterDone).
  */
 export function runStartProblems({ task, checkoutCurrent, resuming }) {
   const problems = [];
   if (!checkoutCurrent) problems.push("this checkout does not contain origin/main, so the factory's code and rules would be out of date; update it first (git switch main && git pull --ff-only)");
   if (!resuming && ['done', 'retired'].includes(task.status)) problems.push(`${task.id} is ${task.status} on origin/main; there is nothing to run`);
   return problems;
+}
+
+/**
+ * Whether a run record may resume after its task is done or retired: only a run waiting at the merge, which its own
+ * merge made done. A run waiting at founder_plan, or a finished record, may not.
+ */
+export function resumesAfterDone(runJsonText) {
+  if (!runJsonText) return false;
+  try {
+    return JSON.parse(runJsonText).resume?.stage === 'merge';
+  } catch {
+    return false;
+  }
 }
 
 /** The task row from origin/main, after fetching it, and whether this checkout contains origin/main. */
@@ -255,8 +268,7 @@ async function commandRun(taskId) {
   if (problems.length) throw new Error(problems.join('\n'));
 
   const { task, checkoutCurrent } = await loadTask(ROOT, taskId);
-  const prior = readIf(path.join(recordsFor(factory, task.id), 'run.json'));
-  const resuming = Boolean(prior && JSON.parse(prior).resume);
+  const resuming = resumesAfterDone(readIf(path.join(recordsFor(factory, task.id), 'run.json')));
   const startProblems = runStartProblems({ task, checkoutCurrent, resuming });
   if (startProblems.length) throw new Error(startProblems.join('\n'));
   const { dir: cwd, branch } = await prepareWorktree(ROOT, runner, task);
