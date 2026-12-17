@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { changedSince, INPUTS, inputsChanged, skipReason } from '../../tools/factory/mutate.mjs';
+import { changedSince, INPUTS, inputsChanged, MIRRORED, skipReason } from '../../tools/factory/mutate-inputs.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -17,10 +17,11 @@ describe('the factory mutation check skips only a change it cannot be affected b
     for (const other of ['docs/product/TASKS.md', 'factory.yaml', 'factory-notes/x.md', 'tools/factory/run.mjs', 'tests/factory/runtime.test.mjs']) assert.deepEqual(inputsChanged([other]), [], other);
   });
 
-  it('reads everything the validator tests read: what they mirror, the packages and this script', () => {
-    const mutate = readFileSync(path.join(ROOT, 'tools/factory/mutate.mjs'), 'utf8');
-    const mirrored = JSON.parse(/const MIRRORED = (\[[^\]]*\]);/.exec(mutate)[1].replace(/'/g, '"').replace('VALIDATOR', '"tools/factory/validate.mjs"').replace('TESTS', '"tests/factory/validate.test.mjs"'));
-    for (const file of [...mirrored, 'tools/factory/mutate.mjs', 'package.json', 'pnpm-lock.yaml']) assert.ok(INPUTS.includes(file), file);
+  it('reads everything that decides the result: what the tests mirror, the checkout, the packages and the check', () => {
+    const decides = ['tools/factory/mutate.mjs', 'tools/factory/mutate-inputs.mjs', '.gitattributes', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.pnpmfile.cjs'];
+    for (const file of [...MIRRORED, ...decides]) assert.ok(INPUTS.includes(file), file);
+    // the mutants read only what is mirrored, so the mirror is what the tests open; mutate.mjs copies exactly MIRRORED
+    assert.match(readFileSync(path.join(ROOT, 'tools/factory/mutate.mjs'), 'utf8'), /for \(const rel of MIRRORED\)/);
   });
 
   it('decides from the real change in git, and runs when git cannot say', (t) => {
@@ -53,6 +54,18 @@ describe('the factory mutation check skips only a change it cannot be affected b
     assert.deepEqual(changedSince(docsOnly, dir), ['factory/factory.yaml', 'factory/workers/new/worker.md'], 'a deleted input counts');
     assert.equal(skipReason(docsOnly, dir), undefined);
     assert.equal(skipReason('0'.repeat(40), dir), undefined, 'a base git does not have');
+    assert.equal(skipReason('-p', dir), undefined, 'a ref that looks like an option is not one');
+
+    const named = commit({ 'docs/c.md': 'c' });
+    commit({ 'factory/stages/\u00e9t\u00e9 \u12a0.md': 'x' });
+    assert.deepEqual(changedSince(named, dir), ['factory/stages/\u00e9t\u00e9 \u12a0.md'], 'git does not quote the name');
+    assert.equal(skipReason(named, dir), undefined);
+    commit({ 'factory/runner.yaml': 'runner: a long enough text that git sees the move as a rename\n'.repeat(5) });
+    const before = git('rev-parse', 'HEAD');
+    git('mv', 'factory/runner.yaml', 'docs/runner.yaml');
+    git('commit', '-q', '-m', 'move');
+    assert.deepEqual(changedSince(before, dir).sort(), ['docs/runner.yaml', 'factory/runner.yaml'], 'a move lists the input it took away');
+    assert.equal(skipReason(before, dir), undefined);
   });
 
   it('a skipped run says so and exits 0; a bad --since is refused', () => {
