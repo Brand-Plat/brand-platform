@@ -38,7 +38,7 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 | Stage | What applies |
 |---|---|
-| [0] | Testcontainers with real PostgreSQL and Redis; migrations, outbox, inbox and replay tests; the failure matrix in CONSISTENCY_AND_SAGAS.md §10; the restore drill (T0-050). |
+| [0] | Testcontainers with real PostgreSQL and Redis; migrations, outbox, inbox and replay tests; the failure matrix in docs/architecture/FAILURE_MATRIX.md; the restore drill (T0-050). |
 | [A] | Load (k6 at 3× peak) and failure injection run on staging before the stage gate, not in pull-request CI. Tests cover replica routing and a monthly point-in-time restore. |
 | [B] | Automated failover, second-site restore, and the reconciliation engine against settlement fixtures. |
 | [C] | Change-data-capture replay and the daily count reconciliation with the columnar store (TC-008). The OpenSearch implementation passes the `SearchIndex` contract tests. |

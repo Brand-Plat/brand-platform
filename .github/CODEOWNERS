@@ -16,7 +16,7 @@
 /apps/server/src/modules/returns/       @Inactionisaslowdeath
 /docs/architecture/sql/                 @Inactionisaslowdeath
 /docs/architecture/CONSISTENCY_AND_SAGAS.md @Inactionisaslowdeath
-/docs/architecture/FAILURE_MATRIX.md     @Inactionisaslowdeath
+/docs/architecture/FAILURE_MATRIX.md    @Inactionisaslowdeath
 /docs/architecture/PAYMENTS_AND_LEDGER.md @Inactionisaslowdeath
 /docs/architecture/DATA_SCHEMA*.md      @Inactionisaslowdeath
 /docs/architecture/STATE_MACHINES.md    @Inactionisaslowdeath

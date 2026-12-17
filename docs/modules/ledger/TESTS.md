@@ -28,7 +28,7 @@ These titles cover this module's cases from [FAILURE_MATRIX.md](../../architectu
 
 | Case | Requirement | Type | Test title |
 |---|---|---|---|
-| Duplicate webhook | LED-002 | replay | `LED-002: webhook and customer return confirming one payment post payment.captured once` |
+| Duplicate webhook | LED-002 | replay | `LED-002: posting payment.captured twice for one payment, as webhook and customer return both confirming it would, leaves one ledger entry` |
 
 ## Invariants (property or database level)
 - No direct identifiers

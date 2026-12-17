@@ -34,6 +34,7 @@ These titles cover this module's cases from [FAILURE_MATRIX.md](../../architectu
 | Case | Requirement | Type | Test title |
 |---|---|---|---|
 | Duplicate webhook | PAY-003 | replay | `PAY-003: duplicate provider webhook event is processed once asynchronously` |
+| Duplicate webhook | PAY-003 | integration | `PAY-003: two concurrent deliveries of one provider event store one event and confirm the payment once` |
 | Out-of-order webhook | PAY-003 | replay | `PAY-003: webhook for an earlier state arriving after SUCCEEDED changes no payment, stock or order state` |
 | Webhook before intent commit visible | PAY-003 | replay | `PAY-003: webhook processed before its intent is visible is kept and confirms the payment once the intent is visible` |
 | Late success after expiry | PAY-006 | integration | `PAY-006: late payment success with exhausted stock auto-refunds and cancels order` |

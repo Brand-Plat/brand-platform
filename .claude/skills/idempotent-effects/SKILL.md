@@ -44,7 +44,7 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 ## Project binding
 
-- Sagas, retry policy, idempotency store and the failure matrix: [CONSISTENCY_AND_SAGAS.md](../../../docs/architecture/CONSISTENCY_AND_SAGAS.md). Outbox and queue: ADR-0038.
+- Sagas, retry policy and idempotency store: [CONSISTENCY_AND_SAGAS.md](../../../docs/architecture/CONSISTENCY_AND_SAGAS.md); the failure matrix: [FAILURE_MATRIX.md](../../../docs/architecture/FAILURE_MATRIX.md). Outbox and queue: ADR-0038.
 - Event envelope, at-least-once delivery, inbox, per-entity ordering by `entity.version`, and webhooks that never mutate orders directly: [EVENTS.md](../../../docs/architecture/EVENTS.md).
 - Provider capabilities (signed webhooks, lookup, refund mode) and the unknown state: [PAYMENTS_AND_LEDGER.md](../../../docs/architecture/PAYMENTS_AND_LEDGER.md). The `Idempotency-Key` rules for the API: [API_GUIDELINES.md](../../../docs/api/API_GUIDELINES.md).
 - Pending and unknown outcomes are states, not errors (`PAYMENT_UNKNOWN_STATE`): `error-design`.
