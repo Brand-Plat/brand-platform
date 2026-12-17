@@ -14,6 +14,7 @@ Input: cart, address reference, delivery zone, payment method, `Idempotency-Key`
 6. Create the payment intent (`CREATED`) via `payments` facade (`tx`) and write the outbox events (`order.placed`, `checkout.started`) to `core.outbox` (`tx`).
 7. Commit. Then, strictly **outside** the transaction, call `PaymentProvider` to initiate; record the attempt. A provider failure leaves the intent `CREATED` and the order `PENDING_PAYMENT`; the client may retry with the same idempotency key.
 Lock order is always: idempotency row → stock rows ordered by `offerId` → order. Statement and lock timeouts apply (`STOCK_LOCK_TIMEOUT`).
+
 ## 2. Payment confirmation saga [0]
 Trigger: provider webhook or customer return. Steps:
 1. Persist the provider event (dedupe by provider + event id; unique provider reference).
