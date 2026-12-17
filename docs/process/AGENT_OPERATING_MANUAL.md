@@ -24,7 +24,7 @@ Any harness may build or review. Every change gets two reviews of the same commi
 ## Money, authentication and security
 For the modules in `SENSITIVE` in [`tools/check_pr_scope.py`](../../tools/check_pr_scope.py) (G-065):
 - **Two pull requests.** The tests and the SPEC.md or TESTS.md changes merge first; the pull request that changes the code may not touch them. The implementation cannot move the goalposts it is checked against.
-- **A different provider reviews.** The body says `Built-by:` and `Reviewed-by:` (`anthropic`, `openai`, `google` or `human`), and the two differ. The founder also reviews, because CODEOWNERS covers these paths.
+- **An independent reviewer.** The body says `Built-by:` and `Reviewed-by:` (`anthropic`, `openai`, `google` or `human`), and the two differ, or they match and the body also says `Review-context: none`: the review came from a fresh agent session given nothing from the build and no other review, such as a sub-agent on another model (founder decision, 2026-12-17). Declare it only when true. The founder also reviews, because CODEOWNERS covers these paths.
 
 ## Enforcement
 Hooks are a guardrail; the vendors say so themselves. The boundary is on the server.
