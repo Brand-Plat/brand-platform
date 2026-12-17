@@ -9,7 +9,7 @@
     "factory": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["skills", "backlog", "gates", "sensitivePaths", "runRecords", "loopLimit", "harnesses"],
+      "required": ["skills", "backlog", "gates", "sensitivePaths", "runRecords", "loopLimit", "harnesses", "models"],
       "properties": {
         "skills": { "$ref": "#/$defs/path", "description": "Directory holding the skills every worker can use." },
         "backlog": { "$ref": "#/$defs/path", "description": "The task backlog the foreman takes tasks from." },
@@ -35,6 +35,16 @@
                 "properties": { "maxTurns": { "$ref": "#/$defs/maxTurns" }, "maxBudgetUsd": { "$ref": "#/$defs/maxBudgetUsd" } }
               }
             }
+          }
+        },
+        "models": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["quick", "final"],
+          "description": "The Claude Code model of each review tier (founder decision, 2026-12-17): quick for the test audit and the graders, final for the review every pull request gets.",
+          "properties": {
+            "quick": { "type": "string", "pattern": "^claude-[a-z0-9-]+$" },
+            "final": { "type": "string", "pattern": "^claude-[a-z0-9-]+$" }
           }
         },
         "harnesses": {
@@ -68,7 +78,7 @@
             "ciJobs": { "type": "array", "minItems": 3, "uniqueItems": true, "items": { "enum": ["tools-gate", "docs-gate", "workspace-gate"] }, "description": "All three CI jobs whose gates run before a pull request exists." }
           }
         },
-        "provider": { "enum": ["differs-from-builder-when-sensitive", "differs-from-review"] },
+        "model": { "enum": ["quick", "final", "by-depth"], "description": "The stage's review tier: by-depth is final on a deep change (tools/factory/runtime/harness.mjs isDeep) and quick otherwise." },
         "requiresApp": { "type": "boolean" }
       }
     },

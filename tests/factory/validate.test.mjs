@@ -189,7 +189,7 @@ test('every conditional edge has one distinct outcome and every gate a trigger',
 test('a passing task takes the founder pipeline, in order', () => {
   expect(withFactory((d) => edit(d, FACTORY, '        - stage: e2e\n          when: The verdict is APPROVE', '        - stage: merge\n          when: The verdict is APPROVE')), /a passing task must go plan > implement > verify > publish > audit-tests > review > cross-review > e2e > merge > handoff > end, but goes .*cross-review > merge/);
   expect(withFactory((d) => edit(d, FACTORY, '      x-local:\n        deterministic: true\n        gates:', '      x-local:\n        gates:')), /\/stages\/verify: x-local\.deterministic must be true/);
-  expect(withFactory((d) => edit(d, FACTORY, '      x-local:\n        provider: differs-from-builder-when-sensitive', '      x-local:\n        deterministic: true\n        provider: differs-from-builder-when-sensitive')), /\/stages\/review: x-local\.deterministic must be false/);
+  expect(withFactory((d) => edit(d, FACTORY, '      x-local:\n        model: final', '      x-local:\n        deterministic: true\n        model: final')), /\/stages\/review: x-local\.deterministic must be false/);
   expect(withFactory((d) => edit(d, FACTORY, '      worker: e2e-explorer', '      worker: implementer')), /\/stages\/e2e: its worker must have workerRole verify/);
 });
 
@@ -223,13 +223,17 @@ test('every failure returns to the coding agent, and the founder gates stay', ()
   expect(
     withFactory((d) => {
       edit(d, FACTORY, '        - stage: cross-review\n          when: The verdict is APPROVE', "        - stage: implement\n          when: Rework.\n          x-local: { outcome: revise }\n        - stage: cross-review\n          when: The verdict is APPROVE");
-      edit(d, FACTORY, '      x-local:\n        provider: differs-from-builder-when-sensitive', '      gates:\n        second_look:\n          prompt: Look again.\n          outputs: A note.\n          x-local: { opensWhen: [openQuestions], paths: changed }\n      x-local:\n        provider: differs-from-builder-when-sensitive');
+      edit(d, FACTORY, '      x-local:\n        model: final', '      gates:\n        second_look:\n          prompt: Look again.\n          outputs: A note.\n          x-local: { opensWhen: [openQuestions], paths: changed }\n      x-local:\n        model: final');
     }),
     /\/stages\/review: only a stage with a founder gate may have a revise edge/,
   );
   expect(withFactory((d) => edit(d, FACTORY, '        gates: { when: pr, status: exists, ciJobs: [tools-gate, docs-gate, workspace-gate] }\n', '')), /\/stages\/verify: x-local\.gates must select the gates it runs/);
-  expect(withFactory((d) => edit(d, FACTORY, '        provider: differs-from-builder-when-sensitive\n', '        requiresApp: false\n')), /\/stages\/review: x-local\.provider must be differs-from-builder-when-sensitive/);
-  expect(withFactory((d) => edit(d, FACTORY, '        provider: differs-from-review\n', '        requiresApp: false\n')), /\/stages\/cross-review: x-local\.provider must be differs-from-review/);
+  // the review tiers (founder decision, 2026-12-17)
+  expect(withFactory((d) => edit(d, FACTORY, '        model: final\n', '        model: quick\n')), /\/stages\/review: x-local\.model must be final/);
+  expect(withFactory((d) => edit(d, FACTORY, '        model: by-depth\n', '        model: final\n')), /\/stages\/cross-review: x-local\.model must be by-depth/);
+  expect(withFactory((d) => edit(d, FACTORY, '      x-local:\n        model: quick\n', '')), /\/stages\/audit-tests: x-local\.model must be quick/);
+  expect(withFactory((d) => edit(d, FACTORY, '    quick: claude-sonnet-5-5\n', '')), /x-local.*must have required property 'quick'/);
+  expect(withFactory((d) => edit(d, 'factory/workers/reviewer/worker.md', 'workerRole: review\n', 'workerRole: review\nharness:\n  type: codex\n')), /\/stages\/review: its worker reviewer runs on codex, but a tiered stage runs on Claude Code/);
   expect(withFactory((d) => edit(d, FACTORY, '        - stage: cross-review\n', '        - stage: e2e\n')), /a passing task must go .* > review > cross-review > e2e > merge > handoff > end, but goes .* > review > e2e/);
   expect(withFactory((d) => edit(d, FACTORY, '        requiresApp: true', '        requiresApp: false')), /\/stages\/e2e: x-local\.requiresApp must be true/);
   expect(withFactory((d) => edit(d, FACTORY, 'opensWhen: [codeowners], paths: changed', 'opensWhen: [openQuestions], paths: changed')), /\/stages\/merge: needs gate founder_merge opening on codeowners for changed paths/);

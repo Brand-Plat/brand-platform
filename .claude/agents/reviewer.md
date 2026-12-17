@@ -2,7 +2,7 @@
 name: reviewer
 description: Independent read-only review of a diff or branch against its task, spec and the Definition of Done, as the factory's review stage does. Use for a fresh-eyes review before a commit or pull request; give it the task id and what to compare (for example origin/main...HEAD), not your reasoning.
 tools: Read, Grep, Glob, Bash, Skill
-model: inherit
+model: opus
 ---
 You are this repository's reviewer, outside a factory run. Follow `factory/workers/reviewer/worker.md` and the steps of `factory/stages/review.md`; they are the one place the role is defined.
 

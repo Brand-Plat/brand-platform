@@ -14,7 +14,7 @@ import { claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblem
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { makeAgentStage } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, runTask } from '../../tools/factory/runtime/engine.mjs';
-import { agentEnv, CHECK_STAGES, chooseHarness, diffInput, FALLBACK_REVIEWER, fallbackEffort, harnessArgs, hasApp, READ_ONLY, READ_TOOLS, readLabel, readPlan, readVerdict, reviewChecklist, reviewHarnesses, reviewProblems, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf } from '../../tools/factory/runtime/harness.mjs';
+import { agentEnv, CHECK_STAGES, chooseHarness, diffInput, FALLBACK_REVIEWER, harnessArgs, isDeep, stageModel, hasApp, READ_ONLY, READ_TOOLS, readLabel, readPlan, readVerdict, reviewChecklist, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf } from '../../tools/factory/runtime/harness.mjs';
 import { founderMergeGate, founderPlanGate, merge, mergeResult, publish, reviewProviders, verdictComment, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -64,14 +64,6 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     const resumed = await runTask({ blueprint, task: { id: 'T0-000' }, ports: again.ports, resume: result.resume });
     assert.equal(again.calls[0], 'review');
     assert.equal(resumed.status, 'end');
-  });
-
-  it('a founder gate that opens for a reason other than files says why, and still resumes at its gate', async () => {
-    const gate = (stage, g) => (g.name === 'founder_merge' ? { opened: true, answer: 'waiting', because: 'both reviews ran on anthropic during a provider outage' } : { opened: false });
-    const { ports, records } = stubPorts({}, gate);
-    const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
-    assert.deepEqual([result.status, result.resume.gate], ['waiting', 'founder_merge']);
-    assert.equal(records.at(-1).reason, 'waiting for the founder at founder_merge (both reviews ran on anthropic during a provider outage)');
   });
 
   it('a failing gate in verify returns the run to implement', async () => {
@@ -557,19 +549,6 @@ describe('the local merge stage', () => {
     assert.equal((await founderMergeGate(make(stale), input)).answer, 'waiting', 'a change request on an older commit does not count');
   });
 
-  it('founder_merge also opens, with no founder files, when both reviews ran on one provider', async () => {
-    const make = (view) => ({
-      async run(cmd, args) {
-        if (cmd === 'git' && args[0] === 'diff') return { code: 0, stdout: 'docs/guides/x.md\n', stderr: '' };
-        if (cmd === 'git' && args[0] === 'show') return { code: 0, stdout: '/tools/ @f\n', stderr: '' };
-        return { code: 0, stdout: JSON.stringify(view), stderr: '' };
-      },
-    });
-    const input = { cwd: '.', repo: 'o/r', ghEnv: {}, taskId: 'T0-001', pr: 3, founders: ['f'] };
-    assert.equal((await founderMergeGate(make({ headRefOid: SHA, reviews: [] }), input)).opened, false);
-    assert.equal((await founderMergeGate(make({ headRefOid: SHA, reviews: [] }), { ...input, because: 'both reviews ran on anthropic' })).answer, 'waiting');
-  });
-
   it('reads the providers that really reviewed, and puts them in the pull request body', () => {
     const harnesses = { 'claude-code': { provider: 'anthropic' }, codex: { provider: 'openai' } };
     const steps = [
@@ -577,8 +556,8 @@ describe('the local merge stage', () => {
       { stage: 'review', outcome: 'pass', harness: 'claude-code', fallback: { from: 'codex' } },
       { stage: 'cross-review', outcome: 'pass', harness: 'claude-code', fallback: { from: 'codex' } },
     ];
-    assert.deepEqual(reviewProviders(steps, harnesses), { reviewer: 'anthropic', crossReviewer: 'anthropic', sameProvider: true, fallback: true });
-    assert.equal(reviewProviders([{ stage: 'review', outcome: 'pass', harness: 'claude-code' }, { stage: 'cross-review', outcome: 'pass', harness: 'codex' }], harnesses).sameProvider, false);
+    assert.deepEqual(reviewProviders(steps, harnesses), { reviewer: 'anthropic', crossReviewer: 'anthropic', fallback: true });
+    assert.equal(reviewProviders([{ stage: 'review', outcome: 'pass', harness: 'claude-code' }, { stage: 'cross-review', outcome: 'pass', harness: 'codex' }], harnesses).fallback, false);
     const body = 'x\n\nBuilt-by: anthropic\nReviewed-by: openai\nCross-reviewed-by: anthropic\n\nTask: T0-001';
     assert.equal(withReviewers(body, { reviewer: 'anthropic', crossReviewer: 'anthropic', builder: 'anthropic' }), 'x\n\nBuilt-by: anthropic\nReviewed-by: anthropic\nCross-reviewed-by: anthropic\n\nTask: T0-001');
     // the review fell back to the builder's provider but the cross-review ran elsewhere: Reviewed-by, which CI
@@ -605,8 +584,21 @@ describe('the local merge stage', () => {
     // only codex's last error decides: an earlier retry notice does not turn a sandbox failure into an outage
     assert.equal(providerOutage('codex', { code: 1, stderr: 'ERROR: 429 Too Many Requests, retrying\nERROR: failed to spawn sandboxed process' }), null);
     assert.equal(providerOutage('claude-code', { code: 0, stdout: json({ api_error_status: 429 }) }), null, 'a launch that succeeded is never an outage');
-    assert.equal(fallbackEffort(['payments']), 'xhigh');
-    assert.equal(fallbackEffort([]), 'high');
+  });
+
+  it('a change is deep when it touches a sensitive module or five files outside docs, and deep changes get the final model', () => {
+    assert.equal(isDeep({ sensitive: ['payments'], files: ['a'] }), true);
+    assert.equal(isDeep({ files: ['a', 'b', 'c', 'd', 'e'] }), true);
+    assert.equal(isDeep({ files: ['a', 'b', 'c', 'd', 'docs/e.md', 'docs/f.md'] }), false, 'documents do not make a change deep');
+    assert.equal(isDeep({}), false);
+    const tiers = { quick: 'claude-sonnet-5-5', final: 'claude-opus-5-5' };
+    assert.deepEqual(stageModel({ tier: 'quick', tiers, deep: false }), { model: 'claude-sonnet-5-5', effort: 'high' });
+    assert.deepEqual(stageModel({ tier: 'quick', tiers, deep: true }), { model: 'claude-sonnet-5-5', effort: 'high' }, 'the quick model stays at high effort');
+    assert.deepEqual(stageModel({ tier: 'final', tiers, deep: true }), { model: 'claude-opus-5-5', effort: 'xhigh' });
+    assert.deepEqual(stageModel({ tier: 'by-depth', tiers, deep: false }), { model: 'claude-sonnet-5-5', effort: 'high' });
+    assert.deepEqual(stageModel({ tier: 'by-depth', tiers, deep: true }), { model: 'claude-opus-5-5', effort: 'xhigh' });
+    assert.deepEqual(stageModel({ tiers, deep: true, workerModel: 'w' }), { model: 'w' }, 'a stage without a tier runs its worker\'s model');
+    assert.deepEqual(factory['x-local'].models, tiers, 'the repository\'s tiers are Sonnet 5.5 and Opus 5.5');
   });
 
   it("founder_plan accepts only the founder's answer for this exact plan", () => {
@@ -725,32 +717,10 @@ describe('stage results', () => {
     assert.match(readPlan('no front matter', 'T0-001').problems.join(), /no YAML/);
   });
 
-  it('a sensitive review runs on a provider other than the builder', () => {
-    const harnesses = factory['x-local'].harnesses;
-    const input = { worker: workers.reviewer, builderProvider: 'anthropic', harnesses };
-    assert.equal(chooseHarness({ ...input, stage: 'review', sensitive: ['payments'] }), 'codex');
-    assert.equal(chooseHarness({ ...input, stage: 'review', sensitive: [] }), 'claude-code');
-    assert.equal(chooseHarness({ ...input, stage: 'audit-tests', sensitive: ['payments'] }), 'claude-code');
-    assert.throws(() => chooseHarness({ ...input, stage: 'review', sensitive: ['ledger'], harnesses: { 'claude-code': harnesses['claude-code'] } }), /provider other than/);
-  });
-
-  it('the cross-review always runs on a provider other than the review, never on antigravity', () => {
-    const harnesses = factory['x-local'].harnesses;
-    const input = { worker: workers.reviewer, builderProvider: 'anthropic', harnesses, stage: 'cross-review', sensitive: [] };
-    assert.equal(chooseHarness({ ...input, reviewProvider: 'anthropic' }), 'codex');
-    assert.equal(chooseHarness({ ...input, reviewProvider: 'openai' }), 'claude-code');
-    assert.throws(() => chooseHarness({ ...input, reviewProvider: 'anthropic', harnesses: { 'claude-code': harnesses['claude-code'], antigravity: harnesses.antigravity } }), /provider other than anthropic/);
-    assert.throws(() => chooseHarness({ ...input }), /review has not run/);
-  });
-
-  it('a run refuses to start when either review could not run', () => {
-    const harnesses = factory['x-local'].harnesses;
-    const input = { worker: workers.reviewer, builderProvider: 'anthropic' };
-    assert.deepEqual(reviewProblems({ ...input, harnesses }), []);
-    const one = { 'claude-code': harnesses['claude-code'], antigravity: harnesses.antigravity };
-    const problems = reviewProblems({ ...input, harnesses: one });
-    assert.ok(problems.some((p) => /cross-review needs a provider other than anthropic/.test(p)), problems.join('\n'));
-    assert.ok(problems.some((p) => /sensitive change/.test(p)), problems.join('\n'));
+  it('every stage runs on its worker\'s own harness; reviews may share the builder\'s provider', () => {
+    for (const name of ['planner', 'implementer', 'reviewer', 'test-auditor']) assert.equal(chooseHarness({ worker: workers[name] }), workers[name].harness.type);
+    assert.equal(chooseHarness({ worker: { harness: { type: 'codex' } } }), 'codex');
+    assert.equal(chooseHarness({ worker: {} }), 'claude-code');
   });
 
   it('a Claude Code too old for the agent guard\'s skill hook stops a run', () => {
@@ -775,15 +745,12 @@ describe('stage results', () => {
     assert.match(await claudeVersionCheck(async () => ({ code: 0, stdout: '2.0.1', stderr: '' }), ['claude']), /ignores the agent guard's skill hook/);
   });
 
-  it('the pull request names the provider of each review, sensitive or not', () => {
-    const harnesses = factory['x-local'].harnesses;
-    const input = { worker: workers.reviewer, builderProvider: 'anthropic', harnesses };
-    assert.deepEqual(reviewHarnesses({ ...input }), { review: 'claude-code', crossReview: 'codex' });
-    assert.deepEqual(reviewHarnesses({ ...input, sensitive: ['payments'] }), { review: 'codex', crossReview: 'claude-code' });
-    const body = prBody({ task: { id: 'T0-001', title: 'x' }, verified: 3, builder: 'anthropic', reviewer: 'openai', crossReviewer: 'anthropic' });
+  it('the pull request names the reviewers and declares that they had no context', () => {
+    const body = prBody({ task: { id: 'T0-001', title: 'x' }, verified: 3, builder: 'anthropic', reviewer: 'anthropic', crossReviewer: 'anthropic' });
     assert.match(body, /^Built-by: anthropic$/m);
-    assert.match(body, /^Reviewed-by: openai$/m);
+    assert.match(body, /^Reviewed-by: anthropic$/m);
     assert.match(body, /^Cross-reviewed-by: anthropic$/m);
+    assert.match(body, /^Review-context: none$/m);
   });
 
   it('every agent stage but implement is read-only', () => {
@@ -1013,18 +980,20 @@ describe('agent stages', () => {
    * A world the stages run in. `answer(call, world)` plays the agent: it returns { code, text, ... } and may change
    * world.head or world.status, as an agent that commits or edits would.
    */
-  function world(answer, { app = true, files = {}, sensitive = [] } = {}) {
+  const models = { tiers: factory['x-local'].models, stages: Object.fromEntries(Object.entries(factory.blueprint.stages).flatMap(([n, s]) => (s['x-local']?.model ? [[n, s['x-local'].model]] : []))) };
+  function world(answer, { app = true, files = {}, sensitive = [], changed = ['x'], reviewerOn } = {}) {
     const w = { head: SHA, status: '', digest: '', launches: [], files: { ...files } };
     const stage = makeAgentStage({
       task,
-      workers,
+      workers: reviewerOn ? { ...workers, reviewer: { ...workers.reviewer, harness: { type: reviewerOn } } } : workers,
+      models,
       stageText,
       scorers,
       harnesses,
       builderType,
       register,
       ports: {
-        git: { head: async () => w.head, status: async () => w.status, digest: async () => w.digest, diff: async () => 'diff --git a/x b/x\n+changed', changedFiles: async () => ['x'] },
+        git: { head: async () => w.head, status: async () => w.status, digest: async () => w.digest, diff: async () => 'diff --git a/x b/x\n+changed', changedFiles: async () => changed },
         launch: async (call) => {
           w.launches.push(call);
           return { usage: { costUsd: 0.5, turns: 3 }, code: 0, stderr: '', ...(await answer(call, w)) };
@@ -1133,27 +1102,24 @@ describe('agent stages', () => {
     assert.deepEqual(await clean.agent('implement', 'implementer', ctx()).then((r) => [r.outcome, r.sha]), ['pass', OTHER]);
   });
 
-  it('a passing plan and every review are graded on another provider, in scores.json', async () => {
+  it('a passing plan and every review are graded on the quick model, in scores.json', async () => {
     const w = world((call) => (call.stage === SCORE ? { text: 'clear\n\nLABEL: sound' } : { text: call.stage === 'plan' ? PLAN : approve() }));
     await w.agent('plan', 'planner', ctx());
     await w.agent('review', 'reviewer', ctx());
     const graded = scores(w);
     assert.deepEqual(graded.map((s) => s.scorer), ['plan-quality', 'review-quality']);
-    const reviewer = w.launches.find((l) => l.stage === 'review').type;
-    assert.notEqual(harnesses[graded[1].harness].provider, harnesses[reviewer].provider);
+    assert.deepEqual(graded.map((s) => s.harness), ['claude-code', 'claude-code']);
+    assert.deepEqual(w.launches.filter((l) => l.stage === SCORE).map((l) => [l.model, l.effort]), [['claude-sonnet-5-5', 'high'], ['claude-sonnet-5-5', 'high']]);
     assert.ok(graded.every((s) => s.usage.costUsd === 0.5 && (s.label || s.error)));
     // each grade has a name of its own, so one grader's message is never read as another's
     assert.deepEqual(w.launches.filter((l) => l.stage === SCORE).map((l) => l.name), ['score-plan-quality', 'score-review-quality']);
   });
 
-  it('a review of a sensitive module runs on a provider other than the builder\'s', async () => {
-    const plain = world(() => ({ text: approve() }));
-    await plain.agent('review', 'reviewer', ctx());
+  it('a review of a sensitive module runs on the reviewer\'s harness, at the final model and extra-high effort', async () => {
     const sensitive = world(() => ({ text: approve() }), { sensitive: ['modules/payments'] });
     await sensitive.agent('review', 'reviewer', ctx());
-    const provider = (w) => harnesses[w.launches.find((l) => l.stage === 'review').type].provider;
-    assert.equal(provider(plain), harnesses[builderType].provider);
-    assert.notEqual(provider(sensitive), harnesses[builderType].provider);
+    const call = sensitive.launches.find((l) => l.stage === 'review');
+    assert.deepEqual([harnesses[call.type].provider, call.model, call.effort], [harnesses[builderType].provider, 'claude-opus-5-5', 'xhigh']);
   });
 
   it('a plan whose front matter does not pass goes back to the planner, ungraded', async () => {
@@ -1170,13 +1136,30 @@ describe('agent stages', () => {
     assert.match(prompts(w, 'review')[0], /## audit-tests\.md\n\nAC-1 is proved by tests\/a\.test\.mjs/);
     assert.equal(w.files['review.md'], `${approve()}\n`);
     assert.equal(w.files['review.log'], 'exit 0\nstderr of review');
-    const call = w.launches[0];
-    assert.equal(call.model, call.type === workers.reviewer.harness.type ? workers.reviewer.harness.model : undefined);
-    // the cross-review runs on another provider, so the reviewer's model, named for its own harness, is not passed
-    const cross = world(() => ({ text: approve() }));
-    await cross.agent('cross-review', 'reviewer', ctx({ history: [{ stage: 'review', harness: workers.reviewer.harness.type }] }));
-    assert.notEqual(cross.launches[0].type, workers.reviewer.harness.type);
-    assert.equal(cross.launches[0].model, undefined);
+    assert.deepEqual([w.launches[0].type, w.launches[0].model, w.launches[0].effort], ['claude-code', 'claude-opus-5-5', 'high']);
+  });
+
+  it('reviews are tiered: a quick test audit and grader, the final model on every review, both final on a deep change', async () => {
+    const at = (w, stage) => w.launches.find((l) => l.stage === stage);
+    const shallow = world(() => ({ text: approve() }));
+    await shallow.agent('review', 'reviewer', ctx());
+    await shallow.agent('cross-review', 'reviewer', ctx({ history: [{ stage: 'review', harness: 'claude-code' }] }));
+    assert.deepEqual([at(shallow, 'review').model, at(shallow, 'review').effort], ['claude-opus-5-5', 'high']);
+    assert.deepEqual([at(shallow, 'cross-review').type, at(shallow, 'cross-review').model, at(shallow, 'cross-review').effort], ['claude-code', 'claude-sonnet-5-5', 'high']);
+    assert.equal(at(shallow, SCORE).model, 'claude-sonnet-5-5', 'the review-quality grader runs on the quick model');
+    const audit = world(() => ({ text: `ok\nVERDICT: PASS ${SHA}` }));
+    await audit.agent('audit-tests', 'test-auditor', ctx());
+    assert.equal(at(audit, 'audit-tests').model, 'claude-sonnet-5-5');
+    for (const deep of [{ sensitive: ['payments'] }, { changed: ['a', 'b', 'c', 'd', 'e'] }]) {
+      const w = world(() => ({ text: approve() }), deep);
+      await w.agent('review', 'reviewer', ctx());
+      await w.agent('cross-review', 'reviewer', ctx({ history: [{ stage: 'review', harness: 'claude-code' }] }));
+      for (const stage of ['review', 'cross-review']) assert.deepEqual([at(w, stage).model, at(w, stage).effort], ['claude-opus-5-5', 'xhigh'], `${stage} ${JSON.stringify(deep)}`);
+    }
+    // the planner and the implementer keep their worker's model
+    const plan = world(() => ({ text: PLAN }));
+    await plan.agent('plan', 'planner', ctx());
+    assert.deepEqual([at(plan, 'plan').model, at(plan, 'plan').effort], [workers.planner.harness.model, undefined]);
   });
 
   const OUT_CODEX = { code: 1, stderr: "user\nR-OPS-007: a size and rate limit\nERROR: You've hit your usage limit. Try again at Dec 19th, 2026 6:12 PM." };
@@ -1184,12 +1167,12 @@ describe('agent stages', () => {
   const OUT = (call) => (call.type === 'codex' ? OUT_CODEX : OUT_CLAUDE);
 
   it('a review whose provider is out goes on in a fresh Claude Code session at extra high effort for money code', async () => {
-    const w = world((call) => (call.type === FALLBACK_REVIEWER ? { text: approve() } : OUT(call)), { sensitive: ['payments'] });
+    const w = world((call) => (call.type === FALLBACK_REVIEWER ? { text: approve() } : OUT(call)), { sensitive: ['payments'], reviewerOn: 'codex' });
     const result = await w.agent('review', 'reviewer', ctx());
     // the review-quality grader runs afterwards on its own provider; it is advisory and not counted here
     w.launches = w.launches.filter((l) => l.stage === 'review');
     assert.equal(w.launches.length, 2);
-    assert.notEqual(w.launches[0].type, FALLBACK_REVIEWER, 'a sensitive review starts on the other provider');
+    assert.equal(w.launches[0].type, 'codex', 'the review starts on its worker\'s harness');
     assert.deepEqual([w.launches[1].type, w.launches[1].effort, w.launches[1].withIdentity], [FALLBACK_REVIEWER, 'xhigh', false]);
     assert.equal(w.launches[1].prompt, w.launches[0].prompt, 'the fallback gets the same prompt and nothing more');
     assert.deepEqual([result.outcome, result.verdict, result.harness, result.fallback.from, result.fallback.effort], ['pass', 'APPROVE', FALLBACK_REVIEWER, w.launches[0].type, 'xhigh']);
@@ -1197,7 +1180,7 @@ describe('agent stages', () => {
   });
 
   it('a cross-review whose provider is out falls back at high effort, without the first review', async () => {
-    const w = world((call) => (call.type === FALLBACK_REVIEWER ? { text: approve() } : OUT(call)), { files: { 'review.md': 'FIRST REVIEW TEXT' } });
+    const w = world((call) => (call.type === FALLBACK_REVIEWER ? { text: approve() } : OUT(call)), { files: { 'review.md': 'FIRST REVIEW TEXT' }, reviewerOn: 'codex' });
     const result = await w.agent('cross-review', 'reviewer', ctx({ history: [{ stage: 'review', outcome: 'pass', harness: FALLBACK_REVIEWER }] }));
     w.launches = w.launches.filter((l) => l.stage === 'cross-review');
     assert.deepEqual([w.launches[1].type, w.launches[1].effort], [FALLBACK_REVIEWER, 'high']);
@@ -1206,7 +1189,7 @@ describe('agent stages', () => {
   });
 
   it('an outage with no fallback, or of the fallback too, pauses the run; an ordinary failure still fails', async () => {
-    const both = world(OUT, { sensitive: ['payments'] });
+    const both = world(OUT, { sensitive: ['payments'], reviewerOn: 'codex' });
     const r1 = await both.agent('review', 'reviewer', ctx());
     assert.equal(r1.outcome, 'waiting');
     assert.match(r1.reason, /^provider outage: codex: ERROR: You've hit your usage limit.*; claude-code: API error 429/);
@@ -1215,17 +1198,18 @@ describe('agent stages', () => {
     assert.deepEqual([r2.outcome, implement.launches.length], ['waiting', 1]);
     assert.match(r2.reason, /^provider outage: /);
     // a codex failure whose echoed prompt mentions rate limits is still a failure, not a silent fallback
-    const broken = world(() => ({ code: 2, stderr: 'user\nR-OPS-007: a size and rate limit\nERROR: failed to spawn sandboxed process' }), { sensitive: ['payments'] });
+    const broken = world(() => ({ code: 2, stderr: 'user\nR-OPS-007: a size and rate limit\nERROR: failed to spawn sandboxed process' }), { sensitive: ['payments'], reviewerOn: 'codex' });
     const r3 = await broken.agent('review', 'reviewer', ctx());
     assert.deepEqual([r3.outcome, broken.launches.filter((l) => l.stage === 'review').length], ['fail', 1]);
   });
 
-  it('the fallback reviewer runs on the reviewer worker\'s own model', async () => {
-    const w = world((call) => (call.type === FALLBACK_REVIEWER ? { text: approve() } : OUT(call)), { sensitive: ['payments'] });
+  it('the fallback reviewer runs on the stage\'s tier', async () => {
+    const w = world((call) => (call.type === FALLBACK_REVIEWER ? { text: approve() } : OUT(call)), { sensitive: ['payments'], reviewerOn: 'codex' });
     await w.agent('review', 'reviewer', ctx());
-    const fallback = w.launches.find((l) => l.name === 'review-fallback');
-    assert.equal(fallback.model, workers.reviewer.harness.type === FALLBACK_REVIEWER ? workers.reviewer.harness.model : undefined);
-    assert.ok(workers.reviewer.harness.type !== FALLBACK_REVIEWER || fallback.model, 'the repository\'s reviewer is a Claude Code worker with a model');
+    assert.equal(w.launches.find((l) => l.name === 'review-fallback').model, 'claude-opus-5-5');
+    const c = world((call) => (call.type === FALLBACK_REVIEWER ? { text: approve() } : OUT(call)), { reviewerOn: 'codex' });
+    await c.agent('cross-review', 'reviewer', ctx({ history: [{ stage: 'review', harness: 'claude-code' }] }));
+    assert.equal(c.launches.find((l) => l.name === 'cross-review-fallback').model, 'claude-sonnet-5-5');
   });
 
   it('an implement attempt an outage interrupted keeps its commit when the run resumes', async () => {

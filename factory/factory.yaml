@@ -45,6 +45,10 @@ x-local:
     stages:
       implement: { maxTurns: 250, maxBudgetUsd: 25 }
       score: { maxTurns: 30, maxBudgetUsd: 2 }
+  # review tiers (founder decision, 2026-12-17): Sonnet for quick checks, Opus for the final review
+  models:
+    quick: claude-sonnet-5-5
+    final: claude-opus-5-5
   harnesses:
     claude-code: { provider: anthropic, command: claude }
     codex: { provider: openai, command: codex }
@@ -122,6 +126,8 @@ blueprint:
       outputs: A verdict for the head commit, with each weak or missing test named.
       prompt:
         file: stages/audit-tests.md
+      x-local:
+        model: quick
       to:
         - stage: implement
           when: A test is missing, weak or does not prove its criterion.
@@ -132,12 +138,12 @@ blueprint:
     review:
       worker: reviewer
       description: Review the diff against the task, the spec and the Definition of Done, for one exact commit.
-      inputs: The task, the plan, the diff and the verify results, but not the builder's reasoning.
+      inputs: The task, the plan, the diff, the verify results and the test audit's findings, but not the builder's reasoning.
       outputs: 'VERDICT: APPROVE or VERDICT: CHANGES REQUESTED for one commit SHA, with findings by severity.'
       prompt:
         file: stages/review.md
       x-local:
-        provider: differs-from-builder-when-sensitive
+        model: final
       to:
         - stage: implement
           when: The verdict is CHANGES REQUESTED.
@@ -147,13 +153,13 @@ blueprint:
           x-local: { outcome: pass }
     cross-review:
       worker: reviewer
-      description: A second, independent review of the same commit on a model provider other than the first reviewer's.
-      inputs: The task, the plan, the diff and the verify results, but neither the builder's reasoning nor the first review.
+      description: A second, independent review of the same commit by a fresh session that is not given the first review; the final model on a deep change, the quick one otherwise.
+      inputs: The task, the plan, the diff, the verify results and the test audit's findings, but neither the builder's reasoning nor the first review.
       outputs: 'VERDICT: APPROVE or VERDICT: CHANGES REQUESTED for one commit SHA, with findings by severity.'
       prompt:
         file: stages/cross-review.md
       x-local:
-        provider: differs-from-review
+        model: by-depth
       to:
         - stage: implement
           when: The verdict is CHANGES REQUESTED.
@@ -188,7 +194,7 @@ blueprint:
         deterministic: true
       gates:
         founder_merge:
-          when: The change touches a file covered by .github/CODEOWNERS, or both reviews ran on one provider during a provider outage.
+          when: The change touches a file covered by .github/CODEOWNERS.
           prompt: The pull request, its review verdict and its green checks are ready. Approve it on GitHub, or say what to change.
           outputs: "'approved', or 'revise' with what to change."
           x-local: { opensWhen: [codeowners], paths: changed }

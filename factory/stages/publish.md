@@ -2,7 +2,7 @@
 
 Deterministic: the runtime's own code runs this stage (T0-095). No agent decides its outcome.
 
-1. Push the task branch from the agent account, whose token only the runtime holds. Open the pull request if none is open, with the plan's title and summary, the `verify.json` result, the `Built-by:` and `Reviewed-by:` providers and the `Task:` trailer, or update it if one is open.
+1. Push the task branch from the agent account, whose token only the runtime holds. Open the pull request if none is open, with the plan's title and summary, the `verify.json` result, the `Built-by:`, `Reviewed-by:` and `Cross-reviewed-by:` providers, `Review-context: none` and the `Task:` trailer, or update it if one is open.
 2. Wait for every required check on the head commit to finish.
 3. Record the pull request number, the head SHA and each check's result in `publish.json` in the run record directory.
 
