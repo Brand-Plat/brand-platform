@@ -13,8 +13,7 @@ Input: cart, address reference, delivery zone, payment method, `Idempotency-Key`
 5. Create sales order (`PENDING_PAYMENT`) and lines (`RESERVED`) with price snapshots via `orders` facade (`tx`), and create the encrypted order contact snapshot via `identity` vault facade (`tx`).
 6. Create the payment intent (`CREATED`) via `payments` facade (`tx`) and write the outbox events (`order.placed`, `checkout.started`) to `core.outbox` (`tx`).
 7. Commit. Then, strictly **outside** the transaction, call `PaymentProvider` to initiate; record the attempt. A provider failure leaves the intent `CREATED` and the order `PENDING_PAYMENT`; the client may retry with the same idempotency key.
-Lock order is always: idempotency row → stock rows ordered by `offerId` → order. Statement and lock timeouts apply (`STOCK_LOCK_TIMEOUT`). This synchronous atomic transaction is distinct from the asynchronous, persisted payment confirmation saga (§2).
-
+Lock order is always: idempotency row → stock rows ordered by `offerId` → order. Statement and lock timeouts apply (`STOCK_LOCK_TIMEOUT`).
 ## 2. Payment confirmation saga [0]
 Trigger: provider webhook or customer return. Steps:
 1. Persist the provider event (dedupe by provider + event id; unique provider reference).
@@ -56,4 +55,4 @@ External calls: timeout 10 s (payments 15 s), up to 3 immediate retries only for
 ## 10. Failure matrix to test (S-003, S-006, T0-050)
 Duplicate webhook; out-of-order webhook; webhook before intent commit visible; late success after expiry; Redis down mid-saga; worker killed after commit before enqueue; provider verify timeout; amount mismatch; replica lag at failover [A] (TA-028); double submit of checkout; two buyers for the last unit; payment confirmation racing the sweeper on one reservation (ADR-0048).
 
-The test title for each case is in the owning module's TESTS.md: [checkout](../modules/checkout/TESTS.md), [payments](../modules/payments/TESTS.md), [inventory](../modules/inventory/TESTS.md), [ledger](../modules/ledger/TESTS.md).
+Test titles: [checkout](../modules/checkout/TESTS.md), [payments](../modules/payments/TESTS.md), [inventory](../modules/inventory/TESTS.md), [ledger](../modules/ledger/TESTS.md).
