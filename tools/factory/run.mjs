@@ -17,7 +17,7 @@ import { parse } from 'yaml';
 import { compileBlueprint, runTask } from './runtime/engine.mjs';
 import { makeAgentStage } from './runtime/agent-stage.mjs';
 import { agentEnv, finalMessage, harnessArgs, hasApp, readPlan, reviewHarnesses, reviewProblems, runProcess, saveStageFile, stageLimits, usageOf } from './runtime/harness.mjs';
-import { changedFiles, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, reviewProviders, verify, withReviewers } from './runtime/stages.mjs';
+import { changedFiles, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, reviewProviders, verify, waitForChecks, withReviewers } from './runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const REPO = 'Inactionisaslowdeath/brand-platform';
@@ -367,7 +367,7 @@ async function commandRun(taskId) {
     const env = agentEnv(process.env, path.join(scratch, name ?? stage), withIdentity ? identity : undefined);
     const out = await runProcess({ command: commands[type], args, cwd, env, input: prompt, timeoutMs: STAGE_TIMEOUT_MS });
     // a failed launch keeps the end of its output: a provider may report its outage there rather than on stderr
-    const result = { code: out.code, stderr: out.stderr, usage: usageOf(type, out.stdout), ...(out.code !== 0 ? { stdout: String(out.stdout ?? '').slice(-4000) } : {}) };
+    const result = { code: out.code, stderr: out.stderr, usage: usageOf(type, out.stdout), ...(out.code !== 0 ? { stdout: String(out.stdout ?? '').slice(-20000) } : {}) };
     if (out.code !== 0) return result;
     try {
       return { ...result, text: finalMessage(type, out.stdout, readIf(lastMessage)) };
@@ -424,9 +424,16 @@ async function commandRun(taskId) {
         // provider are not enough for the factory to merge (factory/DECISIONS.md item 8)
         const providers = reviewProviders([...(state.steps ?? []), ...ctx.history], harnesses);
         if (providers.fallback) {
-          const body = await run('gh', ['pr', 'view', String(pub.pr), '--repo', REPO, '--json', 'body', '--jq', '.body'], { cwd, env: ghEnv });
-          const fixed = withReviewers(body.stdout.replace(/\r?\n$/, ''), providers);
-          if (body.code === 0 && fixed !== body.stdout.replace(/\r?\n$/, '')) await run('gh', ['pr', 'edit', String(pub.pr), '--repo', REPO, '--body', fixed], { cwd, env: ghEnv });
+          const view = await run('gh', ['pr', 'view', String(pub.pr), '--repo', REPO, '--json', 'body,state'], { cwd, env: ghEnv });
+          const pr = view.code === 0 ? JSON.parse(view.stdout) : undefined;
+          const current = String(pr?.body ?? '').replace(/\r?\n$/, '');
+          const fixed = withReviewers(current, { ...providers, builder: harnesses[builderType].provider });
+          // once, before the founder decides: a merged pull request's record is left alone. The edit runs CI again,
+          // so the merge waits for those checks rather than finding them queued
+          if (pr && pr.state === 'OPEN' && fixed !== current) {
+            await run('gh', ['pr', 'edit', String(pub.pr), '--repo', REPO, '--body', fixed], { cwd, env: ghEnv });
+            await waitForChecks(sys, { cwd, env: ghEnv, repo: REPO, sha: pub.sha });
+          }
         }
         const because = providers.sameProvider ? `both reviews ran on ${providers.reviewer} during a provider outage` : undefined;
         return founderMergeGate(sys, { cwd, repo: REPO, ghEnv, taskId: task.id, pr: pub.pr, founders, because });
@@ -542,7 +549,8 @@ export function pendingSummary(taskId, state, scores = []) {
   if (latest?.stage === 'end') status = 'done';
   else if (state.resume && latest?.outcome === 'waiting') {
     status = `waiting at ${state.resume.stage}: ${latest.reason ?? 'for the founder'}`;
-    if (state.resume.stage === 'plan') next = ` (answer: pnpm factory approve ${taskId}, or pnpm factory revise ${taskId} "<what to change>")`;
+    if (String(state.resume.gate ?? '').startsWith('provider outage')) next = ` (when the provider is back: pnpm factory run ${taskId})`;
+    else if (state.resume.stage === 'plan') next = ` (answer: pnpm factory approve ${taskId}, or pnpm factory revise ${taskId} "<what to change>")`;
   } else if (latest?.step === 'final' && latest.outcome === 'stopped') {
     status = `stopped at ${latest.stage}: ${latest.reason}`;
     next = ` (after fixing the cause: pnpm factory run ${taskId})`;

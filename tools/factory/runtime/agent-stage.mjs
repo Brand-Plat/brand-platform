@@ -134,22 +134,27 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     // a provider that cannot serve the run is an outage, not a judgement: a review goes on in a fresh Claude Code
     // session, given the same prompt and never the other review; anything else pauses until the provider is back
     let fallback;
-    const outage = providerOutage(out);
+    const outage = providerOutage(type, out);
     if (outage) {
-      if (!REVIEWS.has(stage) || type === FALLBACK_REVIEWER || !harnesses[FALLBACK_REVIEWER]) return { outcome: 'waiting', reason: `provider outage: ${type}: ${outage}`, harness: type, usage: out.usage };
+      // an implementer that committed before the outage keeps that commit: the resumed attempt is measured from here
+      if (!REVIEWS.has(stage) || type === FALLBACK_REVIEWER || !harnesses[FALLBACK_REVIEWER]) return { outcome: 'waiting', reason: `provider outage: ${type}: ${outage}`, harness: type, usage: out.usage, ...(stage === 'implement' ? { startSha: ctx.startSha ?? sha } : {}) };
       const effort = fallbackEffort(await ports.sensitiveModules(await git.changedFiles()));
       fallback = { from: type, outage, effort };
       type = FALLBACK_REVIEWER;
-      out = await launch({ type, stage, prompt, withIdentity: false, name: `${stage}-fallback`, effort });
+      // the reviewer's own model when it is a Claude Code worker, so money code is not reviewed on a weaker default
+      out = await launch({ type, stage, model: worker.harness.type === type ? worker.harness.model : undefined, prompt, withIdentity: false, name: `${stage}-fallback`, effort });
       records.save(`${stage}-fallback.log`, `exit ${out.code}\n${out.stderr ?? ''}`);
-      const again = providerOutage(out);
+      const again = providerOutage(type, out);
       if (again) return { outcome: 'waiting', reason: `provider outage: ${fallback.from}: ${outage}; ${type}: ${again}`, harness: type, usage: out.usage, fallback };
     }
     const failed = stage === 'plan' ? 'revise' : 'fail';
     if (out.code !== 0) return { outcome: failed, reason: `${type} exited ${out.code}`, log: String(out.stderr ?? '').slice(-4000), harness: type, usage: out.usage, ...(fallback ? { fallback } : {}) };
     if (out.error) return { outcome: failed, reason: out.error, harness: type, usage: out.usage, ...(fallback ? { fallback } : {}) };
     records.save(`${stage}.md`, out.text.endsWith('\n') ? out.text : `${out.text}\n`);
-    const result = await outcomeOf(stage, ctx, { type, text: out.text, sha, usage: out.usage });
+    // a resumed implement is measured from the head before the attempt the outage interrupted
+    const since = stage === 'implement' ? (ctx.startSha ?? sha) : sha;
+    if (stage === 'implement') delete ctx.startSha;
+    const result = await outcomeOf(stage, ctx, { type, text: out.text, sha: since, usage: out.usage });
     return fallback ? { ...result, fallback } : result;
   };
 

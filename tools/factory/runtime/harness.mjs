@@ -85,18 +85,42 @@ export function harnessArgs(type, { cwd, stage, model, lastMessage, limits, effo
   throw new Error(`harness '${type}' has no headless mode this runtime can drive`);
 }
 
-// What a provider prints when it cannot serve the run right now (usage or rate limit, quota, overload, outage), as
-// opposed to an agent that ran and failed. Matched line by line on a failed launch's output only.
-const OUTAGE = /usage limit|rate[ -]?limit|\bquota\b|too many requests|\b429\b|\boverloaded\b|\b529\b|service unavailable|\b503\b|credit balance|insufficient_quota|try again (at|later|in)\b/i;
+// What a provider says when it cannot serve the run right now (usage or rate limit, quota, overload), as opposed to
+// an agent that ran and failed.
+const LIMIT = /usage limit|rate[ -]?limit|\bquota\b|too many requests|\boverloaded\b|service unavailable|insufficient_quota|hit your (usage |session |weekly )?limit|limit reached|try again (at|later|in)\b/i;
+const OUTAGE_STATUS = new Set([429, 503, 529]);
 
 /**
- * Why a failed launch was the provider's outage rather than the agent's failure: the first line of its output that
- * says so, or null. A provider outage pauses the run (factory/DECISIONS.md item 8); it is never a judgement.
+ * Why a failed launch was its provider's outage rather than the agent's failure, or null. Only what the harness
+ * itself reports counts, never the prompt or the agent's work: `codex exec` echoes the whole prompt into stderr, so
+ * only its own `ERROR:` lines at the end are read; Claude Code reports an API error in its JSON result
+ * (`api_error_status`, `api_error_type`, or an error `result`). A provider outage pauses the run
+ * (factory/DECISIONS.md item 8); it is never a judgement.
  */
-export function providerOutage({ code, stderr = '', stdout = '' }) {
+export function providerOutage(type, { code, stderr = '', stdout = '' }) {
   if (code === 0) return null;
-  const line = `${stderr}\n${stdout}`.split(/\r?\n/).find((l) => OUTAGE.test(l));
-  return line ? line.trim().slice(0, 300) : null;
+  if (type === 'codex') {
+    const own = String(stderr).split(/\r?\n/).slice(-40).map((l) => l.trim()).filter((l) => l.startsWith('ERROR:'));
+    const hit = own.findLast((l) => LIMIT.test(l) || /\b(429|503|529)\b/.test(l));
+    return hit ? hit.slice(0, 300) : null;
+  }
+  if (type === 'claude-code') {
+    let result;
+    try {
+      result = JSON.parse(String(stdout).trim().split(/\r?\n/).at(-1) ?? '');
+    } catch {
+      result = null;
+    }
+    if (result && typeof result === 'object') {
+      if (OUTAGE_STATUS.has(Number(result.api_error_status))) return `API error ${result.api_error_status}${result.api_error_type ? ` ${result.api_error_type}` : ''}`;
+      if (/rate_limit|overloaded/i.test(String(result.api_error_type ?? ''))) return `API error ${result.api_error_type}`;
+      if (result.is_error && typeof result.result === 'string' && LIMIT.test(result.result)) return result.result.trim().slice(0, 300);
+      return null;
+    }
+    const hit = String(stderr).split(/\r?\n/).map((l) => l.trim()).find((l) => /^API Error: (429|503|529)\b/.test(l) || (/^(API )?Error\b/.test(l) && LIMIT.test(l)));
+    return hit ? hit.slice(0, 300) : null;
+  }
+  return null;
 }
 
 /** The reviewer a review falls back to when its provider is out: a fresh Claude Code session, never handed the other review. */

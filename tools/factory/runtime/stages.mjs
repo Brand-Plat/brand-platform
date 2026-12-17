@@ -195,8 +195,8 @@ export async function founderMergeGate(sys, { cwd, repo, ghEnv, taskId, pr, foun
   const state = await prState(sys, { cwd, env: ghEnv, repo, pr });
   if (state.mergeCommit) return { opened: true, answer: 'approved', files };
   const asked = state.reviews.filter((r) => founders.includes(r.author?.login) && r.state === 'CHANGES_REQUESTED' && r.commit?.oid === state.head);
-  if (asked.length) return { opened: true, answer: 'revise', note: asked.at(-1).body, files };
-  return { opened: true, answer: 'waiting', files };
+  if (asked.length) return { opened: true, answer: 'revise', note: asked.at(-1).body, files, because };
+  return { opened: true, answer: 'waiting', files, because };
 }
 
 /**
@@ -211,11 +211,20 @@ export function reviewProviders(steps, harnesses) {
   return { reviewer, crossReviewer, sameProvider: Boolean(reviewer && reviewer === crossReviewer), fallback: steps.some((s) => s.fallback) };
 }
 
-/** The pull request body with its Reviewed-by and Cross-reviewed-by lines set to the providers that really reviewed. */
-export function withReviewers(body, { reviewer, crossReviewer }) {
+/**
+ * The pull request body with its Reviewed-by and Cross-reviewed-by lines set to the providers that really reviewed.
+ * When only one of them differs from the builder's, it goes in Reviewed-by, the line CI compares with Built-by
+ * (tools/check_pr_scope.py): both did review, so either order is true. A `human` value, the founder's own review,
+ * is never replaced.
+ */
+export function withReviewers(body, { reviewer, crossReviewer, builder }) {
+  const [first, second] = reviewer === builder && crossReviewer && crossReviewer !== builder ? [crossReviewer, reviewer] : [reviewer, crossReviewer];
   let out = String(body);
-  if (reviewer) out = out.replace(/^Reviewed-by: .*$/m, `Reviewed-by: ${reviewer}`);
-  if (crossReviewer) out = out.replace(/^Cross-reviewed-by: .*$/m, `Cross-reviewed-by: ${crossReviewer}`);
+  const set = (key, value) => {
+    if (value) out = out.replace(new RegExp(`^${key}: (?!human\\s*$).*$`, 'm'), `${key}: ${value}`);
+  };
+  set('Reviewed-by', first);
+  set('Cross-reviewed-by', second);
   return out;
 }
 
