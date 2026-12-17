@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { branchPolicyOk, landProblem } from '../../tools/factory/land.mjs';
 import { decide, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
-import { claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, prBody, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, worktreeBranch } from '../../tools/factory/run.mjs';
+import { claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, prBody, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { makeAgentStage } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, runTask } from '../../tools/factory/runtime/engine.mjs';
@@ -923,6 +923,31 @@ describe('stage results', () => {
     assert.deepEqual(start('T0-001', { priorRecord: interrupted, worktreeExists: true }), { problems: [], resuming: true, archivePrior: false });
     assert.match(start('T0-002', { priorRecord: interrupted, worktreeExists: true }).problems.join(), /nothing to run/, 'but never on a done task');
     assert.match(start('T0-001', { worktreeExists: true }).problems.join(), /earlier run of T0-001/);
+  });
+
+  it('refuses to start a new run while a dependency is unfinished, but lets a waiting run resume', () => {
+    const backlog = [
+      'tasks:',
+      '  - { id: T0-001, status: done, depends: [] }',
+      '  - { id: T0-002, status: retired, depends: [] }',
+      '  - { id: T0-003, status: planned, depends: [] }',
+      '  - { id: T0-004, status: in_review, depends: [] }',
+      '  - { id: T0-010, status: planned, depends: [T0-001, T0-002] }',
+      '  - { id: T0-011, status: planned, depends: [T0-001, T0-003, T0-004, T0-999] }',
+      '  - { id: T0-012, status: planned }',
+    ].join('\n');
+    const task = (id) => taskFromBacklog(backlog, id);
+    assert.deepEqual(unfinishedDependencies(backlog, task('T0-010')), [], 'done and retired both count as finished');
+    assert.deepEqual(unfinishedDependencies(backlog, task('T0-011')), ['T0-003 (planned)', 'T0-004 (in_review)', 'T0-999 (not in the backlog)']);
+    assert.deepEqual(unfinishedDependencies(backlog, task('T0-012')), [], 'a task with no depends list');
+
+    const unfinished = unfinishedDependencies(backlog, task('T0-011'));
+    const start = (extra) => runStart({ task: task('T0-011'), checkoutCurrent: true, worktreeExists: false, worktreeDir: 'wt', branch: 'feat/t0-011-x', unfinished, ...extra });
+    assert.match(start({}).problems.join(), /T0-011 depends on unfinished tasks on origin\/main: T0-003 \(planned\), T0-004 \(in_review\), T0-999 \(not in the backlog\)/);
+    const waiting = JSON.stringify({ runId: 'r', task: 'T0-011', steps: [], resume: { stage: 'plan', gate: 'founder_plan', step: 0, returns: 0 } });
+    assert.deepEqual(start({ priorRecord: waiting, worktreeExists: true }), { problems: [], resuming: true, archivePrior: false }, 'a waiting run resumes');
+    const finished = JSON.stringify({ runId: 'r', task: 'T0-011', steps: [{ step: 'final', stage: 'verify', outcome: 'stopped' }] });
+    assert.match(start({ priorRecord: finished }).problems.join(), /depends on unfinished/, 'a finished earlier run does not bypass it');
   });
 
   it("lets only a run waiting for the founder's merge resume after its task is done", () => {
