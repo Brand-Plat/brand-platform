@@ -241,7 +241,10 @@ describe('which changed files need the founder', () => {
     const line = real.indexOf('\n  status: ', at) + 1;
     const end = real.indexOf('\n', line);
     assert.ok(at >= 0 && line > at && real.slice(at, line).split('\n- id: ').length === 1, 'the status line belongs to the task');
-    const changed = `${real.slice(0, line)}  status: done${real.slice(end)}`;
+    // Change the status to one it does not have now, so the test does not depend on the task's current status.
+    const now = real.slice(line, end).replace('  status: ', '');
+    const changed = `${real.slice(0, line)}  status: ${now === 'done' ? 'planned' : 'done'}${real.slice(end)}`;
+    assert.notEqual(changed, real);
     assert.equal(onlyStatusChanged(real, changed, id), true);
     assert.equal(onlyStatusChanged(real, changed, 'T0-001'), false);
   });
