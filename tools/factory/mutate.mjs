@@ -3,19 +3,23 @@
 // by turning one `problems.push(` into a call that records nothing, and requires tests/factory/validate.test.mjs to
 // fail for every one, with an assertion failure (a crash does not count). A rule no test notices is reported,
 // and the exit code is 1. The only mutation is deleting a rule's report; a weakened condition is not tried.
-//   node tools/factory/mutate.mjs [--jobs N]
+//   node tools/factory/mutate.mjs [--jobs N] [--since REF]
+// With --since, it runs only if a file it reads changed between REF and HEAD: the validator, its tests, what they read
+// and the installed packages. If git cannot answer, it runs. CI passes a pull request's base; a push to main runs it all.
 // Each mutant runs in its own copy of the files the tests read, so the working tree is never changed.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const VALIDATOR = 'tools/factory/validate.mjs';
 const TESTS = 'tests/factory/validate.test.mjs';
 // what the tests read from the repository root, besides node_modules
 const MIRRORED = ['factory', VALIDATOR, TESTS, 'docs/testing/quality-gates.yaml', 'docs/product/tasks.yaml', '.github/CODEOWNERS', '.claude/settings.json', '.codex/hooks.json', '.agents/hooks.json', '.gitignore'];
+// what else decides the result: this script, and the packages and Node version the tests run on
+export const INPUTS = [...MIRRORED, 'tools/factory/mutate.mjs', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml'];
 const SITE = 'problems.push(';
 const DISABLED = '(() => {})(';
 // the validator has at least this many rules; fewer means a refactor hid them from this check (G-068).
@@ -79,7 +83,36 @@ function lineOf(source, at) {
   return source.slice(0, at).split('\n').length;
 }
 
+/** The changed paths that can change this check's result: one of INPUTS, or a file under one. */
+export const inputsChanged = (changed) => changed.filter((file) => INPUTS.some((input) => file === input || file.startsWith(`${input}/`)));
+
+/** The paths changed between `ref` and HEAD, or undefined when git cannot say (an unknown ref, a shallow clone). */
+export function changedSince(ref, cwd = ROOT) {
+  const out = spawnSync('git', ['diff', '--name-only', '--no-renames', ref, 'HEAD'], { cwd, encoding: 'utf8', windowsHide: true });
+  return out.status === 0 ? out.stdout.split(/\r?\n/).filter(Boolean) : undefined;
+}
+
+/** Why the check can be skipped for a change since `ref`, or undefined when it must run. */
+export function skipReason(ref, cwd = ROOT) {
+  const changed = changedSince(ref, cwd);
+  if (!changed) return undefined;
+  return inputsChanged(changed).length ? undefined : `none of the ${changed.length} files changed since ${ref} is read by this check`;
+}
+
 async function main() {
+  const since = process.argv.indexOf('--since');
+  if (since > -1) {
+    const ref = process.argv[since + 1];
+    if (!ref || ref.startsWith('--')) {
+      console.error('--since needs a git ref');
+      process.exit(2);
+    }
+    const skip = skipReason(ref);
+    if (skip) {
+      console.log(`factory mutation skipped: ${skip}`);
+      return;
+    }
+  }
   const flag = process.argv.indexOf('--jobs');
   const jobs = flag > -1 ? Number(process.argv[flag + 1]) : Math.max(1, availableParallelism() - 1);
   if (!Number.isInteger(jobs) || jobs < 1) {
@@ -127,4 +160,4 @@ async function main() {
   console.log(`factory mutation OK: all ${positions.length} rules are caught by ${TESTS}`);
 }
 
-await main();
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) await main();
