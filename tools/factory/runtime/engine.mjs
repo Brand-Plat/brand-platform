@@ -32,7 +32,7 @@ export function compileBlueprint(factory) {
  */
 export async function runTask({ blueprint, task, ports, resume }) {
   // a run resumed after a founder wait still knows its last failure: what to fix, and whether it repeats
-  const ctx = { task, history: [], returns: resume?.returns ?? 0, ...(resume?.lastFailure ? { lastFailure: resume.lastFailure } : {}) };
+  const ctx = { task, history: [], returns: resume?.returns ?? 0, ...(resume?.lastFailure ? { lastFailure: resume.lastFailure } : {}), ...(resume?.startSha ? { startSha: resume.startSha } : {}) };
   let stage = resume?.stage ?? blueprint.start;
   let step = resume?.step ?? 0;
   let pending = resume?.pending;
@@ -46,7 +46,7 @@ export async function runTask({ blueprint, task, ports, resume }) {
     const before = def.gates.filter((g) => g.paths === 'changed');
     const after = def.gates.filter((g) => g.paths !== 'changed');
     const founder = await openGates(ports, before, stage, ctx);
-    if (founder.answer === 'waiting') return wait(ports, ctx, stage, founder.gate, step - 1);
+    if (founder.answer === 'waiting') return wait(ports, ctx, stage, founder.gate, step - 1, undefined, { detail: founder.because });
     if (founder.answer === 'revise') {
       result = { outcome: 'revise', reason: `${founder.gate}: ${founder.note ?? 'the founder asked for changes'}` };
     } else {
@@ -54,7 +54,7 @@ export async function runTask({ blueprint, task, ports, resume }) {
       if (pending) result = pending;
       else result = def.deterministic ? await runDeterministic(ports, stage, ctx) : await ports.agent(stage, def.worker, ctx);
       pending = undefined;
-      if (result.outcome === 'waiting') return wait(ports, ctx, stage, result.reason, step - 1);
+      if (result.outcome === 'waiting') return wait(ports, ctx, stage, result.reason, step - 1, undefined, { startSha: result.startSha, usage: result.usage });
       if (result.outcome === 'pass' && after.length) {
         const gate = await openGates(ports, after, stage, ctx);
         if (gate.answer === 'waiting') return wait(ports, ctx, stage, gate.gate, step - 1, result);
@@ -113,7 +113,7 @@ async function runDeterministic(ports, stage, ctx) {
 async function openGates(ports, gates, stage, ctx) {
   for (const gate of gates) {
     const answer = await ports.gate(stage, gate, ctx);
-    if (answer.opened) return { gate: gate.name, answer: answer.answer, note: answer.note };
+    if (answer.opened) return { gate: gate.name, answer: answer.answer, note: answer.note, because: answer.because };
   }
   return { answer: 'closed' };
 }
@@ -123,9 +123,12 @@ async function stop(ports, ctx, stage, reason) {
   return { status: 'stopped', stage, reason, returns: ctx.returns };
 }
 
-// a waiting run records where to resume: the stage, the step before it and, after a gate, the stage's own result
-async function wait(ports, ctx, stage, gate, step, pending) {
-  const resume = { stage, gate, step, returns: ctx.returns, ...(pending ? { pending } : {}), ...(ctx.lastFailure ? { lastFailure: ctx.lastFailure } : {}) };
-  await ports.record({ step: 'final', stage, outcome: 'waiting', reason: `waiting for the founder at ${gate}`, resume });
+// a waiting run records where to resume: the stage, the step before it and, after a gate, the stage's own result.
+// `extra`: why a gate opened (`detail`), the head before an implement attempt an outage interrupted (`startSha`), and
+// what the interrupted launch cost (`usage`)
+async function wait(ports, ctx, stage, gate, step, pending, extra = {}) {
+  const resume = { stage, gate, step, returns: ctx.returns, ...(pending ? { pending } : {}), ...(ctx.lastFailure ? { lastFailure: ctx.lastFailure } : {}), ...(extra.startSha ? { startSha: extra.startSha } : {}) };
+  const reason = String(gate).startsWith('provider outage') ? `waiting for the provider: ${gate}` : `waiting for the founder at ${gate}${extra.detail ? ` (${extra.detail})` : ''}`;
+  await ports.record({ step: 'final', stage, outcome: 'waiting', reason, resume, ...(extra.usage ? { usage: extra.usage } : {}) });
   return { status: 'waiting', stage, reason: gate, returns: ctx.returns, resume };
 }

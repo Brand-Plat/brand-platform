@@ -7,8 +7,10 @@
 For the modules in SENSITIVE (docs/process/AGENT_OPERATING_MANUAL.md, "Money, authentication and security"):
 1. Two pull requests. The tests and spec merge first; the pull request that changes the module's code may not
    also change its tests, SPEC.md or TESTS.md.
-2. Cross-provider review. A pull request that touches the module's code, tests or spec declares
-   `Built-by: <provider>` and `Reviewed-by: <provider>` in its body, with two different providers.
+2. Independent review. A pull request that touches the module's code, tests or spec declares
+   `Built-by: <provider>` and `Reviewed-by: <provider>` in its body, with two different providers, or with one
+   provider and `Review-context: none`: the reviewer was a fresh agent session given no context from the build
+   and no other review (founder decision, 2026-12-17).
 """
 import argparse
 import re
@@ -42,11 +44,17 @@ def is_code(path: str) -> bool:
 
 
 def trailers(body: str) -> dict[str, str]:
+    # GitHub's web editor saves the body with CRLF line endings
+    body = body.replace("\r\n", "\n")
     found = {}
     for key in ("Built-by", "Reviewed-by"):
         m = re.search(rf"^{key}:[ \t]*(\S+)[ \t]*$", body, re.M | re.I)
         if m:
             found[key] = m.group(1).lower()
+    # every Review-context line must say none; one line saying anything else cancels it
+    contexts = re.findall(r"^Review-context:[ \t]*(.*?)[ \t]*$", body, re.M | re.I)
+    if contexts:
+        found["Review-context"] = "none" if all(c.lower() == "none" for c in contexts) else "other"
     return found
 
 
@@ -65,13 +73,17 @@ def check(paths: list[str], body: str) -> list[str]:
             )
     if touched:
         t = trailers(body)
+        fresh = t.pop("Review-context", None) == "none"
         for key in ("Built-by", "Reviewed-by"):
             if key not in t:
                 errors.append(f"money, authentication or security code changed ({', '.join(sorted(touched))}): add '{key}: <{'|'.join(PROVIDERS)}>' to the pull request body")
             elif t[key] not in PROVIDERS:
                 errors.append(f"{key}: '{t[key]}' is not one of {', '.join(PROVIDERS)}")
-        if len(t) == 2 and t["Built-by"] == t["Reviewed-by"] and t["Built-by"] != "human":
-            errors.append(f"Built-by and Reviewed-by are both {t['Built-by']}: a different provider reviews money, authentication and security changes")
+        if len(t) == 2 and t["Built-by"] == t["Reviewed-by"] and t["Built-by"] != "human" and not fresh:
+            errors.append(
+                f"Built-by and Reviewed-by are both {t['Built-by']}: money, authentication and security changes are reviewed by a "
+                "different provider, or by a fresh agent session with no context, declared as 'Review-context: none'"
+            )
     return errors
 
 

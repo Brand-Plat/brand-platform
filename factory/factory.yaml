@@ -188,7 +188,7 @@ blueprint:
         deterministic: true
       gates:
         founder_merge:
-          when: The change touches a file covered by .github/CODEOWNERS.
+          when: The change touches a file covered by .github/CODEOWNERS, or both reviews ran on one provider during a provider outage.
           prompt: The pull request, its review verdict and its green checks are ready. Approve it on GitHub, or say what to change.
           outputs: "'approved', or 'revise' with what to change."
           x-local: { opensWhen: [codeowners], paths: changed }
