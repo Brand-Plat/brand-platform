@@ -137,7 +137,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-130 | task | Evaluate Chrome DevTools MCP and Bombadil for verification and performance work | planned | T0-017, T0-098 | docs/testing/TESTING_GUIDE.md |
 | T0-131 | task | Make the threat model machine-matchable for diff reviews | planned | T0-128 | docs/security/THREAT_MODEL.md |
 | T0-132 | task | Let factory agents prove their work and keep the run measured | done | T0-095 | factory/DECISIONS.md |
-| T0-133 | task | Define the payment deadline and when a payment becomes UNKNOWN | planned | T0-100 | docs/architecture/CONSISTENCY_AND_SAGAS.md, docs/architecture/STATE_MACHINES.md, docs/modules/payments/SPEC.md |
+| T0-133 | task | Define the payment deadline and when a payment becomes UNKNOWN | planned | T0-100, T0-125 | docs/architecture/CONSISTENCY_AND_SAGAS.md, docs/architecture/STATE_MACHINES.md, docs/architecture/DATA_SCHEMA.md, docs/ethiopia/PAYMENTS_ET.md, docs/modules/payments/SPEC.md, docs/modules/payments/AGENTS.md, docs/modules/payments/TESTS.md, docs/modules/inventory/TESTS.md, docs/product/CONFIG_CATALOGUE.md, docs/product/BUSINESS_RULES.md, docs/adr/0048-payment-confirmation-and-reservation-sweeper-as-transaction-coordinators.md |
 | S-001 | spike | NestJS + Fastify + nestjs-zod v5 + Zod v4 → OpenAPI 3.1 → client | planned | T0-070 | — |
 | S-002 | spike | Telecloud | planned | — | — |
 | S-003 | spike | Chapa sandbox | planned | — | — |
