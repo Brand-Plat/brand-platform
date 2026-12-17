@@ -73,17 +73,64 @@ export function agentEnv(base, scratch, identity) {
  * Claude Code stage's turns and spend (factory.yaml `x-local.stageLimits`); Codex has no such flags, so its
  * stage is bounded by the runtime's timeout alone.
  */
-export function harnessArgs(type, { cwd, stage, model, lastMessage, limits }) {
+export function harnessArgs(type, { cwd, stage, model, lastMessage, limits, effort }) {
   const readOnly = readOnlyStage(stage);
   if (type === 'claude-code') {
     const caps = [...(limits?.maxTurns ? ['--max-turns', String(limits.maxTurns)] : []), ...(limits?.maxBudgetUsd ? ['--max-budget-usd', String(limits.maxBudgetUsd)] : [])];
-    return ['-p', '--output-format', 'json', '--permission-mode', readOnly ? 'dontAsk' : 'acceptEdits', '--allowedTools', stageTools(stage).join(','), ...caps, ...(model ? ['--model', model] : [])];
+    return ['-p', '--output-format', 'json', '--permission-mode', readOnly ? 'dontAsk' : 'acceptEdits', '--allowedTools', stageTools(stage).join(','), ...caps, ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])];
   }
   if (type === 'codex') {
     return ['exec', '--sandbox', readOnly ? 'read-only' : 'workspace-write', '-C', cwd, '--output-last-message', lastMessage, ...(model ? ['-m', model] : []), '-'];
   }
   throw new Error(`harness '${type}' has no headless mode this runtime can drive`);
 }
+
+// What a provider says when it cannot serve the run right now (usage or rate limit, quota, overload), as opposed to
+// an agent that ran and failed.
+const LIMIT = /usage limit|rate[ -]?limit|\bquota\b|too many requests|\boverloaded\b|service unavailable|insufficient_quota|hit your (usage |session |weekly )?limit|limit reached|try again (at|later|in)\b/i;
+const OUTAGE_STATUS = new Set([429, 503, 529]);
+
+/**
+ * Why a failed launch was its provider's outage rather than the agent's failure, or null. Only what the harness
+ * itself reports counts, never the prompt or the agent's work: `codex exec` echoes the whole prompt into stderr, so
+ * only its own `ERROR:` lines at the end are read; Claude Code reports an API error in its JSON result
+ * (`api_error_status`, `api_error_type`, or an error `result`). A provider outage pauses the run
+ * (factory/DECISIONS.md item 8); it is never a judgement.
+ */
+export function providerOutage(type, { code, stderr = '', stdout = '' }) {
+  if (code === 0) return null;
+  if (type === 'codex') {
+    // the last error codex reports is the one that ended the run; an earlier retry notice does not speak for it
+    const last = String(stderr).split(/\r?\n/).slice(-40).map((l) => l.trim()).findLast((l) => l.startsWith('ERROR:'));
+    return last && (LIMIT.test(last) || /\b(429|503|529)\b/.test(last)) ? last.slice(0, 300) : null;
+  }
+  if (type === 'claude-code') {
+    let result;
+    try {
+      result = JSON.parse(String(stdout).trim().split(/\r?\n/).at(-1) ?? '');
+    } catch {
+      result = null;
+    }
+    // a result line too long to keep whole still names its API error status
+    const status = !result && String(stdout).match(/"api_error_status":\s*(\d{3})/);
+    if (status && OUTAGE_STATUS.has(Number(status[1]))) return `API error ${status[1]}`;
+    if (result && typeof result === 'object') {
+      if (OUTAGE_STATUS.has(Number(result.api_error_status))) return `API error ${result.api_error_status}${result.api_error_type ? ` ${result.api_error_type}` : ''}`;
+      if (/rate_limit|overloaded/i.test(String(result.api_error_type ?? ''))) return `API error ${result.api_error_type}`;
+      if (result.is_error && typeof result.result === 'string' && LIMIT.test(result.result)) return result.result.trim().slice(0, 300);
+      return null;
+    }
+    const hit = String(stderr).split(/\r?\n/).map((l) => l.trim()).find((l) => /^API Error: (429|503|529)\b/.test(l) || (/^(API )?Error\b/.test(l) && LIMIT.test(l)));
+    return hit ? hit.slice(0, 300) : null;
+  }
+  return null;
+}
+
+/** The reviewer a review falls back to when its provider is out: a fresh Claude Code session, never handed the other review. */
+export const FALLBACK_REVIEWER = 'claude-code';
+
+/** The fallback reviewer's effort: extra high for money, sign-in and security modules, high otherwise (founder decision, 2026-12-17). */
+export const fallbackEffort = (sensitive) => (sensitive.length ? 'xhigh' : 'high');
 
 /** A stage's limits: the factory's defaults with the stage's own overrides. */
 export function stageLimits(xLocal, stage) {
