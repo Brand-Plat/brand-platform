@@ -585,6 +585,7 @@ describe('the local merge stage', () => {
     // compares with Built-by, names the other provider
     assert.match(withReviewers(body, { reviewer: 'anthropic', crossReviewer: 'openai', builder: 'anthropic' }), /\nReviewed-by: openai\nCross-reviewed-by: anthropic\n/);
     // the founder's own review is never overwritten
+    assert.match(withReviewers(body.replace('Reviewed-by: openai', 'Reviewed-by: Human'), { reviewer: 'anthropic', crossReviewer: 'anthropic', builder: 'anthropic' }), /\nReviewed-by: Human\n/);
     const founder = body.replace('Reviewed-by: openai', 'Reviewed-by: human');
     assert.match(withReviewers(founder, { reviewer: 'anthropic', crossReviewer: 'anthropic', builder: 'anthropic' }), /\nReviewed-by: human\nCross-reviewed-by: anthropic\n/);
   });
@@ -599,6 +600,10 @@ describe('the local merge stage', () => {
     assert.match(providerOutage('claude-code', { code: 1, stdout: json({ is_error: true, result: "You've hit your limit · resets 5pm" }) }), /hit your limit/);
     assert.equal(providerOutage('claude-code', { code: 1, stdout: json({ is_error: true, subtype: 'error_max_turns', permission_denials: [{ input: { command: 'grep "rate limit" x' } }] }) }), null, 'numbers and denied commands in the result are not an outage');
     assert.match(providerOutage('claude-code', { code: 1, stdout: 'not json', stderr: 'API Error: 529 {"type":"overloaded_error"}' }), /529/);
+    // the runtime keeps only the tail of a long result line, which no longer parses; its status still counts
+    assert.match(providerOutage('claude-code', { code: 1, stdout: `${'x'.repeat(50)}","api_error_status":429,"is_error":true}` }), /API error 429/);
+    // only codex's last error decides: an earlier retry notice does not turn a sandbox failure into an outage
+    assert.equal(providerOutage('codex', { code: 1, stderr: 'ERROR: 429 Too Many Requests, retrying\nERROR: failed to spawn sandboxed process' }), null);
     assert.equal(providerOutage('claude-code', { code: 0, stdout: json({ api_error_status: 429 }) }), null, 'a launch that succeeded is never an outage');
     assert.equal(fallbackEffort(['payments']), 'xhigh');
     assert.equal(fallbackEffort([]), 'high');

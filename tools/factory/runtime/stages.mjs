@@ -221,7 +221,7 @@ export function withReviewers(body, { reviewer, crossReviewer, builder }) {
   const [first, second] = reviewer === builder && crossReviewer && crossReviewer !== builder ? [crossReviewer, reviewer] : [reviewer, crossReviewer];
   let out = String(body);
   const set = (key, value) => {
-    if (value) out = out.replace(new RegExp(`^${key}: (?!human\\s*$).*$`, 'm'), `${key}: ${value}`);
+    if (value) out = out.replace(new RegExp(`^${key}: (?!human\\s*$).*$`, 'mi'), `${key}: ${value}`);
   };
   set('Reviewed-by', first);
   set('Cross-reviewed-by', second);

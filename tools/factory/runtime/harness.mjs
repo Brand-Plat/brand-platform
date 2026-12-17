@@ -100,9 +100,9 @@ const OUTAGE_STATUS = new Set([429, 503, 529]);
 export function providerOutage(type, { code, stderr = '', stdout = '' }) {
   if (code === 0) return null;
   if (type === 'codex') {
-    const own = String(stderr).split(/\r?\n/).slice(-40).map((l) => l.trim()).filter((l) => l.startsWith('ERROR:'));
-    const hit = own.findLast((l) => LIMIT.test(l) || /\b(429|503|529)\b/.test(l));
-    return hit ? hit.slice(0, 300) : null;
+    // the last error codex reports is the one that ended the run; an earlier retry notice does not speak for it
+    const last = String(stderr).split(/\r?\n/).slice(-40).map((l) => l.trim()).findLast((l) => l.startsWith('ERROR:'));
+    return last && (LIMIT.test(last) || /\b(429|503|529)\b/.test(last)) ? last.slice(0, 300) : null;
   }
   if (type === 'claude-code') {
     let result;
@@ -111,6 +111,9 @@ export function providerOutage(type, { code, stderr = '', stdout = '' }) {
     } catch {
       result = null;
     }
+    // a result line too long to keep whole still names its API error status
+    const status = !result && String(stdout).match(/"api_error_status":\s*(\d{3})/);
+    if (status && OUTAGE_STATUS.has(Number(status[1]))) return `API error ${status[1]}`;
     if (result && typeof result === 'object') {
       if (OUTAGE_STATUS.has(Number(result.api_error_status))) return `API error ${result.api_error_status}${result.api_error_type ? ` ${result.api_error_type}` : ''}`;
       if (/rate_limit|overloaded/i.test(String(result.api_error_type ?? ''))) return `API error ${result.api_error_type}`;
