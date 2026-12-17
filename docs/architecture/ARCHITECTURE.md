@@ -118,7 +118,7 @@ Hosting modes: mode 1 (launch) everything onshore; mode 2 CDN for static assets 
 App identifiers and domain; ID strategy; money representation and rounding; ledger structure and posting rules; invoice numbering; personal-data model and key hierarchy; shipped API fields and error codes (mobile apps linger); event names and schemas; identity model (phone + devices); time model; data-residency boundaries; module boundaries and schema ownership; key custody onshore.
 
 ## Failure and degradation [A]
-Redis down → rate limiting falls back to a safe default, caches miss, correctness unaffected. Search down → category browsing from PostgreSQL. Payment provider down → router fails over (Stage B) and checkout shows retry or another wallet. Fiscal system down → orders proceed per policy and invoices queue. Observability down → services continue, alerts fall back to uptime probe.
+Redis down → rate limiting falls back to a safe default, caches miss, correctness unaffected. Search down → category browsing from PostgreSQL. Payment provider down → router fails over (Stage B) and checkout shows retry or another wallet; with a single provider (Stage A) every wallet goes through it, so payment is unavailable until it recovers. Fiscal system down → orders proceed per policy and invoices queue. Observability down → services continue, alerts fall back to uptime probe.
 
 ## Related documents
 STAGES.md · TECH_STACK.md · DATA_CONVENTIONS.md · DATA_SCHEMA.md · STATE_MACHINES.md · MIGRATIONS.md · ../ethiopia/README.md · ../security/SECURITY_COMPLIANCE.md · ../security/PRIVACY_AND_RETENTION.md · ../fiscal/FISCAL_ADAPTER.md · ../api/API_GUIDELINES.md · ../adr/

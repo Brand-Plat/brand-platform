@@ -132,7 +132,6 @@ INSERT INTO permissions.role_permissions (role_id, permission_key) VALUES
   ('0193f000-0000-7000-8000-000000000003', 'finance.fiscal'),
   ('0193f000-0000-7000-8000-000000000001', 'finance.payment.match'),
   ('0193f000-0000-7000-8000-000000000003', 'finance.payment.match'),
-  ('0193f000-0000-7000-8000-000000000011', 'finance.payment.match'),
   ('0193f000-0000-7000-8000-000000000001', 'finance.payout.approve'),
   ('0193f000-0000-7000-8000-000000000003', 'finance.payout.approve'),
   ('0193f000-0000-7000-8000-000000000001', 'finance.period.lock'),

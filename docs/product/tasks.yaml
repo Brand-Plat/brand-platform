@@ -1611,7 +1611,7 @@ tasks:
   - X-003
   requirements:
   - PAY-010..012
-  description: 'Payments depth: second flow hardening, reconciliation basics'
+  description: 'Payments depth: reconciliation basics, refund reserve, provider health'
   acceptance: Daily reconciliation report; late-success handling proven
   verification: 'failure-injection suite: duplicate and late webhooks'
 - id: TA-013

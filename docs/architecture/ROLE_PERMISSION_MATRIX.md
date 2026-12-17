@@ -59,7 +59,7 @@ Seed roles and the permissions each one holds, for the first migration of `permi
 | `delivery.manage` | [0] | ● | ● |  |  |  |  | ● |  |  |  | ● |
 | `finance.export` | [A] | ● |  | ● |  |  |  |  |  |  |  |  |
 | `finance.fiscal` | [0] | ● |  | ● |  |  |  |  |  |  |  |  |
-| `finance.payment.match` | [A] | ● |  | ● |  |  |  |  |  |  |  | ● |
+| `finance.payment.match` | [A] | ● |  | ● |  |  |  |  |  |  |  |  |
 | `finance.payout.approve` | [B] | ● |  | ● |  |  |  |  |  |  |  |  |
 | `finance.period.lock` | [A] | ● |  | ● |  |  |  |  |  |  |  |  |
 | `finance.rules.edit` | [B] | ● |  | ● |  |  |  |  |  |  |  |  |

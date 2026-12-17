@@ -36,7 +36,7 @@ Every named operational service has a designated primary owner, backup owner, on
 | `back-office-web` | `apps/back-office` staff portal (orders, support, risk, content) | Operations / Support lead | Frontend / Storefront owner | Tier 2 (business hours) | Support lead → Primary on-call → Backend lead → Repository owner |
 | `warehouse-app` | `apps/warehouse` offline-tolerant warehouse web app | Warehouse operations lead | Backend / Worker owner | Tier 2 (warehouse shift hours) | Warehouse lead → Primary on-call → Operations owner → Repository owner |
 | `mobile-app` | `apps/mobile` React Native (Expo) Android/iOS client (Stage B) | Mobile owner | Frontend / Storefront owner | Tier 2 (business hours + release window) | Mobile lead → Primary on-call → Release owner → Repository owner |
-| `payments-and-fiscal-integrations` | `PaymentProvider` adapters (prepaid wallets/banks only) and `FiscalAdapter` queue | Payments & Fiscal owner | Backend / Worker owner | Tier 1 (24/7) | Primary on-call → Payments/Fiscal lead (15m) → Finance owner → Provider / ERCA contact |
+| `payments-and-fiscal-integrations` | `PaymentProvider` adapters (prepaid, through payment providers only) and `FiscalAdapter` queue | Payments & Fiscal owner | Backend / Worker owner | Tier 1 (24/7) | Primary on-call → Payments/Fiscal lead (15m) → Finance owner → Provider / ERCA contact |
 | `delivery-and-notifications` | `DeliveryAdapter` courier/zone integration and `NotificationProvider` (SMS/email) | Operations & Delivery owner | Backend / Worker owner | Tier 2 (business + SLA breach page) | Operations lead → Primary on-call → Courier / SMS provider contact |
 
 ## On-call rotation and acknowledgment policy

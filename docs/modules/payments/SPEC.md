@@ -34,6 +34,8 @@ Requirement IDs are `PAY-NNN`. Stage tag shows when to implement. Acceptance cri
 | PAY-013 | [B] | Second provider with signed webhooks and refund path; failover routing. | Given provider A down, then new intents use provider B. |
 | PAY-014 | [B] | Card payments if an acquirer is available. | Given an international card, then 3-D Secure flow completes via the provider. |
 
+The number after PAY-008 is retired (manual bank transfer dropped, 2026-12-17) and is not reused.
+
 ## State machines
 See ../../architecture/STATE_MACHINES.md for this module's machines. Transitions not listed are illegal.
 

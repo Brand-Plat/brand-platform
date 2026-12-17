@@ -38,7 +38,7 @@ Rules have stable IDs, a stage tag, one owning module and the configuration keys
 | BR-CHK-003 | Stock is reserved for a short time at checkout and converted only on verified payment | 0 | checkout | CHECKOUT_RESERVATION_TTL_MINUTES | PROPOSED |
 | BR-CHK-004 | An order-review step precedes payment (customer can correct or withdraw) | 0 | checkout | — | PROPOSED |
 | BR-CHK-005 | Checkout shows seller identity, total price including taxes and fees, delivery time and return policy | A | checkout | — | PROPOSED |
-| BR-CHK-006 | When a basket exceeds a wallet limit the customer sees the limit and is offered another wallet or split payment | A | checkout | — | PROPOSED |
+| BR-CHK-006 | When a basket exceeds a wallet limit the customer sees the limit and is offered another wallet, and split payment from Stage B (CHK-011) | A | checkout | — | PROPOSED |
 | BR-CHK-007 | New accounts are capped on order value until their first delivered order | A | checkout | CHECKOUT_NEW_ACCOUNT_MAX_MINOR | PROPOSED |
 | BR-CHK-008 | An order has at most one open payment intent | 0 | checkout | — | PROPOSED |
 | BR-CHK-009 | No cash on delivery option exists anywhere | ALL | checkout | — | PROPOSED |
