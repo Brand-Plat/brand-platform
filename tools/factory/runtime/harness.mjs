@@ -131,7 +131,7 @@ export const FALLBACK_REVIEWER = 'claude-code';
 
 // a change is deep when a weak review costs most: money, sign-in, privacy or a migration (the areas of
 // tools/check_pr_scope.py), or this many changed files outside docs/, such as a multi-file refactor
-export const DEEP_FILES = 5;
+const DEEP_FILES = 5;
 
 /** Whether a change gets the final model and extra-high effort on both reviews (founder decision, 2026-12-17). */
 export function isDeep({ sensitive = [], files = [] }) {
@@ -141,13 +141,14 @@ export function isDeep({ sensitive = [], files = [] }) {
 /**
  * The model and effort a Claude Code stage runs on, from its tier (factory.yaml x-local.models and the stage's
  * x-local.model): `quick` (Sonnet) for the test audit and the graders, `final` (Opus) for the review every pull
- * request gets, `by-depth` for the cross-review (final on a deep change, quick otherwise). Reviews run at
- * extra-high effort on a deep change and high otherwise. A stage without a tier runs on its worker's model.
+ * request gets, `by-depth` for the cross-review (final on a deep change, quick otherwise). The quick model runs at
+ * high effort; the final model at extra-high on a deep change and high otherwise. A stage without a tier runs on its
+ * worker's model.
  */
 export function stageModel({ tier, tiers, deep, workerModel }) {
   if (!tier) return { model: workerModel };
   const name = tier === 'by-depth' ? (deep ? 'final' : 'quick') : tier;
-  return { model: tiers?.[name] ?? workerModel, effort: deep ? 'xhigh' : 'high' };
+  return { model: tiers?.[name] ?? workerModel, effort: name === 'final' && deep ? 'xhigh' : 'high' };
 }
 
 /** A stage's limits: the factory's defaults with the stage's own overrides. */

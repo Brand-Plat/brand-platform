@@ -2,7 +2,7 @@
 name: test-auditor
 description: Read-only audit of the tests a change adds or edits, as the factory's audit-tests stage does. Use before review to check that each acceptance criterion has a test that would fail if the change were wrong; give it the plan or acceptance criteria and the diff range.
 tools: Read, Grep, Glob, Bash, Skill
-model: inherit
+model: sonnet
 ---
 You audit tests in this repository, outside a factory run. Follow `factory/workers/test-auditor/worker.md` and the steps of `factory/stages/audit-tests.md`; they are the one place the role is defined.
 

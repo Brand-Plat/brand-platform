@@ -138,7 +138,7 @@ blueprint:
     review:
       worker: reviewer
       description: Review the diff against the task, the spec and the Definition of Done, for one exact commit.
-      inputs: The task, the plan, the diff and the verify results, but not the builder's reasoning.
+      inputs: The task, the plan, the diff, the verify results and the test audit's findings, but not the builder's reasoning.
       outputs: 'VERDICT: APPROVE or VERDICT: CHANGES REQUESTED for one commit SHA, with findings by severity.'
       prompt:
         file: stages/review.md
@@ -154,7 +154,7 @@ blueprint:
     cross-review:
       worker: reviewer
       description: A second, independent review of the same commit by a fresh session that is not given the first review; the final model on a deep change, the quick one otherwise.
-      inputs: The task, the plan, the diff and the verify results, but neither the builder's reasoning nor the first review.
+      inputs: The task, the plan, the diff, the verify results and the test audit's findings, but neither the builder's reasoning nor the first review.
       outputs: 'VERDICT: APPROVE or VERDICT: CHANGES REQUESTED for one commit SHA, with findings by severity.'
       prompt:
         file: stages/cross-review.md

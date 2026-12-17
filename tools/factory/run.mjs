@@ -243,6 +243,8 @@ async function resolvePython(cwd) {
 async function sensitiveModules(python, cwd, files) {
   const code = "import sys;sys.path.insert(0,'tools');import check_pr_scope as c;print('\\n'.join(sorted({c.area(p) for p in sys.argv[1:]}-{None})))";
   const out = await run(python, ['-I', '-c', code, ...files], { cwd });
+  // a check that could not run counts as sensitive, so the change still gets the final reviewers
+  if (out.code !== 0) return ['unknown (tools/check_pr_scope.py failed)'];
   return out.stdout.split(/\r?\n/).filter(Boolean);
 }
 
@@ -314,7 +316,7 @@ async function commandRun(taskId) {
   const identity = runner['x-local'].gitIdentity;
   const founders = codeOwners(readFileSync(path.join(ROOT, '.github/CODEOWNERS'), 'utf8'));
   const { problems, ghEnv } = await preflight(identity, founders);
-  problems.push(...(await harnessProblems(factory)));
+  problems.push(...(await harnessProblems(factory, workers)));
   if (problems.length) throw new Error(problems.join('\n'));
 
   const { task, checkoutCurrent } = await loadTask(ROOT, taskId);
@@ -453,7 +455,7 @@ async function commandRun(taskId) {
   };
 
   const result = await runTask({ blueprint: compileBlueprint(factory), task, ports, resume: state.resume });
-  if (result.status !== 'waiting') await grade('task-outcome', builderType, { 'The run record': JSON.stringify(state, null, 2), 'handoff.md': readIf(path.join(recordDir, 'handoff.md')) ?? '(none)' });
+  if (result.status !== 'waiting') await grade('task-outcome', { 'The run record': JSON.stringify(state, null, 2), 'handoff.md': readIf(path.join(recordDir, 'handoff.md')) ?? '(none)' });
   console.log(`${task.id}: ${result.status} at ${result.stage}${result.reason ? ` (${result.reason})` : ''}; run record ${recordDir}`);
   return result.status === 'stopped' ? 1 : 0;
 }
@@ -485,12 +487,13 @@ export async function claudeVersionCheck(runFn, command, timeoutMs = VERSION_TIM
   return claudeVersionProblem(version.stdout);
 }
 
-/** What stops this machine from running the stages: a harness program that is missing or too old. */
-async function harnessProblems(factory) {
+/** What stops this machine from running the stages: a harness program a worker, the fallback or a grader uses that is missing or too old. */
+async function harnessProblems(factory, workers) {
   const harnesses = factory['x-local'].harnesses;
+  const used = new Set([...Object.values(workers).map((w) => w.harness?.type ?? 'claude-code'), 'claude-code']);
   const problems = [];
   for (const [type, h] of Object.entries(harnesses)) {
-    if (type === 'antigravity') continue;
+    if (!used.has(type)) continue;
     try {
       const command = await resolveCommand(h.command);
       if (type === 'claude-code') {
@@ -518,7 +521,7 @@ async function commandDoctor() {
   const { factory, workers, runner } = loadFactory(ROOT);
   const founders = codeOwners(readFileSync(path.join(ROOT, '.github/CODEOWNERS'), 'utf8'));
   const { problems } = await preflight(runner['x-local'].gitIdentity, founders);
-  problems.push(...(await harnessProblems(factory)));
+  problems.push(...(await harnessProblems(factory, workers)));
   try {
     const python = await resolvePython(ROOT);
     const problem = pythonVersionProblem((await run(python, ['--version'])).stdout, readIf(path.join(ROOT, '.python-version')));

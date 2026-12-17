@@ -187,16 +187,15 @@ async function waitForWorkflow(sys, { cwd, env, repo, since, pollMs = 10000, tim
  * founder_merge: opens when a changed file needs the founder. The founder answers on GitHub: merging the pull
  * request approves, a change request on the head commit asks for a revision; anything else waits.
  */
-export async function founderMergeGate(sys, { cwd, repo, ghEnv, taskId, pr, founders, because }) {
+export async function founderMergeGate(sys, { cwd, repo, ghEnv, taskId, pr, founders }) {
   const changed = await changedFiles(sys, cwd);
   const files = await filesForFounder(sys, cwd, taskId, changed);
-  // `because`: a reason the founder decides other than the files, such as two reviews on one provider
-  if (!files.length && !because) return { opened: false };
+  if (!files.length) return { opened: false };
   const state = await prState(sys, { cwd, env: ghEnv, repo, pr });
   if (state.mergeCommit) return { opened: true, answer: 'approved', files };
   const asked = state.reviews.filter((r) => founders.includes(r.author?.login) && r.state === 'CHANGES_REQUESTED' && r.commit?.oid === state.head);
-  if (asked.length) return { opened: true, answer: 'revise', note: asked.at(-1).body, files, because };
-  return { opened: true, answer: 'waiting', files, because };
+  if (asked.length) return { opened: true, answer: 'revise', note: asked.at(-1).body, files };
+  return { opened: true, answer: 'waiting', files };
 }
 
 /**

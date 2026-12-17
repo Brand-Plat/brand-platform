@@ -12,7 +12,7 @@ Each role is a separate session with fresh context. The founder runs them from T
 | Builder | One task on one branch: tests first, then the smallest change (AGENTS.md) | Reviews its own work; merges |
 | Reviewer | Reviews the diff against the task, the spec and [DEFINITION_OF_DONE.md](../testing/DEFINITION_OF_DONE.md); does not see the builder's reasoning | Edits the code under review |
 
-Any harness may build or review. Every change gets two independent reviews of the same commit (the factory's `review` and `cross-review` stages), each a fresh session given nothing from the build; they may run on the builder's provider. Reviews are tiered: Sonnet 5.5 for quick checks (the test audit, the graders, and sub-agent spec, lint and pre-push checks), Opus 5.5 for the final review of every pull request and for both reviews of money, authentication, privacy, migration or multi-file changes (factory/DECISIONS.md item 5). For money, authentication and security code the pull request declares the reviewer (below).
+Any harness may build or review. Every change gets two independent reviews of the same commit (the factory's `review` and `cross-review` stages), each a fresh session given nothing from the build; they may run on the builder's provider. Reviews are tiered: Sonnet 5.5 for quick checks (the test audit, the graders, and sub-agent spec, lint and pre-push checks), Opus 5.5 for the final review of every pull request and for both reviews of money, authentication, privacy, migration or multi-file changes (factory/DECISIONS.md item 5). The `test-auditor` sub-agent runs on Sonnet and the `reviewer` sub-agent on Opus (`.claude/agents/`). For money, authentication and security code the pull request declares the reviewer (below).
 
 ## Session: start, recover, hand off
 1. **Start.** Run `python3 -I tools/tasks/next.py`, or take the task the founder names. Follow the read order in [context-routing-manifest.yaml](context-routing-manifest.yaml).
@@ -24,7 +24,7 @@ Any harness may build or review. Every change gets two independent reviews of th
 ## Money, authentication and security
 For the modules in `SENSITIVE` in [`tools/check_pr_scope.py`](../../tools/check_pr_scope.py) (G-065):
 - **Two pull requests.** The tests and the SPEC.md or TESTS.md changes merge first; the pull request that changes the code may not touch them. The implementation cannot move the goalposts it is checked against.
-- **A different provider reviews.** The body says `Built-by:` and `Reviewed-by:` (`anthropic`, `openai`, `google` or `human`), and the two differ. The founder also reviews, because CODEOWNERS covers these paths.
+- **An independent reviewer.** The body says `Built-by:` and `Reviewed-by:` (`anthropic`, `openai`, `google` or `human`), and the two differ, or they match and the body also says `Review-context: none`: the review came from a fresh agent session given nothing from the build and no other review, such as a sub-agent on another model (founder decision, 2026-12-17). Declare it only when true. The founder also reviews, because CODEOWNERS covers these paths.
 
 ## Enforcement
 Hooks are a guardrail; the vendors say so themselves. The boundary is on the server.

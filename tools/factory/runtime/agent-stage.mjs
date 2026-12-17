@@ -48,14 +48,14 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
    * Advisory: a grade never changes an outcome; it is the factory's eval record in scores.json. A grader that
    * changes the worktree is recorded as such.
    */
-  const grade = async (scorerName, _gradedHarness, material) => {
+  const grade = async (scorerName, material) => {
     const scorer = scorers[scorerName];
     if (!scorer) return undefined;
     const type = harnesses['claude-code'] ? 'claude-code' : builderType;
     const entry = { scorer: scorerName, harness: type, at: ports.now() };
     const before = await snapshot();
     try {
-      const out = await launch({ type, stage: SCORE, model: type === 'claude-code' ? tiers.quick : undefined, prompt: scorerPrompt({ scorer, material }), name: `score-${scorerName}` });
+      const out = await launch({ type, stage: SCORE, ...(type === 'claude-code' ? { model: tiers.quick, effort: 'high' } : {}), prompt: scorerPrompt({ scorer, material }), name: `score-${scorerName}` });
       entry.usage = out.usage;
       if (out.code !== 0) entry.error = `${type} exited ${out.code}`;
       else if (out.error) entry.error = out.error;
@@ -175,7 +175,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     if (result.verdict) verdicts[stage] = result.verdict;
     // graded after the stage's own check, so a grader's edit is blamed on the grader, not the stage. The grade never
     // changes the outcome, but a changed worktree stops the run, as it does after a judge
-    const graded = toGrade ? await grade(toGrade[0], result.harness, toGrade[1]) : undefined;
+    const graded = toGrade ? await grade(toGrade[0], toGrade[1]) : undefined;
     if (graded?.changedWorktree) return { outcome: 'error', reason: `the ${toGrade[0]} grader after ${stage}: ${graded.changedWorktree}`, harness: result.harness, usage: result.usage };
     return result;
   };

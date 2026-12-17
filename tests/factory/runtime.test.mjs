@@ -66,14 +66,6 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     assert.equal(resumed.status, 'end');
   });
 
-  it('a founder gate that opens for a reason other than files says why, and still resumes at its gate', async () => {
-    const gate = (stage, g) => (g.name === 'founder_merge' ? { opened: true, answer: 'waiting', because: 'both reviews ran on anthropic during a provider outage' } : { opened: false });
-    const { ports, records } = stubPorts({}, gate);
-    const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
-    assert.deepEqual([result.status, result.resume.gate], ['waiting', 'founder_merge']);
-    assert.equal(records.at(-1).reason, 'waiting for the founder at founder_merge (both reviews ran on anthropic during a provider outage)');
-  });
-
   it('a failing gate in verify returns the run to implement', async () => {
     const { ports, calls } = stubPorts({ verify: [{ outcome: 'fail', reason: 'G-008 failed' }] });
     const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
@@ -557,19 +549,6 @@ describe('the local merge stage', () => {
     assert.equal((await founderMergeGate(make(stale), input)).answer, 'waiting', 'a change request on an older commit does not count');
   });
 
-  it('founder_merge also opens, with no founder files, when both reviews ran on one provider', async () => {
-    const make = (view) => ({
-      async run(cmd, args) {
-        if (cmd === 'git' && args[0] === 'diff') return { code: 0, stdout: 'docs/guides/x.md\n', stderr: '' };
-        if (cmd === 'git' && args[0] === 'show') return { code: 0, stdout: '/tools/ @f\n', stderr: '' };
-        return { code: 0, stdout: JSON.stringify(view), stderr: '' };
-      },
-    });
-    const input = { cwd: '.', repo: 'o/r', ghEnv: {}, taskId: 'T0-001', pr: 3, founders: ['f'] };
-    assert.equal((await founderMergeGate(make({ headRefOid: SHA, reviews: [] }), input)).opened, false);
-    assert.equal((await founderMergeGate(make({ headRefOid: SHA, reviews: [] }), { ...input, because: 'both reviews ran on anthropic' })).answer, 'waiting');
-  });
-
   it('reads the providers that really reviewed, and puts them in the pull request body', () => {
     const harnesses = { 'claude-code': { provider: 'anthropic' }, codex: { provider: 'openai' } };
     const steps = [
@@ -614,6 +593,7 @@ describe('the local merge stage', () => {
     assert.equal(isDeep({}), false);
     const tiers = { quick: 'claude-sonnet-5-5', final: 'claude-opus-5-5' };
     assert.deepEqual(stageModel({ tier: 'quick', tiers, deep: false }), { model: 'claude-sonnet-5-5', effort: 'high' });
+    assert.deepEqual(stageModel({ tier: 'quick', tiers, deep: true }), { model: 'claude-sonnet-5-5', effort: 'high' }, 'the quick model stays at high effort');
     assert.deepEqual(stageModel({ tier: 'final', tiers, deep: true }), { model: 'claude-opus-5-5', effort: 'xhigh' });
     assert.deepEqual(stageModel({ tier: 'by-depth', tiers, deep: false }), { model: 'claude-sonnet-5-5', effort: 'high' });
     assert.deepEqual(stageModel({ tier: 'by-depth', tiers, deep: true }), { model: 'claude-opus-5-5', effort: 'xhigh' });
@@ -1129,7 +1109,7 @@ describe('agent stages', () => {
     const graded = scores(w);
     assert.deepEqual(graded.map((s) => s.scorer), ['plan-quality', 'review-quality']);
     assert.deepEqual(graded.map((s) => s.harness), ['claude-code', 'claude-code']);
-    assert.deepEqual(w.launches.filter((l) => l.stage === SCORE).map((l) => l.model), ['claude-sonnet-5-5', 'claude-sonnet-5-5']);
+    assert.deepEqual(w.launches.filter((l) => l.stage === SCORE).map((l) => [l.model, l.effort]), [['claude-sonnet-5-5', 'high'], ['claude-sonnet-5-5', 'high']]);
     assert.ok(graded.every((s) => s.usage.costUsd === 0.5 && (s.label || s.error)));
     // each grade has a name of its own, so one grader's message is never read as another's
     assert.deepEqual(w.launches.filter((l) => l.stage === SCORE).map((l) => l.name), ['score-plan-quality', 'score-review-quality']);
