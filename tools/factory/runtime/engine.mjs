@@ -46,7 +46,7 @@ export async function runTask({ blueprint, task, ports, resume }) {
     const before = def.gates.filter((g) => g.paths === 'changed');
     const after = def.gates.filter((g) => g.paths !== 'changed');
     const founder = await openGates(ports, before, stage, ctx);
-    if (founder.answer === 'waiting') return wait(ports, ctx, stage, founder.gate, step - 1, undefined, { detail: founder.because });
+    if (founder.answer === 'waiting') return wait(ports, ctx, stage, founder.gate, step - 1);
     if (founder.answer === 'revise') {
       result = { outcome: 'revise', reason: `${founder.gate}: ${founder.note ?? 'the founder asked for changes'}` };
     } else {
@@ -113,7 +113,7 @@ async function runDeterministic(ports, stage, ctx) {
 async function openGates(ports, gates, stage, ctx) {
   for (const gate of gates) {
     const answer = await ports.gate(stage, gate, ctx);
-    if (answer.opened) return { gate: gate.name, answer: answer.answer, note: answer.note, because: answer.because };
+    if (answer.opened) return { gate: gate.name, answer: answer.answer, note: answer.note };
   }
   return { answer: 'closed' };
 }
@@ -124,11 +124,11 @@ async function stop(ports, ctx, stage, reason) {
 }
 
 // a waiting run records where to resume: the stage, the step before it and, after a gate, the stage's own result.
-// `extra`: why a gate opened (`detail`), the head before an implement attempt an outage interrupted (`startSha`), and
+// `extra`: the head before an implement attempt an outage interrupted (`startSha`), and
 // what the interrupted launch cost (`usage`)
 async function wait(ports, ctx, stage, gate, step, pending, extra = {}) {
   const resume = { stage, gate, step, returns: ctx.returns, ...(pending ? { pending } : {}), ...(ctx.lastFailure ? { lastFailure: ctx.lastFailure } : {}), ...(extra.startSha ? { startSha: extra.startSha } : {}) };
-  const reason = String(gate).startsWith('provider outage') ? `waiting for the provider: ${gate}` : `waiting for the founder at ${gate}${extra.detail ? ` (${extra.detail})` : ''}`;
+  const reason = String(gate).startsWith('provider outage') ? `waiting for the provider: ${gate}` : `waiting for the founder at ${gate}`;
   await ports.record({ step: 'final', stage, outcome: 'waiting', reason, resume, ...(extra.usage ? { usage: extra.usage } : {}) });
   return { status: 'waiting', stage, reason: gate, returns: ctx.returns, resume };
 }

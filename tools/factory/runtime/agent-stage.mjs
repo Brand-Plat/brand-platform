@@ -1,7 +1,7 @@
 // One agent stage of a factory run (factory/DECISIONS.md item 5): what an agent is given, how it is launched, and
 // how its result becomes an outcome. git, the agent launcher and the run record are ports, so the same code runs
 // real harnesses in tools/factory/run.mjs and stubs in tests/factory/runtime.test.mjs.
-import { chooseHarness, CHECK_STAGES, diffInput, FALLBACK_REVIEWER, fallbackEffort, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, SCORE, scorerPrompt, stagePrompt, taskStage } from './harness.mjs';
+import { chooseHarness, CHECK_STAGES, diffInput, FALLBACK_REVIEWER, isDeep, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, SCORE, scorerPrompt, stageModel, stagePrompt, taskStage } from './harness.mjs';
 
 /**
  * Why a stage that may not change the worktree did, comparing what git showed before and after it: a moved head;
@@ -32,29 +32,30 @@ const CHECKLIST_INTRO = (stage) => `The questions of the review-enforced rules f
  * - records: { read(name), save(name, text) } for the run record directory
  * - hasApp(), sensitiveModules(files), recorded(stage): the last recorded step of a stage from an earlier invocation
  * - now(): the time grades are stamped with
+ * `models`: { tiers: { quick, final }, stages: { <stage>: 'quick' | 'final' | 'by-depth' } } from factory.yaml.
  */
-export function makeAgentStage({ task, workers, stageText, scorers, harnesses, builderType, register, ports }) {
+export function makeAgentStage({ task, workers, stageText, scorers, harnesses, builderType, register, models, ports }) {
   const { git, launch, records } = ports;
   const verdicts = {};
 
   const snapshot = async () => ({ head: await git.head(), status: await git.status(), digest: await git.digest() });
   const changeSince = (a, b) => worktreeChange({ before: a.head, after: b.head, statusBefore: a.status, statusAfter: b.status, digestBefore: a.digest, digestAfter: b.digest });
 
-  const otherProvider = (graded) => Object.entries(harnesses).find(([t, h]) => h.provider !== harnesses[graded]?.provider && t !== 'antigravity')?.[0] ?? builderType;
+  const tiers = models?.tiers ?? {};
 
   /**
-   * Grades a stage or the whole run with a scorer, on a provider other than the one graded where one is configured
-   * (a model grading its own family's work is too lenient). Advisory: a grade never changes an outcome; it is the
-   * factory's eval record in scores.json. A grader that changes the worktree is recorded as such.
+   * Grades a stage or the whole run with a scorer, a quick-tier Claude Code session where one is configured.
+   * Advisory: a grade never changes an outcome; it is the factory's eval record in scores.json. A grader that
+   * changes the worktree is recorded as such.
    */
-  const grade = async (scorerName, gradedHarness, material) => {
+  const grade = async (scorerName, material) => {
     const scorer = scorers[scorerName];
     if (!scorer) return undefined;
-    const type = otherProvider(gradedHarness);
+    const type = harnesses['claude-code'] ? 'claude-code' : builderType;
     const entry = { scorer: scorerName, harness: type, at: ports.now() };
     const before = await snapshot();
     try {
-      const out = await launch({ type, stage: SCORE, prompt: scorerPrompt({ scorer, material }), name: `score-${scorerName}` });
+      const out = await launch({ type, stage: SCORE, ...(type === 'claude-code' ? { model: tiers.quick, effort: 'high' } : {}), prompt: scorerPrompt({ scorer, material }), name: `score-${scorerName}` });
       entry.usage = out.usage;
       if (out.code !== 0) entry.error = `${type} exited ${out.code}`;
       else if (out.error) entry.error = out.error;
@@ -92,11 +93,13 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     return inputs;
   };
 
-  const harnessFor = async (stage, worker, ctx) => {
-    const sensitive = stage === 'review' ? await ports.sensitiveModules(await git.changedFiles()) : [];
-    const reviewRun = stage === 'cross-review' ? (ctx.history.findLast((h) => h.stage === 'review') ?? ports.recorded('review')) : undefined;
-    const reviewProvider = reviewRun?.harness ? harnesses[reviewRun.harness]?.provider : undefined;
-    return chooseHarness({ stage, worker, builderProvider: harnesses[builderType].provider, sensitive, harnesses, reviewProvider });
+  /** The model and effort for a stage on a harness: a tier applies to Claude Code only; any other harness runs its worker's model. */
+  const modelFor = async (stage, worker, type, fallbackTier) => {
+    const workerModel = type === worker.harness.type ? worker.harness.model : undefined;
+    const tier = type === 'claude-code' ? (models?.stages?.[stage] ?? fallbackTier) : undefined;
+    if (!tier) return { model: workerModel };
+    const files = await git.changedFiles();
+    return stageModel({ tier, tiers, deep: isDeep({ sensitive: await ports.sensitiveModules(files), files }), workerModel });
   };
 
   /** What the stage's final message means for the run. */
@@ -127,9 +130,9 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       records.save('e2e.md', `No runnable app exists under apps/ (no apps/<name>/package.json); the runtime recorded this without an agent.\n\nVERDICT: NO-APP ${sha}\n`);
       return { outcome: 'pass', verdict: 'NO-APP', reason: 'no app under apps/' };
     }
-    let type = await harnessFor(stage, worker, ctx);
+    let type = chooseHarness({ worker });
     const prompt = stagePrompt({ workerText: worker.text, stageText: stageText[stage], task, stageFile: `${stage}.md`, headSha: stage === 'plan' ? undefined : sha, inputs: await inputsFor(stage, ctx) });
-    let out = await launch({ type, stage, model: type === worker.harness.type ? worker.harness.model : undefined, prompt, withIdentity: !READ_ONLY.has(stage), name: stage });
+    let out = await launch({ type, stage, ...(await modelFor(stage, worker, type)), prompt, withIdentity: !READ_ONLY.has(stage), name: stage });
     records.save(`${stage}.log`, `exit ${out.code}\n${out.stderr ?? ''}`);
     // a provider that cannot serve the run is an outage, not a judgement: a review goes on in a fresh Claude Code
     // session, given the same prompt and never the other review; anything else pauses until the provider is back
@@ -138,11 +141,11 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     if (outage) {
       // an implementer that committed before the outage keeps that commit: the resumed attempt is measured from here
       if (!REVIEWS.has(stage) || type === FALLBACK_REVIEWER || !harnesses[FALLBACK_REVIEWER]) return { outcome: 'waiting', reason: `provider outage: ${type}: ${outage}`, harness: type, usage: out.usage, ...(stage === 'implement' ? { startSha: ctx.startSha ?? sha } : {}) };
-      const effort = fallbackEffort(await ports.sensitiveModules(await git.changedFiles()));
-      fallback = { from: type, outage, effort };
+      // the stage's own tier, or the final model, so money code is not reviewed on a weaker default
+      const tuned = await modelFor(stage, worker, FALLBACK_REVIEWER, 'final');
+      fallback = { from: type, outage, effort: tuned.effort };
       type = FALLBACK_REVIEWER;
-      // the reviewer's own model when it is a Claude Code worker, so money code is not reviewed on a weaker default
-      out = await launch({ type, stage, model: worker.harness.type === type ? worker.harness.model : undefined, prompt, withIdentity: false, name: `${stage}-fallback`, effort });
+      out = await launch({ type, stage, ...tuned, prompt, withIdentity: false, name: `${stage}-fallback` });
       records.save(`${stage}-fallback.log`, `exit ${out.code}\n${out.stderr ?? ''}`);
       const again = providerOutage(type, out);
       if (again) return { outcome: 'waiting', reason: `provider outage: ${fallback.from}: ${outage}; ${type}: ${again}`, harness: type, usage: out.usage, fallback };
@@ -172,7 +175,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     if (result.verdict) verdicts[stage] = result.verdict;
     // graded after the stage's own check, so a grader's edit is blamed on the grader, not the stage. The grade never
     // changes the outcome, but a changed worktree stops the run, as it does after a judge
-    const graded = toGrade ? await grade(toGrade[0], result.harness, toGrade[1]) : undefined;
+    const graded = toGrade ? await grade(toGrade[0], toGrade[1]) : undefined;
     if (graded?.changedWorktree) return { outcome: 'error', reason: `the ${toGrade[0]} grader after ${stage}: ${graded.changedWorktree}`, harness: result.harness, usage: result.usage };
     return result;
   };

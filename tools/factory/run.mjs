@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { compileBlueprint, runTask } from './runtime/engine.mjs';
 import { makeAgentStage } from './runtime/agent-stage.mjs';
-import { agentEnv, finalMessage, harnessArgs, hasApp, readPlan, reviewHarnesses, reviewProblems, runProcess, saveStageFile, stageLimits, usageOf } from './runtime/harness.mjs';
+import { agentEnv, chooseHarness, finalMessage, harnessArgs, hasApp, readPlan, runProcess, saveStageFile, stageLimits, usageOf } from './runtime/harness.mjs';
 import { changedFiles, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, reviewProviders, verify, waitForChecks, withReviewers } from './runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -243,6 +243,8 @@ async function resolvePython(cwd) {
 async function sensitiveModules(python, cwd, files) {
   const code = "import sys;sys.path.insert(0,'tools');import check_pr_scope as c;print('\\n'.join(sorted({c.area(p) for p in sys.argv[1:]}-{None})))";
   const out = await run(python, ['-I', '-c', code, ...files], { cwd });
+  // a check that could not run counts as sensitive, so the change still gets the final reviewers
+  if (out.code !== 0) return ['unknown (tools/check_pr_scope.py failed)'];
   return out.stdout.split(/\r?\n/).filter(Boolean);
 }
 
@@ -292,6 +294,8 @@ export function prBody({ task, plan, verified, builder, reviewer, crossReviewer 
     `Built-by: ${builder}`,
     `Reviewed-by: ${reviewer}`,
     `Cross-reviewed-by: ${crossReviewer}`,
+    // both reviewers are fresh sessions given nothing from the build and no other review (tools/check_pr_scope.py)
+    'Review-context: none',
     '',
     `Task: ${task.id}`,
     '',
@@ -385,6 +389,7 @@ async function commandRun(taskId) {
     harnesses,
     builderType,
     register,
+    models: { tiers: factory['x-local'].models, stages: Object.fromEntries(Object.entries(factory.blueprint.stages).flatMap(([name, s]) => (s['x-local']?.model ? [[name, s['x-local'].model]] : []))) },
     ports: {
       git,
       launch,
@@ -402,12 +407,9 @@ async function commandRun(taskId) {
       verify: () => verify(sys, { cwd, recordDir, python }),
       publish: async (ctx) => {
         const plan = ctx.plan ?? readPlan(readIf(path.join(recordDir, 'plan.md')) ?? '', task.id).plan;
-        // the providers the review and the cross-review will run on, for this change's sensitive modules
-        const sensitive = await sensitiveModules(python, cwd, await changedFiles(sys, cwd));
-        const builderProvider = harnesses[builderType].provider;
-        const chosen = reviewHarnesses({ worker: workers.reviewer, builderProvider, harnesses, sensitive });
+        const reviewer = harnesses[chooseHarness({ worker: workers.reviewer })].provider;
         const verified = (ctx.history.findLast((h) => h.stage === 'verify') ?? last('verify'))?.gates;
-        const body = prBody({ task, plan, verified, builder: builderProvider, reviewer: harnesses[chosen.review].provider, crossReviewer: harnesses[chosen.crossReview].provider });
+        const body = prBody({ task, plan, verified, builder: harnesses[builderType].provider, reviewer, crossReviewer: reviewer });
         return publish(sys, { cwd, recordDir, branch, title: plan?.title ?? `feat(repo): ${task.title.toLowerCase()}`, body, ghEnv, repo: REPO });
       },
       merge: async (ctx) => {
@@ -420,8 +422,7 @@ async function commandRun(taskId) {
     gate: async (stage, gate, ctx) => {
       if (gate.name === 'founder_merge') {
         const pub = ctx.history.findLast((h) => h.stage === 'publish') ?? last('publish');
-        // after a fallback the pull request names the providers that really reviewed, and two reviews on one
-        // provider are not enough for the factory to merge (factory/DECISIONS.md item 8)
+        // after a fallback the pull request names the providers that really reviewed (factory/DECISIONS.md item 8)
         const providers = reviewProviders([...(state.steps ?? []), ...ctx.history], harnesses);
         if (providers.fallback) {
           const view = await run('gh', ['pr', 'view', String(pub.pr), '--repo', REPO, '--json', 'body,state'], { cwd, env: ghEnv });
@@ -435,8 +436,7 @@ async function commandRun(taskId) {
             await waitForChecks(sys, { cwd, env: ghEnv, repo: REPO, sha: pub.sha });
           }
         }
-        const because = providers.sameProvider ? `both reviews ran on ${providers.reviewer} during a provider outage` : undefined;
-        return founderMergeGate(sys, { cwd, repo: REPO, ghEnv, taskId: task.id, pr: pub.pr, founders, because });
+        return founderMergeGate(sys, { cwd, repo: REPO, ghEnv, taskId: task.id, pr: pub.pr, founders });
       }
       const planText = readIf(path.join(recordDir, 'plan.md')) ?? '';
       const { plan } = readPlan(planText, task.id);
@@ -455,7 +455,7 @@ async function commandRun(taskId) {
   };
 
   const result = await runTask({ blueprint: compileBlueprint(factory), task, ports, resume: state.resume });
-  if (result.status !== 'waiting') await grade('task-outcome', builderType, { 'The run record': JSON.stringify(state, null, 2), 'handoff.md': readIf(path.join(recordDir, 'handoff.md')) ?? '(none)' });
+  if (result.status !== 'waiting') await grade('task-outcome', { 'The run record': JSON.stringify(state, null, 2), 'handoff.md': readIf(path.join(recordDir, 'handoff.md')) ?? '(none)' });
   console.log(`${task.id}: ${result.status} at ${result.stage}${result.reason ? ` (${result.reason})` : ''}; run record ${recordDir}`);
   return result.status === 'stopped' ? 1 : 0;
 }
@@ -487,13 +487,13 @@ export async function claudeVersionCheck(runFn, command, timeoutMs = VERSION_TIM
   return claudeVersionProblem(version.stdout);
 }
 
-/** What stops this machine from running both reviews: no second provider, or a harness program that is missing. */
+/** What stops this machine from running the stages: a harness program a worker, the fallback or a grader uses that is missing or too old. */
 async function harnessProblems(factory, workers) {
   const harnesses = factory['x-local'].harnesses;
-  const builderProvider = harnesses[workers.implementer.harness.type].provider;
-  const problems = reviewProblems({ worker: workers.reviewer, builderProvider, harnesses });
+  const used = new Set([...Object.values(workers).map((w) => w.harness?.type ?? 'claude-code'), 'claude-code']);
+  const problems = [];
   for (const [type, h] of Object.entries(harnesses)) {
-    if (type === 'antigravity') continue;
+    if (!used.has(type)) continue;
     try {
       const command = await resolveCommand(h.command);
       if (type === 'claude-code') {
