@@ -14,8 +14,8 @@ import { claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblem
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { makeAgentStage } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, runTask } from '../../tools/factory/runtime/engine.mjs';
-import { agentEnv, CHECK_STAGES, chooseHarness, diffInput, harnessArgs, hasApp, READ_ONLY, READ_TOOLS, readLabel, readPlan, readVerdict, reviewChecklist, reviewHarnesses, reviewProblems, runProcess, SCORE, STAGE_VERDICTS, stageLimits, stageTools, taskStage, usageOf } from '../../tools/factory/runtime/harness.mjs';
-import { founderMergeGate, founderPlanGate, merge, mergeResult, publish, verdictComment, verifyGates, waitForChecks, withPython } from '../../tools/factory/runtime/stages.mjs';
+import { agentEnv, CHECK_STAGES, chooseHarness, diffInput, FALLBACK_REVIEWER, fallbackEffort, harnessArgs, hasApp, READ_ONLY, READ_TOOLS, readLabel, readPlan, readVerdict, reviewChecklist, reviewHarnesses, reviewProblems, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf } from '../../tools/factory/runtime/harness.mjs';
+import { founderMergeGate, founderPlanGate, merge, mergeResult, publish, reviewProviders, verdictComment, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHA = 'a'.repeat(40);
@@ -48,6 +48,30 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
     assert.equal(result.status, 'end');
     assert.deepEqual(records.map((r) => r.stage), PASSING);
+  });
+
+  it('a provider outage pauses the run where it was, resumable, instead of sending it back to implement', async () => {
+    const { ports, calls, records } = stubPorts({ review: [{ outcome: 'waiting', reason: 'provider outage: codex: usage limit' }] });
+    const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
+    assert.equal(result.status, 'waiting');
+    assert.equal(result.stage, 'review');
+    assert.equal(result.resume.stage, 'review');
+    assert.ok(!calls.slice(calls.indexOf('review')).includes('implement'), calls.join(', '));
+    assert.match(records.at(-1).reason, /^waiting for the provider: provider outage: codex/);
+    assert.match(JSON.stringify(pendingSummary('T0-000', { steps: records, resume: result.resume }, [])), /when the provider is back: pnpm factory run T0-000/);
+    // resumed, the run starts at the same review
+    const again = stubPorts();
+    const resumed = await runTask({ blueprint, task: { id: 'T0-000' }, ports: again.ports, resume: result.resume });
+    assert.equal(again.calls[0], 'review');
+    assert.equal(resumed.status, 'end');
+  });
+
+  it('a founder gate that opens for a reason other than files says why, and still resumes at its gate', async () => {
+    const gate = (stage, g) => (g.name === 'founder_merge' ? { opened: true, answer: 'waiting', because: 'both reviews ran on anthropic during a provider outage' } : { opened: false });
+    const { ports, records } = stubPorts({}, gate);
+    const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
+    assert.deepEqual([result.status, result.resume.gate], ['waiting', 'founder_merge']);
+    assert.equal(records.at(-1).reason, 'waiting for the founder at founder_merge (both reviews ran on anthropic during a provider outage)');
   });
 
   it('a failing gate in verify returns the run to implement', async () => {
@@ -533,6 +557,58 @@ describe('the local merge stage', () => {
     assert.equal((await founderMergeGate(make(stale), input)).answer, 'waiting', 'a change request on an older commit does not count');
   });
 
+  it('founder_merge also opens, with no founder files, when both reviews ran on one provider', async () => {
+    const make = (view) => ({
+      async run(cmd, args) {
+        if (cmd === 'git' && args[0] === 'diff') return { code: 0, stdout: 'docs/guides/x.md\n', stderr: '' };
+        if (cmd === 'git' && args[0] === 'show') return { code: 0, stdout: '/tools/ @f\n', stderr: '' };
+        return { code: 0, stdout: JSON.stringify(view), stderr: '' };
+      },
+    });
+    const input = { cwd: '.', repo: 'o/r', ghEnv: {}, taskId: 'T0-001', pr: 3, founders: ['f'] };
+    assert.equal((await founderMergeGate(make({ headRefOid: SHA, reviews: [] }), input)).opened, false);
+    assert.equal((await founderMergeGate(make({ headRefOid: SHA, reviews: [] }), { ...input, because: 'both reviews ran on anthropic' })).answer, 'waiting');
+  });
+
+  it('reads the providers that really reviewed, and puts them in the pull request body', () => {
+    const harnesses = { 'claude-code': { provider: 'anthropic' }, codex: { provider: 'openai' } };
+    const steps = [
+      { stage: 'review', outcome: 'waiting', harness: 'codex' },
+      { stage: 'review', outcome: 'pass', harness: 'claude-code', fallback: { from: 'codex' } },
+      { stage: 'cross-review', outcome: 'pass', harness: 'claude-code', fallback: { from: 'codex' } },
+    ];
+    assert.deepEqual(reviewProviders(steps, harnesses), { reviewer: 'anthropic', crossReviewer: 'anthropic', sameProvider: true, fallback: true });
+    assert.equal(reviewProviders([{ stage: 'review', outcome: 'pass', harness: 'claude-code' }, { stage: 'cross-review', outcome: 'pass', harness: 'codex' }], harnesses).sameProvider, false);
+    const body = 'x\n\nBuilt-by: anthropic\nReviewed-by: openai\nCross-reviewed-by: anthropic\n\nTask: T0-001';
+    assert.equal(withReviewers(body, { reviewer: 'anthropic', crossReviewer: 'anthropic', builder: 'anthropic' }), 'x\n\nBuilt-by: anthropic\nReviewed-by: anthropic\nCross-reviewed-by: anthropic\n\nTask: T0-001');
+    // the review fell back to the builder's provider but the cross-review ran elsewhere: Reviewed-by, which CI
+    // compares with Built-by, names the other provider
+    assert.match(withReviewers(body, { reviewer: 'anthropic', crossReviewer: 'openai', builder: 'anthropic' }), /\nReviewed-by: openai\nCross-reviewed-by: anthropic\n/);
+    // the founder's own review is never overwritten
+    assert.match(withReviewers(body.replace('Reviewed-by: openai', 'Reviewed-by: Human'), { reviewer: 'anthropic', crossReviewer: 'anthropic', builder: 'anthropic' }), /\nReviewed-by: Human\n/);
+    const founder = body.replace('Reviewed-by: openai', 'Reviewed-by: human');
+    assert.match(withReviewers(founder, { reviewer: 'anthropic', crossReviewer: 'anthropic', builder: 'anthropic' }), /\nReviewed-by: human\nCross-reviewed-by: anthropic\n/);
+  });
+
+  it('tells a provider outage from an agent that ran and failed, reading only what the harness itself reports', () => {
+    // codex exec echoes the prompt into stderr, and every review prompt mentions rate limits and credit balances
+    const echo = ['user', 'R-OPS-007: does every public endpoint have a size and rate limit?', 'store-credit balances never go negative'].join('\n');
+    assert.match(providerOutage('codex', { code: 1, stderr: `${echo}\nERROR: You've hit your usage limit. Upgrade to Pro or try again at Dec 19th, 2026 6:12 PM.\ntokens used\n70,310` }), /^ERROR: You've hit your usage limit.*Dec 19th/);
+    assert.equal(providerOutage('codex', { code: 1, stderr: `${echo}\nERROR: failed to spawn sandboxed process: Access is denied` }), null, 'a sandbox error is not an outage, whatever the prompt says');
+    const json = (o) => JSON.stringify({ type: 'result', subtype: 'success', duration_ms: 529, usage: { input_tokens: 429 }, ...o });
+    assert.match(providerOutage('claude-code', { code: 1, stdout: json({ is_error: true, api_error_status: 429, api_error_type: 'rate_limit_error' }) }), /429 rate_limit_error/);
+    assert.match(providerOutage('claude-code', { code: 1, stdout: json({ is_error: true, result: "You've hit your limit · resets 5pm" }) }), /hit your limit/);
+    assert.equal(providerOutage('claude-code', { code: 1, stdout: json({ is_error: true, subtype: 'error_max_turns', permission_denials: [{ input: { command: 'grep "rate limit" x' } }] }) }), null, 'numbers and denied commands in the result are not an outage');
+    assert.match(providerOutage('claude-code', { code: 1, stdout: 'not json', stderr: 'API Error: 529 {"type":"overloaded_error"}' }), /529/);
+    // the runtime keeps only the tail of a long result line, which no longer parses; its status still counts
+    assert.match(providerOutage('claude-code', { code: 1, stdout: `${'x'.repeat(50)}","api_error_status":429,"is_error":true}` }), /API error 429/);
+    // only codex's last error decides: an earlier retry notice does not turn a sandbox failure into an outage
+    assert.equal(providerOutage('codex', { code: 1, stderr: 'ERROR: 429 Too Many Requests, retrying\nERROR: failed to spawn sandboxed process' }), null);
+    assert.equal(providerOutage('claude-code', { code: 0, stdout: json({ api_error_status: 429 }) }), null, 'a launch that succeeded is never an outage');
+    assert.equal(fallbackEffort(['payments']), 'xhigh');
+    assert.equal(fallbackEffort([]), 'high');
+  });
+
   it("founder_plan accepts only the founder's answer for this exact plan", () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-plan-'));
     const answerFile = path.join(dir, 'founder-plan.json');
@@ -727,6 +803,9 @@ describe('stage results', () => {
     assert.deepEqual(harnessArgs('codex', { cwd: '.', stage: 'review', lastMessage: 'm' }).slice(0, 3), ['exec', '--sandbox', 'read-only']);
     assert.deepEqual(harnessArgs('codex', { cwd: '.', stage: 'implement', lastMessage: 'm' }).slice(0, 3), ['exec', '--sandbox', 'workspace-write']);
     assert.throws(() => harnessArgs('antigravity', {}), /no headless mode/);
+    const effortAt = (effort) => harnessArgs('claude-code', { stage: 'review', effort });
+    assert.deepEqual(effortAt('xhigh').slice(-2), ['--effort', 'xhigh']);
+    assert.ok(!effortAt(undefined).includes('--effort'));
   });
 
   it('a planner reads and searches the web; a judge runs tests and reads history; only implement edits', () => {
@@ -1098,6 +1177,66 @@ describe('agent stages', () => {
     await cross.agent('cross-review', 'reviewer', ctx({ history: [{ stage: 'review', harness: workers.reviewer.harness.type }] }));
     assert.notEqual(cross.launches[0].type, workers.reviewer.harness.type);
     assert.equal(cross.launches[0].model, undefined);
+  });
+
+  const OUT_CODEX = { code: 1, stderr: "user\nR-OPS-007: a size and rate limit\nERROR: You've hit your usage limit. Try again at Dec 19th, 2026 6:12 PM." };
+  const OUT_CLAUDE = { code: 1, stdout: JSON.stringify({ type: 'result', is_error: true, api_error_status: 429, api_error_type: 'rate_limit_error' }) };
+  const OUT = (call) => (call.type === 'codex' ? OUT_CODEX : OUT_CLAUDE);
+
+  it('a review whose provider is out goes on in a fresh Claude Code session at extra high effort for money code', async () => {
+    const w = world((call) => (call.type === FALLBACK_REVIEWER ? { text: approve() } : OUT(call)), { sensitive: ['payments'] });
+    const result = await w.agent('review', 'reviewer', ctx());
+    // the review-quality grader runs afterwards on its own provider; it is advisory and not counted here
+    w.launches = w.launches.filter((l) => l.stage === 'review');
+    assert.equal(w.launches.length, 2);
+    assert.notEqual(w.launches[0].type, FALLBACK_REVIEWER, 'a sensitive review starts on the other provider');
+    assert.deepEqual([w.launches[1].type, w.launches[1].effort, w.launches[1].withIdentity], [FALLBACK_REVIEWER, 'xhigh', false]);
+    assert.equal(w.launches[1].prompt, w.launches[0].prompt, 'the fallback gets the same prompt and nothing more');
+    assert.deepEqual([result.outcome, result.verdict, result.harness, result.fallback.from, result.fallback.effort], ['pass', 'APPROVE', FALLBACK_REVIEWER, w.launches[0].type, 'xhigh']);
+    assert.match(w.files['review-fallback.log'], /^exit 0/);
+  });
+
+  it('a cross-review whose provider is out falls back at high effort, without the first review', async () => {
+    const w = world((call) => (call.type === FALLBACK_REVIEWER ? { text: approve() } : OUT(call)), { files: { 'review.md': 'FIRST REVIEW TEXT' } });
+    const result = await w.agent('cross-review', 'reviewer', ctx({ history: [{ stage: 'review', outcome: 'pass', harness: FALLBACK_REVIEWER }] }));
+    w.launches = w.launches.filter((l) => l.stage === 'cross-review');
+    assert.deepEqual([w.launches[1].type, w.launches[1].effort], [FALLBACK_REVIEWER, 'high']);
+    assert.ok(!w.launches[1].prompt.includes('FIRST REVIEW TEXT'));
+    assert.equal(result.outcome, 'pass');
+  });
+
+  it('an outage with no fallback, or of the fallback too, pauses the run; an ordinary failure still fails', async () => {
+    const both = world(OUT, { sensitive: ['payments'] });
+    const r1 = await both.agent('review', 'reviewer', ctx());
+    assert.equal(r1.outcome, 'waiting');
+    assert.match(r1.reason, /^provider outage: codex: ERROR: You've hit your usage limit.*; claude-code: API error 429/);
+    const implement = world(OUT);
+    const r2 = await implement.agent('implement', 'implementer', ctx());
+    assert.deepEqual([r2.outcome, implement.launches.length], ['waiting', 1]);
+    assert.match(r2.reason, /^provider outage: /);
+    // a codex failure whose echoed prompt mentions rate limits is still a failure, not a silent fallback
+    const broken = world(() => ({ code: 2, stderr: 'user\nR-OPS-007: a size and rate limit\nERROR: failed to spawn sandboxed process' }), { sensitive: ['payments'] });
+    const r3 = await broken.agent('review', 'reviewer', ctx());
+    assert.deepEqual([r3.outcome, broken.launches.filter((l) => l.stage === 'review').length], ['fail', 1]);
+  });
+
+  it('the fallback reviewer runs on the reviewer worker\'s own model', async () => {
+    const w = world((call) => (call.type === FALLBACK_REVIEWER ? { text: approve() } : OUT(call)), { sensitive: ['payments'] });
+    await w.agent('review', 'reviewer', ctx());
+    const fallback = w.launches.find((l) => l.name === 'review-fallback');
+    assert.equal(fallback.model, workers.reviewer.harness.type === FALLBACK_REVIEWER ? workers.reviewer.harness.model : undefined);
+    assert.ok(workers.reviewer.harness.type !== FALLBACK_REVIEWER || fallback.model, 'the repository\'s reviewer is a Claude Code worker with a model');
+  });
+
+  it('an implement attempt an outage interrupted keeps its commit when the run resumes', async () => {
+    const w = world((call, world) => {
+      if (w.launches.length === 1) return (world.head = OTHER), OUT_CLAUDE; // committed, then the limit hit
+      return { text: 'nothing left to do' };
+    });
+    const first = await w.agent('implement', 'implementer', ctx());
+    assert.deepEqual([first.outcome, first.startSha], ['waiting', SHA]);
+    const resumed = await w.agent('implement', 'implementer', ctx({ startSha: first.startSha, history: [{ stage: 'implement' }] }));
+    assert.deepEqual([resumed.outcome, resumed.sha], ['pass', OTHER]);
   });
 
   it('after GitHub updated the branch from main, implement passes without an agent', async () => {
