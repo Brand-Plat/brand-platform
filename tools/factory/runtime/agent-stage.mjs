@@ -27,6 +27,8 @@ const REVIEWS = new Set(['review', 'cross-review']);
 
 // the founder's answers to an implementer's NEEDS FOUNDER (pnpm factory revise): [{ question, note, at, used }]
 const ANSWERS = 'founder-answers.json';
+// the head before an implement attempt, on disk while it runs: a run killed outright keeps the commits the attempt made
+const IMPLEMENT_START = 'implement-start.txt';
 
 const CHECKLIST_INTRO = (stage) => `The questions of the review-enforced rules for stage ${stage} and earlier (docs/process/rule-register.yaml; gates already proved the rest). Answer each question whose area the diff touches; list the others in one line as not touched.`;
 
@@ -155,7 +157,12 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       return { outcome: 'pass', verdict: 'NO-APP', reason: 'no app under apps/' };
     }
     // an implement attempt that is interrupted at any point resumes measured from the head before it, keeping its commits
-    const since = stage === 'implement' ? (ctx.startSha ??= sha) : sha;
+    if (stage === 'implement') {
+      const saved = String(records.read(IMPLEMENT_START) ?? '').trim();
+      ctx.startSha ??= isSha(saved) ? saved : sha;
+      records.save(IMPLEMENT_START, `${ctx.startSha}\n`);
+    }
+    const since = stage === 'implement' ? ctx.startSha : sha;
     let type = chooseHarness({ worker });
     const prompt = stagePrompt({ workerText: worker.text, stageText: stageText[stage], task, stageFile: `${stage}.md`, headSha: stage === 'plan' ? undefined : sha, inputs: await inputsFor(stage, ctx) });
     let out = await launch({ type, stage, ...(await modelFor(stage, worker, type)), prompt, withIdentity: !READ_ONLY.has(stage), name: stage });
@@ -182,7 +189,10 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     if (unanswered) return { outcome: 'waiting', reason: `machine problem: ${stage} gave no answer: ${unanswered} (see ${stage}${fallback ? '-fallback' : ''}.log)`, harness: type, usage: out.usage, ...(stage === 'implement' ? { startSha: since } : {}), ...(fallback ? { fallback } : {}) };
     records.save(`${stage}.md`, out.text.endsWith('\n') ? out.text : `${out.text}\n`);
     const result = await outcomeOf(stage, ctx, { type, text: out.text, sha: since, usage: out.usage });
-    if (stage === 'implement') delete ctx.startSha;
+    if (stage === 'implement' && result.outcome !== 'waiting') {
+      delete ctx.startSha;
+      records.save(IMPLEMENT_START, '');
+    }
     return fallback ? { ...result, fallback } : result;
   };
 

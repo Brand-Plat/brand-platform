@@ -18,7 +18,7 @@ import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } fro
 import { agentEnv, CHECK_STAGES, chooseHarness, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, isDeep, stageModel, hasApp, READ_ONLY, READ_TOOLS, readLabel, readPlan, readVerdict, reviewChecklist, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf } from '../../tools/factory/runtime/harness.mjs';
 import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
 import { StopRequested } from '../../tools/factory/runtime/processes.mjs';
-import { cannotStart, founderMergeGate, founderPlanGate, localGates, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
+import { cannotStart, founderMergeGate, founderPlanGate, localGates, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHA = 'a'.repeat(40);
@@ -500,6 +500,8 @@ describe('the local merge stage', () => {
     assert.ok(!s.calls.some((c) => c.includes('workflow run')));
     const lost = await merge(sys('', {}), { cwd: dir, recordDir: os.tmpdir(), repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, verdicts: {}, runId: 'r' });
     assert.deepEqual([lost.outcome, /^machine problem: the worktree/.test(lost.reason)], ['waiting', true], 'no worktree is not a moved head');
+    const noHandoff = await handoff(sys('', {}), { cwd: dir, recordDir: dir, python: 'p', mergeCommit: OTHER, taskId: 'T0-001' });
+    assert.equal(noHandoff.outcome, 'waiting', 'a handoff with no worktree cannot name the next task');
   });
 
   it('dispatches factory-merge for the reviewed SHA and passes only once GitHub shows the merge', async () => {
@@ -1253,6 +1255,22 @@ describe('agent stages', () => {
     const interrupted = ctx();
     await assert.rejects(stopped.agent('implement', 'implementer', interrupted), StopRequested);
     assert.equal(interrupted.startSha, SHA);
+  });
+
+  it('a run killed outright during implement keeps the commit the attempt made', async () => {
+    // the attempt committed, then the process was killed: nothing but the record directory survives
+    const killed = world((call, state) => {
+      state.head = OTHER;
+      throw new Error('killed');
+    });
+    await assert.rejects(killed.agent('implement', 'implementer', ctx()), /killed/);
+    assert.equal(killed.files['implement-start.txt'], `${SHA}\n`);
+    // resumed from the checkpoint, which has no startSha, the implementer finds its fix already committed
+    const resumed = world(() => ({ text: 'already committed' }), { files: killed.files });
+    resumed.head = OTHER;
+    const result = await resumed.agent('implement', 'implementer', ctx({ history: [{ stage: 'implement' }] }));
+    assert.deepEqual([result.outcome, result.sha], ['pass', OTHER]);
+    assert.equal(resumed.files['implement-start.txt'], '', 'the next attempt measures from its own start');
   });
 
   it('a passing plan and every review are graded on the quick model, in scores.json', async () => {

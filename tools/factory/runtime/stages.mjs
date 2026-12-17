@@ -296,6 +296,7 @@ export function founderPlanGate({ plan, planHash, needFounder, answerFile }) {
 
 /** handoff: records the merged commit, the next task and what the founder still decides. */
 export async function handoff(sys, { cwd, recordDir, python, mergeCommit, taskId }) {
+  if (!isSha(await head(sys, cwd))) return worktreeGone();
   const next = await sys.run(python ?? 'python3', ['-I', 'tools/tasks/next.py'], { cwd });
   const text = [
     `# Handoff: ${taskId}`,
