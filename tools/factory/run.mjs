@@ -23,16 +23,30 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const REPO = 'Inactionisaslowdeath/brand-platform';
 const STAGE_TIMEOUT_MS = 60 * 60 * 1000;
 
-/** Runs a command and collects its output; never throws. */
-export function run(command, args, { cwd, env, input } = {}) {
+/**
+ * Runs a command and collects its output; never throws. With `timeoutMs`, a command still running then is killed and
+ * the result is marked `timedOut`.
+ */
+export function run(command, args, { cwd, env, input, timeoutMs } = {}) {
   return new Promise((resolve) => {
     const child = spawn(command, args, { cwd, env: env ?? process.env, windowsHide: true });
     let stdout = '';
     let stderr = '';
+    let timedOut = false;
+    const timer = timeoutMs
+      ? setTimeout(() => {
+          timedOut = true;
+          child.kill();
+        }, timeoutMs)
+      : null;
+    const done = (result) => {
+      if (timer) clearTimeout(timer);
+      resolve(timedOut ? { ...result, timedOut } : result);
+    };
     child.stdout.on('data', (d) => (stdout += d));
     child.stderr.on('data', (d) => (stderr += d));
-    child.on('error', (e) => resolve({ code: -1, stdout, stderr: e.message }));
-    child.on('close', (code) => resolve({ code: code ?? -1, stdout, stderr }));
+    child.on('error', (e) => done({ code: -1, stdout, stderr: e.message }));
+    child.on('close', (code) => done({ code: code ?? -1, stdout, stderr }));
     child.stdin.end(input ?? '');
   });
 }
@@ -347,6 +361,16 @@ export function claudeVersionProblem(versionOutput, min = MIN_CLAUDE_CODE) {
   return null;
 }
 
+// How long `claude --version` may take before doctor and run give up on it instead of hanging.
+export const VERSION_TIMEOUT_MS = 30 * 1000;
+
+/** Why the Claude Code at `command` cannot run the agent guard's skill hook, or null. `runFn` is run() (tests stub it). */
+export async function claudeVersionCheck(runFn, command, timeoutMs = VERSION_TIMEOUT_MS) {
+  const version = await runFn(command[0], [...command.slice(1), '--version'], { timeoutMs });
+  if (version.timedOut) return `claude-code: '${command.join(' ')} --version' did not answer within ${Math.round(timeoutMs / 1000)} s; check that Claude Code starts on this machine`;
+  return claudeVersionProblem(version.stdout);
+}
+
 /** What stops this machine from running both reviews: no second provider, or a harness program that is missing. */
 async function harnessProblems(factory, workers) {
   const harnesses = factory['x-local'].harnesses;
@@ -357,8 +381,7 @@ async function harnessProblems(factory, workers) {
     try {
       const command = await resolveCommand(h.command);
       if (type === 'claude-code') {
-        const version = await run(command[0], [...command.slice(1), '--version']);
-        const problem = claudeVersionProblem(version.stdout);
+        const problem = await claudeVersionCheck(run, command);
         if (problem) problems.push(problem);
       }
     } catch (e) {
