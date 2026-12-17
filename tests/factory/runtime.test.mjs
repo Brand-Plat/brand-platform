@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { branchPolicyOk, landProblem } from '../../tools/factory/land.mjs';
 import { decide, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
-import { claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, prBody, progressLine, pythonVersionProblem, shimTarget } from '../../tools/factory/run.mjs';
+import { claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, prBody, progressLine, pythonVersionProblem, run, shimTarget } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { makeAgentStage } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, runTask } from '../../tools/factory/runtime/engine.mjs';
@@ -669,6 +669,21 @@ describe('stage results', () => {
     for (const ok of ['2.1.332 (Claude Code)', '2.1.349 (Claude Code)', '2.2.0', '3.0.0']) assert.equal(claudeVersionProblem(ok), null, ok);
     for (const old of ['2.1.331 (Claude Code)', '2.0.999', '1.9.400']) assert.match(claudeVersionProblem(old), /ignores the agent guard's skill hook/, old);
     for (const bad of ['', 'claude: command not found', undefined]) assert.match(claudeVersionProblem(bad), /cannot read its version/, String(bad));
+  });
+
+  it('gives up on a claude --version that hangs instead of hanging doctor', async () => {
+    const started = Date.now();
+    const hung = await run(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { timeoutMs: 300 });
+    assert.equal(hung.timedOut, true);
+    assert.ok(Date.now() - started < 20000, 'run() waited past its timeout');
+    const quick = await run(process.execPath, ['-e', 'process.stdout.write("2.1.349 (Claude Code)")'], { timeoutMs: 20000 });
+    assert.equal(quick.timedOut, undefined);
+    assert.equal(await claudeVersionCheck(run, [process.execPath, '-e', 'setTimeout(() => {}, 60000)', '--'], 300).then((p) => /did not answer within/.test(p)), true);
+    const seen = [];
+    const stub = async (cmd, args, opts) => (seen.push(opts.timeoutMs), { code: 0, stdout: '2.1.349 (Claude Code)', stderr: '' });
+    assert.equal(await claudeVersionCheck(stub, ['claude']), null);
+    assert.deepEqual(seen, [30000]);
+    assert.match(await claudeVersionCheck(async () => ({ code: 0, stdout: '2.0.1', stderr: '' }), ['claude']), /ignores the agent guard's skill hook/);
   });
 
   it('the pull request names the provider of each review, sensitive or not', () => {
