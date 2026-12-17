@@ -27,7 +27,7 @@ codes:
   - { code: DELIVERY_PIN_OUTSIDE_ETHIOPIA, status: 422, retryable: false, clientAction: "Adjust pin", stage: "A" }
   - { code: DELIVERY_CODE_INVALID, status: 422, retryable: true, clientAction: "Re-enter code", stage: "A" }
   - { code: PAYMENT_INSUFFICIENT_FUNDS, status: 402, retryable: true, clientAction: "Retry or choose another method", stage: "0" }
-  - { code: PAYMENT_WALLET_LIMIT_EXCEEDED, status: 402, retryable: true, clientAction: "Explain limit; offer bank transfer or split", stage: "A" }
+  - { code: PAYMENT_WALLET_LIMIT_EXCEEDED, status: 402, retryable: true, clientAction: "Explain limit; offer another wallet (split payment from Stage B)", stage: "A" }
   - { code: PAYMENT_CANCELLED_BY_USER, status: 402, retryable: true, clientAction: "Retry or choose another method", stage: "0" }
   - { code: PAYMENT_PENDING_CONFIRMATION, kind: pending, status: 202, retryable: true, clientAction: "Show waiting state; poll", stage: "0" }
   - { code: PAYMENT_UNKNOWN_STATE, kind: pending, status: 202, retryable: true, clientAction: "Show resolving message; do not retry payment", stage: "0" }

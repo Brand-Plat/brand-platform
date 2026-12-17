@@ -7,7 +7,6 @@ Evidence is from provider documentation (Chapa, community SDKs for Telebirr and 
 |---|---|---|
 | Telebirr, CBE Birr, M-Pesa, bank wallets | Through an aggregator at launch | Wallet confirmation is asynchronous (USSD push or redirect); can lag |
 | Telebirr direct | Remote (API) merchant account with Ethio Telecom after approval | A facilitation fee applies to remote payments; rate unpublished; candidate second provider |
-| Bank transfer | Unique reference per order; manual matching at launch | Never accept screenshots |
 | Cards | Later, through an acquirer or aggregator | International card acceptance started its first phase in 2026 |
 | Deferred payment, cash on delivery | Not offered | |
 
@@ -19,7 +18,7 @@ Evidence is from provider documentation (Chapa, community SDKs for Telebirr and 
 | ArifPay | None found | **Unsigned** | B2C and wallet-to-bank in SDKs | Use lookup to verify; refunds manual |
 
 ## Limits that shape checkout (reported)
-Level 2 wallet: ETB 300,000 per day total; merchant QR payments ETB 250,000 per day; second factor above ETB 5,000 per transaction; Level 1 wallet ETB 20,000 per day turnover. Checkout must explain a limit and offer bank transfer or split payment. Provider-specific caps (for example a per-payment cap at the aggregator) are read from provider capabilities.
+Level 2 wallet: ETB 300,000 per day total; merchant QR payments ETB 250,000 per day; second factor above ETB 5,000 per transaction; Level 1 wallet ETB 20,000 per day turnover. Checkout must explain a limit and offer another wallet, and split payment from Stage B (CHK-011). Payments go through providers only; there is no manual payment method. Provider-specific caps (for example a per-payment cap at the aggregator) are read from provider capabilities.
 
 ## Flows
 1. Customer chooses a method; intent created; provider initiated with order reference and our notify URL.
@@ -30,7 +29,7 @@ Level 2 wallet: ETB 300,000 per day total; merchant QR payments ETB 250,000 per 
 6. Late success after expiry: re-reserve or automatic refund.
 
 ## Refunds
-Original method only. Chapa: API with status check; balance must cover it (refund reserve monitoring). Direct Telebirr: SDK-reported refund; confirm in sandbox. ArifPay and bank transfer: MANUAL_REQUIRED with deadline alerts; approvals through maker-checker. Statutory timing: 7 days if goods unavailable; up to 30 days after a 7-day no-reason cancellation.
+Original method only. Chapa: API with status check; balance must cover it (refund reserve monitoring). Direct Telebirr: SDK-reported refund; confirm in sandbox. ArifPay: MANUAL_REQUIRED with deadline alerts; approvals through maker-checker. Statutory timing: 7 days if goods unavailable; up to 30 days after a 7-day no-reason cancellation.
 
 ## Reconciliation and settlement
 Daily matching of orders, intents, provider transactions and settlements; settlement timing unconfirmed (T+1 to T+2 reported); fees posted to `6010`; refund reserve balance tracked; exceptions have owners and SLAs.

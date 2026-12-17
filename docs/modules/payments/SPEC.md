@@ -28,12 +28,13 @@ Requirement IDs are `PAY-NNN`. Stage tag shows when to implement. Acceptance cri
 | PAY-006 | [0] | Late success after expiry re-reserves or auto-refunds. | Given payment success after reservation expiry and no available stock, when reconciliation runs, then an automatic refund is created and the order is cancelled. |
 | PAY-007 | [0] | Refund state machine with approval, per-tender bounds and database-enforced refund ≤ captured. | Given a captured payment intent, when refunds summing above captured are committed, then the constraint trigger rejects the last one. |
 | PAY-008 | [0] | Chapa sandbox adapter implements the interface including verify and refund where supported. | Given the Chapa sandbox adapter, when the failure matrix tests run, then all matrix cases pass. |
-| PAY-009 | [A] | Bank-transfer provider with unique reference per order and staff matching screen; refunds manual. | Given a transfer with the right reference and amount, when staff match it, then the intent succeeds. |
 | PAY-010 | [A] | Daily reconciliation of orders, intents, provider transactions and settlements with an exceptions queue. | Given a captured payment with no matching order, when daily reconciliation runs, then an exception is created with an owner. |
 | PAY-011 | [A] | Refund reserve monitoring; refunds queue when balance is short; alerts raised. | Given a refund reserve balance below a pending refund, when refund execution runs, then the refund queues and an alert fires. |
 | PAY-012 | [A] | Provider health metrics and a routing hook that removes unhealthy methods from checkout. | Given a provider failing 5 of 5 health checks, when checkout methods are requested, then its methods are hidden with a notice. |
 | PAY-013 | [B] | Second provider with signed webhooks and refund path; failover routing. | Given provider A down, then new intents use provider B. |
 | PAY-014 | [B] | Card payments if an acquirer is available. | Given an international card, then 3-D Secure flow completes via the provider. |
+
+The number after PAY-008 is retired (manual bank transfer dropped, 2026-12-17) and is not reused.
 
 ## State machines
 See ../../architecture/STATE_MACHINES.md for this module's machines. Transitions not listed are illegal.

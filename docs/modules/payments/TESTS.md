@@ -23,7 +23,6 @@ Every requirement ID in SPEC.md has at least one test named `PAY-NNN` in its tit
 | PAY-006 | integration | `PAY-006: late payment success with exhausted stock auto-refunds and cancels order` |
 | PAY-007 | integration | `PAY-007: database constraint prevents refunds summing above captured amount` |
 | PAY-008 | contract | `PAY-008: Chapa sandbox adapter passes verification and refund failure matrix` |
-| PAY-009 | integration | `PAY-009: staff matching valid bank transfer succeeds payment intent` |
 | PAY-010 | integration | `PAY-010: daily reconciliation opens owned exception for captured payment without order` |
 | PAY-011 | integration | `PAY-011: short refund reserve queues refund and raises alert` |
 | PAY-012 | failure | `PAY-012: unhealthy payment provider is hidden from checkout with notice` |
