@@ -19,7 +19,7 @@ Every requirement ID in SPEC.md has at least one test named `PAY-NNN` in its tit
 | PAY-002 | integration | `PAY-002: database rejects second open payment intent for same order` |
 | PAY-003 | replay | `PAY-003: duplicate provider webhook event is processed once asynchronously` |
 | PAY-004 | security | `PAY-004: verified payment amount mismatch flags intent and blocks order approval` |
-| PAY-005 | failure | `PAY-005: verify outage puts intent in UNKNOWN with scheduled backoff and capped hold` |
+| PAY-005 | failure | `PAY-005: verify outage at the deadline moves the intent to UNKNOWN, schedules re-verification and extends the reservations once in the same transaction` |
 | PAY-006 | integration | `PAY-006: late payment success with exhausted stock auto-refunds and cancels order` |
 | PAY-007 | integration | `PAY-007: database constraint prevents refunds summing above captured amount` |
 | PAY-008 | contract | `PAY-008: Chapa sandbox adapter passes verification and refund failure matrix` |
@@ -40,12 +40,15 @@ These titles cover this module's cases from [FAILURE_MATRIX.md](../../architectu
 | Late success after expiry | PAY-006 | integration | `PAY-006: late payment success with stock available re-reserves and approves the order` |
 | Redis down mid-saga | PAY-003 | failure | `PAY-003: stored webhook still confirms the payment once when Redis stops mid-saga` |
 | Worker killed after commit before enqueue | PAY-003 | failure | `PAY-003: worker killed after commit and before enqueue loses no provider event and confirms the payment once` |
-| Provider verify timeout | PAY-005 | failure | `PAY-005: verify outage puts intent in UNKNOWN with scheduled backoff and capped hold` |
+| Provider verify timeout | PAY-005 | failure | `PAY-005: verify outage at the deadline moves the intent to UNKNOWN, schedules re-verification and extends the reservations once in the same transaction` |
+| Provider verify timeout | PAY-005 | failure | `PAY-005: verify outage before the deadline is retried and the intent stays PROCESSING` |
+| Provider verify timeout | PAY-005 | failure | `PAY-005: timeout job after the reservations expired moves the intent to UNKNOWN and holds no stock` |
+| Provider verify timeout | PAY-005 | integration | `PAY-005: intent deadline is the reservation expiry minus the verify margin` |
+| Provider verify timeout | PAY-005 | integration | `PAY-005: unpaid answer at the deadline moves the intent to EXPIRED without extending the reservations` |
+| Provider verify timeout | PAY-005 | integration | `PAY-005: timeout job racing the sweeper either extends every reservation of the order or holds no stock` |
+| Provider verify timeout | PAY-005 | integration | `PAY-005: payment confirmed while the timeout job waits for verify stays SUCCEEDED and the timeout job changes nothing` |
 | Amount mismatch | PAY-004 | security | `PAY-004: verified payment amount mismatch flags intent and blocks order approval` |
 | Replica lag at failover [A] | PAY-010 | failure | `PAY-010: captured payment whose order was lost to replica lag at failover gets an owned reconciliation exception` |
 
 ## Invariants (property or database level)
-- Never approve on webhook alone
-- Screenshots are never evidence
-- Webhook handler does only verification and enqueue
-- No raw provider payload with personal data is stored
+The invariants in [AGENTS.md](AGENTS.md#invariants).

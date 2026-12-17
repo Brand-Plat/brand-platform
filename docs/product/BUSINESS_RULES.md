@@ -73,6 +73,7 @@ Rules have stable IDs, a stage tag, one owning module and the configuration keys
 | BR-PAY-002 | A provider reference belongs to at most one intent | 0 | payments | — | PROPOSED |
 | BR-PAY-003 | Customer-supplied screenshots or receipts are never proof | 0 | payments | — | PROPOSED |
 | BR-PAY-004 | An UNKNOWN payment holds stock only up to the cap | 0 | payments | PAYMENT_UNKNOWN_HOLD_MAX_MINUTES | PROPOSED |
+| BR-PAY-007 | A payment's deadline is its order's reservation expiry minus a margin; only at the deadline can an unanswered payment become UNKNOWN | 0 | payments | PAYMENT_VERIFY_MARGIN_MINUTES | PROPOSED |
 | BR-PAY-005 | Late success after expiry re-reserves or refunds automatically | 0 | payments | — | PROPOSED |
 | BR-PAY-006 | A second provider with signed webhooks and a refund path is live before scale | B | payments | — | PROPOSED |
 | BR-RFD-001 | Refunds go to the original payment method | 0 | payments | — | PROPOSED |
