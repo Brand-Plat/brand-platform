@@ -129,7 +129,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-122 | task | SQL antipattern tests and race-test presence | planned | T0-031 | docs/architecture/DATA_CONVENTIONS.md, INV-002 |
 | T0-123 | task | Settle the schema and event exceptions before migrations are written | planned | T0-100 | docs/architecture/DATA_SCHEMA.md, docs/architecture/EVENTS.md |
 | T0-124 | task | Payment initiation timeouts and the lookup-hash keys | planned | T0-100 | docs/architecture/CONSISTENCY_AND_SAGAS.md, docs/security/PRIVACY_AND_RETENTION.md |
-| T0-125 | task | Test ids for the checkout and payment failure matrix | planned | T0-100 | docs/architecture/CONSISTENCY_AND_SAGAS.md |
+| T0-125 | task | Test ids for the checkout and payment failure matrix | done | T0-100 | docs/architecture/CONSISTENCY_AND_SAGAS.md |
 | T0-126 | task | Skills adapted from three agent-skill repositories | done | T0-100 | docs/process/rule-register.yaml |
 | T0-127 | task | Model-check the reservation and payment-confirmation race | planned | T0-126, T0-027 | INV-002..004, PAY-004..006, docs/architecture/CONSISTENCY_AND_SAGAS.md |
 | T0-128 | task | Skills adapted from a second set of agent-skill repositories | done | T0-126 | docs/process/rule-register.yaml |

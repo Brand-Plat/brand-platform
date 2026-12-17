@@ -3062,7 +3062,7 @@ tasks:
   kind: task
   stage: '0'
   title: 'Test ids for the checkout and payment failure matrix'
-  status: planned
+  status: done
   depends:
   - T0-100
   description: 'Audit E6. Give each case of CONSISTENCY_AND_SAGAS.md section 10 a test title in the owning module TESTS.md (checkout, payments, inventory, ledger), including confirmation racing the sweeper on one reservation (ADR-0048), so the test auditor can check them by name.'
