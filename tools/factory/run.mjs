@@ -192,16 +192,20 @@ export function resumesAfterDone(runJsonText) {
 /**
  * How a run starts. The task row comes from origin/main, never the checkout, so a stale branch cannot start a finished
  * task; and the checkout must contain origin/main, so the factory's own code and rules are current. A waiting run
- * resumes. A finished earlier run of the same task is archived, so a new run gets a new id and none of the old run's
- * stage files; its leftover worktree must be removed first, so the new run starts from origin/main.
+ * resumes. A run that was interrupted (killed or crashed before its final step) starts again in its own worktree with
+ * its record, as before, so commits not yet pushed are kept. A finished earlier run of the same task is archived, so a
+ * new run gets a new id and none of the old run's stage files; its leftover worktree must be removed first, so the new
+ * run starts from origin/main.
  */
-export function runStart({ task, checkoutCurrent, priorRecord, worktreeExists, worktreeDir }) {
+export function runStart({ task, checkoutCurrent, priorRecord, worktreeExists, worktreeDir, branch }) {
   const prior = parseRecord(priorRecord);
-  const waiting = Boolean(prior?.resume);
+  const latest = prior?.steps?.at(-1);
+  const finished = Boolean(prior) && !prior.resume && (latest?.step === 'final' || latest?.stage === 'end');
+  const waiting = Boolean(prior) && !finished;
   const problems = [];
   if (!checkoutCurrent) problems.push("this checkout does not contain origin/main, so the factory's code and rules would be out of date; update it first (git switch main && git pull --ff-only)");
   if (['done', 'retired'].includes(task.status) && !resumesAfterDone(priorRecord)) problems.push(`${task.id} is ${task.status} on origin/main; there is nothing to run`);
-  if (!waiting && worktreeExists) problems.push(`a worktree from an earlier run of ${task.id} is still at ${worktreeDir}; remove it and its branch first (git worktree remove ${worktreeDir}), so the new run starts from origin/main`);
+  if (!waiting && worktreeExists) problems.push(`a worktree from an earlier run of ${task.id} is still at ${worktreeDir}; remove it and its branch first (git worktree remove ${worktreeDir} && git branch -D ${branch}), so the new run starts from origin/main`);
   return { problems, resuming: waiting, archivePrior: priorRecord !== undefined && !waiting };
 }
 
@@ -236,9 +240,12 @@ async function sensitiveModules(python, cwd, files) {
 /** Where a task's worktree lives. */
 const worktreeFor = (root, runner, task) => path.resolve(root, runner['x-local'].worktreeRoot, task.id.toLowerCase());
 
+/** The branch a task's run works on. */
+const branchFor = (task) => `feat/${task.id.toLowerCase()}-${slug(task.title)}`;
+
 async function prepareWorktree(root, runner, task) {
   const dir = worktreeFor(root, runner, task);
-  const branch = `feat/${task.id.toLowerCase()}-${slug(task.title)}`;
+  const branch = branchFor(task);
   if (!existsSync(dir)) {
     await run('git', ['fetch', 'origin', 'main'], { cwd: root });
     const add = await run('git', ['worktree', 'add', '-b', branch, dir, 'origin/main'], { cwd: root });
@@ -289,7 +296,7 @@ async function commandRun(taskId) {
   const recordDir = recordsFor(factory, task.id);
   const priorRecord = readIf(path.join(recordDir, 'run.json'));
   const worktreeDir = worktreeFor(ROOT, runner, task);
-  const start = runStart({ task, checkoutCurrent, priorRecord, worktreeExists: existsSync(worktreeDir), worktreeDir });
+  const start = runStart({ task, checkoutCurrent, priorRecord, worktreeExists: existsSync(worktreeDir), worktreeDir, branch: branchFor(task) });
   if (start.problems.length) throw new Error(start.problems.join('\n'));
   // a finished earlier run keeps its record under .archive/<task>-<run id>, where pending does not list it; the new run
   // starts with an empty record

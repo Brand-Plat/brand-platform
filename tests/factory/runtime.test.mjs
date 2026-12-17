@@ -843,10 +843,11 @@ describe('stage results', () => {
     const backlog = 'tasks:\n  - id: T0-001\n    status: planned\n  - id: T0-002\n    status: done\n  - id: T0-003\n    status: retired\n';
     assert.equal(taskFromBacklog(backlog, 'T0-001').status, 'planned');
     assert.throws(() => taskFromBacklog(backlog, 'T0-999'), /no task T0-999/);
-    const record = (resume) => JSON.stringify({ runId: 'old', task: 'T0-001', steps: [], ...(resume ? { resume } : {}) });
+    const finalStep = [{ step: 'final', stage: 'verify', outcome: 'stopped', reason: 'x' }];
+    const record = (resume, steps = resume ? [] : finalStep) => JSON.stringify({ runId: 'old', task: 'T0-001', steps, ...(resume ? { resume } : {}) });
     const atMerge = record({ stage: 'merge', gate: 'founder_merge', step: 7, returns: 0 });
     const atPlan = record({ stage: 'plan', gate: 'founder_plan', step: 0, returns: 0 });
-    const start = (id, extra = {}) => runStart({ task: taskFromBacklog(backlog, id), checkoutCurrent: true, worktreeExists: false, worktreeDir: 'wt', ...extra });
+    const start = (id, extra = {}) => runStart({ task: taskFromBacklog(backlog, id), checkoutCurrent: true, worktreeExists: false, worktreeDir: 'wt', branch: 'feat/t0-001-x', ...extra });
 
     assert.deepEqual(start('T0-001'), { problems: [], resuming: false, archivePrior: false });
     for (const id of ['T0-002', 'T0-003']) {
@@ -859,8 +860,24 @@ describe('stage results', () => {
     // an open task: a waiting run resumes in its worktree; a finished one is archived, and its worktree must go first
     assert.deepEqual(start('T0-001', { priorRecord: atPlan, worktreeExists: true }), { problems: [], resuming: true, archivePrior: false });
     assert.deepEqual(start('T0-001', { priorRecord: record(), worktreeExists: false }), { problems: [], resuming: false, archivePrior: true });
-    assert.match(start('T0-001', { priorRecord: record(), worktreeExists: true }).problems.join(), /earlier run of T0-001 is still at wt/);
+    assert.match(start('T0-001', { priorRecord: record(), worktreeExists: true }).problems.join(), /earlier run of T0-001 is still at wt.*git branch -D feat\/t0-001-x/);
+    assert.deepEqual(start('T0-001', { priorRecord: record(undefined, [{ step: 'end', stage: 'end' }].map((s) => ({ ...s, step: 9 }))), worktreeExists: false }).archivePrior, true, 'a run that reached end is finished');
+    // interrupted before its final step: it starts again in its worktree with its record, keeping unpushed commits
+    const interrupted = record(undefined, [{ step: 3, stage: 'implement', outcome: 'pass' }]);
+    assert.deepEqual(start('T0-001', { priorRecord: interrupted, worktreeExists: true }), { problems: [], resuming: true, archivePrior: false });
+    assert.match(start('T0-002', { priorRecord: interrupted, worktreeExists: true }).problems.join(), /nothing to run/, 'but never on a done task');
     assert.match(start('T0-001', { worktreeExists: true }).problems.join(), /earlier run of T0-001/);
+  });
+
+  it("lets only a run waiting for the founder's merge resume after its task is done", () => {
+    const record = (resume) => JSON.stringify({ runId: 'r', task: 'T0-001', steps: [], ...(resume ? { resume } : {}) });
+    assert.equal(resumesAfterDone(record({ stage: 'merge', gate: 'founder_merge', step: 7, returns: 0 })), true);
+    assert.equal(resumesAfterDone(record({ stage: 'merge', gate: 'factory-merge could not be dispatched: offline', step: 7, returns: 0 })), false, 'a merge wait for another reason');
+    assert.equal(resumesAfterDone(record({ stage: 'merge', step: 7, returns: 0 })), false, 'a record from before waits named their gate');
+    assert.equal(resumesAfterDone(record({ stage: 'plan', gate: 'founder_plan', step: 0, returns: 0 })), false, 'waiting at founder_plan');
+    assert.equal(resumesAfterDone(record()), false, 'a finished record');
+    assert.equal(resumesAfterDone(undefined), false, 'no record');
+    assert.equal(resumesAfterDone('{not json'), false, 'an unreadable record');
   });
 
   it("finds the real executable behind npm's Windows shims", () => {
