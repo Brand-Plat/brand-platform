@@ -5,7 +5,7 @@ on:
     branches:
       - main
   pull_request:
-    # edited: the pull request body carries Built-by and Reviewed-by (tools/check_pr_scope.py)
+    # edited: the pull request body carries Built-by, Reviewed-by and Review-context (tools/check_pr_scope.py)
     types: [opened, synchronize, reopened, edited]
   merge_group:
   workflow_dispatch:

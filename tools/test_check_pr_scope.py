@@ -44,7 +44,26 @@ class CrossProviderReview(unittest.TestCase):
 
     def test_same_provider_fails(self):
         errs = scope.check([CODE], "Built-by: openai\nReviewed-by: OpenAI\n")
-        self.assertEqual(errs, ["Built-by and Reviewed-by are both openai: a different provider reviews money, authentication and security changes"])
+        self.assertEqual(len(errs), 1)
+        self.assertTrue(errs[0].startswith("Built-by and Reviewed-by are both openai: "), errs)
+
+    def test_same_provider_with_a_fresh_reviewer_passes(self):
+        # founder decision, 2026-12-17: a reviewer session with no context from the build counts as independent
+        self.assertEqual(scope.check([CODE], "Built-by: anthropic\nReviewed-by: anthropic\nReview-context: none\n"), [])
+        self.assertEqual(scope.check([CODE], "Built-by: anthropic\nReviewed-by: anthropic\nreview-context: None\n"), [])
+
+    def test_web_editor_line_endings_pass(self):
+        self.assertEqual(scope.check([CODE], "Built-by: anthropic\r\nReviewed-by: openai\r\n"), [])
+        self.assertEqual(scope.check([CODE], "Built-by: anthropic\r\nReviewed-by: anthropic\r\nReview-context: none\r\n"), [])
+
+    def test_a_second_review_context_that_is_not_none_cancels_it(self):
+        for body in ("Review-context: none\nReview-context: shared\n", "Review-context: shared\nReview-context: none\n"):
+            self.assertEqual(len(scope.check([CODE], f"Built-by: anthropic\nReviewed-by: anthropic\n{body}")), 1, body)
+
+    def test_any_other_review_context_does_not_count(self):
+        for context in ("Review-context: shared\n", "Review-context:\n", "Review-context: none, mostly\n", ""):
+            errs = scope.check([CODE], f"Built-by: anthropic\nReviewed-by: anthropic\n{context}")
+            self.assertEqual(len(errs), 1, context)
 
     def test_unknown_provider_fails(self):
         self.assertIn("Reviewed-by: 'me' is not one of", scope.check([CODE], "Built-by: google\nReviewed-by: me\n")[0])

@@ -12,7 +12,7 @@ Each role is a separate session with fresh context. The founder runs them from T
 | Builder | One task on one branch: tests first, then the smallest change (AGENTS.md) | Reviews its own work; merges |
 | Reviewer | Reviews the diff against the task, the spec and [DEFINITION_OF_DONE.md](../testing/DEFINITION_OF_DONE.md); does not see the builder's reasoning | Edits the code under review |
 
-Any harness may build or review. Every change gets two reviews of the same commit on different providers (the factory's `review` and `cross-review` stages); during a provider outage a review may fall back to a fresh Claude Code session, and the factory then leaves the merge to the founder (factory/DECISIONS.md item 8). For money, authentication and security code, the first reviewer also runs on a different provider than the builder (below).
+Any harness may build or review. Every change gets two reviews of the same commit on different providers (the factory's `review` and `cross-review` stages); during a provider outage a review may fall back to a fresh Claude Code session, and the factory then leaves the merge to the founder (factory/DECISIONS.md item 8). For money, authentication and security code, the first reviewer also runs on a different provider than the builder, or is a fresh session with no context (below).
 
 ## Session: start, recover, hand off
 1. **Start.** Run `python3 -I tools/tasks/next.py`, or take the task the founder names. Follow the read order in [context-routing-manifest.yaml](context-routing-manifest.yaml).
@@ -24,7 +24,7 @@ Any harness may build or review. Every change gets two reviews of the same commi
 ## Money, authentication and security
 For the modules in `SENSITIVE` in [`tools/check_pr_scope.py`](../../tools/check_pr_scope.py) (G-065):
 - **Two pull requests.** The tests and the SPEC.md or TESTS.md changes merge first; the pull request that changes the code may not touch them. The implementation cannot move the goalposts it is checked against.
-- **A different provider reviews.** The body says `Built-by:` and `Reviewed-by:` (`anthropic`, `openai`, `google` or `human`), and the two differ. The founder also reviews, because CODEOWNERS covers these paths.
+- **An independent reviewer.** The body says `Built-by:` and `Reviewed-by:` (`anthropic`, `openai`, `google` or `human`), and the two differ, or they match and the body also says `Review-context: none`: the review came from a fresh agent session given nothing from the build and no other review, such as a sub-agent on another model (founder decision, 2026-12-17). Declare it only when true. The founder also reviews, because CODEOWNERS covers these paths.
 
 ## Enforcement
 Hooks are a guardrail; the vendors say so themselves. The boundary is on the server.
