@@ -3,19 +3,18 @@
 // by turning one `problems.push(` into a call that records nothing, and requires tests/factory/validate.test.mjs to
 // fail for every one, with an assertion failure (a crash does not count). A rule no test notices is reported,
 // and the exit code is 1. The only mutation is deleting a rule's report; a weakened condition is not tried.
-//   node tools/factory/mutate.mjs [--jobs N]
+//   node tools/factory/mutate.mjs [--jobs N] [--since REF]
+// With --since, it runs only if a file it reads changed between REF and HEAD (tools/factory/mutate-inputs.mjs). If git
+// cannot answer, it runs. CI passes the base of a pull request into main; anything else runs it all.
 // Each mutant runs in its own copy of the files the tests read, so the working tree is never changed.
 import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MIRRORED, skipReason, TESTS, VALIDATOR } from './mutate-inputs.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const VALIDATOR = 'tools/factory/validate.mjs';
-const TESTS = 'tests/factory/validate.test.mjs';
-// what the tests read from the repository root, besides node_modules
-const MIRRORED = ['factory', VALIDATOR, TESTS, 'docs/testing/quality-gates.yaml', 'docs/product/tasks.yaml', '.github/CODEOWNERS', '.claude/settings.json', '.codex/hooks.json', '.agents/hooks.json', '.gitignore'];
 const SITE = 'problems.push(';
 const DISABLED = '(() => {})(';
 // the validator has at least this many rules; fewer means a refactor hid them from this check (G-068).
@@ -80,6 +79,19 @@ function lineOf(source, at) {
 }
 
 async function main() {
+  const since = process.argv.indexOf('--since');
+  if (since > -1) {
+    const ref = process.argv[since + 1];
+    if (!ref || ref.startsWith('--')) {
+      console.error('--since needs a git ref');
+      process.exit(2);
+    }
+    const skip = skipReason(ref);
+    if (skip) {
+      console.log(`factory mutation skipped: ${skip}`);
+      return;
+    }
+  }
   const flag = process.argv.indexOf('--jobs');
   const jobs = flag > -1 ? Number(process.argv[flag + 1]) : Math.max(1, availableParallelism() - 1);
   if (!Number.isInteger(jobs) || jobs < 1) {

@@ -104,8 +104,18 @@ jobs:
       - name: The factory runtime and its GitHub merge stage pass their acceptance cases (G-070)
         run: node --test tests/factory/runtime.test.mjs
 
+      # On a pull request into main it runs only if a file it reads changed since main, which a push ran in full; a
+      # pull request into another branch, a push to main, a merge queue and a dispatch run it all
       - name: Every factory validator rule has a test that fails without it (G-068)
-        run: pnpm factory:mutate
+        env:
+          BASE_SHA: ${{ github.base_ref == 'main' && github.event.pull_request.base.sha || '' }}
+        run: |
+          node --test tests/factory/mutate.test.mjs
+          if [ -n "$BASE_SHA" ] && git fetch --quiet --depth=1 origin "$BASE_SHA"; then
+            pnpm factory:mutate --since "$BASE_SHA"
+          else
+            pnpm factory:mutate
+          fi
 
       - name: Every pnpm exec command in the gate catalogue resolves against the installed workspace
         run: |

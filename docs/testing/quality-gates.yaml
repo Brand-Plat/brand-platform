@@ -726,7 +726,7 @@ gates:
     proof: tests/factory/validate.test.mjs (each test breaks rules on a copy of the real factory and expects their problems; the real factory passes); G-068 proves every rule has a failing test
     source: factory/DECISIONS.md
   - id: G-068
-    gate: Factory validator mutation check - deleting any single rule's report (problems.push) from tools/factory/validate.mjs makes a tests/factory/validate.test.mjs assertion fail; weakened conditions are not tried
+    gate: Factory validator mutation check - deleting any single rule's report (problems.push) from tools/factory/validate.mjs makes a tests/factory/validate.test.mjs assertion fail; weakened conditions are not tried. On a pull request into main CI runs it only when a file it reads changed since the base (--since, tools/factory/mutate-inputs.mjs); a push to main, any other pull request and a local run check everything
     tool: tools/factory/mutate.mjs
     command: pnpm factory:mutate
     when: [pr]
@@ -734,7 +734,7 @@ gates:
     owner: T0-094
     status: exists
     ci_job: workspace-gate
-    proof: the unchanged validator passes the tests first; each mutant runs in its own copy of the files, so the working tree is never changed
+    proof: the unchanged validator passes the tests first; each mutant runs in its own copy of the files, so the working tree is never changed; tests/factory/mutate.test.mjs proves the skip runs on every input and when git cannot answer
     source: factory/DECISIONS.md
   - id: G-069
     gate: Check code is code-owned - every file under tools/, tests/, .github/, .githooks/, packages/config-ts/ and factory/, every root configuration file, the gate catalogue, the Definition of Done and every agent instruction file match a pattern in .github/CODEOWNERS, so the merge stage cannot land a weakened check without the founder
