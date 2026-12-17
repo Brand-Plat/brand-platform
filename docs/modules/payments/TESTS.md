@@ -29,7 +29,7 @@ Every requirement ID in SPEC.md has at least one test named `PAY-NNN` in its tit
 | PAY-012 | failure | `PAY-012: unhealthy payment provider is hidden from checkout with notice` |
 
 ## Failure matrix
-These titles cover this module's cases from [CONSISTENCY_AND_SAGAS.md section 10](../../architecture/CONSISTENCY_AND_SAGAS.md#10-failure-matrix-to-test-s-003-s-006-t0-050).
+These titles cover this module's cases from [FAILURE_MATRIX.md](../../architecture/FAILURE_MATRIX.md).
 
 | Section 10 case | Requirement | Type | Test title |
 |---|---|---|---|

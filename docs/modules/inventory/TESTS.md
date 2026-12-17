@@ -27,7 +27,7 @@ Every requirement ID in SPEC.md has at least one test named `INV-NNN` in its tit
 | INV-011 | integration | `INV-011: nightly reconciliation raises exception on movement/level drift` |
 
 ## Failure matrix
-These titles cover this module's cases from [CONSISTENCY_AND_SAGAS.md section 10](../../architecture/CONSISTENCY_AND_SAGAS.md#10-failure-matrix-to-test-s-003-s-006-t0-050).
+These titles cover this module's cases from [FAILURE_MATRIX.md](../../architecture/FAILURE_MATRIX.md).
 
 | Section 10 case | Requirement | Type | Test title |
 |---|---|---|---|

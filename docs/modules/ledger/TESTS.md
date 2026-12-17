@@ -24,7 +24,7 @@ Every requirement ID in SPEC.md has at least one test named `LED-NNN` in its tit
 | LED-008 | integration | `LED-008: settlement file balances bank and PSP clearing accounts` |
 
 ## Failure matrix
-These titles cover this module's cases from [CONSISTENCY_AND_SAGAS.md section 10](../../architecture/CONSISTENCY_AND_SAGAS.md#10-failure-matrix-to-test-s-003-s-006-t0-050).
+These titles cover this module's cases from [FAILURE_MATRIX.md](../../architecture/FAILURE_MATRIX.md).
 
 | Section 10 case | Requirement | Type | Test title |
 |---|---|---|---|

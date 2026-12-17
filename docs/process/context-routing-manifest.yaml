@@ -89,6 +89,7 @@ task_types:
     - docs/testing/DEFINITION_OF_DONE.md
     lookup_documents:
     - docs/architecture/EVENT_SCHEMAS.md
+    - docs/architecture/FAILURE_MATRIX.md
 
   storefront-or-ui-change:
     description: Modify storefront, back-office, warehouse, or mobile UI without touching server internals.
