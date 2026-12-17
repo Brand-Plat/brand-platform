@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { branchPolicyOk, landProblem } from '../../tools/factory/land.mjs';
 import { decide, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
-import { claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, prBody, progressLine, pythonVersionProblem, run, resumesAfterDone, runStartProblems, shimTarget, taskFromBacklog } from '../../tools/factory/run.mjs';
+import { claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, prBody, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shimTarget, taskFromBacklog } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { makeAgentStage } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, runTask } from '../../tools/factory/runtime/engine.mjs';
@@ -175,6 +175,7 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     const waiting = await runTask({ blueprint, task: { id: 'T0-000' }, ports: first.ports });
     assert.equal(waiting.status, 'waiting');
     assert.equal(waiting.resume.stage, 'plan');
+    assert.equal(waiting.resume.gate, 'founder_plan');
     assert.deepEqual(first.calls, ['plan']);
     answer = 'approved';
     const second = stubPorts({}, gate);
@@ -208,7 +209,16 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
     assert.equal(result.status, 'waiting');
     assert.equal(result.stage, 'merge');
+    assert.equal(result.resume.gate, 'founder_merge', 'the wait names its gate, so a done task resumes only from here');
     assert.ok(!calls.includes('merge'));
+  });
+
+  it("a merge stage that waits for another reason records that reason, not founder_merge", async () => {
+    const { ports } = stubPorts({ merge: [{ outcome: 'waiting', reason: 'factory-merge could not be dispatched: offline' }] });
+    const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
+    assert.equal(result.status, 'waiting');
+    assert.equal(result.resume.stage, 'merge');
+    assert.equal(result.resume.gate, 'factory-merge could not be dispatched: offline');
   });
 });
 
@@ -829,28 +839,28 @@ describe('stage results', () => {
     assert.equal(withPython('node x.mjs', 'p'), 'node x.mjs');
   });
 
-  it('refuses to start on a finished task or from a checkout behind origin/main, but lets a waiting run resume', () => {
+  it('refuses to start on a finished task, from a checkout behind origin/main, or over a leftover worktree', () => {
     const backlog = 'tasks:\n  - id: T0-001\n    status: planned\n  - id: T0-002\n    status: done\n  - id: T0-003\n    status: retired\n';
     assert.equal(taskFromBacklog(backlog, 'T0-001').status, 'planned');
     assert.throws(() => taskFromBacklog(backlog, 'T0-999'), /no task T0-999/);
-    const open = taskFromBacklog(backlog, 'T0-001');
-    assert.deepEqual(runStartProblems({ task: open, checkoutCurrent: true, resuming: false }), []);
-    for (const id of ['T0-002', 'T0-003']) {
-      const task = taskFromBacklog(backlog, id);
-      assert.match(runStartProblems({ task, checkoutCurrent: true, resuming: false }).join(), /nothing to run/, id);
-      assert.deepEqual(runStartProblems({ task, checkoutCurrent: true, resuming: true }), [], `${id} resumes`);
-    }
-    assert.match(runStartProblems({ task: open, checkoutCurrent: false, resuming: false }).join(), /does not contain origin\/main/);
-    assert.match(runStartProblems({ task: open, checkoutCurrent: false, resuming: true }).join(), /does not contain origin\/main/);
-  });
+    const record = (resume) => JSON.stringify({ runId: 'old', task: 'T0-001', steps: [], ...(resume ? { resume } : {}) });
+    const atMerge = record({ stage: 'merge', gate: 'founder_merge', step: 7, returns: 0 });
+    const atPlan = record({ stage: 'plan', gate: 'founder_plan', step: 0, returns: 0 });
+    const start = (id, extra = {}) => runStart({ task: taskFromBacklog(backlog, id), checkoutCurrent: true, worktreeExists: false, worktreeDir: 'wt', ...extra });
 
-  it('lets only a run waiting at the merge resume after its task is done', () => {
-    const record = (resume) => JSON.stringify({ runId: 'r', task: 'T0-001', steps: [], ...(resume ? { resume } : {}) });
-    assert.equal(resumesAfterDone(record({ stage: 'merge', step: 7, returns: 0 })), true);
-    assert.equal(resumesAfterDone(record({ stage: 'plan', step: 0, returns: 0 })), false, 'waiting at founder_plan');
-    assert.equal(resumesAfterDone(record()), false, 'a finished record');
-    assert.equal(resumesAfterDone(undefined), false, 'no record');
-    assert.equal(resumesAfterDone('{not json'), false, 'an unreadable record');
+    assert.deepEqual(start('T0-001'), { problems: [], resuming: false, archivePrior: false });
+    for (const id of ['T0-002', 'T0-003']) {
+      assert.match(start(id).problems.join(), /nothing to run/, id);
+      assert.match(start(id, { priorRecord: atPlan, worktreeExists: true }).problems.join(), /nothing to run/, `${id} waiting at founder_plan`);
+      assert.deepEqual(start(id, { priorRecord: atMerge, worktreeExists: true }), { problems: [], resuming: true, archivePrior: false }, `${id} resumes from founder_merge`);
+    }
+    assert.match(start('T0-001', { checkoutCurrent: false, priorRecord: atMerge }).problems.join(), /does not contain origin\/main/);
+
+    // an open task: a waiting run resumes in its worktree; a finished one is archived, and its worktree must go first
+    assert.deepEqual(start('T0-001', { priorRecord: atPlan, worktreeExists: true }), { problems: [], resuming: true, archivePrior: false });
+    assert.deepEqual(start('T0-001', { priorRecord: record(), worktreeExists: false }), { problems: [], resuming: false, archivePrior: true });
+    assert.match(start('T0-001', { priorRecord: record(), worktreeExists: true }).problems.join(), /earlier run of T0-001 is still at wt/);
+    assert.match(start('T0-001', { worktreeExists: true }).problems.join(), /earlier run of T0-001/);
   });
 
   it("finds the real executable behind npm's Windows shims", () => {
