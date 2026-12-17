@@ -881,9 +881,10 @@ describe('stage results', () => {
   });
 
   it("uses the branch a worktree is really on, not one rebuilt from a renamed task's title", () => {
-    assert.equal(worktreeBranch({ code: 0, stdout: 'feat/t0-001-old-title\n' }, 'wt'), 'feat/t0-001-old-title');
-    assert.throws(() => worktreeBranch({ code: 0, stdout: 'HEAD\n' }, 'wt'), /not on a branch/, 'detached');
-    assert.throws(() => worktreeBranch({ code: 128, stdout: '', stderr: 'fatal' }, 'wt'), /not on a branch/, 'unreadable');
+    assert.equal(worktreeBranch({ code: 0, stdout: 'feat/t0-001-old-title\n' }, 'wt', 'T0-001'), 'feat/t0-001-old-title');
+    assert.throws(() => worktreeBranch({ code: 0, stdout: 'HEAD\n' }, 'wt', 'T0-001'), /not on a branch/, 'detached');
+    assert.throws(() => worktreeBranch({ code: 128, stdout: '', stderr: 'fatal' }, 'wt', 'T0-001'), /not on a branch/, 'unreadable');
+    for (const other of ['main', 'feat/t0-0010-x', 'feat/t0-002-x', 'fix/t0-001-x']) assert.throws(() => worktreeBranch({ code: 0, stdout: `${other}\n` }, 'wt', 'T0-001'), /not a branch of T0-001/, other);
   });
 
   it("finds the real executable behind npm's Windows shims", () => {
