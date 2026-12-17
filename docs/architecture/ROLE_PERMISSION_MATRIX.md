@@ -125,7 +125,7 @@ Seed roles and the permissions each one holds, for the first migration of `permi
 | `delivery.manage` | Manage zones, partners and delivery exceptions |
 | `finance.export` | Export accounting data |
 | `finance.fiscal` | Operate fiscal invoicing and credit notes |
-| `finance.payment.match` | Match bank transfers, import provider settlements and resolve reconciliation exceptions |
+| `finance.payment.match` | Import provider settlements and resolve reconciliation exceptions |
 | `finance.payout.approve` | Approve payout batches (not the maker) |
 | `finance.period.lock` | Lock and unlock accounting periods |
 | `finance.rules.edit` | Edit withholding and commission rules (needs approval) |
@@ -192,7 +192,7 @@ Seed roles and the permissions each one holds, for the first migration of `permi
 | `delivery.manage` | `delivery` | [0] | `standard` | `listDeliveries`, `recordDeliveryEvent`, `overrideDeliveryConfirmation`, `listDeliveryZones`, `setDeliveryZone`, `listDeliveryScorecards` | `BO-019` | — |
 | `finance.export` | `ledger` | [A] | `protected (money)` | `exportJournals` | `BO-022` | — |
 | `finance.fiscal` | `invoicing` | [0] | `protected (fiscal)` | `listFiscalDocuments`, `getFiscalDocument`, `retryFiscalDocument`, `requestFiscalCancellation`, `recordManualFiscalRegistration`, `getFiscalReconciliation` | `BO-021` | — |
-| `finance.payment.match` | `payments` | [A] | `protected (money)` | `resolveReconciliationException`, `matchBankTransfer`, `importProviderSettlement` | `BO-006` | — |
+| `finance.payment.match` | `payments` | [A] | `protected (money)` | `resolveReconciliationException`, `importProviderSettlement` | `BO-006` | — |
 | `finance.payout.approve` | `attribution` | [B] | `protected (money)` | (none) | `BO-026`, `BO-040` | Maker-checker approval permission evaluated via `decideApproval` (`POST /approvals/{approvalId}/decisions`); no separate per-domain approve endpoint. |
 | `finance.period.lock` | `ledger` | [A] | `protected (fiscal)` | `lockPeriod` | `BO-022` | — |
 | `finance.rules.edit` | `attribution` | [B] | `protected (money)` | `createWithholdingRule` | `BO-040` | — |

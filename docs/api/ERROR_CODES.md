@@ -6,7 +6,7 @@ Source of truth: `error-catalogue.yaml` in this folder. `pnpm generate:errors` p
 2. Codes are `SCREAMING_SNAKE_CASE` with a domain prefix.
 3. Every entry states HTTP status, whether retrying can help, and the client action.
 4. 5xx details are masked in production; the full error goes to GlitchTip with the same `traceId`.
-5. **There is no cash-on-delivery fallback anywhere.** Payment failures offer retry, another wallet, or bank transfer.
+5. **There is no cash-on-delivery fallback anywhere.** Payment failures offer retry or another wallet.
 
 Prefixes: AUTH, VALIDATION, CART, STOCK, PROMO, CHECKOUT, PAYMENT, ORDER, RETURN, REFUND, DELIVERY, STORED_VALUE, FISCAL, PRIVACY, APPROVAL, RISK, RATE_LIMIT, APP_VERSION, IDEMPOTENCY, CONTENT, CREATOR, SYSTEM, RESOURCE, CONFLICT, REVIEW.
 

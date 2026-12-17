@@ -394,7 +394,6 @@ Every route below is defined field by field in `docs/api/contracts/` (see its RE
 | GET /refunds/{refundId} | payments | finance.view |  | 0 | [core-staff-2.md](contracts/core-staff-2.md) |
 | GET /reconciliation-exceptions | payments | finance.view |  | A | [core-staff-2.md](contracts/core-staff-2.md) |
 | POST /reconciliation-exceptions/{exceptionId}/resolutions | payments | finance.payment.match | I | A | [core-staff-2.md](contracts/core-staff-2.md) |
-| POST /bank-transfer-matches | payments | finance.payment.match | I | A | [core-staff-2.md](contracts/core-staff-2.md) |
 | POST /provider-settlements | payments | finance.payment.match | I | A | [core-staff-2.md](contracts/core-staff-2.md) |
 | GET /payment-health | payments | finance.view |  | A | [core-staff-2.md](contracts/core-staff-2.md) |
 | GET /refund-reserve | payments | finance.view |  | A | [core-staff-2.md](contracts/core-staff-2.md) |

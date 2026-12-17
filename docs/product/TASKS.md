@@ -167,11 +167,11 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | TA-009 | task | Storefront wiring | planned | TA-008, TA-001 | CAT-005..010, SRC-004..007, PRC-005..007 |
 | TA-010 | task | Cart and checkout depth | planned | T0-042, S-004, X-012 | CHK-006..010 |
 | TA-011 | task | Promotions and codes | planned | TA-010 | PRO-001..008 |
-| TA-012 | task | Payments depth | planned | T0-043, X-003 | PAY-009..012 |
+| TA-012 | task | Payments depth | planned | T0-043, X-003 | PAY-010..012 |
 | TA-013 | task | Notifications | planned | T0-034, X-004 | NTF-001..009 |
 | TA-014 | task | Delivery partner adapter and delivery code | planned | X-005 | DEL-003..007 |
 | TA-015 | task | Orders depth | planned | TA-007 | ORD-006..010 |
-| TA-016 | task | Returns and refunds (basic) | planned | TA-007 | RET-001..006, PAY-009 |
+| TA-016 | task | Returns and refunds (basic) | planned | TA-007 | RET-001..006 |
 | TA-017 | task | Ledger depth | planned | TA-003 | LED-006..008 |
 | TA-018 | task | Fiscal invoicing (real adapter) | planned | X-006 | FIS-006..008 |
 | TA-019 | task | Content editor and policy pages | planned | TA-002 | CNT-001..009 |

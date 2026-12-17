@@ -128,7 +128,7 @@ Payload (`data`) of every event in [EVENTS.md](EVENTS.md). The envelope, deliver
 | Event | Entity | Stage | `data` fields |
 |---|---|---|---|
 | payment.intent_created | payment_intent | [0] | `intentId`: uuid; `orderId`: uuid; `provider`: text; `amount`: money |
-| payment.requires_action | payment_intent | [0] | `intentId`: uuid; `orderId`: uuid; `action`: enum(REDIRECT,POLL,STAFF_MATCH) |
+| payment.requires_action | payment_intent | [0] | `intentId`: uuid; `orderId`: uuid; `action`: enum(REDIRECT,POLL) |
 | payment.succeeded | payment_intent | [0] | `intentId`: uuid; `orderId`: uuid; `provider`: text; `amount`: money; `verifiedAt`: ts |
 | payment.failed | payment_intent | [0] | `intentId`: uuid; `orderId`: uuid; `provider`: text; `failureCode`: text |
 | payment.expired | payment_intent | [0] | `intentId`: uuid; `orderId`: uuid |
@@ -139,7 +139,7 @@ Payload (`data`) of every event in [EVENTS.md](EVENTS.md). The envelope, deliver
 | refund.submitted | refund | [0] | `refundId`: uuid; `intentId`: uuid; `provider`: text |
 | refund.succeeded | refund | [0] | `refundId`: uuid; `orderId`: uuid; `intentId`: uuid; `amount`: money; `tender`: enum(PROVIDER,STORED_VALUE) |
 | refund.failed | refund | [0] | `refundId`: uuid; `orderId`: uuid; `failureCode`: text |
-| refund.manual_required | refund | [0] | `refundId`: uuid; `orderId`: uuid; `amount`: money; `method`: enum(BANK_TRANSFER,MOBILE_MONEY) |
+| refund.manual_required | refund | [0] | `refundId`: uuid; `orderId`: uuid; `amount`: money; `method`: enum(MOBILE_MONEY) |
 
 ### ledger
 | Event | Entity | Stage | `data` fields |

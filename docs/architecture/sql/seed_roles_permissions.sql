@@ -31,7 +31,7 @@ INSERT INTO permissions.permissions (key, description) VALUES
   ('delivery.manage', 'Manage zones, partners and delivery exceptions'),
   ('finance.export', 'Export accounting data'),
   ('finance.fiscal', 'Operate fiscal invoicing and credit notes'),
-  ('finance.payment.match', 'Match bank transfers, import provider settlements and resolve reconciliation exceptions'),
+  ('finance.payment.match', 'Import provider settlements and resolve reconciliation exceptions'),
   ('finance.payout.approve', 'Approve payout batches (not the maker)'),
   ('finance.period.lock', 'Lock and unlock accounting periods'),
   ('finance.rules.edit', 'Edit withholding and commission rules (needs approval)'),

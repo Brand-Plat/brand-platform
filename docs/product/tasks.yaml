@@ -1610,7 +1610,7 @@ tasks:
   - T0-043
   - X-003
   requirements:
-  - PAY-009..012
+  - PAY-010..012
   description: 'Payments depth: second flow hardening, reconciliation basics'
   acceptance: Daily reconciliation report; late-success handling proven
   verification: 'failure-injection suite: duplicate and late webhooks'
@@ -1659,7 +1659,6 @@ tasks:
   - TA-007
   requirements:
   - RET-001..006
-  - PAY-009
   ui_status: not started
   acceptance: Return to refund with inspection grade and stock disposition
   verification: e2e flow 3
@@ -2690,7 +2689,7 @@ tasks:
   status: planned
   depends: []
   depends_note: 'Documentation task: it must merge before T0-035, T0-048, which depend on it.'
-  description: 'Documentation only. A new ADR for running the shop with one founder: (1) what replaces the second human in maker-checker, Shamir unseal and two-person rules (solo mode with post-review, and break-glass), and which approvals wait for a second person; (2) an accepted RTO and RPO with their limits, and the single points of failure (edge, Redis, OpenBao, observability) with their accepted risk; (3) on-call and service ownership for one person; (4) close the privilege escalations: inviting staff with a privileged role goes through maker-checker, and changing approval thresholds or security limits needs approval; (5) bank-transfer matching is not a single-actor money-in action; (6) the staff account lifecycle (invite, offboard, recover); (7) the founder is the only production operator, and what agents may and may not do. Update the role matrix and the seed SQL.'
+  description: 'Documentation only. A new ADR for running the shop with one founder: (1) what replaces the second human in maker-checker, Shamir unseal and two-person rules (solo mode with post-review, and break-glass), and which approvals wait for a second person; (2) an accepted RTO and RPO with their limits, and the single points of failure (edge, Redis, OpenBao, observability) with their accepted risk; (3) on-call and service ownership for one person; (4) close the privilege escalations: inviting staff with a privileged role goes through maker-checker, and changing approval thresholds or security limits needs approval; (5) the staff account lifecycle (invite, offboard, recover); (6) the founder is the only production operator, and what agents may and may not do. Update the role matrix and the seed SQL.'
   acceptance: The ADR is accepted; no privileged role or limit can be changed by one actor without an approval or a recorded solo-mode post-review; the SQL suite covers the seed changes; the founder approves
   verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
   requirements:

@@ -37,7 +37,6 @@ Conventions, field types and the rules every route here obeys are in [README.md]
 - [`GET /refunds/{refundId}`: getRefund](#get-refundsrefundid-getrefund)
 - [`GET /reconciliation-exceptions`: listReconciliationExceptions](#get-reconciliation-exceptions-listreconciliationexceptions)
 - [`POST /reconciliation-exceptions/{exceptionId}/resolutions`: resolveReconciliationException](#post-reconciliation-exceptionsexceptionidresolutions-resolvereconciliationexception)
-- [`POST /bank-transfer-matches`: matchBankTransfer](#post-bank-transfer-matches-matchbanktransfer)
 - [`POST /provider-settlements`: importProviderSettlement](#post-provider-settlements-importprovidersettlement)
 - [`GET /payment-health`: getPaymentHealth](#get-payment-health-getpaymenthealth)
 - [`GET /refund-reserve`: getRefundReserve](#get-refund-reserve-getrefundreserve)
@@ -881,30 +880,6 @@ Resolve or write off an exception with a note.
 | `status` | string | yes |  |
 
 **Errors:** `VALIDATION_FAILED`, `STATE_INVALID_TRANSITION`, `RESOURCE_NOT_FOUND`
-
-### `POST /bank-transfer-matches`: matchBankTransfer
-
-Stage [A] · module `payments` · auth: staff session, permission `finance.payment.match` · `Idempotency-Key` required · success `200` · requirements PAY-009
-
-Match a bank-transfer payment to an order by its unique reference and amount; the intent then succeeds through the normal verification path.
-
-**Request body**
-
-| Field | Type | Required | Rules |
-|---|---|---|---|
-| `orderId` | id | yes |  |
-| `bankReference` | string | yes |  |
-| `amount` | money | yes |  |
-| `statementLineRef` | string | no |  |
-
-**Response body**
-
-| Field | Type | Required | Rules |
-|---|---|---|---|
-| `intentId` | id | yes |  |
-| `status` | string | yes |  |
-
-**Errors:** `PAYMENT_AMOUNT_MISMATCH`, `PAYMENT_REFERENCE_REUSED`, `ORDER_NOT_FOUND`, `STATE_INVALID_TRANSITION`
 
 ### `POST /provider-settlements`: importProviderSettlement
 

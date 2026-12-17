@@ -922,7 +922,7 @@ Place an order from a checkout session in one transaction (CONSISTENCY_AND_SAGAS
 | `orderId` | id | yes |  |
 | `orderNo` | string | yes |  |
 | `status` | enum(PENDING_PAYMENT) | yes |  |
-| `payment` | object | yes | `intentId`, `action` (REDIRECT, POLL, STAFF_MATCH), `redirectUrl`, `bankReference`, `expiresAt` |
+| `payment` | object | yes | `intentId`, `action` (REDIRECT, POLL), `redirectUrl`, `expiresAt` |
 | `totals` | object | yes |  |
 
 **Errors:** `CHECKOUT_REVIEW_REQUIRED`, `CART_PRICE_CHANGED`, `STOCK_INSUFFICIENT`, `RISK_STEP_UP_REQUIRED`, `RISK_REVIEW_REQUIRED`, `PAYMENT_PROVIDER_UNAVAILABLE`, `PAYMENT_WALLET_LIMIT_EXCEEDED`, `VALIDATION_FAILED`, `RESOURCE_NOT_FOUND`
@@ -952,7 +952,6 @@ Place an order from a checkout session in one transaction (CONSISTENCY_AND_SAGAS
     "intentId": "0193f5a6-7c11-7c0a-8d33-9f1e2b4c5d66",
     "action": "REDIRECT",
     "redirectUrl": "https://checkout.provider.example/pay/abc123",
-    "bankReference": null,
     "expiresAt": "2026-12-03T10:30:00Z"
   },
   "totals": {
@@ -1051,7 +1050,7 @@ Poll after a redirect or wallet prompt. `PENDING_CONFIRMATION` and `UNKNOWN` are
 |---|---|---|---|
 | `orderId` | id | yes |  |
 | `intentStatus` | enum(CREATED,REQUIRES_ACTION,PROCESSING,SUCCEEDED,FAILED,EXPIRED,CANCELLED,UNKNOWN) | yes |  |
-| `action` | enum(REDIRECT,POLL,STAFF_MATCH)\|null | yes |  |
+| `action` | enum(REDIRECT,POLL)\|null | yes |  |
 | `nextPollAfterSeconds` | int | yes |  |
 | `failureCode` | string\|null | yes |  |
 
@@ -1086,7 +1085,7 @@ Retry or change the method of an open intent that failed or expired while the or
 | Field | Type | Required | Rules |
 |---|---|---|---|
 | `intentId` | id | yes |  |
-| `action` | enum(REDIRECT,POLL,STAFF_MATCH) | yes |  |
+| `action` | enum(REDIRECT,POLL) | yes |  |
 | `redirectUrl` | string\|null | yes |  |
 | `expiresAt` | timestamp | yes |  |
 
