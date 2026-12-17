@@ -44,11 +44,17 @@ def is_code(path: str) -> bool:
 
 
 def trailers(body: str) -> dict[str, str]:
+    # GitHub's web editor saves the body with CRLF line endings
+    body = body.replace("\r\n", "\n")
     found = {}
-    for key in ("Built-by", "Reviewed-by", "Review-context"):
+    for key in ("Built-by", "Reviewed-by"):
         m = re.search(rf"^{key}:[ \t]*(\S+)[ \t]*$", body, re.M | re.I)
         if m:
             found[key] = m.group(1).lower()
+    # every Review-context line must say none; one line saying anything else cancels it
+    contexts = re.findall(r"^Review-context:[ \t]*(.*?)[ \t]*$", body, re.M | re.I)
+    if contexts:
+        found["Review-context"] = "none" if all(c.lower() == "none" for c in contexts) else "other"
     return found
 
 

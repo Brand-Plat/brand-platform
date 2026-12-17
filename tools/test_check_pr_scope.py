@@ -52,6 +52,14 @@ class CrossProviderReview(unittest.TestCase):
         self.assertEqual(scope.check([CODE], "Built-by: anthropic\nReviewed-by: anthropic\nReview-context: none\n"), [])
         self.assertEqual(scope.check([CODE], "Built-by: anthropic\nReviewed-by: anthropic\nreview-context: None\n"), [])
 
+    def test_web_editor_line_endings_pass(self):
+        self.assertEqual(scope.check([CODE], "Built-by: anthropic\r\nReviewed-by: openai\r\n"), [])
+        self.assertEqual(scope.check([CODE], "Built-by: anthropic\r\nReviewed-by: anthropic\r\nReview-context: none\r\n"), [])
+
+    def test_a_second_review_context_that_is_not_none_cancels_it(self):
+        for body in ("Review-context: none\nReview-context: shared\n", "Review-context: shared\nReview-context: none\n"):
+            self.assertEqual(len(scope.check([CODE], f"Built-by: anthropic\nReviewed-by: anthropic\n{body}")), 1, body)
+
     def test_any_other_review_context_does_not_count(self):
         for context in ("Review-context: shared\n", "Review-context:\n", "Review-context: none, mostly\n", ""):
             errs = scope.check([CODE], f"Built-by: anthropic\nReviewed-by: anthropic\n{context}")

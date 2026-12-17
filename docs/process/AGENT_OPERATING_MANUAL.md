@@ -12,7 +12,7 @@ Each role is a separate session with fresh context. The founder runs them from T
 | Builder | One task on one branch: tests first, then the smallest change (AGENTS.md) | Reviews its own work; merges |
 | Reviewer | Reviews the diff against the task, the spec and [DEFINITION_OF_DONE.md](../testing/DEFINITION_OF_DONE.md); does not see the builder's reasoning | Edits the code under review |
 
-Any harness may build or review. Every change gets two reviews of the same commit on different providers (the factory's `review` and `cross-review` stages). For money, authentication and security code, the first reviewer also runs on a different provider than the builder (below).
+Any harness may build or review. Every change gets two reviews of the same commit on different providers (the factory's `review` and `cross-review` stages). For money, authentication and security code, the first reviewer also runs on a different provider than the builder, or is a fresh session with no context (below).
 
 ## Session: start, recover, hand off
 1. **Start.** Run `python3 -I tools/tasks/next.py`, or take the task the founder names. Follow the read order in [context-routing-manifest.yaml](context-routing-manifest.yaml).
