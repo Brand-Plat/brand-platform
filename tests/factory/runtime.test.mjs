@@ -1241,6 +1241,9 @@ describe('agent stages', () => {
     assert.deepEqual(seen.slice(-2), [['review', ['main', 'branch', 'main']], [SCORE, ['main', 'branch', 'main']]], 'the review and its grader ran on main');
     assert.deepEqual(w.swaps.slice(2), ['main', 'branch']);
     assert.deepEqual(order(w), ['plan', SCORE, 'implement', 'review', SCORE]);
+    const prompt = (s) => w.launches.find((l) => l.stage === s).prompt;
+    assert.match(prompt('review'), /holds main's skills[\s\S]*git show HEAD:<path>/, 'a judge is told whose skills it reads');
+    assert.doesNotMatch(prompt('implement'), /holds main's skills/);
 
     const stopped = world(() => {
       throw new StopRequested();

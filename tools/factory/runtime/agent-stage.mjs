@@ -30,6 +30,8 @@ const ANSWERS = 'founder-answers.json';
 // the head before an implement attempt, on disk while it runs: a run killed outright keeps the commits the attempt made
 const IMPLEMENT_START = 'implement-start.txt';
 
+const MAIN_SKILLS = "For this stage every skill folder in the worktree (.claude/skills, .agents/skills, and any below another folder) holds main's skills, so you judge by main's rules; git status shows those files as changed, which is not part of the change. Read a skill as the branch has it with `git show HEAD:<path>`. A gate that reads the skills may give a different result here than in verify; verify.json is the record of the gates.";
+
 const CHECKLIST_INTRO = (stage) => `The questions of the review-enforced rules for stage ${stage} and earlier (docs/process/rule-register.yaml; gates already proved the rest). Answer each question whose area the diff touches; list the others in one line as not touched.`;
 
 /**
@@ -54,7 +56,8 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
 
   const tiers = models?.tiers ?? {};
 
-  // a read-only stage, and the grade that follows it, work by main's skills, never the ones the branch changed
+  // a read-only stage, and the grade that follows it, work by main's skills, never the ones the branch changed. A
+  // stage and its grade nest; two stages or grades never run at once, which the depth count relies on
   let onMainDepth = 0;
   const onMain = async (work, refused) => {
     if (onMainDepth) return work();
@@ -132,6 +135,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       inputs['verify.json'] = records.read('verify.json') ?? '';
       inputs['The diff against main'] = diffInput(await git.diff());
     }
+    if (CHECK_STAGES.has(stage)) inputs['The skills in the worktree'] = MAIN_SKILLS;
     if (stage === 'review' || stage === 'cross-review') {
       inputs['audit-tests.md'] = records.read('audit-tests.md') ?? '';
       inputs['Review checklist'] = `${CHECKLIST_INTRO(taskStage(task))}\n\n${reviewChecklist(register, taskStage(task))}`;

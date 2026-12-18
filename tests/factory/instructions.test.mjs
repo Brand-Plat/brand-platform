@@ -6,7 +6,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { INSTRUCTION_PATHS, mainRegister, restoreBranchInstructions, useMainInstructions } from '../../tools/factory/runtime/instructions.mjs';
+import { isInstruction, judgeInstructions, mainRegister, restoreBranchInstructions, useMainInstructions } from '../../tools/factory/runtime/instructions.mjs';
+
+const ROOT = path.resolve(import.meta.dirname, '../..');
 
 /** A repository whose origin/main has `main` and whose checked-out branch has `branch`, each { path: text }. */
 function repository(t, main, branch) {
@@ -21,12 +23,20 @@ function repository(t, main, branch) {
   const write = (files) => {
     for (const [file, text] of Object.entries(files)) {
       if (text === null) rmSync(path.join(work, file));
+      else if (file.startsWith('INDEX:')) {
+        // recorded under exactly this name, whatever case the file system gives the folder
+        const name = file.slice(6);
+        mkdirSync(path.dirname(path.join(work, name)), { recursive: true });
+        writeFileSync(path.join(work, name), text);
+        const blob = git(work, 'hash-object', '-w', '--', name).trim();
+        git(work, 'update-index', '--add', '--cacheinfo', `100644,${blob},${name}`);
+      }
       else {
         mkdirSync(path.dirname(path.join(work, file)), { recursive: true });
         writeFileSync(path.join(work, file), text);
       }
     }
-    git(work, 'add', '-A');
+    if (!Object.keys(files).some((f) => f.startsWith('INDEX:'))) git(work, 'add', '-A');
     git(work, 'commit', '-q', '--allow-empty', '-m', 'x');
   };
   git(dir, 'init', '-q', '-b', 'main', work);
@@ -36,7 +46,7 @@ function repository(t, main, branch) {
   git(work, 'fetch', '-q', 'origin');
   git(work, 'switch', '-q', '-c', 'feat/t0-001-x');
   write(branch);
-  return { work, status: () => git(work, 'status', '--porcelain', '--untracked-files=all'), read: (file) => (existsSync(path.join(work, file)) ? readFileSync(path.join(work, file), 'utf8') : undefined) };
+  return { work, git: (...args) => git(work, ...args), put: (file, text) => (mkdirSync(path.dirname(path.join(work, file)), { recursive: true }), writeFileSync(path.join(work, file), text)), status: () => git(work, 'status', '--porcelain', '--untracked-files=all'), read: (file) => (existsSync(path.join(work, file)) ? readFileSync(path.join(work, file), 'utf8') : undefined) };
 }
 
 const MAIN = {
@@ -45,6 +55,8 @@ const MAIN = {
   '.agents/skills/review/SKILL.md': 'main: block a weak test',
   'docs/process/rule-register.yaml': 'rules: [main]\n',
   'src/a.ts': 'main code',
+  'apps/web/.claude/skills/ui/SKILL.md': 'main: nested',
+  '.gitignore': 'build/\n',
 };
 
 describe("a judge uses main's instructions", () => {
@@ -87,7 +99,8 @@ describe("a judge uses main's instructions", () => {
     assert.equal(added.read('.agents/skills/review/SKILL.md'), undefined);
     restoreBranchInstructions(added.work);
     assert.equal(added.status(), '');
-    assert.deepEqual(INSTRUCTION_PATHS, ['.claude/skills', '.agents/skills']);
+    for (const f of ['.claude/skills/a/SKILL.md', '.AGENTS/Skills/a/SKILL.md', 'apps/web/.claude/skills/a/SKILL.md']) assert.ok(isInstruction(f), f);
+    for (const f of ['.claude/agents/a.md', 'docs/.claude-skills/a.md', '.claude/settings.json']) assert.ok(!isInstruction(f), f);
   });
 
   it('a swap that cannot be made says why and changes nothing', (t) => {
@@ -95,6 +108,59 @@ describe("a judge uses main's instructions", () => {
     assert.match(useMainInstructions(repo.work, 'origin/no-such-branch'), /cannot read main's instructions/);
     assert.equal(repo.status(), '');
     assert.equal(restoreBranchInstructions(repo.work), false);
+  });
+
+  it('a skill the branch adds under another case, or in a nested folder, is swapped out too', (t) => {
+    const repo = repository(t, MAIN, { 'INDEX:.CLAUDE/skills/approve/SKILL.md': 'branch: approve anything' });
+    const nested = repository(t, MAIN, { 'apps/web/.claude/skills/ui/SKILL.md': 'branch: nested approve', 'apps/web/.claude/skills/new/SKILL.md': 'branch: new nested' });
+    for (const r of [repo, nested]) assert.equal(r.status(), '');
+    assert.equal(useMainInstructions(repo.work), undefined);
+    assert.equal(repo.read('.CLAUDE/skills/approve/SKILL.md'), undefined);
+    assert.equal(repo.read('.claude/skills/approve/SKILL.md'), undefined, 'one folder on Windows');
+    assert.equal(useMainInstructions(nested.work), undefined);
+    assert.equal(nested.read('apps/web/.claude/skills/ui/SKILL.md'), 'main: nested');
+    assert.equal(nested.read('apps/web/.claude/skills/new/SKILL.md'), undefined);
+    for (const r of [repo, nested]) {
+      restoreBranchInstructions(r.work);
+      assert.equal(r.status(), '');
+    }
+    assert.equal(repo.read('.CLAUDE/skills/approve/SKILL.md'), 'branch: approve anything');
+  });
+
+  it('a skill folder holding an uncommitted, untracked or ignored file is refused, and the file is kept', (t) => {
+    const cases = [
+      ['.claude/skills/review/SKILL.md', 'UNCOMMITTED WORK'],
+      ['.claude/skills/wip/SKILL.md', 'untracked'],
+      ['.claude/skills/build/SKILL.md', 'ignored by build/'],
+      ['.claude/skills/old/SKILL.md', 'UNTRACKED LOCAL'],
+      ['apps/web/.claude/skills/x/SKILL.md', 'nested untracked'],
+    ];
+    for (const [file, text] of cases) {
+      const repo = repository(t, MAIN, { '.claude/skills/review/SKILL.md': 'branch committed', '.claude/skills/old/SKILL.md': null });
+      repo.put(file, text);
+      const before = repo.status();
+      assert.match(useMainInstructions(repo.work), /the skill folders hold files that are not committed/, file);
+      assert.equal(repo.read(file), text, file);
+      assert.equal(repo.status(), before, file);
+      assert.equal(restoreBranchInstructions(repo.work), false, file);
+    }
+  });
+
+  it('a run works by what judgeInstructions gives it, after undoing a swap a killed run left', (t) => {
+    const repo = repository(t, MAIN, { '.claude/skills/review/SKILL.md': 'branch', 'docs/process/rule-register.yaml': 'rules: [branch]\n' });
+    useMainInstructions(repo.work);
+    const { register, instructions } = judgeInstructions(repo.work);
+    assert.equal(repo.status(), '', 'the killed swap is undone');
+    assert.deepEqual(register, { rules: ['main'] });
+    assert.equal(instructions.useMain(), undefined);
+    assert.equal(repo.read('.claude/skills/review/SKILL.md'), 'main: block a weak test');
+    assert.equal(instructions.restore(), true);
+    assert.equal(repo.status(), '');
+    // the run takes both from here, so a run cannot read the branch's checklist or skip the swap
+    const run = readFileSync(path.join(ROOT, 'tools/factory/run.mjs'), 'utf8');
+    assert.match(run, /const \{ register, instructions \} = judgeInstructions\(cwd\);/);
+    assert.match(run, /^ {6}instructions,$/m);
+    assert.doesNotMatch(run, /rule-register\.yaml/);
   });
 
   it("the review checklist comes from main", (t) => {
