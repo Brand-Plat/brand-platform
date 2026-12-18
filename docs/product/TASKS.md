@@ -60,9 +60,9 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-053 | task | Newsletter sign-up for more than one instance | retired | T0-023, T0-025 | — |
 | T0-054 | task | Board pages fetch their products by id instead of scanning the catalogue | retired | T0-027 | — |
 | T0-055 | task | Find and fix the flaky Chromium smoke error | retired | T0-027 | — |
-| T0-056 | task | Make the home page respond to an early tap on a mid-range phone | planned | T0-027, T0-001, T0-059 | docs/testing/TESTING_GUIDE.md#storefront-performance-0 |
+| T0-056 | task | Make the home page respond to an early tap on a mid-range phone | planned | T0-027, T0-001, T0-059 | docs/adr/0050-storefront-is-presentation-only-and-its-framework-meets-stated-criteria.md, docs/testing/TESTING_GUIDE.md#storefront-performance-0 |
 | T0-057 | task | Run the live contract verification in CI. The `Live contract verification` job is skipped on every run because the repository variable `LIVE_CONTRACT_BASE_URL` is not set, so `createHttpCatalogSource` has never been checked against a real catalogue API in CI, and `gates` does not require the job | retired | T0-029, T0-040 | — |
-| T0-058 | task | Measure real images in the performance budgets | planned | T0-027, T0-001, T0-059, T0-088 | docs/testing/TESTING_GUIDE.md#storefront-performance-0 |
+| T0-058 | task | Measure real images in the performance budgets | planned | T0-027, T0-001, T0-059, T0-088 | docs/adr/0050-storefront-is-presentation-only-and-its-framework-meets-stated-criteria.md, docs/testing/TESTING_GUIDE.md#storefront-performance-0 |
 | T0-059 | task | Performance budgets for the home, product and bag pages | planned | T0-027, T0-001 | docs/adr/0050-storefront-is-presentation-only-and-its-framework-meets-stated-criteria.md, docs/testing/TESTING_GUIDE.md#storefront-performance-0 |
 | T0-060 | task | Rate limits for the storefront's report endpoints | planned | T0-025, T0-001, T0-027 | docs/security/SECURITY_TESTING.md#6-rate-limits-and-waf |
 | T0-061 | task | Stop a hand-raised test-quality baseline | planned | T0-027 | docs/testing/test-quality-rules.md#the-ratchet |
