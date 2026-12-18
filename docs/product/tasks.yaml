@@ -2667,7 +2667,7 @@ tasks:
   kind: task
   stage: '0'
   title: Make the server-stack spike decide, and fix the storefront and runtime rules
-  status: planned
+  status: done
   depends: []
   depends_note: 'Documentation task: it must merge before S-001 and T0-137, which depend on it.'
   description: 'Documentation only. (1) S-001 becomes a two-arm spike (NestJS with Fastify against plain Fastify) with pass criteria, and checks whether nestjs-zod supports the current NestJS major. Its benchmark is relative, so it needs no hosting: both arms run in containers on one recorded reference machine, with the load generator in a separate container, a fixed seeded dataset reset before each run, a warm-up phase, 3 to 5 runs per arm and p95 and p99 latency reported; the thresholds come from docs/testing/TESTING_GUIDE.md and T0-069, and absolute capacity and cost per request wait for the hosting choice (S-002). (2) New ADRs, written as proposals for the founder to approve: the storefront is presentation-only and holds no business rules; one runtime language for product code (TypeScript on Node), with repository tooling in Python pinned by `.python-version`; no experimental framework features in production, where experimental means a feature its vendor marks experimental, unstable or preview, and the TypeScript decorator flags that ADR-0033 allows in apps/server are not counted; the storefront framework is ratified with stated criteria rather than because code exists. (3) ADR-0004 and ADR-0005 are accepted, so they are not edited: if the spike changes either decision, a successor ADR supersedes it (docs/adr/README.md, lifecycle step 4); if it confirms them, the spike result is recorded and they stand.'
