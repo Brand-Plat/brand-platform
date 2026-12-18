@@ -46,7 +46,7 @@ A DELIVERED line with no return stays DELIVERED; the order moves to CLOSED when 
 |---|---|---|
 | CREATED | REQUIRES_ACTION | customer must confirm in wallet or redirect |
 | REQUIRES_ACTION | PROCESSING | provider acknowledges |
-| PROCESSING | SUCCEEDED | signed webhook or lookup, then provider verify call, amount and currency match |
+| PROCESSING, REQUIRES_ACTION | SUCCEEDED | signed webhook or lookup, then provider verify call, amount and currency match |
 | PROCESSING, REQUIRES_ACTION | FAILED | definitive provider failure |
 | REQUIRES_ACTION, PROCESSING | EXPIRED | deadline passed and verify says unpaid |
 | PROCESSING, REQUIRES_ACTION | UNKNOWN | deadline passed and verify unavailable or inconclusive |
