@@ -2,7 +2,7 @@
 // (tools/factory/runtime/instructions.mjs). Runs on real git repositories in a temporary directory.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -155,6 +155,44 @@ describe("a judge uses main's instructions", () => {
     repo.put('zzz/.claude/skills/build/SKILL.md', 'ignored by build/');
     assert.match(useMainInstructions(repo.work), /not committed: zzz\/\.claude\/skills\/build\/SKILL\.md/);
     assert.equal(repo.read('zzz/.claude/skills/build/SKILL.md'), 'ignored by build/');
+  });
+
+  it('a git that fails refuses the swap and changes nothing, and a restore that fails keeps the swap for the next try', (t) => {
+    const repo = repository(t, MAIN, { '.claude/skills/review/SKILL.md': 'branch' });
+    const index = path.join(repo.work, '.git', 'index');
+    const saved = `${index}.saved`;
+    copyFileSync(index, saved);
+    const breakIndex = () => writeFileSync(index, 'not an index');
+    const fixIndex = () => copyFileSync(saved, index);
+
+    // git status and ls-files cannot read a broken index
+    breakIndex();
+    assert.match(useMainInstructions(repo.work), /cannot list the files in the skill folders/);
+    fixIndex();
+    assert.equal(repo.status(), '');
+    assert.equal(repo.read('.claude/skills/review/SKILL.md'), 'branch');
+    assert.equal(restoreBranchInstructions(repo.work), false, 'no swap was recorded');
+
+    // no git at all: the spawn itself fails
+    const pathKey = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH');
+    const pathValue = process.env[pathKey];
+    process.env[pathKey] = '';
+    try {
+      assert.match(useMainInstructions(repo.work), /cannot read main's instructions/);
+    } finally {
+      process.env[pathKey] = pathValue;
+    }
+    assert.equal(repo.status(), '');
+
+    // a restore that cannot list the index throws and keeps the marker; the next restore finishes the job
+    assert.equal(useMainInstructions(repo.work), undefined);
+    breakIndex();
+    assert.throws(() => restoreBranchInstructions(repo.work), /cannot put the branch's instructions back/);
+    fixIndex();
+    assert.equal(repo.read('.claude/skills/review/SKILL.md'), 'main: block a weak test', 'still swapped');
+    assert.equal(restoreBranchInstructions(repo.work), true);
+    assert.equal(repo.status(), '');
+    rmSync(saved);
   });
 
   it('a run works by what judgeInstructions gives it, after undoing a swap a killed run left', (t) => {

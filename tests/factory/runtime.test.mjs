@@ -1260,6 +1260,7 @@ describe('agent stages', () => {
     const graded = world(() => ({ text: 'LABEL: sound' }));
     await graded.grade('task-outcome', { x: 'y' });
     assert.deepEqual(graded.swaps, ['main', 'branch'], 'a grade outside a stage too');
+    assert.match(graded.launches[0].prompt, /holds main's skills[\s\S]*git show HEAD:<path>/, 'a grader is told whose skills it reads');
   });
 
   it('an answer never lets a task through with no change at all', async () => {

@@ -92,7 +92,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     const scorerName = entry.scorer;
     const before = await snapshot();
     try {
-      const out = await launch({ type, stage: SCORE, ...(type === 'claude-code' ? { model: tiers.quick, effort: 'high' } : {}), prompt: scorerPrompt({ scorer, material }), name: `score-${scorerName}` });
+      const out = await launch({ type, stage: SCORE, ...(type === 'claude-code' ? { model: tiers.quick, effort: 'high' } : {}), prompt: scorerPrompt({ scorer, material: { ...material, 'The skills in the worktree': MAIN_SKILLS } }), name: `score-${scorerName}` });
       entry.usage = out.usage;
       if (out.code !== 0) entry.error = `${type} exited ${out.code}`;
       else if (out.error) entry.error = out.error;
