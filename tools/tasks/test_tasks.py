@@ -211,10 +211,27 @@ class Selector(unittest.TestCase):
         self.assertIsNone(next_task.pick(tasks, "0"))
 
     def test_tie_break_prefers_the_longer_critical_path_then_the_id(self):
-        # T0-002 unblocks a chain of two; T0-001 unblocks nothing. Both are wave 0.
+        # T0-002 unblocks a chain of two; T0-001 unblocks nothing.
         tasks = [task("T0-001"), task("T0-002"), task("T0-003", ["T0-002"]), task("T0-004", ["T0-003"])]
         self.assertEqual(next_task.pick(tasks, "0")["id"], "T0-002")
         self.assertEqual(next_task.pick([task("T0-009"), task("T0-005")], "0")["id"], "T0-005")
+
+    def test_finished_dependencies_do_not_push_a_ready_task_back(self):
+        # T0-002 waits on finished work and unblocks a chain of two; T0-003 has no dependencies and unblocks one.
+        tasks = [task("T0-001", status="done"), task("T0-002", ["T0-001"]), task("T0-003"),
+                 task("T0-004", ["T0-002"]), task("T0-005", ["T0-004"]), task("T0-006", ["T0-003"])]
+        self.assertEqual(next_task.pick(tasks, "0")["id"], "T0-002")
+
+    def test_equal_critical_paths_go_to_the_task_more_tasks_wait_on(self):
+        # Both unblock a chain of two; T0-002 also unblocks a third task, so it waits on fewer.
+        tasks = [task("T0-001"), task("T0-002"), task("T0-003", ["T0-001"]), task("T0-004", ["T0-003"]),
+                 task("T0-005", ["T0-002"]), task("T0-006", ["T0-005"]), task("T0-007", ["T0-002"])]
+        self.assertEqual(next_task.pick(tasks, "0")["id"], "T0-002")
+
+    def test_retired_tasks_waiting_on_a_task_do_not_count(self):
+        tasks = [task("T0-001"), task("T0-002"), task("T0-003", ["T0-001"], status="retired"),
+                 task("T0-004", ["T0-003"], status="retired"), task("T0-005", ["T0-002"])]
+        self.assertEqual(next_task.pick(tasks, "0")["id"], "T0-002")
 
     def test_pick_is_deterministic_under_reordering(self):
         tasks = [task("T0-001"), task("T0-002"), task("T0-003", ["T0-002"])]
