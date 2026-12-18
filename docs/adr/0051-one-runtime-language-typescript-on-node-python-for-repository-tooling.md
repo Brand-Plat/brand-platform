@@ -1,0 +1,26 @@
+# ADR-0051: One runtime language: TypeScript on Node, Python for repository tooling
+
+Status: Proposed
+Stage: 0
+Date: 2026-12-18
+Owner: Repository owner
+Supersedes: None
+Superseded by: None
+RFC/Issue: T0-070
+
+## Context
+ADR-0045 pins Node.js, pnpm and TypeScript for the product, and notes that Python tooling keeps its own `.python-version`. No document says which code may use which language, so a new service could add a second product runtime, with its own toolchain, supply-chain checks and skills to maintain. Repository tooling today is written in two languages: the documentation, task and ADR checks under `tools/` are Python, and the hygiene, naming, tsconfig, hook and factory tools under `tools/` are JavaScript modules (`.mjs`) run by Node, as are the `node --test` harnesses under `tests/`.
+
+## Decision
+1. **Product code** is TypeScript on Node. Product code is everything under `apps/` and `packages/`, and nothing else.
+2. **Repository tooling** is everything under `tools/` and the test harnesses under `tests/`. It never ships to production. It is written in Python, at the version pinned in `.python-version`, or in JavaScript run by the same Node that product code uses.
+3. **Versions are not restated here.** The Node.js, pnpm and TypeScript versions are those ADR-0045 pins; the Python version is the one in `.python-version`.
+4. A further runtime language in either scope needs its own ADR. Shell scripts that start a tool or a suite (for example `tests/sql/run.sh`) are not a runtime language for this rule.
+
+## Consequences
+- Product code has one toolchain, one dependency graph and one set of quality gates.
+- Python never becomes a product runtime: a Python package under `apps/` or `packages/` breaks this decision.
+- Repository tooling does not reach customers or personal data, so its second language adds no production risk.
+
+## Revisit trigger
+A product need that TypeScript on Node cannot meet, measured and recorded; or a proposal to change the languages of repository tooling.

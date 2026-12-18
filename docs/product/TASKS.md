@@ -21,7 +21,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-014 | task | Local dev stack `infra/compose/dev.yml` | planned | T0-010, T0-027 | docs/architecture/ENVIRONMENTS.md#1-the-five-environments |
 | T0-015 | task | Config module | planned | T0-010, T0-027 | — |
 | T0-016 | task | Placeholder check for release builds | planned | T0-010, T0-027 | — |
-| T0-017 | task | Import the new storefront into `apps/storefront` in three ordered pull requests, none mixed with feature work | planned | T0-010, T0-012, T0-027 | docs/architecture/NAMING_CONVENTIONS.md |
+| T0-017 | task | Import the new storefront into `apps/storefront` in three ordered pull requests, none mixed with feature work | planned | T0-010, T0-012, T0-027 | docs/architecture/NAMING_CONVENTIONS.md, docs/adr/0050-storefront-is-presentation-only-and-its-framework-meets-stated-criteria.md |
 | T0-018 | task | Engineering workflow tooling | planned | T0-010 | — |
 | T0-019 | task | Supply-chain checks in CI (ADR-0042) | planned | T0-010, T0-012, T0-068, T0-073, T0-027 | — |
 | T0-020 | task | `packages/domain-et` | planned | T0-010, T0-027, T0-091 | — |
@@ -141,7 +141,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-134 | task | Pause a factory run when the machine, not the change, is at fault | done | T0-095, T0-132 | factory/DECISIONS.md |
 | T0-135 | task | Run the factory mutation check only when its inputs change | done | T0-094 | docs/testing/quality-gates.yaml |
 | T0-136 | task | Judge a change by the skills and review checklist of main | done | T0-095, T0-134 | factory/DECISIONS.md |
-| S-001 | spike | NestJS + Fastify + nestjs-zod v5 + Zod v4 → OpenAPI 3.1 → client | planned | T0-070 | — |
+| S-001 | spike | Server stack, two arms: NestJS with Fastify against plain Fastify, each with Zod v4 → OpenAPI 3.1 → client | planned | T0-070 | — |
 | S-002 | spike | Telecloud | planned | — | — |
 | S-003 | spike | Chapa sandbox | planned | — | — |
 | S-004 | spike | Maps pilot | planned | X-012 | — |
