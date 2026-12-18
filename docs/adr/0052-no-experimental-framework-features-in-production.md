@@ -15,6 +15,7 @@ Frameworks and runtimes ship features before their vendors commit to them. Such 
 1. **Definition.** A feature is experimental when its vendor marks it experimental, unstable or preview.
 2. **Rule.** Production code and its production configuration use no experimental feature.
 3. **Exclusion.** The TypeScript flags `experimentalDecorators` and `emitDecoratorMetadata`, which ADR-0033 allows in `apps/server`, are not counted as experimental. The exclusion applies only in `apps/server`; elsewhere ADR-0033 does not allow them.
+4. **Enforcement.** Review enforces this decision; G-006 (`node tools/check-tsconfig.mjs`) already keeps the decorator flags inside `apps/server`. T0-137 adds a G-005 rule that rejects framework `experimental` configuration keys, `--experimental-*` runtime flags and `unstable_` APIs in production code and configuration.
 
 ## Consequences
 - A feature needed before its vendor marks it stable waits, or gets its own ADR naming the feature, why it is needed and how it is removed.
