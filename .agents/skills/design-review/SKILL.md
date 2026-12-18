@@ -1,6 +1,6 @@
 ---
 name: design-review
-description: Use when reviewing a diff, pull request or plan for design quality rather than correctness, when asked whether code is too complex, or when judging if a change added complexity, special cases or workarounds; also at the review and cross-review stages of the factory.
+description: Use when reviewing a diff, pull request or plan for design quality rather than correctness, when asked whether code is too complex, or when judging if a change added complexity, special cases or workarounds; also at the review stage of the factory.
 ---
 
 # Design review

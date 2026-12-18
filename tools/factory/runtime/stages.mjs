@@ -154,7 +154,7 @@ export async function waitForChecks(sys, { cwd, env, repo, sha, pollMs = 20000, 
 
 /** The verdict comment merge-gate.mjs requires: one line per judgement stage, each for the same commit. */
 export function verdictComment(sha, verdicts, runId) {
-  return [`Factory verdicts for ${sha} (run ${runId})`, '', ...['audit-tests', 'review', 'cross-review', 'e2e'].map((s) => `${s}: VERDICT: ${verdicts[s]} ${sha}`)].join('\n');
+  return [`Factory verdicts for ${sha} (run ${runId})`, '', ...['audit-tests', 'review', 'e2e'].map((s) => `${s}: VERDICT: ${verdicts[s]} ${sha}`)].join('\n');
 }
 
 /**
@@ -255,31 +255,21 @@ export async function founderMergeGate(sys, { cwd, repo, ghEnv, taskId, pr, foun
 }
 
 /**
- * The providers that really reviewed a change, from the review and cross-review steps: a review that fell back to
- * another harness during an outage ran on that harness's provider, not the one the pull request body named.
+ * The provider that really reviewed a change, from the review step: a review that fell back to another harness
+ * during an outage ran on that harness's provider, not the one the pull request body named.
  */
 export function reviewProviders(steps, harnesses) {
   const of = (stage) => harnesses[steps.findLast((s) => s.stage === stage && s.outcome === 'pass')?.harness]?.provider;
-  const reviewer = of('review');
-  const crossReviewer = of('cross-review');
-  return { reviewer, crossReviewer, fallback: steps.some((s) => s.fallback) };
+  return { reviewer: of('review'), fallback: steps.some((s) => s.fallback) };
 }
 
 /**
- * The pull request body with its Reviewed-by and Cross-reviewed-by lines set to the providers that really reviewed.
- * When only one of them differs from the builder's, it goes in Reviewed-by, the line CI compares with Built-by
- * (tools/check_pr_scope.py): both did review, so either order is true. A `human` value, the founder's own review,
- * is never replaced.
+ * The pull request body with its Reviewed-by line set to the provider that really reviewed, the line CI compares
+ * with Built-by (tools/check_pr_scope.py). A `human` value, the founder's own review, is never replaced.
  */
-export function withReviewers(body, { reviewer, crossReviewer, builder }) {
-  const [first, second] = reviewer === builder && crossReviewer && crossReviewer !== builder ? [crossReviewer, reviewer] : [reviewer, crossReviewer];
-  let out = String(body);
-  const set = (key, value) => {
-    if (value) out = out.replace(new RegExp(`^${key}: (?!human\\s*$).*$`, 'mi'), `${key}: ${value}`);
-  };
-  set('Reviewed-by', first);
-  set('Cross-reviewed-by', second);
-  return out;
+export function withReviewers(body, { reviewer }) {
+  if (!reviewer) return String(body);
+  return String(body).replace(/^Reviewed-by: (?!human\s*$).*$/im, `Reviewed-by: ${reviewer}`);
 }
 
 /**

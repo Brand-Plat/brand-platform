@@ -1,5 +1,5 @@
 // The instructions a judge works by come from main, never from the branch it judges (T0-136). A branch may change a
-// skill, and plain skills merge after two reviews (factory/DECISIONS.md item 8), so a review that loaded the branch's
+// skill, and plain skills merge on the factory's checks (factory/DECISIONS.md item 8), so a review that loaded the branch's
 // skills would be judged by rules the change itself wrote. Before a read-only stage every skill file in the worktree
 // is swapped for main's; afterwards the branch's come back. The index is never touched, so the branch stays what git
 // has; a marker in the worktree's git directory lets a run killed mid-stage put the branch's files back on restart.

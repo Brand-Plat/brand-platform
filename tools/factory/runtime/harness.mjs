@@ -9,10 +9,10 @@ import { parse } from 'yaml';
 import { killTree, startProcess, whenDone } from './processes.mjs';
 
 // stages whose worker edits nothing and gets no git identity; implement is the only stage that edits
-export const READ_ONLY = new Set(['plan', 'audit-tests', 'review', 'cross-review', 'e2e']);
+export const READ_ONLY = new Set(['plan', 'audit-tests', 'review', 'e2e']);
 // stages that judge a commit: they may run the repository's own scripts and read git history to prove a finding,
 // and the runtime fails them if they moved HEAD or changed a file (agent-stage.mjs worktreeChange)
-export const CHECK_STAGES = new Set(['audit-tests', 'review', 'cross-review', 'e2e']);
+export const CHECK_STAGES = new Set(['audit-tests', 'review', 'e2e']);
 // the commands an editing agent may run; everything else is refused by the harness, and the agent guard still applies
 const EDIT_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Skill', 'Bash(pnpm *)', 'Bash(node *)', 'Bash(python *)', 'Bash(python3 *)', 'Bash(git status*)', 'Bash(git diff*)', 'Bash(git log*)', 'Bash(git show*)', 'Bash(git add *)', 'Bash(git commit *)', 'Bash(git rev-parse*)'];
 // every agent reads files and loads skills; a planner also reads vendor and package documentation on the web
@@ -130,25 +130,24 @@ export function providerOutage(type, { code, stderr = '', stdout = '' }) {
 export const FALLBACK_REVIEWER = 'claude-code';
 
 // a change is deep when a weak review costs most: money, sign-in, privacy or a migration (the areas of
-// tools/check_pr_scope.py), or this many changed files outside docs/, such as a multi-file refactor
-const DEEP_FILES = 5;
+// tools/check_pr_scope.py), or this many changed files outside docs/, such as a multi-file refactor. merge-gate.mjs
+// keeps its own copy, since it imports no runtime module; a test holds the two equal.
+export const DEEP_FILES = 5;
 
-/** Whether a change gets the final model and extra-high effort on both reviews (founder decision, 2026-12-17). */
+/** Whether a change is reviewed at all: only a deep one is, by the final model at extra-high effort (founder decision, 2026-12-18). */
 export function isDeep({ sensitive = [], files = [] }) {
   return sensitive.length > 0 || files.filter((f) => !f.startsWith('docs/')).length >= DEEP_FILES;
 }
 
 /**
  * The model and effort a Claude Code stage runs on, from its tier (factory.yaml x-local.models and the stage's
- * x-local.model): `quick` (Sonnet) for the test audit and the graders, `final` (Opus) for the review every pull
- * request gets, `by-depth` for the cross-review (final on a deep change, quick otherwise). The quick model runs at
- * high effort; the final model at extra-high on a deep change and high otherwise. A stage without a tier runs on its
- * worker's model.
+ * x-local.model): `quick` (Sonnet) for the test audit and the graders, `final` (Opus) for the review of a deep
+ * change. The quick model runs at high effort; the final model at extra-high on a deep change and high otherwise. A
+ * stage without a tier runs on its worker's model.
  */
 export function stageModel({ tier, tiers, deep, workerModel }) {
   if (!tier) return { model: workerModel };
-  const name = tier === 'by-depth' ? (deep ? 'final' : 'quick') : tier;
-  return { model: tiers?.[name] ?? workerModel, effort: name === 'final' && deep ? 'xhigh' : 'high' };
+  return { model: tiers?.[tier] ?? workerModel, effort: tier === 'final' && deep ? 'xhigh' : 'high' };
 }
 
 /** A stage's limits: the factory's defaults with the stage's own overrides. */
@@ -203,11 +202,11 @@ export function founderQuestion(text) {
 const VERDICTS = { APPROVE: 'pass', PASS: 'pass', 'NO-APP': 'pass', 'CHANGES REQUESTED': 'fail', FAIL: 'fail' };
 
 // The verdicts each judgement stage may end with (factory/stages/<stage>.md): a review approves, a test audit passes.
-// NO-APP is not an agent's verdict: the runtime records it itself when no app exists (hasApp).
+// NO-APP and SHALLOW are not an agent's verdicts: the runtime records them itself, when no app exists (hasApp) and
+// when a change is not deep (isDeep), so no agent is launched.
 export const STAGE_VERDICTS = {
   'audit-tests': ['PASS', 'FAIL'],
   review: ['APPROVE', 'CHANGES REQUESTED'],
-  'cross-review': ['APPROVE', 'CHANGES REQUESTED'],
   e2e: ['PASS', 'FAIL'],
 };
 
@@ -316,9 +315,9 @@ export function readPlan(text, taskId) {
 }
 
 /**
- * The harness for a stage: its worker's own. Both reviews are fresh sessions given nothing from the build and, for
- * the cross-review, not the first review; they may run on the builder's provider (founder decision, 2026-12-17,
- * factory/DECISIONS.md item 5), so the merge does not wait for a second provider.
+ * The harness for a stage: its worker's own. The review of a deep change is a fresh session given nothing from the
+ * build; it may run on the builder's provider (founder decision, 2026-12-17, factory/DECISIONS.md item 5), so the
+ * merge does not wait for a second provider.
  */
 export function chooseHarness({ worker }) {
   return worker.harness?.type ?? 'claude-code';

@@ -3,7 +3,7 @@
 # through Claude Code, Codex and Antigravity. `pnpm factory:validate` checks this file and every file under factory/.
 schemaVersion: "0.2.0"
 name: brand-platform
-description: Builds the platform one task at a time, from plan to merge, with deterministic checks before any agent review.
+description: Builds the platform one task at a time, from plan to merge, with deterministic checks first and an agent review only of a deep change.
 codeForges:
   - github
 repositories:
@@ -137,35 +137,20 @@ blueprint:
           x-local: { outcome: pass }
     review:
       worker: reviewer
-      description: Review the diff against the task, the spec and the Definition of Done, for one exact commit.
+      description: On a deep change only, one fresh session reviews the diff against the task, the spec and the Definition of Done, for one exact commit. On any other change the runtime records that no review was needed (factory/DECISIONS.md, FD-001 item 8).
       inputs: The task, the plan, the diff, the verify results and the test audit's findings, but not the builder's reasoning.
-      outputs: 'VERDICT: APPROVE or VERDICT: CHANGES REQUESTED for one commit SHA, with findings by severity.'
+      outputs: 'VERDICT: APPROVE or VERDICT: CHANGES REQUESTED for one commit SHA, with findings by severity; VERDICT: SHALLOW, written by the runtime, on a change that is not deep.'
       prompt:
         file: stages/review.md
       x-local:
         model: final
-      to:
-        - stage: implement
-          when: The verdict is CHANGES REQUESTED.
-          x-local: { outcome: fail }
-        - stage: cross-review
-          when: The verdict is APPROVE for the head commit.
-          x-local: { outcome: pass }
-    cross-review:
-      worker: reviewer
-      description: A second, independent review of the same commit by a fresh session that is not given the first review; the final model on a deep change, the quick one otherwise.
-      inputs: The task, the plan, the diff, the verify results and the test audit's findings, but neither the builder's reasoning nor the first review.
-      outputs: 'VERDICT: APPROVE or VERDICT: CHANGES REQUESTED for one commit SHA, with findings by severity.'
-      prompt:
-        file: stages/cross-review.md
-      x-local:
-        model: by-depth
+        onlyWhenDeep: true
       to:
         - stage: implement
           when: The verdict is CHANGES REQUESTED.
           x-local: { outcome: fail }
         - stage: e2e
-          when: The verdict is APPROVE for the head commit.
+          when: The verdict is APPROVE or SHALLOW for the head commit.
           x-local: { outcome: pass }
     e2e:
       worker: e2e-explorer
