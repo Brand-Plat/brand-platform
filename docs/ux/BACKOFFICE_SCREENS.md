@@ -64,6 +64,6 @@ Routes in `docs/api/contracts/` that reuse an existing screen: media (BO-011), p
 1. **Receive to sellable:** purchase logged → parcel arrives → receipt and count → inspection → batch accepted → photos approved → catalogue checklist green → price set → activate → appears in search.
 2. **Order to delivered:** order placed → payment succeeds → approved → pick task → pick and pack scans → handover scan → delivery partner updates → delivery code confirmed → invoice registered.
 3. **Return to refund:** return requested → approved → received → inspected (grade) → stock disposition → refund (automatic or approval) → credit note.
-4. **UNKNOWN payment:** deadline passes with no provider answer → UNKNOWN → stock held to the limit → lookup resolves and the order is approved, or the hold runs out and the order expires → late success handled.
+4. **UNKNOWN payment:** deadline passes with no provider answer → UNKNOWN → stock held to the limit → lookup finds it paid and the order is approved, finds it unpaid and the order expires at once, or the hold runs out and the order expires → late success handled.
 5. **Look publishing:** assemble look → licence and label → creator approval recorded → publish → hides automatically when items sell out.
 6. **Payout cycle [B]:** accrual → hold → statement → payout batch → second person approves → payment → ledger.

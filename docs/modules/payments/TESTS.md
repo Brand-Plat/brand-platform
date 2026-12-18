@@ -39,7 +39,7 @@ These titles cover this module's cases from [FAILURE_MATRIX.md](../../architectu
 | Late success after expiry | PAY-006 | integration | `PAY-006: UNKNOWN intent of an expired order is still re-verified; success re-reserves or refunds, never approves on released stock` |
 | Redis down mid-saga | PAY-003 | failure | `PAY-003: stored webhook still confirms the payment once when Redis stops mid-saga` |
 | Worker killed after commit before enqueue | PAY-003 | failure | `PAY-003: worker killed after commit and before enqueue loses no provider event and confirms the payment once` |
-| Provider verify timeout | PAY-005 | failure | `PAY-005: outage or inconclusive answer at the deadline moves a PROCESSING or REQUIRES_ACTION intent to UNKNOWN, schedules re-verification (1, 2, 5, 10, 30 min, hourly) and extends every reservation once to now + PAYMENT_UNKNOWN_HOLD_MAX_MINUTES, never shorter, in one transaction` |
+| Provider verify timeout | PAY-005 | failure | `PAY-005: outage or inconclusive answer at the deadline moves a PROCESSING or REQUIRES_ACTION intent to UNKNOWN, schedules re-verification per saga §2 step 6 and extends every reservation once to now + PAYMENT_UNKNOWN_HOLD_MAX_MINUTES, never shorter, in one transaction` |
 | Provider verify timeout | PAY-005 | failure | `PAY-005: outage or inconclusive answer before the deadline is retried; the intent keeps its status` |
 | Provider verify timeout | PAY-005 | failure | `PAY-005: timeout job after the reservations expired moves the intent to UNKNOWN, schedules re-verification and holds no stock` |
 | Provider verify timeout | PAY-005 | integration | `PAY-005: paid answer at the deadline approves the order for a REQUIRES_ACTION intent` |

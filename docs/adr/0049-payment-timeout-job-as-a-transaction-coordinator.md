@@ -18,15 +18,15 @@ The alternative is that `payments` commits `UNKNOWN` alone and `inventory` exten
 2. **Owner.** It lives in `payments/infra`, never in `domain/`.
 3. **Same rules as ADR-0048 item 1.** One PostgreSQL transaction, an explicit caller-owned `TransactionContext` passed to each module facade, no access to another module's tables, and no provider call inside the transaction. The job calls the provider's verify endpoint before it opens the transaction.
 4. **Same lock order as ADR-0048 item 3.** It locks the payment intent and its attempt, then the order's reservations. When it extends a hold it touches no stock, order or ledger row. When re-verification of an `UNKNOWN` intent finds it unpaid, the same coordinator also expires the order's reservations, releasing their stock in `offerId` order, and expires the order, as the sweeper does; it touches no ledger row. Statement and lock timeouts apply, and a lock timeout fails the whole transaction for retry.
-5. **It rechecks under the lock.** If the intent is no longer `REQUIRES_ACTION` or `PROCESSING`, for example because a webhook confirmed the payment while the job waited for verify, the job changes nothing.
-6. **Bounded batches.** Each run takes due intents oldest deadline first, `FOR UPDATE SKIP LOCKED`, at most 200, like the sweeper.
+5. **It rechecks under the lock.** If the intent's status changed after the job read it (`REQUIRES_ACTION` or `PROCESSING` at the deadline, `UNKNOWN` on re-verification), for example because a webhook confirmed the payment while the job waited for verify, the job changes nothing.
+6. **Bounded batches.** Each run picks at most 200 due intents, oldest deadline first, without holding locks while it calls verify; each intent's transaction then takes its locks with `FOR UPDATE SKIP LOCKED`, so two runs never handle the same intent.
 7. **Races with the sweeper resolve on the reservation row.** The job extends the reservations only if every reservation of the order is still `ACTIVE`. Otherwise the sweeper won: the intent still becomes `UNKNOWN` and is re-verified, and the job holds no stock.
 
 ADR-0048 is otherwise unchanged, and any further transaction across aggregates of different modules still needs its own ADR.
 
 ## Consequences
-- The status change and the hold commit together, so the sweeper never releases stock between them. The cost is one more transaction that spans two modules.
-- `inventory` exposes a facade method that accepts the caller's transaction and extends an order's reservations.
+- The status change and the hold commit together, so the sweeper never releases stock between them. The cost is one more transaction that spans modules: payments and inventory for the hold, and payments, inventory and orders when re-verification finds an `UNKNOWN` intent unpaid.
+- `inventory` exposes facade methods that accept the caller's transaction and extend an order's reservations, or expire them and release their stock; `orders` exposes one that expires the order.
 - The job needs the link from a reservation to its order, which T0-064 adds.
 - The sweeper expires an unpaid order whatever the intent status, so it no longer needs the read of the intent's status in ADR-0048 item 3.
 - The race models of T0-127 gain this job.
