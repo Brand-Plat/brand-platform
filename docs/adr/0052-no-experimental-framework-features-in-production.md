@@ -1,6 +1,6 @@
 # ADR-0052: No experimental framework features in production
 
-Status: Proposed
+Status: Accepted
 Stage: 0
 Date: 2026-12-18
 Owner: Repository owner

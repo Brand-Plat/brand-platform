@@ -1,6 +1,6 @@
 # ADR-0051: One product language, TypeScript; repository tooling in Python or JavaScript on Node
 
-Status: Proposed
+Status: Accepted
 Stage: 0
 Date: 2026-12-18
 Owner: Repository owner
