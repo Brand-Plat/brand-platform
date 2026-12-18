@@ -3,8 +3,8 @@
 # Current status
 
 - **Stage:** 0 (see [STAGES.md](../STAGES.md)).
-- **Stage tasks by status:** planned 107, done 26, retired 12.
+- **Stage tasks by status:** planned 106, done 27, retired 12.
 - **In progress:** none.
-- **Next ready task:** T0-070 Make the server-stack spike decide, and fix the storefront and runtime rules.
+- **Next ready task:** S-005 Squawk + dbmate.
 
 Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md). Compliance gates: [COMPLIANCE_REGISTER.md](../ethiopia/COMPLIANCE_REGISTER.md).
