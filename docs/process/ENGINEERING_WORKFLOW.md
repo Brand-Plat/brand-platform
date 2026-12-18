@@ -19,11 +19,12 @@ Evidence labels used here and in the other foundation documents: **Decided** (ow
 - [11. ADR and RFC proposal review and acceptance](#11-adr-and-rfc-proposal-review-and-acceptance)
 
 ## 1. The one rule: no ID, no change
-Every change names a task ID from `docs/product/tasks.yaml` (AGENTS.md, "How work is done"). Code under `apps/server/src/modules/` also names the requirement IDs it implements. The ID is checked in three places so a mistake is caught early and cannot be merged:
+Every change names a task ID from `docs/product/tasks.yaml` (AGENTS.md, "How work is done"). Code under `apps/server/src/modules/` also names the requirement IDs it implements. The ID is checked in four places so a mistake is caught early and cannot be merged:
 
 | Where | What is checked | Tool |
 |---|---|---|
 | `commit-msg` git hook | Subject format; `Task:` trailer; `Req:` trailer when module code is staged | `tools/check_commit.py --message` |
+| `pre-push` git hook | Branch name; the task it names exists | `tools/check_commit.py --branch` |
 | Pull request (CI) | PR title format; `Task:` and `Req:` trailers in the PR body; branch name; every task ID exists in the task files | `tools/check_commit.py --pr-title --pr-body --branch` |
 | Source (CI and `pre-commit`) | A `TODO`, `FIXME`, `HACK` or `XXX` comment carries a task ID that exists | `tools/check-hygiene.mjs` |
 
@@ -97,7 +98,7 @@ Plain scripts, no hook framework, so the hooks run before any dependency is inst
 |---|---|---|
 | `commit-msg` | `tools/check_commit.py --message "$1" --staged-paths` | format, trailers or unknown task ID |
 | `pre-commit` | `tools/check-hygiene.mjs --staged`; `gitleaks git --pre-commit --staged --redact`; `biome check --staged` | a hygiene finding, a secret, a Biome error. A missing tool is an error, never a skip. |
-| `pre-push` | `pnpm typecheck` and `pnpm test` on the workspace | a failure |
+| `pre-push` | the branch name rule of section 2 on every branch pushed, then `pnpm typecheck` and `pnpm test` on the workspace | a failure |
 
 The hook files are committed executable (`git update-index --chmod=+x .githooks/*`), because Linux and macOS checkouts refuse to run a hook without the executable bit. `--no-verify` is not a workflow. CI repeats every hook check, so skipping a hook only moves the failure to the pull request. Hooks installed by `pnpm install` run a `prepare` script that sets `core.hooksPath` (T0-018).
 

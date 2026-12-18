@@ -135,6 +135,57 @@ test('pre-commit runs the test-quality gate only once TypeScript is installed', 
   } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
 });
 
+const SHA = 'a'.repeat(40);
+const ZERO = '0'.repeat(40);
+function prePush(ctx, bin, input) {
+  const sh = WINDOWS ? path.join(path.dirname(GIT), '..', 'bin', 'sh.exe') : '/bin/sh';
+  return spawnSync(sh, ['.githooks/pre-push', 'origin', 'https://example.test/repo.git'], { cwd: ctx.dir, encoding: 'utf8', env: hookEnv(bin, ctx.dir), input });
+}
+
+test('pre-push refuses a branch whose name breaks the branch rule, before typecheck and tests', () => {
+  const ctx = scratch(); const bin = toolBin();
+  try {
+    const result = prePush(ctx, bin, `refs/heads/my-feature ${SHA} refs/heads/my-feature ${ZERO}\n`);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /type\/t0-041-slug/);
+    assert.match(result.stderr, /git branch -m/);
+    assert.doesNotMatch(result.stderr, /no pnpm workspace yet/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('pre-push checks the name the branch gets on the remote', () => {
+  const ctx = scratch(); const bin = toolBin();
+  try {
+    const result = prePush(ctx, bin, `refs/heads/feat/t0-041-reserve ${SHA} refs/heads/wip ${ZERO}\n`);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /branch wip breaks the branch rule/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('pre-push refuses a branch that names a task the task files do not hold', () => {
+  const ctx = scratch(); const bin = toolBin();
+  try {
+    const result = prePush(ctx, bin, `refs/heads/feat/t0-777-reserve ${SHA} refs/heads/feat/t0-777-reserve ${ZERO}\n`);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /T0-777, which is not a task/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('pre-push passes a good branch, a deps branch, a deletion and a tag', () => {
+  const ctx = scratch(); const bin = toolBin();
+  try {
+    const input = [
+      `refs/heads/feat/t0-041-reserve ${SHA} refs/heads/feat/t0-041-reserve ${ZERO}`,
+      `refs/heads/deps/vitest-5 ${SHA} refs/heads/deps/vitest-5 ${ZERO}`,
+      `(delete) ${ZERO} refs/heads/old-name ${SHA}`,
+      `refs/tags/v1 ${SHA} refs/tags/v1 ${ZERO}`,
+    ].join('\n');
+    const result = prePush(ctx, bin, `${input}\n`);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /no pnpm workspace yet/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
 test('pre-push reports, and passes, before the workspace exists', () => {
   const ctx = scratch(); const bin = toolBin();
   try {
