@@ -3,12 +3,14 @@
 
     python3 -I tools/check_commit.py --message FILE [--staged-paths]
     python3 -I tools/check_commit.py --pr-title TITLE --pr-body FILE --branch NAME [--paths FILE]
+    python3 -I tools/check_commit.py --branch NAME   (pre-push hook: the branch rule alone)
 
 Rules (docs/process/ENGINEERING_WORKFLOW.md sections 1 to 3):
 1. the subject is `<type>(<scope>): <subject>`, at most 72 characters, lowercase first letter, no trailing period;
 2. a `Task:` trailer names one task that exists in the task files;
 3. a `Req:` trailer is required when the change touches apps/server/src/modules/, and every id in it exists in a module SPEC.md;
-4. a branch is `<type>/<task-id>-<slug>` (or `deps/<slug>`) and its task id equals the Task trailer.
+4. a branch is `<type>/<task-id>-<slug>` (or `deps/<slug>`), its task exists, and in a pull request its task id equals
+   the Task trailer.
 Exit status 0 only when every rule passes; messages start with ERROR.
 """
 import argparse
@@ -111,16 +113,28 @@ def check_message(text: str, paths: list[str], root: Path) -> list[str]:
     return errors
 
 
+def check_branch(branch: str, root: Path) -> list[str]:
+    if branch.startswith("deps/"):
+        return []
+    match = BRANCH.match(branch)
+    if not match:
+        return [
+            f"branch {branch!r} must look like type/t0-041-slug (type one of {', '.join(TYPES)}; "
+            "docs/process/ENGINEERING_WORKFLOW.md section 2); rename it with git branch -m <new-name>"
+        ]
+    task = match.group("task").upper()
+    if task not in task_ids(root):
+        return [f"branch names {task}, which is not a task in the task files"]
+    return []
+
+
 def check_pr(title: str, body: str, branch: str, paths: list[str], root: Path) -> list[str]:
     errors = check_subject(title)
     trailers = body_trailers(body)
     errors += check_trailers(trailers.get("Task"), trailers.get("Req"), paths, root)
-    if branch.startswith("deps/"):
-        return errors
+    errors += check_branch(branch, root)
     match = BRANCH.match(branch)
-    if not match:
-        errors.append(f"branch {branch!r} must look like type/t0-041-slug (type one of {', '.join(TYPES)})")
-    elif trailers.get("Task") and match.group("task") != trailers["Task"].lower():
+    if match and trailers.get("Task") and match.group("task") != trailers["Task"].lower():
         errors.append(f"branch names {match.group('task').upper()} but the Task trailer says {trailers['Task']}")
     return errors
 
@@ -152,8 +166,10 @@ def main(argv: list[str]) -> int:
         errors = check_message(Path(args.message).read_text(encoding="utf-8"), paths, root)
     elif args.pr_title is not None and args.pr_body and args.branch:
         errors = check_pr(args.pr_title, Path(args.pr_body).read_text(encoding="utf-8"), args.branch, paths, root)
+    elif args.branch and args.pr_title is None and not args.pr_body:
+        errors = check_branch(args.branch, root)
     else:
-        parser.error("give --message, or --pr-title with --pr-body and --branch")
+        parser.error("give --message, --pr-title with --pr-body and --branch, or --branch alone")
     for error in errors:
         print(f"ERROR {error}")
     if errors:
