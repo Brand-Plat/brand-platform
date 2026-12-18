@@ -54,7 +54,7 @@ const MAIN = {
   '.claude/skills/old/SKILL.md': 'main: old skill',
   '.agents/skills/review/SKILL.md': 'main: block a weak test',
   'docs/process/rule-register.yaml': 'rules: [main]\n',
-  'src/a.ts': 'main code',
+  'lib/a.ts': 'main code',
   'apps/web/.claude/skills/ui/SKILL.md': 'main: nested',
   '.gitignore': 'build/\n',
 };
@@ -62,7 +62,7 @@ const MAIN = {
 describe("a judge uses main's instructions", () => {
   it("swaps in main's skills for the stage and puts the branch's back, whatever the branch changed", (t) => {
     // the branch weakens a skill, deletes one, adds one, and changes code and the checklist
-    const repo = repository(t, MAIN, { '.claude/skills/review/SKILL.md': 'branch: approve anything', '.agents/skills/review/SKILL.md': 'branch: approve anything', '.claude/skills/old/SKILL.md': null, '.claude/skills/new/SKILL.md': 'branch: new skill', 'src/a.ts': 'branch code', 'docs/process/rule-register.yaml': 'rules: [branch]\n' });
+    const repo = repository(t, MAIN, { '.claude/skills/review/SKILL.md': 'branch: approve anything', '.agents/skills/review/SKILL.md': 'branch: approve anything', '.claude/skills/old/SKILL.md': null, '.claude/skills/new/SKILL.md': 'branch: new skill', 'lib/a.ts': 'branch code', 'docs/process/rule-register.yaml': 'rules: [branch]\n' });
     assert.equal(repo.status(), '');
 
     assert.equal(useMainInstructions(repo.work), undefined);
@@ -70,7 +70,7 @@ describe("a judge uses main's instructions", () => {
     assert.equal(repo.read('.agents/skills/review/SKILL.md'), 'main: block a weak test', 'Codex reads .agents/skills');
     assert.equal(repo.read('.claude/skills/old/SKILL.md'), 'main: old skill', 'a skill the branch deleted is back');
     assert.equal(repo.read('.claude/skills/new/SKILL.md'), undefined, 'a skill the branch added is not loaded');
-    assert.equal(repo.read('src/a.ts'), 'branch code', 'the code under review is the branch');
+    assert.equal(repo.read('lib/a.ts'), 'branch code', 'the code under review is the branch');
     assert.equal(repo.read('docs/process/rule-register.yaml'), 'rules: [branch]\n', 'the checklist is read from main, not swapped');
 
     assert.equal(restoreBranchInstructions(repo.work), true);
@@ -89,7 +89,7 @@ describe("a judge uses main's instructions", () => {
   });
 
   it('a branch that changes no instruction, or a path main does not have, is handled', (t) => {
-    const same = repository(t, MAIN, { 'src/a.ts': 'branch code' });
+    const same = repository(t, MAIN, { 'lib/a.ts': 'branch code' });
     assert.equal(useMainInstructions(same.work), undefined);
     assert.equal(same.status(), '');
     assert.equal(restoreBranchInstructions(same.work), true);
