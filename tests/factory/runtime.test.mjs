@@ -1067,8 +1067,8 @@ describe('agent stages', () => {
    * world.head or world.status, as an agent that commits or edits would.
    */
   const models = { tiers: factory['x-local'].models, stages: Object.fromEntries(Object.entries(factory.blueprint.stages).flatMap(([n, s]) => (s['x-local']?.model ? [[n, s['x-local'].model]] : []))) };
-  function world(answer, { app = true, files = {}, sensitive = [], changed = ['x'], reviewerOn } = {}) {
-    const w = { head: SHA, status: '', digest: '', launches: [], files: { ...files } };
+  function world(answer, { app = true, files = {}, sensitive = [], changed = ['x'], reviewerOn, swap } = {}) {
+    const w = { head: SHA, status: '', digest: '', launches: [], files: { ...files }, swaps: [] };
     const stage = makeAgentStage({
       task,
       workers: reviewerOn ? { ...workers, reviewer: { ...workers.reviewer, harness: { type: reviewerOn } } } : workers,
@@ -1089,6 +1089,7 @@ describe('agent stages', () => {
         sensitiveModules: async () => sensitive,
         recorded: () => undefined,
         now: () => '2026-12-17T00:00:00Z',
+        instructions: { useMain: () => (w.swaps.push('main'), swap), restore: () => w.swaps.push('branch') },
       },
     });
     return Object.assign(w, stage);
@@ -1225,6 +1226,41 @@ describe('agent stages', () => {
     }
     const moved = world((call, state) => ((state.head = OTHER), { text: approve() }));
     assert.equal((await moved.agent('review', 'reviewer', ctx())).outcome, 'error');
+  });
+
+  it("every read-only stage runs on main's skills and puts the branch's back, however it ends", async () => {
+    const order = (w) => w.launches.map((l) => l.stage);
+    const seen = [];
+    const w = world((call, state) => (seen.push([call.stage, [...state.swaps]]), call.stage === 'plan' ? { text: PLAN } : call.stage === 'implement' ? ((state.head = OTHER), { text: 'done' }) : { text: approve(state.head) }));
+    await w.agent('plan', 'planner', ctx());
+    assert.deepEqual(seen.slice(-2), [['plan', ['main']], [SCORE, ['main']]], 'swapped in before the agent starts, and its grader too');
+    assert.deepEqual(w.swaps, ['main', 'branch'], 'and back after its grade');
+    await w.agent('implement', 'implementer', ctx());
+    assert.deepEqual(w.swaps, ['main', 'branch'], 'the implementer edits the branch, so it keeps the branch');
+    await w.agent('review', 'reviewer', ctx());
+    assert.deepEqual(seen.slice(-2), [['review', ['main', 'branch', 'main']], [SCORE, ['main', 'branch', 'main']]], 'the review and its grader ran on main');
+    assert.deepEqual(w.swaps.slice(2), ['main', 'branch']);
+    assert.deepEqual(order(w), ['plan', SCORE, 'implement', 'review', SCORE]);
+    const prompt = (s) => w.launches.find((l) => l.stage === s).prompt;
+    assert.match(prompt('review'), /holds main's skills[\s\S]*git show HEAD:<path>/, 'a judge is told whose skills it reads');
+    assert.match(prompt('plan'), /holds main's skills/, 'the planner too');
+    assert.doesNotMatch(prompt('implement'), /holds main's skills/);
+
+    const stopped = world(() => {
+      throw new StopRequested();
+    });
+    await assert.rejects(stopped.agent('review', 'reviewer', ctx()), StopRequested);
+    assert.deepEqual(stopped.swaps, ['main', 'branch'], 'a stop in the middle still puts the branch back');
+
+    const refused = world(() => ({ text: approve() }), { swap: "cannot read main's instructions: x" });
+    const result = await refused.agent('review', 'reviewer', ctx());
+    assert.deepEqual([result.outcome, refused.launches.length], ['waiting', 0], 'no judge runs on the branch\'s skills');
+    assert.match(result.reason, /^machine problem: cannot read main's instructions/);
+
+    const graded = world(() => ({ text: 'LABEL: sound' }));
+    await graded.grade('task-outcome', { x: 'y' });
+    assert.deepEqual(graded.swaps, ['main', 'branch'], 'a grade outside a stage too');
+    assert.match(graded.launches[0].prompt, /holds main's skills[\s\S]*git show HEAD:<path>/, 'a grader is told whose skills it reads');
   });
 
   it('an answer never lets a task through with no change at all', async () => {

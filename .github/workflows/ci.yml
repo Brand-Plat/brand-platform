@@ -102,7 +102,7 @@ jobs:
           pnpm factory:validate
           node --test tests/factory/validate.test.mjs
       - name: The factory runtime and its GitHub merge stage pass their acceptance cases (G-070)
-        run: node --test tests/factory/runtime.test.mjs
+        run: node --test tests/factory/runtime.test.mjs tests/factory/instructions.test.mjs
 
       # On a pull request into main it runs only if a file it reads changed since main, which a push ran in full; a
       # pull request into another branch, a push to main, a merge queue and a dispatch run it all
