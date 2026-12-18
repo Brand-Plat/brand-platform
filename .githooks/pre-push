@@ -1,5 +1,6 @@
 #!/bin/sh
-# pre-push hook: the branch name rule, commit signatures, then typecheck and tests on the pnpm workspace.
+# pre-push hook: the branch name rule, commit signatures, the quick checks of CI's tools and documentation jobs, then
+# typecheck and tests on the pnpm workspace.
 set -eu
 root=$(git rev-parse --show-toplevel)
 cd "$root"
@@ -13,15 +14,15 @@ while read -r _local_ref local_sha remote_ref _remote_sha; do
   case "$local_sha" in *[!0]*) ;; *) continue ;; esac
   case "$remote_ref" in refs/heads/*) branches="$branches ${remote_ref#refs/heads/}"; heads="$heads $local_sha" ;; esac
 done
+python=""
+for candidate in .venv/Scripts/python.exe .venv/bin/python; do
+  if [ -x "$candidate" ]; then python=$candidate; break; fi
+done
+if [ -z "$python" ]; then
+  command -v python3 >/dev/null 2>&1 || { echo "pre-push: python3 is not installed; the branch and documentation checks cannot run" >&2; exit 1; }
+  python=python3
+fi
 if [ -n "$branches" ]; then
-  python=""
-  for candidate in .venv/Scripts/python.exe .venv/bin/python; do
-    if [ -x "$candidate" ]; then python=$candidate; break; fi
-  done
-  if [ -z "$python" ]; then
-    command -v python3 >/dev/null 2>&1 || { echo "pre-push: python3 is not installed; the branch name check cannot run" >&2; exit 1; }
-    python=python3
-  fi
   for branch in $branches; do
     "$python" -I tools/check_commit.py --branch "$branch" >&2 || { echo "pre-push: branch $branch breaks the branch rule" >&2; exit 1; }
   done
@@ -49,6 +50,19 @@ for head in $heads; do
     fi
   done
 done
+
+# The checks of CI's tools and documentation jobs that need only Python and Node and take seconds (T0-144), so a
+# pull request is rarely red after the push. They read the working tree, as CI reads the pushed head: commit or
+# stash what is not part of the push first.
+command -v node >/dev/null 2>&1 || { echo "pre-push: node is not installed; the hygiene check cannot run" >&2; exit 1; }
+quick() {
+  name=$1
+  shift
+  "$@" >&2 || { echo "pre-push: $name failed, and CI would fail the same way; fix what it printed above, commit, and push again" >&2; exit 1; }
+}
+quick "the hygiene check (node tools/check-hygiene.mjs)" node tools/check-hygiene.mjs
+quick "the documentation check (tools/check_docs.py)" "$python" -I tools/check_docs.py
+quick "the gate catalogue check (tools/check_gates.py)" "$python" -I tools/check_gates.py
 
 if [ -f pnpm-workspace.yaml ]; then
   command -v pnpm >/dev/null 2>&1 || { echo "pre-push: pnpm is not installed" >&2; exit 1; }
