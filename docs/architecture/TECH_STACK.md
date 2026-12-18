@@ -4,7 +4,7 @@ Status key: **D** decided, **R** recommended pending a spike, **O** open. Stage 
 
 | Layer | Choice | Stage | Status | ADR |
 |---|---|---|---|---|
-| Language and runtime | TypeScript 7 (strict) on Node.js 26 LTS | 0 | D | 0045 |
+| Language and runtime | TypeScript 7 (strict) on Node.js 26 LTS | 0 | D | 0045, 0051 (Proposed) |
 | Monorepo | pnpm 12 workspaces + Turborepo | 0 | D | 0045 |
 | Backend framework | NestJS with the Fastify adapter; domain code framework-free | 0 | R (spike S-001) | 0004 |
 | Contracts and validation | Zod v4 in `packages/contracts`; `nestjs-zod` v5 bridge for OpenAPI 3.1; generated clients | 0 | R (spike S-001) | 0005 |
@@ -18,7 +18,7 @@ Status key: **D** decided, **R** recommended pending a spike, **O** open. Stage 
 | Edge proxy | Caddy: TLS, routing `/api/*` → server and `/*` → storefront, security headers, limits | A | R (S-007) | 0016 |
 | Observability | OpenTelemetry; Prometheus; Grafana; Loki; Grafana Alloy or OTel Collector for logs (no Promtail); GlitchTip for errors; Tempo only if needed | A | D | 0017 |
 | Analytics | First-party events in partitioned PostgreSQL; Metabase (or Superset) on a read-only replica/user; Umami for storefront traffic | A | D | 0018 |
-| Storefront | Next.js (imported by T0-017), self-hosted in Ethiopia, installable web app | 0 | D | 0015 |
+| Storefront | Next.js (imported by T0-017), self-hosted in Ethiopia, installable web app; presentation-only, and the framework is confirmed by T0-017 against the ADR-0050 criteria | 0 | D | 0015, 0050 (Proposed) |
 | Back-office | React app on the shared design system (framework chosen by ADR after baseline audit T0-001) | A | O | — |
 | Warehouse app | Offline-tolerant React web app (local queue, append-only scan events) | A | R | — |
 | Mobile | React Native with Expo; Android and iOS from one codebase; content-free push | B | D | 0020 |
