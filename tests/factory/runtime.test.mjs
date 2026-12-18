@@ -1243,6 +1243,7 @@ describe('agent stages', () => {
     assert.deepEqual(order(w), ['plan', SCORE, 'implement', 'review', SCORE]);
     const prompt = (s) => w.launches.find((l) => l.stage === s).prompt;
     assert.match(prompt('review'), /holds main's skills[\s\S]*git show HEAD:<path>/, 'a judge is told whose skills it reads');
+    assert.match(prompt('plan'), /holds main's skills/, 'the planner too');
     assert.doesNotMatch(prompt('implement'), /holds main's skills/);
 
     const stopped = world(() => {

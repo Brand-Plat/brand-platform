@@ -146,6 +146,17 @@ describe("a judge uses main's instructions", () => {
     }
   });
 
+  it('a stray skill file is found however much else the worktree holds', (t) => {
+    const repo = repository(t, MAIN, {});
+    // over the 1 MiB a child process's output is cut to by default, all of it sorted before the skill
+    const many = path.join(repo.work, 'aaa');
+    mkdirSync(many);
+    for (let i = 0; i < 9000; i += 1) writeFileSync(path.join(many, `${String(i).padStart(5, '0')}-${'x'.repeat(110)}.txt`), '');
+    repo.put('zzz/.claude/skills/build/SKILL.md', 'ignored by build/');
+    assert.match(useMainInstructions(repo.work), /not committed: zzz\/\.claude\/skills\/build\/SKILL\.md/);
+    assert.equal(repo.read('zzz/.claude/skills/build/SKILL.md'), 'ignored by build/');
+  });
+
   it('a run works by what judgeInstructions gives it, after undoing a swap a killed run left', (t) => {
     const repo = repository(t, MAIN, { '.claude/skills/review/SKILL.md': 'branch', 'docs/process/rule-register.yaml': 'rules: [branch]\n' });
     useMainInstructions(repo.work);

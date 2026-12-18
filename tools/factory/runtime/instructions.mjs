@@ -14,22 +14,28 @@ export const isInstruction = (file) => /(?:^|\/)\.(?:claude|agents)\/skills(?=\/
 const REGISTER = 'docs/process/rule-register.yaml';
 const MARKER = 'factory-main-instructions.json';
 
-const git = (cwd, args, input) => spawnSync('git', args, { cwd, input, encoding: 'utf8', windowsHide: true, env: { ...process.env, GIT_LITERAL_PATHSPECS: '1' } });
-const nul = (out) => out.stdout.split('\0').filter(Boolean);
+// the skill folders as git pathspecs, for git status to list only them
+const SKILL_PATHSPECS = [':(icase,glob)**/.claude/skills/**', ':(icase,glob)**/.agents/skills/**'];
+
+// literal: the paths are file names, never patterns. A large output is read whole, never cut short, and a git that
+// failed or was cut short is never read as an empty list
+const git = (cwd, args, { input, literal = false } = {}) => spawnSync('git', args, { cwd, input, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 28, env: { ...process.env, GIT_LITERAL_PATHSPECS: literal ? '1' : '0' } });
+const ok = (out) => out.status === 0 && !out.error;
+const nul = (out) => (ok(out) ? out.stdout.split('\0').filter(Boolean) : undefined);
 const errorOf = (out) => String(out.stderr || out.error?.message || `git exited ${out.status}`).trim();
 
 function marker(cwd) {
   const dir = git(cwd, ['rev-parse', '--absolute-git-dir']);
-  return dir.status === 0 ? path.join(dir.stdout.trim(), MARKER) : undefined;
+  return ok(dir) ? path.join(dir.stdout.trim(), MARKER) : undefined;
 }
 
-/** The instruction files the index has: the branch's own. */
-const indexed = (cwd) => nul(git(cwd, ['ls-files', '-z'])).filter(isInstruction);
+/** The instruction files the index has, the branch's own, or undefined when git cannot list them. */
+const indexed = (cwd) => nul(git(cwd, ['ls-files', '-z']))?.filter(isInstruction);
 
 /** Writes `files` from `source` (a commit, or the index when undefined) into the worktree only. */
 function restoreFiles(cwd, files, source) {
   if (!files.length) return { status: 0 };
-  return git(cwd, ['restore', ...(source ? [`--source=${source}`] : []), '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'], files.join('\0'));
+  return git(cwd, ['restore', ...(source ? [`--source=${source}`] : []), '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'], { input: files.join('\0'), literal: true });
 }
 
 /**
@@ -41,16 +47,16 @@ export function useMainInstructions(cwd, ref = 'origin/main') {
   restoreBranchInstructions(cwd);
   const file = marker(cwd);
   const resolved = git(cwd, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`]);
-  if (!file || resolved.status !== 0) return `cannot read main's instructions from ${ref}`;
+  if (!file || !ok(resolved)) return `cannot read main's instructions from ${ref}`;
   const sha = resolved.stdout.trim();
-  const stray = nul(git(cwd, ['status', '-z', '--porcelain', '--no-renames', '--ignored', '--untracked-files=all']))
-    .map((entry) => entry.slice(3))
-    .filter(isInstruction);
+  const status = nul(git(cwd, ['status', '-z', '--porcelain', '--no-renames', '--ignored', '--untracked-files=all', '--', ...SKILL_PATHSPECS]));
+  if (!status) return 'cannot list the files in the skill folders';
+  const stray = status.map((entry) => entry.slice(3)).filter(isInstruction);
   if (stray.length) return `the skill folders hold files that are not committed: ${stray.slice(0, 5).join(', ')}`;
   const listed = git(cwd, ['ls-tree', '-r', '-z', '--name-only', sha]);
-  if (listed.status !== 0) return `cannot read main's instructions from ${ref}: ${errorOf(listed)}`;
-  const main = nul(listed).filter(isInstruction);
   const branch = indexed(cwd);
+  if (!ok(listed) || !branch) return `cannot read main's or the branch's instructions: ${errorOf(listed)}`;
+  const main = nul(listed).filter(isInstruction);
   const inMain = new Set(main);
   const inBranch = new Set(branch);
   // the files only main has: the restore deletes exactly these, since the index does not know them
@@ -61,7 +67,7 @@ export function useMainInstructions(cwd, ref = 'origin/main') {
   // is one file on Windows, and ends as main's
   for (const f of branch.filter((f) => !inMain.has(f))) rmSync(path.join(cwd, f), { force: true });
   const out = restoreFiles(cwd, main, sha);
-  if (out.status !== 0) {
+  if (!ok(out)) {
     restoreBranchInstructions(cwd);
     return `cannot put main's instructions in the worktree: ${errorOf(out)}`;
   }
@@ -74,8 +80,9 @@ export function restoreBranchInstructions(cwd) {
   if (!file || !existsSync(file)) return false;
   const { added = [] } = JSON.parse(readFileSync(file, 'utf8'));
   for (const f of added) rmSync(path.join(cwd, f), { force: true });
-  const out = restoreFiles(cwd, indexed(cwd));
-  if (out.status !== 0) throw new Error(`cannot put the branch's instructions back in ${cwd}: ${errorOf(out)}`);
+  const branch = indexed(cwd);
+  const out = branch ? restoreFiles(cwd, branch) : { status: 1, stderr: 'git cannot list the index' };
+  if (!ok(out)) throw new Error(`cannot put the branch's instructions back in ${cwd}: ${errorOf(out)}`);
   rmSync(file);
   return true;
 }
@@ -83,7 +90,7 @@ export function restoreBranchInstructions(cwd) {
 /** The review checklist (docs/process/rule-register.yaml) as main has it. */
 export function mainRegister(cwd, ref = 'origin/main') {
   const out = git(cwd, ['show', `${ref}:${REGISTER}`]);
-  if (out.status !== 0) throw new Error(`cannot read the review checklist from ${ref}: ${errorOf(out)}`);
+  if (!ok(out)) throw new Error(`cannot read the review checklist from ${ref}: ${errorOf(out)}`);
   return parse(out.stdout);
 }
 
