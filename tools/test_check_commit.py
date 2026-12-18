@@ -107,6 +107,30 @@ class CheckCommit(unittest.TestCase):
     def test_deps_branch_is_exempt_from_id_in_name(self):
         self.assertEqual(self.pr(title="build(deps): update vitest", body="Task: T0-019\n", branch="deps/vitest-5"), [])
 
+    def test_branch_alone_passes_a_good_name(self):
+        self.assertEqual(cc.check_branch("feat/t0-041-reserve", self.root), [])
+        self.assertEqual(cc.check_branch("deps/vitest-5", self.root), [])
+
+    def test_branch_alone_names_the_rule_and_how_to_rename(self):
+        errors = cc.check_branch("my-feature", self.root)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("type/t0-041-slug", errors[0])
+        self.assertIn("git branch -m", errors[0])
+        self.assertTrue(cc.check_branch("feat/t0-041", self.root))
+        self.assertTrue(cc.check_branch("feature/t0-041-reserve", self.root))
+
+    def test_branch_alone_needs_a_task_that_exists(self):
+        errors = cc.check_branch("feat/t0-777-reserve", self.root)
+        self.assertEqual(errors, ["branch names T0-777, which is not a task in the task files"])
+
+    def test_pr_branch_task_must_exist(self):
+        errors = self.pr(body="Task: T0-777\n", branch="docs/t0-777-workflow")
+        self.assertTrue(any("branch names T0-777, which is not a task" in e for e in errors))
+
+    def test_cli_branch_alone(self):
+        self.assertEqual(cc.main(["--root", str(self.root), "--branch", "fix/t0-012-links"]), 0)
+        self.assertEqual(cc.main(["--root", str(self.root), "--branch", "fix-links"]), 1)
+
     def test_pr_title_rules_apply(self):
         self.assertTrue(self.pr(title="Update workflow"))
 

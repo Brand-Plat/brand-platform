@@ -135,6 +135,93 @@ test('pre-commit runs the test-quality gate only once TypeScript is installed', 
   } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
 });
 
+const SHA = 'a'.repeat(40);
+const ZERO = '0'.repeat(40);
+function prePush(ctx, bin, input) {
+  const sh = WINDOWS ? path.join(path.dirname(GIT), '..', 'bin', 'sh.exe') : '/bin/sh';
+  return spawnSync(sh, ['.githooks/pre-push', 'origin', 'https://example.test/repo.git'], { cwd: ctx.dir, encoding: 'utf8', env: hookEnv(bin, ctx.dir), input });
+}
+
+// A commit object written straight into the object store, with or without a signature header; the hook checks only
+// that the header is there (GitHub verifies it), so no signing key is needed.
+function commitObject(ctx, { signed, parent }) {
+  const tree = ctx.git('write-tree').stdout.trim();
+  const who = 'Test <test@example.test> 1700000000 +0000';
+  const sig = signed ? 'gpgsig -----BEGIN SSH SIGNATURE-----\n U1NIU0lH\n -----END SSH SIGNATURE-----\n' : '';
+  const text = `tree ${tree}\n${parent ? `parent ${parent}\n` : ''}author ${who}\ncommitter ${who}\n${sig}\n${signed ? 'signed' : 'unsigned'} change\n`;
+  const out = spawnSync(GIT, ['hash-object', '-t', 'commit', '-w', '--stdin'], { cwd: ctx.dir, encoding: 'utf8', input: text });
+  assert.equal(out.status, 0, out.stderr);
+  return out.stdout.trim();
+}
+
+test('pre-push refuses an unsigned commit and names it and how to sign', () => {
+  const ctx = scratch(); const bin = toolBin();
+  try {
+    const sha = commitObject(ctx, { signed: false });
+    const result = prePush(ctx, bin, `refs/heads/feat/t0-041-reserve ${sha} refs/heads/feat/t0-041-reserve ${ZERO}\n`);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, new RegExp(`commit ${sha.slice(0, 7)}\\w* unsigned change is not signed`));
+    assert.match(result.stderr, /commit\.gpgsign true/);
+    assert.match(result.stderr, /git rebase --exec 'git commit --amend --no-edit -S' origin\/main/);
+    assert.doesNotMatch(result.stderr, /no pnpm workspace yet/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('pre-push checks every new commit, not only the head', () => {
+  const ctx = scratch(); const bin = toolBin();
+  try {
+    const head = commitObject(ctx, { signed: true, parent: commitObject(ctx, { signed: false }) });
+    const result = prePush(ctx, bin, `refs/heads/feat/t0-041-reserve ${head} refs/heads/feat/t0-041-reserve ${ZERO}\n`);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /unsigned change is not signed/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('pre-push refuses a branch whose name breaks the branch rule, before typecheck and tests', () => {
+  const ctx = scratch(); const bin = toolBin();
+  try {
+    const result = prePush(ctx, bin, `refs/heads/my-feature ${SHA} refs/heads/my-feature ${ZERO}\n`);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /type\/t0-041-slug/);
+    assert.match(result.stderr, /git branch -m/);
+    assert.doesNotMatch(result.stderr, /no pnpm workspace yet/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('pre-push checks the name the branch gets on the remote', () => {
+  const ctx = scratch(); const bin = toolBin();
+  try {
+    const result = prePush(ctx, bin, `refs/heads/feat/t0-041-reserve ${SHA} refs/heads/wip ${ZERO}\n`);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /branch wip breaks the branch rule/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('pre-push refuses a branch that names a task the task files do not hold', () => {
+  const ctx = scratch(); const bin = toolBin();
+  try {
+    const result = prePush(ctx, bin, `refs/heads/feat/t0-777-reserve ${SHA} refs/heads/feat/t0-777-reserve ${ZERO}\n`);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /T0-777, which is not a task/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('pre-push passes signed commits on a good branch, a deps branch, a deletion and a tag', () => {
+  const ctx = scratch(); const bin = toolBin();
+  try {
+    const signed = commitObject(ctx, { signed: true, parent: commitObject(ctx, { signed: true }) });
+    const input = [
+      `refs/heads/feat/t0-041-reserve ${signed} refs/heads/feat/t0-041-reserve ${ZERO}`,
+      `refs/heads/deps/vitest-5 ${signed} refs/heads/deps/vitest-5 ${ZERO}`,
+      `(delete) ${ZERO} refs/heads/old-name ${SHA}`,
+      `refs/tags/v1 ${SHA} refs/tags/v1 ${ZERO}`,
+    ].join('\n');
+    const result = prePush(ctx, bin, `${input}\n`);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /no pnpm workspace yet/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
 test('pre-push reports, and passes, before the workspace exists', () => {
   const ctx = scratch(); const bin = toolBin();
   try {

@@ -19,11 +19,12 @@ Evidence labels used here and in the other foundation documents: **Decided** (ow
 - [11. ADR and RFC proposal review and acceptance](#11-adr-and-rfc-proposal-review-and-acceptance)
 
 ## 1. The one rule: no ID, no change
-Every change names a task ID from `docs/product/tasks.yaml` (AGENTS.md, "How work is done"). Code under `apps/server/src/modules/` also names the requirement IDs it implements. The ID is checked in three places so a mistake is caught early and cannot be merged:
+Every change names a task ID from `docs/product/tasks.yaml` (AGENTS.md, "How work is done"). Code under `apps/server/src/modules/` also names the requirement IDs it implements. The ID is checked in four places so a mistake is caught early and cannot be merged:
 
 | Where | What is checked | Tool |
 |---|---|---|
 | `commit-msg` git hook | Subject format; `Task:` trailer; `Req:` trailer when module code is staged | `tools/check_commit.py --message` |
+| `pre-push` git hook | Branch name; the task it names exists | `tools/check_commit.py --branch` |
 | Pull request (CI) | PR title format; `Task:` and `Req:` trailers in the PR body; branch name; every task ID exists in the task files | `tools/check_commit.py --pr-title --pr-body --branch` |
 | Source (CI and `pre-commit`) | A `TODO`, `FIXME`, `HACK` or `XXX` comment carries a task ID that exists | `tools/check-hygiene.mjs` |
 
@@ -82,7 +83,7 @@ Req: INV-001, INV-002
 [`.github/CODEOWNERS`](../../.github/CODEOWNERS) lists the sensitive paths, whose changes need the founder's approval as code owner. Every other pull request needs one approval too (`required_approving_review_count: 1`), so nothing reaches `main` without an approval on the founder's account: the founder's own, or the factory's `factory-merge` workflow for a reviewed pull request that changes no path listed here (factory/DECISIONS.md). The agent account has write access and could otherwise merge its own pull requests; the agent guard refuses `gh pr merge` to every agent. The files that define the checks, the factory and the agents' instructions and configuration are listed here, so a change to them always waits for the founder. Skills are not, when their front matter holds only a name and a description and they hold no `` !`command` `` (G-069); they merge after the factory's two reviews. `tools/test_check_pr_scope.py` fails if it misses a money, authentication or security module.
 
 ## 7. Branch protection and repository settings
-The ruleset for `main` is [`.github/rulesets/main.json`](../../.github/rulesets/main.json), applied when the public repository is created (`gh api repos/<owner>/<repo>/rulesets --input .github/rulesets/main.json`). It requires a pull request, code-owner review, the `gates` check (G-057) on an up-to-date branch, linear history, squash merges and signed commits on `main` (GitHub signs the squash commit; agents sign nothing locally), and it forbids force pushes and deletion. Nobody can bypass it, the founder included.
+The ruleset for `main` is [`.github/rulesets/main.json`](../../.github/rulesets/main.json), applied when the public repository is created (`gh api repos/<owner>/<repo>/rulesets --input .github/rulesets/main.json`). It requires a pull request, code-owner review, the `gates` check (G-057) on an up-to-date branch, linear history, squash merges and signed commits (the rule checks a pull request's own commits as well as the squash commit GitHub signs, so every commit is signed where it is made, and the `pre-push` hook refuses an unsigned one; GitHub Docs, "Available rules for rulesets", Require signed commits), and it forbids force pushes and deletion. Nobody can bypass it, the founder included.
 
 `agent-review` (G-003) becomes a required check once a runner posts it; requiring it before then would block every merge.
 
@@ -97,7 +98,7 @@ Plain scripts, no hook framework, so the hooks run before any dependency is inst
 |---|---|---|
 | `commit-msg` | `tools/check_commit.py --message "$1" --staged-paths` | format, trailers or unknown task ID |
 | `pre-commit` | `tools/check-hygiene.mjs --staged`; `gitleaks git --pre-commit --staged --redact`; `biome check --staged` | a hygiene finding, a secret, a Biome error. A missing tool is an error, never a skip. |
-| `pre-push` | `pnpm typecheck` and `pnpm test` on the workspace | a failure |
+| `pre-push` | the branch name rule of section 2 on every branch pushed; a signature on every pushed commit no remote branch has (section 7); then `pnpm typecheck` and `pnpm test` on the workspace | a failure |
 
 The hook files are committed executable (`git update-index --chmod=+x .githooks/*`), because Linux and macOS checkouts refuse to run a hook without the executable bit. `--no-verify` is not a workflow. CI repeats every hook check, so skipping a hook only moves the failure to the pull request. Hooks installed by `pnpm install` run a `prepare` script that sets `core.hooksPath` (T0-018).
 

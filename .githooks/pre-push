@@ -1,8 +1,55 @@
 #!/bin/sh
-# pre-push hook: typecheck and tests on the pnpm workspace.
+# pre-push hook: the branch name rule, commit signatures, then typecheck and tests on the pnpm workspace.
 set -eu
 root=$(git rev-parse --show-toplevel)
 cd "$root"
+
+# The branch rule of docs/process/ENGINEERING_WORKFLOW.md section 2, checked on the name the branch gets on the
+# remote, so a bad name stops here instead of in CI after the pull request exists. Git gives one line per ref:
+# <local ref> <local sha> <remote ref> <remote sha>. A deletion (local sha all zeros) and a tag are not checked.
+branches=""
+heads=""
+while read -r _local_ref local_sha remote_ref _remote_sha; do
+  case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+  case "$remote_ref" in refs/heads/*) branches="$branches ${remote_ref#refs/heads/}"; heads="$heads $local_sha" ;; esac
+done
+if [ -n "$branches" ]; then
+  python=""
+  for candidate in .venv/Scripts/python.exe .venv/bin/python; do
+    if [ -x "$candidate" ]; then python=$candidate; break; fi
+  done
+  if [ -z "$python" ]; then
+    command -v python3 >/dev/null 2>&1 || { echo "pre-push: python3 is not installed; the branch name check cannot run" >&2; exit 1; }
+    python=python3
+  fi
+  for branch in $branches; do
+    "$python" -I tools/check_commit.py --branch "$branch" >&2 || { echo "pre-push: branch $branch breaks the branch rule" >&2; exit 1; }
+  done
+fi
+
+# The main ruleset refuses to merge a pull request whose own commits are unsigned (section 7), so every pushed commit
+# that no remote branch has yet must carry a signature. Only its presence is checked here; GitHub verifies it. Plain
+# shell reads the headers, which end at the first empty line, so the check needs nothing but git.
+signed() {
+  git cat-file commit "$1" | {
+    while IFS= read -r line; do
+      [ -z "$line" ] && return 1
+      case "$line" in gpgsig*) return 0 ;; esac
+    done
+    return 1
+  }
+}
+for head in $heads; do
+  commits=$(git rev-list "$head" --not --remotes) || { echo "pre-push: cannot list the commits of $head" >&2; exit 1; }
+  for commit in $commits; do
+    if ! signed "$commit"; then
+      echo "pre-push: commit $(git log -1 --format='%h %s' "$commit") is not signed, and the main ruleset merges only signed commits (docs/process/ENGINEERING_WORKFLOW.md section 7)." >&2
+      echo "pre-push: sign this checkout's commits (git config gpg.format ssh, user.signingkey <key>, commit.gpgsign true), then sign the branch again: git rebase --exec 'git commit --amend --no-edit -S' origin/main" >&2
+      exit 1
+    fi
+  done
+done
+
 if [ -f pnpm-workspace.yaml ]; then
   command -v pnpm >/dev/null 2>&1 || { echo "pre-push: pnpm is not installed" >&2; exit 1; }
   pnpm typecheck && pnpm test
