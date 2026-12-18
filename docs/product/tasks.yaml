@@ -3268,7 +3268,7 @@ tasks:
   kind: task
   stage: '0'
   title: Check the branch name and commit signatures before a push
-  status: planned
+  status: done
   depends:
   - T0-010
   description: 'From the agent-setup audit of 2026-12-18. Pull requests #1 and #22 were closed and opened again only because the branch name broke ENGINEERING_WORKFLOW.md section 2, which CI checks only after the pull request exists. PRs #1 to #3 were closed and rebuilt because their commits were unsigned: the main ruleset requires verified signatures on the pull request''s own commits, not only on the squash commit (GitHub Docs, Available rules for rulesets, Require signed commits), so ENGINEERING_WORKFLOW.md section 7 is wrong to say agents sign nothing locally. The pre-push hook runs the branch rule from `tools/check_commit.py` on every branch it pushes and refuses a commit with no signature, so both mistakes stop on the machine.'
@@ -3280,7 +3280,7 @@ tasks:
   kind: task
   stage: '0'
   title: Read a plan whose front matter is fenced or follows a preamble
-  status: planned
+  status: done
   depends:
   - T0-095
   description: 'From the agent-setup audit of 2026-12-18. Three of the twelve factory plans so far were sent back for their form, not their content, each costing a full planner run: T0-133 copied the ```yaml fence that factory/stages/plan.md shows around its template, T0-070 wrote a sentence before the front matter, and one T0-070 plan was not valid YAML. The stage file shows the template as the front matter itself, and the runtime reads front matter wrapped in a yaml fence or preceded by text, and saves the plan in the form the stage file asks for.'
@@ -3292,7 +3292,7 @@ tasks:
   kind: task
   stage: '0'
   title: Report what factory runs cost and how often they go back
-  status: planned
+  status: done
   depends:
   - T0-132
   description: 'From the agent-setup audit of 2026-12-18. Every run record holds the cost, turns and outcome of each step (T0-132), but nothing adds them up, so nobody can say what a merged change costs or whether runs get better. `pnpm factory:metrics` reads the run records, archived ones included, and the git history, and prints per run and in total: cost, agent steps, returns, founder stops and the last outcome, plus the revert rate of main.'
@@ -3304,7 +3304,7 @@ tasks:
   kind: task
   stage: '0'
   title: Review only deep changes, once, and freeze the factory until five runs merge
-  status: planned
+  status: done
   depends:
   - T0-095
   - T0-140
@@ -3317,7 +3317,7 @@ tasks:
   kind: task
   stage: '0'
   title: Sample merged pull requests instead of reading every diff
-  status: planned
+  status: done
   depends:
   - T0-142
   description: 'From the agent-setup audit of 2026-12-18 (Lauren Tan: taste a sample, then fix the kitchen, not the dish). `pnpm factory:sample` picks pull requests merged into main in the last days at random and prints, for each, its title, number, changed files and a short checklist that asks what the environment (a type, a lint rule, a test, a skill) should change so the same problem cannot come back.'
@@ -3329,7 +3329,7 @@ tasks:
   kind: task
   stage: '0'
   title: Run the quick documentation and gate checks before a push
-  status: planned
+  status: done
   depends:
   - T0-139
   description: 'From the agent-setup audit of 2026-12-18. CI failed after the pull request was open on 6 of the last 60 runs, among them the documentation gate on PR #28. The pre-push hook also runs the quick checks of CI''s tools and documentation jobs that need only Python and Node: tools/check_docs.py, tools/check_gates.py and tools/check-hygiene.mjs, so a red CI after the push becomes rare.'
@@ -3341,7 +3341,7 @@ tasks:
   kind: task
   stage: '0'
   title: Remove a factory run's worktree and branch after it merges
-  status: planned
+  status: done
   depends:
   - T0-095
   description: 'From the agent-setup audit of 2026-12-18. The founder asked four times in two days to remove worktrees and delete merged branches by hand. When a run ends after its handoff, the runtime removes the task''s worktree, deletes its local branch and deletes the branch on GitHub, which it pushed; a run that did not merge keeps both.'
@@ -3353,7 +3353,7 @@ tasks:
   kind: task
   stage: '0'
   title: Drop prose that a check already enforces
-  status: planned
+  status: done
   depends:
   - T0-142
   description: 'From the agent-setup audit of 2026-12-18 (Lauren Tan: rules and prose are the weakest layer; delete what a tool decides). The pull request template''s Definition of done drops each item a blocking gate already fails on, keeping a pointer to the gate. factory/DECISIONS.md FD-001 keeps each decision and drops the mechanics that tests/factory/runtime.test.mjs already proves, pointing to the tests.'

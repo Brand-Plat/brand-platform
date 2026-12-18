@@ -3,7 +3,7 @@
 # Current status
 
 - **Stage:** 0 (see [STAGES.md](../STAGES.md)).
-- **Stage tasks by status:** planned 115, done 27, retired 12.
+- **Stage tasks by status:** planned 107, done 35, retired 12.
 - **In progress:** none.
 - **Next ready task:** S-005 Squawk + dbmate.
 

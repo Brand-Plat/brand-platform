@@ -143,14 +143,14 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-136 | task | Judge a change by the skills and review checklist of main | done | T0-095, T0-134 | factory/DECISIONS.md |
 | T0-137 | task | Make the ADR-0050, ADR-0051 and ADR-0052 rules mechanical | planned | T0-070, T0-011 | docs/adr/0050-storefront-is-presentation-only-and-its-framework-meets-stated-criteria.md, docs/adr/0051-one-product-language-typescript-repository-tooling-in-python-or-javascript.md, docs/adr/0052-no-experimental-framework-features-in-production.md |
 | T0-138 | task | Reject pre-release versions in production dependencies | planned | T0-070 | docs/adr/0052-no-experimental-framework-features-in-production.md |
-| T0-139 | task | Check the branch name and commit signatures before a push | planned | T0-010 | docs/process/ENGINEERING_WORKFLOW.md |
-| T0-140 | task | Read a plan whose front matter is fenced or follows a preamble | planned | T0-095 | factory/DECISIONS.md |
-| T0-141 | task | Report what factory runs cost and how often they go back | planned | T0-132 | factory/DECISIONS.md |
-| T0-142 | task | Review only deep changes, once, and freeze the factory until five runs merge | planned | T0-095, T0-140 | factory/DECISIONS.md |
-| T0-143 | task | Sample merged pull requests instead of reading every diff | planned | T0-142 | factory/DECISIONS.md |
-| T0-144 | task | Run the quick documentation and gate checks before a push | planned | T0-139 | docs/process/ENGINEERING_WORKFLOW.md |
-| T0-145 | task | Remove a factory run's worktree and branch after it merges | planned | T0-095 | factory/DECISIONS.md |
-| T0-146 | task | Drop prose that a check already enforces | planned | T0-142 | factory/DECISIONS.md |
+| T0-139 | task | Check the branch name and commit signatures before a push | done | T0-010 | docs/process/ENGINEERING_WORKFLOW.md |
+| T0-140 | task | Read a plan whose front matter is fenced or follows a preamble | done | T0-095 | factory/DECISIONS.md |
+| T0-141 | task | Report what factory runs cost and how often they go back | done | T0-132 | factory/DECISIONS.md |
+| T0-142 | task | Review only deep changes, once, and freeze the factory until five runs merge | done | T0-095, T0-140 | factory/DECISIONS.md |
+| T0-143 | task | Sample merged pull requests instead of reading every diff | done | T0-142 | factory/DECISIONS.md |
+| T0-144 | task | Run the quick documentation and gate checks before a push | done | T0-139 | docs/process/ENGINEERING_WORKFLOW.md |
+| T0-145 | task | Remove a factory run's worktree and branch after it merges | done | T0-095 | factory/DECISIONS.md |
+| T0-146 | task | Drop prose that a check already enforces | done | T0-142 | factory/DECISIONS.md |
 | S-001 | spike | Server stack, two arms: NestJS with Fastify against plain Fastify, each with Zod v4 → OpenAPI 3.1 → client | planned | T0-070 | — |
 | S-002 | spike | Telecloud | planned | — | — |
 | S-003 | spike | Chapa sandbox | planned | — | — |
