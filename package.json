@@ -25,7 +25,8 @@
     "gate": "node tools/factory/gate.mjs",
     "factory": "node tools/factory/run.mjs",
     "factory:validate": "node tools/factory/validate.mjs",
-    "factory:mutate": "node tools/factory/mutate.mjs"
+    "factory:mutate": "node tools/factory/mutate.mjs",
+    "factory:metrics": "node tools/factory/metrics.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

@@ -758,3 +758,14 @@ gates:
     ci_job: workspace-gate
     proof: tests/factory/runtime.test.mjs (each T0-095 acceptance case with stub harnesses, decide() and landProblem() on GitHub's records, the workflow file's structure, and a program started in the agent environment that finds no token; tests/factory/instructions.test.mjs swaps the skills in real git repositories)
     source: factory/DECISIONS.md
+  - id: G-071
+    gate: Factory metrics - the report counts each agent launch of a run once, its returns, founder and machine stops and graders, reads live and archived run records, reports an unreadable one, and gives the revert rate of main
+    tool: tests/factory/metrics.test.mjs
+    command: node --test tests/factory/metrics.test.mjs
+    when: [pr]
+    blocking: "yes"
+    owner: T0-141
+    status: exists
+    ci_job: workspace-gate
+    proof: tests/factory/metrics.test.mjs (a record that repeats a launch on resume, an unreadable record, and a git history with one revert in three commits)
+    source: factory/DECISIONS.md
