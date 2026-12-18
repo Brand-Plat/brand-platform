@@ -61,8 +61,11 @@ quick() {
   "$@" >&2 || { echo "pre-push: $name failed, and CI would fail the same way; fix what it printed above, commit, and push again" >&2; exit 1; }
 }
 quick "the hygiene check (node tools/check-hygiene.mjs)" node tools/check-hygiene.mjs
-quick "the documentation check (tools/check_docs.py)" "$python" -I tools/check_docs.py
-quick "the gate catalogue check (tools/check_gates.py)" "$python" -I tools/check_gates.py
+# the documentation job's checks, the same commands in the same order (tests/hooks/hooks.test.mjs holds the two lists equal)
+for check in check_docs.py check_contracts.py check_events.py check_roles.py check_gates.py check_rules.py check_naming.py "icm_walk_test.py --strict-budget" tasks/check.py; do
+  # shellcheck disable=SC2086 # the check's flags split on purpose
+  quick "tools/$check" "$python" -I tools/$check
+done
 
 if [ -f pnpm-workspace.yaml ]; then
   command -v pnpm >/dev/null 2>&1 || { echo "pre-push: pnpm is not installed" >&2; exit 1; }
