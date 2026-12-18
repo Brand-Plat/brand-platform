@@ -6,7 +6,7 @@ Every business-tunable setting, with default, owner and status (the status words
 |---|---|---|---|---|---|---|
 | CHECKOUT_RESERVATION_TTL_MINUTES | int | 15 | 0 | Product | PROPOSED |  |
 | PAYMENT_UNKNOWN_HOLD_MAX_MINUTES | int | 60 | 0 | Product | PROPOSED | Per-customer hold limit also applies |
-| PAYMENT_VERIFY_MARGIN_MINUTES | int | 2 | 0 | Product | PROPOSED | Must be less than CHECKOUT_RESERVATION_TTL_MINUTES (BR-PAY-007) |
+| PAYMENT_VERIFY_MARGIN_MINUTES | int | 3 | 0 | Product | DECIDED (founder, 2026-12-18) | Less than CHECKOUT_RESERVATION_TTL_MINUTES, more than the timeout job's interval plus its verify time (BR-PAY-007) |
 | CART_MAX_QTY_PER_LINE | int | 10 | 0 | Product | PROPOSED | Allowed config range 1..20; hard DDL safety ceiling 20 (ADR-0037) |
 | CHECKOUT_NEW_ACCOUNT_MAX_MINOR | int (santim) | 1,500,000 (ETB 15,000) | A | Risk | PROPOSED |  |
 | PRICE_MUST_BE_WHOLE_BIRR | bool | true | 0 | Finance | PROPOSED |  |

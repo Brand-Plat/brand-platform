@@ -52,9 +52,9 @@ A DELIVERED line with no return stays DELIVERED; the order moves to CLOSED when 
 | PROCESSING, REQUIRES_ACTION | UNKNOWN | deadline passed and verify unavailable or inconclusive |
 | UNKNOWN | SUCCEEDED, FAILED, EXPIRED | re-verification resolves it; SUCCEEDED after the order expired is a late success |
 | CREATED | CANCELLED | customer abandons |
-| EXPIRED, FAILED | SUCCEEDED | paid after all: order still PENDING_PAYMENT with reservations ACTIVE → converted (saga §2 step 4); otherwise **late success**, only through its handler (re-reserve or auto-refund) |
+| EXPIRED, FAILED | SUCCEEDED | paid after all: order still PENDING_PAYMENT with reservations ACTIVE → converted (saga §2 step 4); otherwise **late success**, only through its handler (saga §2 step 5) |
 Deadline, timeout job, stock hold and re-verification: [saga §2 step 6](CONSISTENCY_AND_SAGAS.md#2-payment-confirmation-saga-0).
-Attempt states: `INITIATED, PENDING_CUSTOMER, CONFIRMED, FAILED, TIMEOUT, UNKNOWN`. One CONFIRMED attempt per intent, one provider reference per intent (unique).
+Attempt states: `INITIATED, PENDING_CUSTOMER, CONFIRMED, FAILED, TIMEOUT, UNKNOWN`; the attempt follows its intent in the same transaction: SUCCEEDED → CONFIRMED, FAILED → FAILED, EXPIRED → TIMEOUT, UNKNOWN → UNKNOWN. One CONFIRMED attempt per intent, one provider reference per intent (unique).
 
 ## 5. Refund [0]
 `REQUESTED → PENDING_APPROVAL → APPROVED → SUBMITTED → SUCCEEDED`; exits `FAILED → MANUAL_REQUIRED → SUCCEEDED`, `REVERSED`.

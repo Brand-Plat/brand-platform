@@ -36,6 +36,7 @@ These titles cover this module's cases from [FAILURE_MATRIX.md](../../architectu
 | Payment confirmation racing the sweeper on one reservation | INV-003 | integration | `INV-003: payment confirmation racing the sweeper on one reservation either allocates the stock and approves the order, or releases the stock and sends the payment to re-reserve or auto-refund; never both, and never an approved order on released stock` |
 | Provider verify timeout | INV-003 | integration | `INV-003: UNKNOWN payment found paid during its hold converts the held reservations and approves the order without re-reserving` |
 | Provider verify timeout | INV-003 | integration | `INV-003: sweeper expires the order whose intent is still REQUIRES_ACTION or PROCESSING when its reservations expire` |
+| Provider verify timeout | INV-003 | integration | `INV-003: re-verification finding an UNKNOWN payment unpaid expires its held reservations and the order at once` |
 | Provider verify timeout | INV-003 | integration | `INV-003: UNKNOWN payment hold running out releases the stock and expires the order while the intent stays UNKNOWN` |
 
 ## Invariants (property or database level)

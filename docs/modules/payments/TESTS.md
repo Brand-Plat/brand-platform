@@ -35,7 +35,7 @@ These titles cover this module's cases from [FAILURE_MATRIX.md](../../architectu
 | Webhook before intent commit visible | PAY-003 | replay | `PAY-003: webhook processed before its intent is visible is kept and confirms the payment once the intent is visible` |
 | Late success after expiry | PAY-006 | integration | `PAY-006: late payment success with stock available re-reserves and approves the order` |
 | Late success after expiry | PAY-006 | integration | `PAY-006: EXPIRED intent paid with reservations still ACTIVE converts them and approves the order, with no re-reserve or refund` |
-| Late success after expiry | PAY-006 | integration | `PAY-006: success after a FAILED intent cancelled the order goes to the late-success handler` |
+| Late success after expiry | PAY-006 | integration | `PAY-006: success after a FAILED intent cancelled the order is auto-refunded, never re-reserved` |
 | Late success after expiry | PAY-006 | integration | `PAY-006: UNKNOWN intent of an expired order is still re-verified; success re-reserves or refunds, never approves on released stock` |
 | Redis down mid-saga | PAY-003 | failure | `PAY-003: stored webhook still confirms the payment once when Redis stops mid-saga` |
 | Worker killed after commit before enqueue | PAY-003 | failure | `PAY-003: worker killed after commit and before enqueue loses no provider event and confirms the payment once` |
