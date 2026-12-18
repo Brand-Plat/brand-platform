@@ -4,7 +4,7 @@ Status key: **D** decided, **R** recommended pending a spike, **O** open. Stage 
 
 | Layer | Choice | Stage | Status | ADR |
 |---|---|---|---|---|
-| Language and runtime | TypeScript 7 (strict) on Node.js 26 LTS | 0 | D | 0045, 0051 (Proposed) |
+| Language and runtime | TypeScript 7 (strict) on Node.js 26 LTS | 0 | D | 0045, 0051 |
 | Monorepo | pnpm 12 workspaces + Turborepo | 0 | D | 0045 |
 | Backend framework | NestJS with the Fastify adapter; domain code framework-free | 0 | R (spike S-001) | 0004 |
 | Contracts and validation | Zod v4 in `packages/contracts`; `nestjs-zod` v5 bridge for OpenAPI 3.1; generated clients | 0 | R (spike S-001) | 0005 |

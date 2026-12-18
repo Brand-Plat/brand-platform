@@ -150,7 +150,7 @@ tasks:
   - T0-012
   - T0-027
   description: 'Import the new storefront, built outside this repository, into `apps/storefront` in three ordered pull requests, each squash-merged and each with its own green checks, none mixed with feature work: (1) copy it in with no content change, after it passes the public-repository content check (no third-party images or brand names, no secrets, no personal data, licences checked), build green; (2) move its formatting and linting to Biome (ADR-0031), check that Biome''s React, accessibility and Next.js rule groups cover the hook and accessibility rules its previous linter enforced and enable any that are missing, and apply formatting only; (3) rename files and folders to the naming conventions with `git mv` and an import-rewriting codemod, component names unchanged. A follow-up pull request lists the squash commits of (2) and (3) in `.git-blame-ignore-revs`'
-  acceptance: Typecheck, lint, tests and the storefront build pass after each pull request; `node tools/lint-names.mjs` passes on `apps/storefront`; no formatter or linter other than Biome remains, and every hook and accessibility rule the previous linter enforced has a Biome rule turned on; the content check is recorded in docs/testing/VERIFICATION_LOG.md; the squash commits of the formatting and renaming pull requests are listed in `.git-blame-ignore-revs` by a follow-up pull request; the imported storefront is checked against the ADR-0050 criteria, and the result is recorded in docs/testing/VERIFICATION_LOG.md before ADR-0050 is accepted; criterion 3 (performance) is recorded as pending G-040 and is checked by T0-059; any framework `experimental` option in the storefront configuration (for example Next.js `experimental.cpus` or `experimental.serverSourceMaps`) is removed, or gets its own ADR under ADR-0052, before ADR-0050 is accepted
+  acceptance: Typecheck, lint, tests and the storefront build pass after each pull request; `node tools/lint-names.mjs` passes on `apps/storefront`; no formatter or linter other than Biome remains, and every hook and accessibility rule the previous linter enforced has a Biome rule turned on; the content check is recorded in docs/testing/VERIFICATION_LOG.md; the squash commits of the formatting and renaming pull requests are listed in `.git-blame-ignore-revs` by a follow-up pull request; the imported storefront is checked against the ADR-0050 criteria, and the result is recorded in docs/testing/VERIFICATION_LOG.md before ADR-0050 is accepted; criterion 3 (performance) is recorded as pending G-040 and is checked by T0-059; any framework `experimental` option in the storefront configuration (for example Next.js `experimental.cpus` or `experimental.serverSourceMaps`), `unstable_` API in its code or `--experimental-*` runtime flag in its scripts is removed from the storefront source during the content check, before pull request (1) copies it in, or gets its own ADR under ADR-0052 before then, because ADR-0052 is Accepted (founder decision, 2026-12-18)
   verification: '`pnpm typecheck && pnpm lint && pnpm test && pnpm --filter storefront build` exit 0 on each of the three pull requests'
   requirements:
   - docs/architecture/NAMING_CONVENTIONS.md
@@ -380,9 +380,10 @@ tasks:
   - T0-059
   depends_note: 'Needs the baseline audit (T0-001) and the measured budgets of T0-059.'
   description: 'Reduce the work needed to hydrate the home page, because many shoppers use mid-range phones and a tap made before hydration finishes waits for it. Start from the hydration baseline that T0-059 measures on the imported storefront'
-  acceptance: 'A tap on a real control right after the home page loads is handled within 200 ms with the CPU slowed 4x; no new layout shift; every navigation link is still in the server HTML; the home page''s hydration budget in the budget script is lowered to the new measured value'
+  acceptance: 'A tap on a real control right after the home page loads is handled within 200 ms with the CPU slowed 4x; no new layout shift; every navigation link is still in the server HTML; the home page''s hydration budget in the budget script is lowered to the new measured value; docs/testing/VERIFICATION_LOG.md records the interaction requirement of ADR-0050 criterion 3 as met or not met'
   verification: '`pnpm check:budgets` with `PERF_CPU_THROTTLE=4` passes, and fails on a planted slow handler; Human: the reviewer compares the page with scripts off and records the result in the pull request'
   requirements:
+  - docs/adr/0050-storefront-is-presentation-only-and-its-framework-meets-stated-criteria.md
   - docs/testing/TESTING_GUIDE.md#storefront-performance-0
 - id: T0-057
   kind: task
@@ -408,9 +409,10 @@ tasks:
   - T0-088
   depends_note: 'Needs the baseline audit (T0-001) and the budget runner of T0-059.'
   description: 'Measure images in the performance budgets: the budget and end-to-end runs must load the real optimised images, not stand-ins, so that a very large image, a wrong `sizes` value or a missing source fails. How the imported storefront serves images is recorded by the T0-001 baseline audit'
-  acceptance: 'The budget run loads real optimised images; a deliberately oversized image fails the transfer or LCP budget; a missing image source fails the run'
+  acceptance: 'The budget run loads real optimised images; a deliberately oversized image fails the transfer or LCP budget; a missing image source fails the run; docs/testing/VERIFICATION_LOG.md records the images requirement of ADR-0050 criterion 3 as met or not met'
   verification: '`pnpm check:budgets` passes, and fails on each of the two planted faults'
   requirements:
+  - docs/adr/0050-storefront-is-presentation-only-and-its-framework-meets-stated-criteria.md
   - docs/testing/TESTING_GUIDE.md#storefront-performance-0
 - id: T0-059
   kind: task
@@ -570,8 +572,8 @@ tasks:
   depends:
   - T0-010
   - T0-027
-  description: '`packages/telemetry`: structured logger with PII scrubber, OpenTelemetry setup'
-  acceptance: Scrubber test removes planted phone, name, address, IP
+  description: '`packages/telemetry`: structured logger with PII scrubber, OpenTelemetry setup. ADR-0052 applies: the OpenTelemetry project marks its Node SDK, its instrumentation packages and its OTLP exporters as experimental (the 0.x line), while the API, the trace SDK and some exporters are stable. The setup uses only stable packages, or this task writes the ADR that ADR-0052 requires, naming each experimental package, its pinned version and the stable release it waits for (founder decision, 2026-12-18)'
+  acceptance: 'Scrubber test removes planted phone, name, address, IP; every OpenTelemetry package in the production dependencies is stable, or the ADR that ADR-0052 requires for it is Accepted'
   verification: '`pnpm test -- telemetry` passes, including the scrubber cases for planted phone, name, address and IP'
   requirements:
   - docs/architecture/OBSERVABILITY.md#logging-rules
@@ -1160,6 +1162,7 @@ tasks:
   - T0-135
   - T0-136
   - T0-137
+  - T0-138
   - T0-080
   - T0-041
   - T0-042
@@ -2669,7 +2672,7 @@ tasks:
   title: Make the server-stack spike decide, and fix the storefront and runtime rules
   status: done
   depends: []
-  depends_note: 'Documentation task: it must merge before S-001 and T0-137, which depend on it.'
+  depends_note: 'Documentation task: it must merge before S-001, T0-137 and T0-138, which depend on it.'
   description: 'Documentation only. (1) S-001 becomes a two-arm spike (NestJS with Fastify against plain Fastify) with pass criteria, and checks whether nestjs-zod supports the current NestJS major. Its benchmark is relative, so it needs no hosting: both arms run in containers on one recorded reference machine, with the load generator in a separate container, a fixed seeded dataset reset before each run, a warm-up phase, 3 to 5 runs per arm and p95 and p99 latency reported; the thresholds come from docs/testing/TESTING_GUIDE.md and T0-069, and absolute capacity and cost per request wait for the hosting choice (S-002). (2) New ADRs, written as proposals for the founder to approve: the storefront is presentation-only and holds no business rules; one runtime language for product code (TypeScript on Node), with repository tooling in Python pinned by `.python-version`; no experimental framework features in production, where experimental means a feature its vendor marks experimental, unstable or preview, and the TypeScript decorator flags that ADR-0033 allows in apps/server are not counted; the storefront framework is ratified with stated criteria rather than because code exists. (3) ADR-0004 and ADR-0005 are accepted, so they are not edited: if the spike changes either decision, a successor ADR supersedes it (docs/adr/README.md, lifecycle step 4); if it confirms them, the spike result is recorded and they stand.'
   acceptance: 'S-001 has two arms, pass criteria and the relative benchmark plan above; the three new ADRs are written as Proposed; no accepted ADR is edited; the founder approves the ADRs and the definitions of experimental and of the runtime-language scope'
   verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
@@ -3234,12 +3237,24 @@ tasks:
   depends:
   - T0-070
   - T0-011
-  description: 'From the reviews of T0-070 (R-EVO-002, R-EVO-003). (1) A G-015 dependency-cruiser rule stops `apps/storefront` importing domain packages (ADR-0050 item 1). (2) A G-005 rule in `tools/check-hygiene.mjs` rejects source files in a runtime language other than TypeScript under `apps/` and `packages/`, with the exceptions of ADR-0051 item 4 (shell scripts, SQL and tool configuration files). (3) Static checks for ADR-0050 criteria 4 (image loader, remote image patterns and CSP allow no offshore image service) and 7 (a web app manifest in the storefront build output). (4) A G-005 rule rejects framework `experimental` configuration keys, `--experimental-*` runtime flags and `unstable_` APIs in production code and configuration (ADR-0052).'
+  description: 'From the reviews of T0-070 (R-EVO-002, R-EVO-003). (1) A G-015 dependency-cruiser rule stops `apps/storefront` importing domain packages (ADR-0050 item 1). (2) A G-005 rule in `tools/check-hygiene.mjs` rejects source files in a runtime language other than TypeScript under `apps/` and `packages/`, with the exceptions of ADR-0051 item 4 as a whole. (3) Static checks for ADR-0050 criteria 4 (image loader, remote image patterns and CSP allow no offshore image service) and 7 (a web app manifest in the storefront build output). (4) A G-005 rule rejects framework `experimental` configuration keys, `--experimental-*` runtime flags and `unstable_` APIs in production code and configuration (ADR-0052).'
   acceptance: 'Each rule has a violation fixture that fails and a clean case that passes'
   verification: '`node --test tests/hygiene/check-hygiene.test.mjs` and `pnpm test:arch` exit 0'
   requirements:
   - docs/adr/0050-storefront-is-presentation-only-and-its-framework-meets-stated-criteria.md
   - docs/adr/0051-one-product-language-typescript-repository-tooling-in-python-or-javascript.md
+  - docs/adr/0052-no-experimental-framework-features-in-production.md
+- id: T0-138
+  kind: task
+  stage: '0'
+  title: Reject pre-release versions in production dependencies
+  status: planned
+  depends:
+  - T0-070
+  description: 'From the review of the ADR-0052 acceptance. ADR-0052 defines experimental by the vendor''s label and does not cover pre-release package versions (alpha, beta, rc, canary, next). A G-005 rule in `tools/check-hygiene.mjs` rejects a pre-release version in the production dependencies of `apps/` and `packages/`; a version that has to stay gets its own ADR, as ADR-0052 requires for experimental features.'
+  acceptance: 'A violation fixture with a pre-release production dependency fails and a clean case passes; a pre-release development dependency is allowed'
+  verification: '`node --test tests/hygiene/check-hygiene.test.mjs` exits 0'
+  requirements:
   - docs/adr/0052-no-experimental-framework-features-in-production.md
 - id: TA-034
   kind: task
