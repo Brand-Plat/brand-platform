@@ -31,7 +31,7 @@ CONFIG = ["docs/testing/quality-gates.yaml", "docs/testing/DEFINITION_OF_DONE.md
 ROOT_ALLOWED = {"README.md", ".gitmessage"}
 CHECK_ROOTS = ("tools/", "tests/", ".github/", ".githooks/", "packages/config-ts/", "factory/")
 INSTRUCTION_DIRS = ("docs/process/", "factory/", ".claude/", ".codex/", ".agents/")
-# skills are guidance, merged after two reviews (factory/DECISIONS.md item 8); everything else the harnesses load
+# skills are guidance, merged on the factory's checks (factory/DECISIONS.md item 8); everything else the harnesses load
 # from .claude/ and .agents/ stays owned, and a skill's front matter may hold only these keys, so a skill can carry
 # no hooks, pre-approved tools, model or subagent settings
 SKILL_DIRS = (".claude/skills/", ".agents/skills/")

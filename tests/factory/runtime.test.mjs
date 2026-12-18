@@ -9,13 +9,13 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { branchPolicyOk, landProblem } from '../../tools/factory/land.mjs';
-import { decide, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
+import { decide, DEEP_FILES, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
 import { pickGates } from '../../tools/factory/gate.mjs';
 import { askedOfFounder, claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, openRecord, prBody, prepareWorktree, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unansweredQuestion, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { makeAgentStage } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
-import { agentEnv, CHECK_STAGES, chooseHarness, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, isDeep, stageModel, hasApp, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf } from '../../tools/factory/runtime/harness.mjs';
+import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, isDeep, stageModel, hasApp, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf } from '../../tools/factory/runtime/harness.mjs';
 import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
 import { StopRequested } from '../../tools/factory/runtime/processes.mjs';
 import { cannotStart, founderMergeGate, founderPlanGate, localGates, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
@@ -25,7 +25,7 @@ const SHA = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);
 const { factory, workers, scorers } = loadFactory(ROOT);
 const blueprint = compileBlueprint(factory);
-const PASSING = ['plan', 'implement', 'verify', 'publish', 'audit-tests', 'review', 'cross-review', 'e2e', 'merge', 'handoff', 'end'];
+const PASSING = ['plan', 'implement', 'verify', 'publish', 'audit-tests', 'review', 'e2e', 'merge', 'handoff', 'end'];
 
 /** Ports whose stages pass unless `script[stage]` lists outcomes to return first, in order. */
 function stubPorts(script = {}, gate = () => ({ opened: false })) {
@@ -106,7 +106,7 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
       };
       const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
       // a review that had finished keeps its result; one that was cut short runs again
-      assert.deepEqual([result.status, result.resume.stage, result.resume.gate, result.returns], ['waiting', during === 'between' ? 'cross-review' : 'review', STOPPED, 0], during);
+      assert.deepEqual([result.status, result.resume.stage, result.resume.gate, result.returns], ['waiting', during === 'between' ? 'e2e' : 'review', STOPPED, 0], during);
     }
   });
 
@@ -119,7 +119,7 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
   });
 
   it('every judgement and deterministic failure returns to implement', async () => {
-    for (const stage of ['verify', 'publish', 'audit-tests', 'review', 'cross-review', 'e2e', 'merge']) {
+    for (const stage of ['verify', 'publish', 'audit-tests', 'review', 'e2e', 'merge']) {
       const { ports, calls } = stubPorts({ [stage]: [{ outcome: 'fail' }] });
       await runTask({ blueprint, task: { id: 'T0-000' }, ports });
       assert.equal(calls[calls.indexOf(stage) + 1], 'implement', `${stage} fail goes to implement`);
@@ -329,7 +329,7 @@ describe('which changed files need the founder', () => {
 });
 
 describe('the merge gate in GitHub lands only the reviewed commit', () => {
-  const comment = (author, sha = SHA) => ({ user: { login: author }, body: `Factory verdicts\n\naudit-tests: VERDICT: PASS ${sha}\nreview: VERDICT: APPROVE ${sha}\ncross-review: VERDICT: APPROVE ${sha}\ne2e: VERDICT: NO-APP ${sha}` });
+  const comment = (author, sha = SHA) => ({ user: { login: author }, body: `Factory verdicts\n\naudit-tests: VERDICT: PASS ${sha}\nreview: VERDICT: APPROVE ${sha}\ne2e: VERDICT: NO-APP ${sha}` });
   const good = () => ({
     sha: SHA,
     taskId: 'T0-001',
@@ -362,11 +362,25 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
     assert.match(decide({ ...good(), comments: [noReview] }).reasons.join(), /no review verdict/);
   });
 
-  it('refuses a commit the second reviewer did not approve', () => {
-    const one = { user: { login: 'agent' }, body: `audit-tests: VERDICT: PASS ${SHA}\nreview: VERDICT: APPROVE ${SHA}\ne2e: VERDICT: PASS ${SHA}` };
-    assert.match(decide({ ...good(), comments: [one] }).reasons.join(), /no cross-review verdict/);
-    const asked = { ...one, body: `${one.body}\ncross-review: VERDICT: CHANGES REQUESTED ${SHA}` };
-    assert.equal(decide({ ...good(), comments: [asked] }).ok, false);
+  it('refuses a commit the reviewer did not approve', () => {
+    const asked = { user: { login: 'agent' }, body: `audit-tests: VERDICT: PASS ${SHA}\nreview: VERDICT: CHANGES REQUESTED ${SHA}\ne2e: VERDICT: PASS ${SHA}` };
+    assert.match(decide({ ...good(), comments: [asked] }).reasons.join(), /no review verdict/);
+  });
+
+  it('lands a change with no review only when it is not deep (founder decision, 2026-12-18)', () => {
+    const shallow = { user: { login: 'agent' }, body: `audit-tests: VERDICT: PASS ${SHA}\nreview: VERDICT: SHALLOW ${SHA}\ne2e: VERDICT: NO-APP ${SHA}` };
+    const files = (names) => ({ files: { count: names.length, names }, pr: { ...good().pr, changed_files: names.length } });
+    const code = ['apps/web/a.ts', 'apps/web/b.ts', 'apps/web/c.ts', 'apps/web/d.ts', 'apps/web/e.ts'];
+    assert.deepEqual(decide({ ...good(), comments: [shallow] }), { ok: true, reasons: [] });
+    assert.deepEqual(decide({ ...good(), ...files(code.slice(0, DEEP_FILES - 1)), comments: [shallow] }), { ok: true, reasons: [] });
+    const deep = decide({ ...good(), ...files(code), comments: [shallow] });
+    assert.equal(deep.kind, 'commit');
+    assert.match(deep.reasons.join(), /SHALLOW, but 5 changed files are outside docs\/, so the change is deep and needs a review/);
+    // the same five files with a real review land; five documents need none
+    assert.deepEqual(decide({ ...good(), ...files(code), comments: [comment('agent')] }), { ok: true, reasons: [] });
+    assert.deepEqual(decide({ ...good(), ...files(code.map((f) => `docs/${f}`)), comments: [shallow] }), { ok: true, reasons: [] });
+    // the merge job's copy of the depth rule is the runtime's
+    assert.equal(DEEP_FILES, RUNTIME_DEEP_FILES);
   });
 
   it('refuses a change that needs the founder, and says the founder decides', () => {
@@ -463,10 +477,16 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
   });
 
   it('the verdict comment the runtime posts satisfies every line the gate requires', () => {
-    const verdicts = { 'audit-tests': 'PASS', review: 'APPROVE', 'cross-review': 'APPROVE', e2e: 'NO-APP' };
+    const verdicts = { 'audit-tests': 'PASS', review: 'APPROVE', e2e: 'NO-APP' };
     const body = verdictComment(SHA, verdicts, 'r');
     for (const [stage, line] of Object.entries(verdictLines(SHA))) assert.ok(line.test(body), `${stage} line`);
     assert.equal(decide({ ...good(), comments: [{ user: { login: 'agent' }, body }] }).ok, true);
+  });
+
+  it('a SHALLOW verdict comment from the runtime satisfies the gate for a change that is not deep', () => {
+    const body = verdictComment(SHA, { 'audit-tests': 'PASS', review: 'SHALLOW', e2e: 'NO-APP' }, 'r');
+    assert.equal(decide({ ...good(), comments: [{ user: { login: 'agent' }, body }] }).ok, true);
+    assert.doesNotMatch(body, /cross-review/);
   });
 
   it('accepts only a whole verdict line', () => {
@@ -507,7 +527,7 @@ describe('the local merge stage', () => {
   it('dispatches factory-merge for the reviewed SHA and passes only once GitHub shows the merge', async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-merge-'));
     const merged = sys(SHA, { state: 'MERGED', mergeCommit: { oid: OTHER } });
-    const pass = await merge(merged, { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, verdicts: { 'audit-tests': 'PASS', review: 'APPROVE', 'cross-review': 'APPROVE', e2e: 'NO-APP' }, runId: 'r' });
+    const pass = await merge(merged, { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, verdicts: { 'audit-tests': 'PASS', review: 'APPROVE', e2e: 'NO-APP' }, runId: 'r' });
     assert.equal(pass.outcome, 'pass');
     assert.ok(merged.calls.some((c) => c.includes(`workflow run factory-merge.yml --repo o/r --ref main -f pr=3 -f sha=${SHA}`)));
     rmSync(dir, { recursive: true, force: true });
@@ -597,24 +617,22 @@ describe('the local merge stage', () => {
     assert.equal((await founderMergeGate(make(stale), input)).answer, 'waiting', 'a change request on an older commit does not count');
   });
 
-  it('reads the providers that really reviewed, and puts them in the pull request body', () => {
+  it('reads the provider that really reviewed, and puts it in the pull request body', () => {
     const harnesses = { 'claude-code': { provider: 'anthropic' }, codex: { provider: 'openai' } };
     const steps = [
       { stage: 'review', outcome: 'waiting', harness: 'codex' },
       { stage: 'review', outcome: 'pass', harness: 'claude-code', fallback: { from: 'codex' } },
-      { stage: 'cross-review', outcome: 'pass', harness: 'claude-code', fallback: { from: 'codex' } },
     ];
-    assert.deepEqual(reviewProviders(steps, harnesses), { reviewer: 'anthropic', crossReviewer: 'anthropic', fallback: true });
-    assert.equal(reviewProviders([{ stage: 'review', outcome: 'pass', harness: 'claude-code' }, { stage: 'cross-review', outcome: 'pass', harness: 'codex' }], harnesses).fallback, false);
-    const body = 'x\n\nBuilt-by: anthropic\nReviewed-by: openai\nCross-reviewed-by: anthropic\n\nTask: T0-001';
-    assert.equal(withReviewers(body, { reviewer: 'anthropic', crossReviewer: 'anthropic', builder: 'anthropic' }), 'x\n\nBuilt-by: anthropic\nReviewed-by: anthropic\nCross-reviewed-by: anthropic\n\nTask: T0-001');
-    // the review fell back to the builder's provider but the cross-review ran elsewhere: Reviewed-by, which CI
-    // compares with Built-by, names the other provider
-    assert.match(withReviewers(body, { reviewer: 'anthropic', crossReviewer: 'openai', builder: 'anthropic' }), /\nReviewed-by: openai\nCross-reviewed-by: anthropic\n/);
+    assert.deepEqual(reviewProviders(steps, harnesses), { reviewer: 'anthropic', fallback: true });
+    assert.equal(reviewProviders([{ stage: 'review', outcome: 'pass', harness: 'codex' }], harnesses).fallback, false);
+    // a shallow change recorded SHALLOW with no agent, so no provider reviewed it and the body keeps its `none`
+    assert.equal(reviewProviders([{ stage: 'review', outcome: 'pass', verdict: 'SHALLOW' }], harnesses).reviewer, undefined);
+    const body = 'x\n\nBuilt-by: anthropic\nReviewed-by: openai\n\nTask: T0-001';
+    assert.equal(withReviewers(body, { reviewer: 'anthropic', builder: 'anthropic' }), 'x\n\nBuilt-by: anthropic\nReviewed-by: anthropic\n\nTask: T0-001');
+    assert.equal(withReviewers(body, { reviewer: undefined }), body);
     // the founder's own review is never overwritten
-    assert.match(withReviewers(body.replace('Reviewed-by: openai', 'Reviewed-by: Human'), { reviewer: 'anthropic', crossReviewer: 'anthropic', builder: 'anthropic' }), /\nReviewed-by: Human\n/);
-    const founder = body.replace('Reviewed-by: openai', 'Reviewed-by: human');
-    assert.match(withReviewers(founder, { reviewer: 'anthropic', crossReviewer: 'anthropic', builder: 'anthropic' }), /\nReviewed-by: human\nCross-reviewed-by: anthropic\n/);
+    assert.match(withReviewers(body.replace('Reviewed-by: openai', 'Reviewed-by: Human'), { reviewer: 'anthropic' }), /\nReviewed-by: Human\n/);
+    assert.match(withReviewers(body.replace('Reviewed-by: openai', 'Reviewed-by: human'), { reviewer: 'anthropic' }), /\nReviewed-by: human\n/);
   });
 
   it('tells a provider outage from an agent that ran and failed, reading only what the harness itself reports', () => {
@@ -643,8 +661,6 @@ describe('the local merge stage', () => {
     assert.deepEqual(stageModel({ tier: 'quick', tiers, deep: false }), { model: 'claude-sonnet-5-5', effort: 'high' });
     assert.deepEqual(stageModel({ tier: 'quick', tiers, deep: true }), { model: 'claude-sonnet-5-5', effort: 'high' }, 'the quick model stays at high effort');
     assert.deepEqual(stageModel({ tier: 'final', tiers, deep: true }), { model: 'claude-opus-5-5', effort: 'xhigh' });
-    assert.deepEqual(stageModel({ tier: 'by-depth', tiers, deep: false }), { model: 'claude-sonnet-5-5', effort: 'high' });
-    assert.deepEqual(stageModel({ tier: 'by-depth', tiers, deep: true }), { model: 'claude-opus-5-5', effort: 'xhigh' });
     assert.deepEqual(stageModel({ tiers, deep: true, workerModel: 'w' }), { model: 'w' }, 'a stage without a tier runs its worker\'s model');
     assert.deepEqual(factory['x-local'].models, tiers, 'the repository\'s tiers are Sonnet 5.5 and Opus 5.5');
   });
@@ -735,10 +751,10 @@ describe('stage results', () => {
   });
 
   it('a stage counts only the verdicts its own prompt allows', () => {
-    for (const stage of ['review', 'cross-review']) {
-      assert.match(readVerdict(`VERDICT: PASS ${SHA}`, SHA, stage).reason, /ends with APPROVE or CHANGES REQUESTED, not PASS/);
-      assert.equal(readVerdict(`VERDICT: NO-APP ${SHA}`, SHA, stage).outcome, 'fail');
-    }
+    assert.match(readVerdict(`VERDICT: PASS ${SHA}`, SHA, 'review').reason, /ends with APPROVE or CHANGES REQUESTED, not PASS/);
+    assert.equal(readVerdict(`VERDICT: NO-APP ${SHA}`, SHA, 'review').outcome, 'fail');
+    // SHALLOW is the runtime's own record, never an agent's: a reviewer cannot skip itself
+    assert.equal(readVerdict(`VERDICT: SHALLOW ${SHA}`, SHA, 'review').outcome, 'fail');
     assert.equal(readVerdict(`VERDICT: APPROVE ${SHA}`, SHA, 'audit-tests').outcome, 'fail');
     assert.equal(readVerdict(`VERDICT: NO-APP ${SHA}`, SHA, 'audit-tests').outcome, 'fail');
     assert.equal(readVerdict(`VERDICT: APPROVE ${SHA}`, SHA, 'e2e').outcome, 'fail');
@@ -819,12 +835,13 @@ describe('stage results', () => {
     assert.match(await claudeVersionCheck(async () => ({ code: 0, stdout: '2.0.1', stderr: '' }), ['claude']), /ignores the agent guard's skill hook/);
   });
 
-  it('the pull request names the reviewers and declares that they had no context', () => {
-    const body = prBody({ task: { id: 'T0-001', title: 'x' }, verified: 3, builder: 'anthropic', reviewer: 'anthropic', crossReviewer: 'anthropic' });
+  it('the pull request names the reviewer and declares that it had no context', () => {
+    const body = prBody({ task: { id: 'T0-001', title: 'x' }, verified: 3, builder: 'anthropic', reviewer: 'anthropic' });
     assert.match(body, /^Built-by: anthropic$/m);
     assert.match(body, /^Reviewed-by: anthropic$/m);
-    assert.match(body, /^Cross-reviewed-by: anthropic$/m);
+    assert.doesNotMatch(body, /Cross-reviewed-by/);
     assert.match(body, /^Review-context: none$/m);
+    assert.match(prBody({ task: { id: 'T0-001', title: 'x' }, verified: 3, builder: 'anthropic', reviewer: 'none' }), /^Reviewed-by: none$/m);
   });
 
   it('every agent stage but implement is read-only', () => {
@@ -862,7 +879,7 @@ describe('stage results', () => {
     const implement = harnessArgs('claude-code', { stage: 'implement' });
     assert.equal(implement[implement.indexOf('--permission-mode') + 1], 'acceptEdits');
     for (const tool of ['Edit', 'Write', 'Skill', 'Bash(git commit *)']) assert.ok(stageTools('implement').includes(tool), tool);
-    assert.deepEqual([...CHECK_STAGES].sort(), ['audit-tests', 'cross-review', 'e2e', 'review']);
+    assert.deepEqual([...CHECK_STAGES].sort(), ['audit-tests', 'e2e', 'review']);
   });
 
   it("every Claude Code stage runs under the factory's turn and spend caps", () => {
@@ -1093,7 +1110,7 @@ describe('agent stages', () => {
    * world.head or world.status, as an agent that commits or edits would.
    */
   const models = { tiers: factory['x-local'].models, stages: Object.fromEntries(Object.entries(factory.blueprint.stages).flatMap(([n, s]) => (s['x-local']?.model ? [[n, s['x-local'].model]] : []))) };
-  function world(answer, { app = true, files = {}, sensitive = [], changed = ['x'], reviewerOn, swap } = {}) {
+  function world(answer, { app = true, files = {}, sensitive = ['payments'], changed = ['x'], reviewerOn, swap } = {}) {
     const w = { head: SHA, status: '', digest: '', launches: [], files: { ...files }, swaps: [] };
     const stage = makeAgentStage({
       task,
@@ -1151,7 +1168,7 @@ describe('agent stages', () => {
 
   it('a judge that edits files and then crashes or ends without a readable answer is still caught', async () => {
     const crashed = world((call, state) => ((state.status = '?? notes.md\n'), { code: 1, stderr: 'budget exceeded' }));
-    assert.equal((await crashed.agent('cross-review', 'reviewer', ctx({ history: [{ stage: 'review', harness: 'claude-code' }] }))).outcome, 'error');
+    assert.equal((await crashed.agent('review', 'reviewer', ctx())).outcome, 'error');
     const unreadable = world((call, state) => ((state.status = '?? notes.md\n'), { error: 'no final message' }));
     assert.equal((await unreadable.agent('review', 'reviewer', ctx())).outcome, 'error');
     const planner = world((call, state) => ((state.status = ' M docs/x.md\n'), { text: PLAN }));
@@ -1369,25 +1386,27 @@ describe('agent stages', () => {
     assert.match(prompts(w, 'review')[0], /## audit-tests\.md\n\nAC-1 is proved by tests\/a\.test\.mjs/);
     assert.equal(w.files['review.md'], `${approve()}\n`);
     assert.equal(w.files['review.log'], 'exit 0\nstderr of review');
-    assert.deepEqual([w.launches[0].type, w.launches[0].model, w.launches[0].effort], ['claude-code', 'claude-opus-5-5', 'high']);
+    assert.deepEqual([w.launches[0].type, w.launches[0].model, w.launches[0].effort], ['claude-code', 'claude-opus-5-5', 'xhigh']);
   });
 
-  it('reviews are tiered: a quick test audit and grader, the final model on every review, both final on a deep change', async () => {
+  it('reviews are tiered: a quick test audit and grader; only a deep change is reviewed, on the final model', async () => {
     const at = (w, stage) => w.launches.find((l) => l.stage === stage);
-    const shallow = world(() => ({ text: approve() }));
-    await shallow.agent('review', 'reviewer', ctx());
-    await shallow.agent('cross-review', 'reviewer', ctx({ history: [{ stage: 'review', harness: 'claude-code' }] }));
-    assert.deepEqual([at(shallow, 'review').model, at(shallow, 'review').effort], ['claude-opus-5-5', 'high']);
-    assert.deepEqual([at(shallow, 'cross-review').type, at(shallow, 'cross-review').model, at(shallow, 'cross-review').effort], ['claude-code', 'claude-sonnet-5-5', 'high']);
-    assert.equal(at(shallow, SCORE).model, 'claude-sonnet-5-5', 'the review-quality grader runs on the quick model');
     const audit = world(() => ({ text: `ok\nVERDICT: PASS ${SHA}` }));
     await audit.agent('audit-tests', 'test-auditor', ctx());
     assert.equal(at(audit, 'audit-tests').model, 'claude-sonnet-5-5');
-    for (const deep of [{ sensitive: ['payments'] }, { changed: ['a', 'b', 'c', 'd', 'e'] }]) {
+    for (const deep of [{ sensitive: ['payments'] }, { sensitive: [], changed: ['a', 'b', 'c', 'd', 'e'] }]) {
       const w = world(() => ({ text: approve() }), deep);
-      await w.agent('review', 'reviewer', ctx());
-      await w.agent('cross-review', 'reviewer', ctx({ history: [{ stage: 'review', harness: 'claude-code' }] }));
-      for (const stage of ['review', 'cross-review']) assert.deepEqual([at(w, stage).model, at(w, stage).effort], ['claude-opus-5-5', 'xhigh'], `${stage} ${JSON.stringify(deep)}`);
+      assert.equal((await w.agent('review', 'reviewer', ctx())).verdict, 'APPROVE');
+      assert.deepEqual([at(w, 'review').model, at(w, 'review').effort], ['claude-opus-5-5', 'xhigh'], JSON.stringify(deep));
+      assert.equal(at(w, SCORE).model, 'claude-sonnet-5-5', 'the review-quality grader runs on the quick model');
+    }
+    // a change that is not deep is not reviewed: the runtime records SHALLOW for the head and launches nothing
+    for (const changed of [['a', 'b', 'c', 'd'], ['a', 'b', 'c', 'd', 'docs/e.md', 'docs/f.md']]) {
+      const shallow = world(() => ({ text: approve() }), { sensitive: [], changed });
+      const result = await shallow.agent('review', 'reviewer', ctx());
+      assert.deepEqual([result.outcome, result.verdict, shallow.launches.length], ['pass', 'SHALLOW', 0], changed.join());
+      assert.match(shallow.files['review.md'], new RegExp(`\nVERDICT: SHALLOW ${SHA}\n$`));
+      assert.equal(shallow.verdicts.review, 'SHALLOW');
     }
     // the planner and the implementer keep their worker's model
     const plan = world(() => ({ text: PLAN }));
@@ -1420,15 +1439,6 @@ describe('agent stages', () => {
     assert.match(w.files['review-fallback.log'], /^exit 0/);
   });
 
-  it('a cross-review whose provider is out falls back at high effort, without the first review', async () => {
-    const w = world((call) => (call.type === FALLBACK_REVIEWER ? { text: approve() } : OUT(call)), { files: { 'review.md': 'FIRST REVIEW TEXT' }, reviewerOn: 'codex' });
-    const result = await w.agent('cross-review', 'reviewer', ctx({ history: [{ stage: 'review', outcome: 'pass', harness: FALLBACK_REVIEWER }] }));
-    w.launches = w.launches.filter((l) => l.stage === 'cross-review');
-    assert.deepEqual([w.launches[1].type, w.launches[1].effort], [FALLBACK_REVIEWER, 'high']);
-    assert.ok(!w.launches[1].prompt.includes('FIRST REVIEW TEXT'));
-    assert.equal(result.outcome, 'pass');
-  });
-
   it('an outage with no fallback, or of the fallback too, pauses the run; a crash pauses it too, with no fallback', async () => {
     const both = world(OUT, { sensitive: ['payments'], reviewerOn: 'codex' });
     const r1 = await both.agent('review', 'reviewer', ctx());
@@ -1449,9 +1459,6 @@ describe('agent stages', () => {
     const w = world((call) => (call.type === FALLBACK_REVIEWER ? { text: approve() } : OUT(call)), { sensitive: ['payments'], reviewerOn: 'codex' });
     await w.agent('review', 'reviewer', ctx());
     assert.equal(w.launches.find((l) => l.name === 'review-fallback').model, 'claude-opus-5-5');
-    const c = world((call) => (call.type === FALLBACK_REVIEWER ? { text: approve() } : OUT(call)), { reviewerOn: 'codex' });
-    await c.agent('cross-review', 'reviewer', ctx({ history: [{ stage: 'review', harness: 'claude-code' }] }));
-    assert.equal(c.launches.find((l) => l.name === 'cross-review-fallback').model, 'claude-sonnet-5-5');
   });
 
   it('an implement attempt an outage interrupted keeps its commit when the run resumes', async () => {

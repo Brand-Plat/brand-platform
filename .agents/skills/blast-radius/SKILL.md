@@ -38,7 +38,7 @@ Then rate each risk by how likely and how costly it is. List the risks you confi
 A finding blocks only if someone can see it fail (R-BLAST-003):
 - **Reviewer.** Every blocker and should-fix says how to show it: the test to add (inputs, expected, actual), or the command and what it prints. The review stage is read-only, so write the test in the finding for the implementer to commit.
 - **Implementer.** For each finding, first add its test and watch it fail, then fix. A finding you cannot make fail is answered with the attempt (the test you wrote and what it printed), never dropped without a word.
-- **Cross-review.** A second reviewer agreeing is not proof. The failing test is.
+- **Agreement.** Another agent agreeing is not proof. The failing test is.
 
 ## Receiving findings
 
@@ -59,5 +59,5 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 ## Project binding
 
-- Review stages: [review.md](../../../factory/stages/review.md) and [cross-review.md](../../../factory/stages/cross-review.md). Contracts and events: `packages/contracts` (T0-022), [EVENTS.md](../../../docs/architecture/EVENTS.md).
+- Review stage: [review.md](../../../factory/stages/review.md), which runs only on a deep change. Contracts and events: `packages/contracts` (T0-022), [EVENTS.md](../../../docs/architecture/EVENTS.md).
 - Compatibility rules: `schema-evolution`. Design quality: `design-review`. Running the app: `app-verification`.

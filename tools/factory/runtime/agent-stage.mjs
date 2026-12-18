@@ -1,7 +1,7 @@
 // One agent stage of a factory run (factory/DECISIONS.md item 5): what an agent is given, how it is launched, and
 // how its result becomes an outcome. git, the agent launcher and the run record are ports, so the same code runs
 // real harnesses in tools/factory/run.mjs and stubs in tests/factory/runtime.test.mjs.
-import { chooseHarness, CHECK_STAGES, diffInput, FALLBACK_REVIEWER, founderQuestion, isDeep, normalizePlan, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, SCORE, scorerPrompt, stageModel, stagePrompt, taskStage } from './harness.mjs';
+import { chooseHarness, CHECK_STAGES, DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, isDeep, normalizePlan, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, SCORE, scorerPrompt, stageModel, stagePrompt, taskStage } from './harness.mjs';
 import { isSha, machineProblem, worktreeGone } from './stages.mjs';
 
 /**
@@ -23,7 +23,7 @@ const logOf = (out) => `exit ${out.code}\n${out.stderr ?? ''}${out.stdout ? `\n$
 
 const lines = (text) => String(text).split(/\r?\n/).map((l) => l.trimEnd()).filter(Boolean);
 
-const REVIEWS = new Set(['review', 'cross-review']);
+const REVIEWS = new Set(['review']);
 
 // the founder's answers to an implementer's NEEDS FOUNDER (pnpm factory revise): [{ question, note, at, used }]
 const ANSWERS = 'founder-answers.json';
@@ -45,7 +45,7 @@ const CHECKLIST_INTRO = (stage) => `The questions of the review-enforced rules f
  * - now(): the time grades are stamped with
  * - instructions: { useMain() => why it could not | undefined, restore() }: puts main's skills in the worktree for a
  *   read-only stage and the branch's back after it (./instructions.mjs)
- * `models`: { tiers: { quick, final }, stages: { <stage>: 'quick' | 'final' | 'by-depth' } } from factory.yaml.
+ * `models`: { tiers: { quick, final }, stages: { <stage>: 'quick' | 'final' } } from factory.yaml.
  */
 export function makeAgentStage({ task, workers, stageText, scorers, harnesses, builderType, register, models, ports }) {
   const { git, launch, records } = ports;
@@ -136,7 +136,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       inputs['The diff against main'] = diffInput(await git.diff());
     }
     if (READ_ONLY.has(stage)) inputs['The skills in the worktree'] = MAIN_SKILLS;
-    if (stage === 'review' || stage === 'cross-review') {
+    if (stage === 'review') {
       inputs['audit-tests.md'] = records.read('audit-tests.md') ?? '';
       inputs['Review checklist'] = `${CHECKLIST_INTRO(taskStage(task))}\n\n${reviewChecklist(register, taskStage(task))}`;
     }
@@ -188,6 +188,15 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     if (stage === 'e2e' && !ports.hasApp()) {
       records.save('e2e.md', `No runnable app exists under apps/ (no apps/<name>/package.json); the runtime recorded this without an agent.\n\nVERDICT: NO-APP ${sha}\n`);
       return { outcome: 'pass', verdict: 'NO-APP', reason: 'no app under apps/' };
+    }
+    // only a deep change is reviewed (founder decision, 2026-12-18, factory/DECISIONS.md item 8): whether it is deep is
+    // a fact the runtime reads from the changed files, so on any other change no agent is launched
+    if (stage === 'review') {
+      const files = await git.changedFiles();
+      if (!isDeep({ sensitive: await ports.sensitiveModules(files), files })) {
+        records.save('review.md', `The change touches no money, sign-in, privacy or migration path and fewer than ${DEEP_FILES} files outside docs/, so it is not deep and no agent reviewed it; it merges on the gates, the test audit and its evidence (factory/DECISIONS.md item 8).\n\nVERDICT: SHALLOW ${sha}\n`);
+        return { outcome: 'pass', verdict: 'SHALLOW', reason: 'not a deep change: no review' };
+      }
     }
     // an implement attempt that is interrupted at any point resumes measured from the head before it, keeping its commits
     if (stage === 'implement') {

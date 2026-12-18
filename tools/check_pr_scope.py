@@ -10,7 +10,7 @@ For the modules in SENSITIVE (docs/process/AGENT_OPERATING_MANUAL.md, "Money, au
 2. Independent review. A pull request that touches the module's code, tests or spec declares
    `Built-by: <provider>` and `Reviewed-by: <provider>` in its body, with two different providers, or with one
    provider and `Review-context: none`: the reviewer was a fresh agent session given no context from the build
-   and no other review (founder decision, 2026-12-17).
+   (founder decision, 2026-12-17). Such a change is always deep, so the factory always reviews it (factory/DECISIONS.md item 8).
 """
 import argparse
 import re

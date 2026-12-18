@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { compileBlueprint, INTERRUPTED, runTask, STOPPED } from './runtime/engine.mjs';
 import { makeAgentStage } from './runtime/agent-stage.mjs';
-import { agentEnv, chooseHarness, finalMessage, harnessArgs, hasApp, readPlan, runProcess, saveStageFile, stageLimits, usageOf } from './runtime/harness.mjs';
+import { agentEnv, chooseHarness, finalMessage, harnessArgs, hasApp, isDeep, readPlan, runProcess, saveStageFile, stageLimits, usageOf } from './runtime/harness.mjs';
 import { judgeInstructions } from './runtime/instructions.mjs';
 import { askToStop, holdLock, readLock } from './runtime/lock.mjs';
 import { run, shell, sleep, stopRequested } from './runtime/processes.mjs';
@@ -292,7 +292,7 @@ async function addWorktree(root, dir, task, resumed) {
   return branch;
 }
 
-export function prBody({ task, plan, verified, builder, reviewer, crossReviewer }) {
+export function prBody({ task, plan, verified, builder, reviewer }) {
   return [
     '## What and why',
     plan?.summary ?? task.title,
@@ -302,8 +302,8 @@ export function prBody({ task, plan, verified, builder, reviewer, crossReviewer 
     '',
     `Built-by: ${builder}`,
     `Reviewed-by: ${reviewer}`,
-    `Cross-reviewed-by: ${crossReviewer}`,
-    // both reviewers are fresh sessions given nothing from the build and no other review (tools/check_pr_scope.py)
+    // the review of a deep change is a fresh session given nothing from the build (tools/check_pr_scope.py); a change
+    // that is not deep has no review, and says so: `none`
     'Review-context: none',
     '',
     `Task: ${task.id}`,
@@ -468,14 +468,17 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
       verify: () => verify(sys, { cwd, recordDir, python }),
       publish: async (ctx) => {
         const plan = ctx.plan ?? readPlan(readIf(path.join(recordDir, 'plan.md')) ?? '', task.id).plan;
-        const reviewer = harnesses[chooseHarness({ worker: workers.reviewer })].provider;
+        // only a deep change is reviewed (factory/DECISIONS.md item 8), so only its body names a reviewer
+        const files = await changedFiles(sys, cwd);
+        const deep = isDeep({ sensitive: await sensitiveModules(python, cwd, files), files });
+        const reviewer = deep ? harnesses[chooseHarness({ worker: workers.reviewer })].provider : 'none';
         const verified = (ctx.history.findLast((h) => h.stage === 'verify') ?? last('verify'))?.gates;
-        const body = prBody({ task, plan, verified, builder: harnesses[builderType].provider, reviewer, crossReviewer: reviewer });
+        const body = prBody({ task, plan, verified, builder: harnesses[builderType].provider, reviewer });
         return publish(sys, { cwd, recordDir, branch, title: plan?.title ?? `feat(repo): ${task.title.toLowerCase()}`, body, ghEnv, repo: REPO });
       },
       merge: async (ctx) => {
         const pub = ctx.history.findLast((h) => h.stage === 'publish') ?? last('publish');
-        for (const s of ['audit-tests', 'review', 'cross-review', 'e2e']) verdicts[s] ??= (ctx.history.findLast((h) => h.stage === s) ?? last(s))?.verdict;
+        for (const s of ['audit-tests', 'review', 'e2e']) verdicts[s] ??= (ctx.history.findLast((h) => h.stage === s) ?? last(s))?.verdict;
         return merge(sys, { cwd, recordDir, repo: REPO, ghEnv, pr: pub.pr, sha: pub.sha, branch, verdicts, runId: state.runId, founderApproved: ctx.founderApproved });
       },
       handoff: async (ctx) => handoff(sys, { cwd, recordDir, python, mergeCommit: (ctx.history.findLast((h) => h.stage === 'merge') ?? last('merge'))?.mergeCommit, taskId: task.id }),

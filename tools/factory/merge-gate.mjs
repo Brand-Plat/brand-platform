@@ -4,8 +4,9 @@
 // Node's built-ins and ./runtime/codeowners.mjs, which imports nothing: no package code runs in that job.
 //   - the pull request is open against main and up to date with it, and its head is the requested SHA;
 //   - every check run on that SHA has finished green, and the `gates` check succeeded;
-//   - the pull request author's verdict comment records, for that SHA, audit-tests PASS, review and cross-review APPROVE, and e2e
-//     PASS or NO-APP;
+//   - the pull request author's verdict comment records, for that SHA, audit-tests PASS, review APPROVE or SHALLOW, and
+//     e2e PASS or NO-APP; SHALLOW, no review, holds only for a change with fewer than DEEP_FILES files outside docs/
+//     (a money, sign-in, privacy or migration path is code-owned, so it never reaches this step without the founder);
 //   - no changed file needs the founder (CODEOWNERS on main, with the status-only backlog exception).
 // When every rule holds it exits 0, and the next step (tools/factory/land.mjs) merges; otherwise the job stops.
 // It fails closed: anything it cannot read refuses the merge.
@@ -19,13 +20,15 @@ const GREEN = new Set(['success', 'skipped', 'neutral']);
 const REQUIRED_CHECK = 'gates';
 // GitHub lists at most this many files of a pull request
 const FILE_LIMIT = 3000;
+// a change with this many files outside docs/ is deep and must have been reviewed: harness.mjs DEEP_FILES, copied
+// because this job imports no runtime module; tests/factory/runtime.test.mjs holds the two equal
+export const DEEP_FILES = 5;
 
 /** The lines the runtime posts in its verdict comment, one per judgement stage. */
 export function verdictLines(sha) {
   return {
     'audit-tests': new RegExp(`^audit-tests: VERDICT: PASS ${sha}$`, 'm'),
-    review: new RegExp(`^review: VERDICT: APPROVE ${sha}$`, 'm'),
-    'cross-review': new RegExp(`^cross-review: VERDICT: APPROVE ${sha}$`, 'm'),
+    review: new RegExp(`^review: VERDICT: (APPROVE|SHALLOW) ${sha}$`, 'm'),
     e2e: new RegExp(`^e2e: VERDICT: (PASS|NO-APP) ${sha}$`, 'm'),
   };
 }
@@ -62,6 +65,10 @@ export function decide({ sha, pr, behindBy, files, codeowners, tasksBase, tasksH
   for (const [stage, line] of Object.entries(verdictLines(sha))) {
     if (!own.some((c) => line.test(c.body ?? ''))) reasons.commit.push(`no ${stage} verdict for ${sha} from ${author}`);
   }
+  // no review is enough only for a change that is not deep (factory/DECISIONS.md item 8)
+  const shallow = own.some((c) => new RegExp(`^review: VERDICT: SHALLOW ${sha}$`, 'm').test(c.body ?? ''));
+  const outsideDocs = files.names.filter((f) => !f.startsWith('docs/')).length;
+  if (shallow && outsideDocs >= DEEP_FILES) reasons.commit.push(`the review verdict is SHALLOW, but ${outsideDocs} changed files are outside docs/, so the change is deep and needs a review`);
 
   const needFounder = founderFiles({ changed: files.names, codeowners, taskId, tasksBase, tasksHead });
   if (needFounder.length) reasons.founder.push(`the founder approves changes to ${needFounder.slice(0, 5).join(', ')}${needFounder.length > 5 ? ` and ${needFounder.length - 5} more` : ''}`);

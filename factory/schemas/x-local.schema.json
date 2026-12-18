@@ -27,7 +27,7 @@
             "maxBudgetUsd": { "$ref": "#/$defs/maxBudgetUsd" },
             "stages": {
               "type": "object",
-              "propertyNames": { "enum": ["plan", "implement", "audit-tests", "review", "cross-review", "e2e", "score"] },
+              "propertyNames": { "enum": ["plan", "implement", "audit-tests", "review", "e2e", "score"] },
               "additionalProperties": {
                 "type": "object",
                 "additionalProperties": false,
@@ -78,7 +78,8 @@
             "ciJobs": { "type": "array", "minItems": 3, "uniqueItems": true, "items": { "enum": ["tools-gate", "docs-gate", "workspace-gate"] }, "description": "All three CI jobs whose gates run before a pull request exists." }
           }
         },
-        "model": { "enum": ["quick", "final", "by-depth"], "description": "The stage's review tier: by-depth is final on a deep change (tools/factory/runtime/harness.mjs isDeep) and quick otherwise." },
+        "model": { "enum": ["quick", "final"], "description": "The stage's review tier: quick (Sonnet) or final (Opus)." },
+        "onlyWhenDeep": { "const": true, "description": "The stage launches an agent only on a deep change (tools/factory/runtime/harness.mjs isDeep); on any other change the runtime records VERDICT: SHALLOW without one (factory/DECISIONS.md, FD-001 item 8)." },
         "requiresApp": { "type": "boolean" }
       }
     },

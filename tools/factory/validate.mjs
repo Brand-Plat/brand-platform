@@ -35,12 +35,11 @@ const PIPELINE = [
   { name: 'publish', deterministic: true },
   { name: 'audit-tests', role: 'verify' },
   { name: 'review', role: 'review' },
-  { name: 'cross-review', role: 'review' },
   { name: 'e2e', role: 'verify' },
   { name: 'merge', deterministic: true },
   { name: 'handoff', deterministic: true },
 ];
-const RETURNS_TO_IMPLEMENT = ['verify', 'publish', 'audit-tests', 'review', 'cross-review', 'e2e', 'merge'];
+const RETURNS_TO_IMPLEMENT = ['verify', 'publish', 'audit-tests', 'review', 'e2e', 'merge'];
 // a command that needs a pull request, staged files or a placeholder cannot run in verify
 const PLACEHOLDER = /\b(FILE|TITLE|NAME)\b|--staged|^\.github\//;
 
@@ -302,13 +301,15 @@ function checkPipeline(ctx, stages) {
     }
   }
   if (!local('verify').gates) problems.push(`${file}: /blueprint/stages/verify: x-local.gates must select the gates it runs`);
-  // the review tiers (founder decision, 2026-12-17): a quick test audit, the final model on every pull request's review
-  for (const [stage, tier] of [['audit-tests', 'quick'], ['review', 'final'], ['cross-review', 'by-depth']]) {
+  // the review tiers (founder decision, 2026-12-17): a quick test audit and the final model for the review, which
+  // runs only on a deep change (founder decision, 2026-12-18)
+  for (const [stage, tier] of [['audit-tests', 'quick'], ['review', 'final']]) {
     if (local(stage).model !== tier) problems.push(`${file}: /blueprint/stages/${stage}: x-local.model must be ${tier}`);
     const worker = top[stage]?.worker;
     const type = workers.get(worker)?.data.harness?.type ?? factory.workerDefaults?.harness?.type;
     if (type && type !== 'claude-code') problems.push(`${file}: /blueprint/stages/${stage}: its worker ${worker} runs on ${type}, but a tiered stage runs on Claude Code`);
   }
+  if (local('review').onlyWhenDeep !== true) problems.push(`${file}: /blueprint/stages/review: x-local.onlyWhenDeep must be true: only a deep change is reviewed (factory/DECISIONS.md, FD-001 item 8)`);
   if (local('e2e').requiresApp !== true) problems.push(`${file}: /blueprint/stages/e2e: x-local.requiresApp must be true`);
   const gate = (stage, name, opens, paths) => {
     const value = top[stage]?.gates?.[name]?.['x-local'];

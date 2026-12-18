@@ -17,9 +17,9 @@ Commands from the task and their output:
 - [ ] Loading, empty, error, offline and pending-payment states handled (UI work)
 - [ ] Docs updated and links resolve
 - [ ] No dead code, no commented-out code, no TODO without a task ID, no unused or unlisted dependency
-- [ ] Independent review completed; for money, authentication or security code a different provider reviewed, or a fresh session with no context (docs/process/AGENT_OPERATING_MANUAL.md)
+- [ ] A deep change (money, authentication, privacy or migration paths, or five or more files outside docs/) had one independent review; for money, authentication or security code a different provider reviewed, or a fresh session with no context (docs/process/AGENT_OPERATING_MANUAL.md). Any other change says `Reviewed-by: none`.
 
-<!-- Money, authentication or security code (tools/check_pr_scope.py): anthropic, openai, google or human. If both are the same provider, add 'Review-context: none' only when the reviewer was a fresh session given nothing from the build and no other review. -->
+<!-- Money, authentication or security code (tools/check_pr_scope.py): anthropic, openai, google or human. If both are the same provider, add 'Review-context: none' only when the reviewer was a fresh session given nothing from the build. -->
 Built-by: 
 Reviewed-by: 
 
