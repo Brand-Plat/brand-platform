@@ -23,7 +23,7 @@ import { judgeInstructions } from './runtime/instructions.mjs';
 import { askToStop, holdLock, readLock } from './runtime/lock.mjs';
 import { run, shell, sleep, stopRequested } from './runtime/processes.mjs';
 import { resolvePython } from './runtime/python.mjs';
-import { changedFiles, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, reviewProviders, verify, waitForChecks, withReviewers } from './runtime/stages.mjs';
+import { changedFiles, cleanUpAfterRun, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, reviewProviders, verify, waitForChecks, withReviewers } from './runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const REPO = 'Inactionisaslowdeath/brand-platform';
@@ -514,6 +514,13 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
 
   const result = await runTask({ blueprint: compileBlueprint(factory), task, ports, resume: state.resume });
   if (result.status !== 'waiting') await grade('task-outcome', { 'The run record': JSON.stringify(state, null, 2), 'handoff.md': readIf(path.join(recordDir, 'handoff.md')) ?? '(none)' });
+  // only a run that reached the end has merged; one that stops or waits keeps its worktree and branch (T0-145)
+  const cleaned = await cleanUpAfterRun(sys, result.status, { root: mainCheckout(), dir: cwd, branch, repo: REPO, ghEnv });
+  if (cleaned) {
+    writeFileSync(path.join(recordDir, 'cleanup.json'), `${JSON.stringify(cleaned, null, 2)}\n`);
+    for (const line of cleaned.removed) console.log(`${task.id}: removed ${line}`);
+    for (const line of cleaned.problems) console.error(`${task.id}: ${line}`);
+  }
   console.log(`${task.id}: ${result.status} at ${result.stage}${result.reason ? ` (${result.reason})` : ''}; run record ${recordDir}`);
   return result.status === 'stopped' ? 1 : 0;
 }
