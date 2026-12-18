@@ -806,7 +806,7 @@ tasks:
   - T0-086
   - T0-064
   - T0-089
-  description: 'Payments: `PaymentProvider` interface; Chapa sandbox adapter; verify twice; `unknown` state'
+  description: 'Payments: `PaymentProvider` interface; Chapa sandbox adapter; verify twice; `unknown` state. Add a PAY-005 test title for T0-133 decision (8): the attempt follows its intent in the same transaction (SUCCEEDED → CONFIRMED, FAILED → FAILED, EXPIRED → TIMEOUT, UNKNOWN → UNKNOWN).'
   ui_status: not started
   acceptance: Late, duplicate, out-of-order webhooks handled
   requirements:

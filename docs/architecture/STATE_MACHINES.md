@@ -38,7 +38,7 @@ States: `RESERVED, ALLOCATED, PICKED, PACKED, SHIPPED, DELIVERED, DELIVERY_FAILE
 A DELIVERED line with no return stays DELIVERED; the order moves to CLOSED when the window ends.
 
 ## 3. Reservation [0]
-`ACTIVE → CONVERTED | RELEASED | EXPIRED`. `ACTIVE` carries `expiresAt` (`CHECKOUT_RESERVATION_TTL_MINUTES`, default 15 min). Converted when paid. The sweeper (database truth) expires overdue ones; §4's timeout job, unpaid ones. Extended once when the payment becomes UNKNOWN (§4).
+`ACTIVE → CONVERTED | RELEASED | EXPIRED`. `ACTIVE` carries `expiresAt` (`CHECKOUT_RESERVATION_TTL_MINUTES`, default 15 min). Converted when paid. The sweeper (database truth) expires overdue ones; §4's timeout job, held ones found unpaid. Extended once when the payment becomes UNKNOWN (§4).
 
 ## 4. Payment intent [0]
 `CREATED → REQUIRES_ACTION → PROCESSING → SUCCEEDED | FAILED | EXPIRED | CANCELLED`, plus `UNKNOWN` (no definitive provider answer).
