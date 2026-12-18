@@ -1166,6 +1166,11 @@ tasks:
   - T0-139
   - T0-140
   - T0-141
+  - T0-142
+  - T0-143
+  - T0-144
+  - T0-145
+  - T0-146
   - T0-080
   - T0-041
   - T0-042
@@ -3293,6 +3298,67 @@ tasks:
   description: 'From the agent-setup audit of 2026-12-18. Every run record holds the cost, turns and outcome of each step (T0-132), but nothing adds them up, so nobody can say what a merged change costs or whether runs get better. `pnpm factory:metrics` reads the run records, archived ones included, and the git history, and prints per run and in total: cost, agent steps, returns, founder stops and the last outcome, plus the revert rate of main.'
   acceptance: 'For each run record under `.factory/runs/` and `.factory/runs/.archive/` the report gives task, run id, cost in USD of its steps and graders, agent steps, returns (steps whose outcome is revise or fail), founder stops (steps waiting at a founder gate) and the last outcome; totals add the runs; the revert rate is the number of commits on main in a window (default 30 days) whose subject starts with `revert` or whose body says `This reverts commit`, over the commits in that window; `--json` prints the same data as JSON; a run record that cannot be read is reported by path and does not stop the report; each case has a test'
   verification: '`node --test tests/factory/metrics.test.mjs` exits 0 and `pnpm factory:metrics` prints a report for the records on the machine'
+  requirements:
+  - factory/DECISIONS.md
+- id: T0-142
+  kind: task
+  stage: '0'
+  title: Review only deep changes, once, and freeze the factory until five runs merge
+  status: planned
+  depends:
+  - T0-095
+  - T0-140
+  description: 'Founder decision, 2026-12-18, from the agent-setup audit (Lauren Tan: spend tokens on verification, not on stacked reviews; keep humans on what is hard to undo). The factory drops the cross-review stage. The review stage runs one fresh Opus session only on a deep change (a money, sign-in, privacy or migration path, or five or more changed files outside docs/, harness.mjs isDeep); on any other change the runtime records that no review was needed, and the change merges on the gates, the test audit and its evidence. The founder still merges every change to a CODEOWNERS path. FD-002 freezes the factory: no new factory feature until five tasks merge through it end to end; only what a real run breaks is fixed.'
+  acceptance: 'The blueprint has no cross-review stage and the validator requires plan > implement > verify > publish > audit-tests > review > e2e > merge > handoff; on a shallow change the runtime writes review.md with VERDICT: SHALLOW for the head without launching an agent, and on a deep change it launches one review on the final model at extra-high effort; merge-gate.mjs accepts review SHALLOW only when fewer than five changed files are outside docs/, and needs no cross-review line; the pull request body has no Cross-reviewed-by line; factory/DECISIONS.md items 3, 5 and 8 and FD-002, AGENT_OPERATING_MANUAL.md, ENGINEERING_WORKFLOW.md, the pull request template and the skills that name the cross-review say the same; each case has a test'
+  verification: '`node --test tests/factory/runtime.test.mjs tests/factory/instructions.test.mjs tests/factory/validate.test.mjs`, `pnpm factory:validate`, `pnpm factory:mutate` and `python3 -I tools/check_docs.py` exit 0. Human: the founder approves the FD-001 and FD-002 change by merging the pull request'
+  requirements:
+  - factory/DECISIONS.md
+- id: T0-143
+  kind: task
+  stage: '0'
+  title: Sample merged pull requests instead of reading every diff
+  status: planned
+  depends:
+  - T0-142
+  description: 'From the agent-setup audit of 2026-12-18 (Lauren Tan: taste a sample, then fix the kitchen, not the dish). `pnpm factory:sample` picks pull requests merged into main in the last days at random and prints, for each, its title, number, changed files and a short checklist that asks what the environment (a type, a lint rule, a test, a skill) should change so the same problem cannot come back.'
+  acceptance: '`pnpm factory:sample` prints at most `--count` (default 3) pull requests merged into main within `--days` (default 7), picked at random, or with `--seed` the same ones every time, each with its number, title, changed files and the checklist; it says so when nothing merged in the window; each case has a test'
+  verification: '`node --test tests/factory/sample.test.mjs` exits 0 and `pnpm factory:sample` prints a sample of real merged pull requests'
+  requirements:
+  - factory/DECISIONS.md
+- id: T0-144
+  kind: task
+  stage: '0'
+  title: Run the quick documentation and gate checks before a push
+  status: planned
+  depends:
+  - T0-139
+  description: 'From the agent-setup audit of 2026-12-18. CI failed after the pull request was open on 6 of the last 60 runs, among them the documentation gate on PR #28. The pre-push hook also runs the quick checks of CI''s tools and documentation jobs that need only Python and Node: tools/check_docs.py, tools/check_gates.py and tools/check-hygiene.mjs, so a red CI after the push becomes rare.'
+  acceptance: 'The pre-push hook runs check-hygiene, check_docs and check_gates after the branch and signature checks and before typecheck and tests, and refuses the push when one fails, naming it; ENGINEERING_WORKFLOW.md section 8 lists them; each case has a test'
+  verification: '`node --test tests/hooks/hooks.test.mjs` exits 0'
+  requirements:
+  - docs/process/ENGINEERING_WORKFLOW.md
+- id: T0-145
+  kind: task
+  stage: '0'
+  title: Remove a factory run's worktree and branch after it merges
+  status: planned
+  depends:
+  - T0-095
+  description: 'From the agent-setup audit of 2026-12-18. The founder asked four times in two days to remove worktrees and delete merged branches by hand. When a run ends after its handoff, the runtime removes the task''s worktree, deletes its local branch and deletes the branch on GitHub, which it pushed; a run that did not merge keeps both.'
+  acceptance: 'After a run whose handoff passed, the worktree is unlocked and removed, the local branch is deleted and the remote branch is deleted; a failure of one step is reported and does not undo the merge; a run that stops, waits or fails keeps its worktree and branch; each case has a test'
+  verification: '`node --test tests/factory/runtime.test.mjs` exits 0'
+  requirements:
+  - factory/DECISIONS.md
+- id: T0-146
+  kind: task
+  stage: '0'
+  title: Drop prose that a check already enforces
+  status: planned
+  depends:
+  - T0-142
+  description: 'From the agent-setup audit of 2026-12-18 (Lauren Tan: rules and prose are the weakest layer; delete what a tool decides). The pull request template''s Definition of done drops each item a blocking gate already fails on, keeping a pointer to the gate. factory/DECISIONS.md FD-001 keeps each decision and drops the mechanics that tests/factory/runtime.test.mjs already proves, pointing to the tests.'
+  acceptance: 'Every item removed from the pull request template names the existing gate that enforces it in the commit message; each FD-001 paragraph shortened keeps its decision, its founder decision dates and a pointer to the test that proves the removed mechanics; `python3 -I tools/check_docs.py` passes'
+  verification: '`python3 -I tools/check_docs.py` and `node --test tests/factory/instructions.test.mjs` exit 0. Human: the founder approves the FD-001 change by merging the pull request'
   requirements:
   - factory/DECISIONS.md
 - id: TA-034
