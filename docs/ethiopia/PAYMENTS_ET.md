@@ -25,7 +25,7 @@ Level 2 wallet: ETB 300,000 per day total; merchant QR payments ETB 250,000 per 
 2. Wallet prompt or redirect; customer confirms with PIN.
 3. Webhook (signed or not) arrives; we verify by lookup then by the provider's verify call; amount and currency must match.
 4. Order approved; ledger posted; SMS sent.
-5. Deadline (the order's reservation expiry minus `PAYMENT_VERIFY_MARGIN_MINUTES`): before it, an unanswered verify is retried and the intent keeps its status. At it, a timeout job verifies again: unpaid → EXPIRED; no answer → UNKNOWN, re-verified on a schedule, with stock that is still reserved held once up to `PAYMENT_UNKNOWN_HOLD_MAX_MINUTES`. When the hold runs out, the order expires and the intent stays UNKNOWN. Full rule: [saga §2 step 6](../architecture/CONSISTENCY_AND_SAGAS.md#2-payment-confirmation-saga-0).
+5. Deadline (the order's reservation expiry minus `PAYMENT_VERIFY_MARGIN_MINUTES`): before it, an unanswered verify is retried and the intent keeps its status. At it, a timeout job verifies again: unpaid → EXPIRED; no answer → UNKNOWN, re-verified on a schedule, with the order's stock held once, if all of it is still reserved, up to `PAYMENT_UNKNOWN_HOLD_MAX_MINUTES`. When the hold runs out, the order expires and the intent stays UNKNOWN. Full rule: [saga §2 step 6](../architecture/CONSISTENCY_AND_SAGAS.md#2-payment-confirmation-saga-0).
 6. Late success after the order expired, including from UNKNOWN: re-reserve or automatic refund.
 
 ## Refunds
