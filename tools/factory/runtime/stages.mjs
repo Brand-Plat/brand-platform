@@ -285,6 +285,36 @@ export function founderPlanGate({ plan, planHash, needFounder, answerFile }) {
 }
 
 /** handoff: records the merged commit, the next task and what the founder still decides. */
+/**
+ * After a run whose handoff passed, removes what the run left (T0-145): the task's worktree, its local branch and the
+ * branch on GitHub, which the runtime pushed. The merge is done, so each step that fails is reported and the others go
+ * on; nothing is undone. `git worktree remove` refuses a worktree with uncommitted or untracked work, which is then
+ * kept for the founder to look at. GitHub answers 422 for a branch that is already gone, which counts as removed.
+ * Returns { removed: [what went], problems: [what did not, and how to remove it by hand] }.
+ */
+export async function cleanUp(sys, { root, dir, branch, repo, ghEnv }) {
+  const removed = [];
+  const problems = [];
+  const why = (out) => String(out.stderr || out.stdout).trim().split(/\r?\n/)[0];
+  // the run holds the lock until it ends; unlocking a worktree that is not locked fails, which does not matter
+  await sys.run('git', ['worktree', 'unlock', dir], { cwd: root });
+  const worktree = await sys.run('git', ['worktree', 'remove', dir], { cwd: root });
+  if (worktree.code === 0) removed.push(`worktree ${dir}`);
+  else problems.push(`the worktree ${dir} was kept: ${why(worktree)}; look at what is left in it, then run git worktree remove --force ${dir}`);
+  const local = await sys.run('git', ['branch', '-D', branch], { cwd: root });
+  if (local.code === 0) removed.push(`local branch ${branch}`);
+  else problems.push(`the local branch ${branch} was kept: ${why(local)}; delete it with git branch -D ${branch}`);
+  const remote = await sys.run('gh', ['api', '-X', 'DELETE', `repos/${repo}/git/refs/heads/${branch}`], { cwd: root, env: ghEnv });
+  if (remote.code === 0 || /Reference does not exist|HTTP 422/.test(`${remote.stderr}${remote.stdout}`)) removed.push(`remote branch ${branch}`);
+  else problems.push(`the branch ${branch} on GitHub was kept: ${why(remote)}; delete it with git push origin --delete ${branch}`);
+  return { removed, problems };
+}
+
+/** cleanUp() for a run that reached `end`, the only status after a merge; a run that stopped or waits keeps everything. */
+export async function cleanUpAfterRun(sys, status, where) {
+  return status === 'end' ? cleanUp(sys, where) : undefined;
+}
+
 export async function handoff(sys, { cwd, recordDir, python, mergeCommit, taskId }) {
   if (!isSha(await head(sys, cwd))) return worktreeGone();
   const next = await sys.run(python ?? 'python3', ['-I', 'tools/tasks/next.py'], { cwd });

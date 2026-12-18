@@ -1,7 +1,7 @@
 // T0-095: the factory's local runtime and its GitHub merge stage (factory/DECISIONS.md). Each acceptance case runs
 // the real blueprint in factory/factory.yaml with stub harnesses and a stub GitHub; no network, no real agent.
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,7 +18,7 @@ import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } fro
 import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, isDeep, stageModel, hasApp, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf } from '../../tools/factory/runtime/harness.mjs';
 import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
 import { StopRequested } from '../../tools/factory/runtime/processes.mjs';
-import { cannotStart, founderMergeGate, founderPlanGate, localGates, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
+import { cannotStart, cleanUpAfterRun, founderMergeGate, founderPlanGate, localGates, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHA = 'a'.repeat(40);
@@ -1821,5 +1821,85 @@ describe('machine problems, the run lock and stopping', () => {
     const one = gate('G-026');
     assert.equal(one.status, 0, one.stdout + one.stderr);
     assert.match(one.stdout, /^G-026 .* exited 0$/m);
+  });
+});
+
+describe('after a merged run the runtime removes its worktree and branches (T0-145)', () => {
+  // a real repository with the task's worktree, locked as a running run leaves it; gh is a stub that records its calls
+  const setup = () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'factory-clean-'));
+    const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 'agent@example.invalid');
+    git('config', 'user.name', 'agent');
+    git('config', 'commit.gpgsign', 'false');
+    writeFileSync(path.join(root, 'a.md'), 'a\n');
+    git('add', 'a.md');
+    git('commit', '-q', '-m', 'first');
+    const dir = path.join(root, 'wt');
+    git('worktree', 'add', '-q', '-b', 'feat/t0-001-x', dir);
+    git('worktree', 'lock', dir);
+    const gh = [];
+    const sys = (remote = { code: 0, stdout: '', stderr: '' }) => ({
+      async run(cmd, args, opts) {
+        if (cmd === 'gh') return gh.push({ args, env: opts.env }), remote;
+        const out = spawnSync(cmd, args, { cwd: opts.cwd, encoding: 'utf8' });
+        return { code: out.status, stdout: out.stdout, stderr: out.stderr };
+      },
+    });
+    const where = { root, dir, branch: 'feat/t0-001-x', repo: 'o/r', ghEnv: { GH_TOKEN: 't' } };
+    return { root, dir, git, gh, sys, where, done: () => rmSync(root, { recursive: true, force: true }) };
+  };
+
+  it('removes the locked worktree, the local branch and the branch on GitHub', async () => {
+    const t = setup();
+    try {
+      const result = await cleanUpAfterRun(t.sys(), 'end', t.where);
+      assert.deepEqual(result, { removed: [`worktree ${t.dir}`, 'local branch feat/t0-001-x', 'remote branch feat/t0-001-x'], problems: [] });
+      assert.equal(existsSync(t.dir), false);
+      assert.doesNotMatch(t.git('worktree', 'list'), /wt/);
+      assert.equal(t.git('branch', '--list', 'feat/t0-001-x'), '');
+      assert.deepEqual(t.gh, [{ args: ['api', '-X', 'DELETE', 'repos/o/r/git/refs/heads/feat/t0-001-x'], env: { GH_TOKEN: 't' } }]);
+    } finally {
+      t.done();
+    }
+  });
+
+  it('counts a branch GitHub already deleted as removed, and reports a step that fails without undoing the others', async () => {
+    const gone = setup();
+    try {
+      const result = await cleanUpAfterRun(gone.sys({ code: 1, stdout: '', stderr: 'gh: Reference does not exist (HTTP 422)' }), 'end', gone.where);
+      assert.deepEqual(result.problems, []);
+    } finally {
+      gone.done();
+    }
+    const t = setup();
+    try {
+      // work nobody committed: git refuses to remove the worktree, so the branch it holds stays too
+      writeFileSync(path.join(t.dir, 'left.md'), 'not committed\n');
+      const result = await cleanUpAfterRun(t.sys({ code: 1, stdout: '', stderr: 'HTTP 403: Resource not accessible' }), 'end', t.where);
+      assert.equal(existsSync(path.join(t.dir, 'left.md')), true, 'uncommitted work is kept');
+      assert.deepEqual(result.removed, []);
+      assert.equal(result.problems.length, 3);
+      assert.match(result.problems[0], /^the worktree .* was kept: .*; look at what is left in it, then run git worktree remove --force /);
+      assert.match(result.problems[1], /^the local branch feat\/t0-001-x was kept: .*; delete it with git branch -D feat\/t0-001-x$/);
+      assert.match(result.problems[2], /^the branch feat\/t0-001-x on GitHub was kept: HTTP 403: Resource not accessible; delete it with git push origin --delete feat\/t0-001-x$/);
+    } finally {
+      t.done();
+    }
+  });
+
+  it('a run that stopped or waits keeps its worktree and branches', async () => {
+    for (const status of ['stopped', 'waiting']) {
+      const t = setup();
+      try {
+        assert.equal(await cleanUpAfterRun(t.sys(), status, t.where), undefined);
+        assert.equal(existsSync(t.dir), true, status);
+        assert.match(t.git('branch', '--list', 'feat/t0-001-x'), /feat\/t0-001-x/);
+        assert.deepEqual(t.gh, []);
+      } finally {
+        t.done();
+      }
+    }
   });
 });
