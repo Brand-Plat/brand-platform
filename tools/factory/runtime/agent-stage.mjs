@@ -1,7 +1,7 @@
 // One agent stage of a factory run (factory/DECISIONS.md item 5): what an agent is given, how it is launched, and
 // how its result becomes an outcome. git, the agent launcher and the run record are ports, so the same code runs
 // real harnesses in tools/factory/run.mjs and stubs in tests/factory/runtime.test.mjs.
-import { chooseHarness, CHECK_STAGES, diffInput, FALLBACK_REVIEWER, founderQuestion, isDeep, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, SCORE, scorerPrompt, stageModel, stagePrompt, taskStage } from './harness.mjs';
+import { chooseHarness, CHECK_STAGES, diffInput, FALLBACK_REVIEWER, founderQuestion, isDeep, normalizePlan, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, SCORE, scorerPrompt, stageModel, stagePrompt, taskStage } from './harness.mjs';
 import { isSha, machineProblem, worktreeGone } from './stages.mjs';
 
 /**
@@ -220,8 +220,9 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     // is not the change's failure, and the implementer cannot fix it
     const unanswered = out.code !== 0 ? `${type} exited ${out.code}${out.code === -1 && out.stderr ? `: ${out.stderr.trim().slice(-300)}` : ''}` : out.error;
     if (unanswered) return { outcome: 'waiting', reason: `machine problem: ${stage} gave no answer: ${unanswered} (see ${stage}${fallback ? '-fallback' : ''}.log)`, harness: type, usage: out.usage, ...(stage === 'implement' ? { startSha: since } : {}), ...(fallback ? { fallback } : {}) };
-    records.save(`${stage}.md`, out.text.endsWith('\n') ? out.text : `${out.text}\n`);
-    const result = await outcomeOf(stage, ctx, { type, text: out.text, sha: since, usage: out.usage });
+    const text = stage === 'plan' ? normalizePlan(out.text) : out.text;
+    records.save(`${stage}.md`, text.endsWith('\n') ? text : `${text}\n`);
+    const result = await outcomeOf(stage, ctx, { type, text, sha: since, usage: out.usage });
     if (stage === 'implement' && result.outcome !== 'waiting') {
       delete ctx.startSha;
       records.save(IMPLEMENT_START, '');
