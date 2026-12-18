@@ -15,10 +15,10 @@ interface PaymentProvider {
   payout?(req: PayoutRequest): Promise<PayoutResult>;          // [B]
 }
 ```
-Adapters: Chapa [0 sandbox, A live]; second provider [B] (must sign webhooks and have a refund path; direct Telebirr is the candidate once the merchant account exists). ArifPay is secondary: reported without a refund API and with unsigned webhooks, so refunds are MANUAL and lookup is mandatory.
+Adapters: Chapa [0 sandbox, A live]; second provider [B] (PAY-013); ArifPay secondary. Provider facts: PAYMENTS_ET.md.
 
 ## Lifecycle [0]
-See STATE_MACHINES.md §4 and CONSISTENCY_AND_SAGAS.md §2. Rules: verify twice; amount and currency must match; one provider reference per intent; customer-supplied screenshots are never proof; wallet limits and second-factor thresholds produce `PAYMENT_WALLET_LIMIT_EXCEEDED` with another-wallet or split options (split tender depth [B]); `UNKNOWN` holds stock with a cap.
+See STATE_MACHINES.md §4, CONSISTENCY_AND_SAGAS.md §2 and BR-PAY-001..007. Wallet limits: PAYMENTS_ET.md, CHK-007.
 
 ## Reconciliation [A basic, B engine]
 Daily: orders ↔ payment intents; intents ↔ provider transactions (reference and amount); provider settlements ↔ bank statement lines (settlement lag unknown; budget T+1 to T+2); ledger control totals; unmatched items become exceptions with owner and SLA (unmatched payment after 48 hours alert). Provider fee records post to `6010 PAYMENT_FEES`.

@@ -89,3 +89,4 @@ Every ADR/RFC file (`docs/adr/0*.md`) must include:
 | [0044](0044-storefront-images-self-hosted-through-next-image-no-offshore-image-service.md) | Storefront images are self-hosted through next/image; no offshore image service | Proposed | 0 | Repository owner | 2026-12-06 | None | None | T0-017 |
 | [0045](0045-node-js-26-pnpm-12-and-typescript-7-pinned-in-package-json-devengines.md) | Node.js 26, pnpm 12 and TypeScript 7, pinned in package.json devEngines | Accepted | 0 | Repository owner | 2026-12-15 | ADR-0003 | None | T0-010 |
 | [0048](0048-payment-confirmation-and-reservation-sweeper-as-transaction-coordinators.md) | Payment confirmation and the reservation sweeper as named transaction coordinators | Accepted | 0 | Repository owner | 2026-12-16 | None | None | None |
+| [0049](0049-payment-timeout-job-as-a-transaction-coordinator.md) | Payment timeout job as a transaction coordinator | Proposed | 0 | Repository owner | 2026-12-17 | None | None | T0-133 |

@@ -7,13 +7,13 @@ Payment intents and attempts, provider adapters with capability flags, webhook i
 Medusa and Saleor (payment session lifecycle); Chapa, Telebirr, ArifPay documentation.
 
 ## Ethiopia notes
-Wallets with USSD push or redirect, asynchronous confirmation, wallet limits, no screenshots as proof, ArifPay unsigned webhooks and no refund API, birr only.
+See [PAYMENTS_ET.md](../../ethiopia/PAYMENTS_ET.md).
 
 ## Data, events, permissions
 Tables: payments.payment_intents, payment_attempts, provider_events, refunds; [A] provider_settlements, reconciliation_items.
 Publishes: payment.intent_created, payment.requires_action, payment.succeeded, payment.failed, payment.expired, payment.unknown, payment.late_success, refund.requested, refund.approved, refund.submitted, refund.succeeded, refund.failed, refund.manual_required. Consumes: order.placed, order.cancelled.
-Permissions: orders.refund.request, orders.refund.approve, finance.view, finance.payment.match. Configuration: PAYMENT_PRIMARY_PROVIDER, PAYMENT_UNKNOWN_HOLD_MAX_MINUTES, REFUND_APPROVAL_THRESHOLD_MINOR, REFUND_TRIGGER_MODE. Errors: PAYMENT_*, REFUND_*, APPROVAL_REQUIRED, IDEMPOTENCY_KEY_REUSED.
-Business rules: BR-PAY-001..006, BR-RFD-001..006, BR-CHK-008, BR-CHK-009 (../../product/BUSINESS_RULES.md).
+Permissions: orders.refund.request, orders.refund.approve, finance.view, finance.payment.match. Configuration: PAYMENT_PRIMARY_PROVIDER, PAYMENT_UNKNOWN_HOLD_MAX_MINUTES, PAYMENT_VERIFY_MARGIN_MINUTES, REFUND_APPROVAL_THRESHOLD_MINOR, REFUND_TRIGGER_MODE. Errors: PAYMENT_*, REFUND_*, APPROVAL_REQUIRED, IDEMPOTENCY_KEY_REUSED.
+Business rules: BR-PAY-001..007, BR-RFD-001..006, BR-CHK-008, BR-CHK-009 (../../product/BUSINESS_RULES.md).
 
 ## Requirements
 Requirement IDs are `PAY-NNN`. Stage tag shows when to implement. Acceptance criteria are Given/When/Then and become tests first.
@@ -24,7 +24,7 @@ Requirement IDs are `PAY-NNN`. Stage tag shows when to implement. Acceptance cri
 | PAY-002 | [0] | Intent creation and initiation; at most one open intent per order. | Given an open intent, when another is created for the same order, then the database rejects it. |
 | PAY-003 | [0] | Webhooks are persisted (whitelisted fields only), deduplicated by provider and event id, and processed asynchronously. | Given a provider webhook event, when the same event arrives twice, then one processing occurs. |
 | PAY-004 | [0] | Every payment is verified by authenticity check and by the provider verify call; amount and currency must equal the intent; a provider reference maps to one intent. | Given a payment verification response, when the amount does not match the intent, then the intent is flagged and the order is not approved. |
-| PAY-005 | [0] | UNKNOWN state with scheduled re-verification and a capped stock hold. | Given verify unavailable at deadline, when the timeout job runs, then intent moves to UNKNOWN, re-verification schedules at 1, 2, 5, 10, 30 minutes then hourly, and reservation extends once up to the cap. |
+| PAY-005 | [0] | Payment deadline (`expiresAt` = reservation expiry minus PAYMENT_VERIFY_MARGIN_MINUTES), UNKNOWN state with scheduled re-verification, and a capped stock hold (CONSISTENCY_AND_SAGAS.md §2). | Given no verify answer at the deadline, when the timeout job runs, then one transaction moves the intent to UNKNOWN, schedules re-verification and extends the reservations once, never shorter, only if all are ACTIVE (saga §2 step 6). Given no answer before the deadline, when verify is retried, then the intent keeps its status. |
 | PAY-006 | [0] | Late success after expiry re-reserves or auto-refunds. | Given payment success after reservation expiry and no available stock, when reconciliation runs, then an automatic refund is created and the order is cancelled. |
 | PAY-007 | [0] | Refund state machine with approval, per-tender bounds and database-enforced refund ≤ captured. | Given a captured payment intent, when refunds summing above captured are committed, then the constraint trigger rejects the last one. |
 | PAY-008 | [0] | Chapa sandbox adapter implements the interface including verify and refund where supported. | Given the Chapa sandbox adapter, when the failure matrix tests run, then all matrix cases pass. |

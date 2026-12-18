@@ -2,34 +2,13 @@
 
 Values are `UPPER_SNAKE_CASE` in the database, API and events. A transition not listed is illegal and must be rejected by the domain layer with `ORDER_INVALID_TRANSITION` for orders and `STATE_INVALID_TRANSITION` elsewhere. Every transition writes an event row (actor, reason code, timestamp) and an outbox event. Stage tags show when a machine first exists.
 
-## Contents
-
-- [1. Sales order (derived) \[0\]](#1-sales-order-derived-0)
-- [2. Order line \[0\]](#2-order-line-0)
-- [3. Reservation \[0\]](#3-reservation-0)
-- [4. Payment intent \[0\]](#4-payment-intent-0)
-- [5. Refund \[0\]](#5-refund-0)
-- [6. Return case \[A\]](#6-return-case-a)
-- [7. Fiscal document \[0\]](#7-fiscal-document-0)
-- [8. Delivery \[0\]](#8-delivery-0)
-- [9. Approval (maker-checker) \[0\]](#9-approval-maker-checker-0)
-- [10. Purchase (manual buys) \[A\]](#10-purchase-manual-buys-a)
-- [11. Batch and inspection \[A\]](#11-batch-and-inspection-a)
-- [12. Look \[A\]](#12-look-a)
-- [13. Creator \[A\]](#13-creator-a)
-- [14. Support case \[A\]](#14-support-case-a)
-- [15. Commission entry \[B\]](#15-commission-entry-b)
-- [16. Gift card \[B\]](#16-gift-card-b)
-- [17. Privacy request \[A\]](#17-privacy-request-a)
-- [Invariants (tested as properties)](#invariants-tested-as-properties)
-
 ## 1. Sales order (derived) [0]
 `PENDING_PAYMENT → APPROVED → IN_FULFILMENT → SHIPPED → DELIVERED → CLOSED`; side exits `EXPIRED`, `CANCELLED`.
 The order status is **derived from its lines** and stored for queries.
 | Condition | Status |
 |---|---|
 | Created, no confirmed payment | PENDING_PAYMENT |
-| Payment window ended unpaid | EXPIRED |
+| Reservations expired with no confirmed payment, even if the intent is UNKNOWN | EXPIRED |
 | Payment confirmed and verified, all non-cancelled lines ALLOCATED, PICKED or PACKED | APPROVED when none picked yet; IN_FULFILMENT once any line is PICKED or PACKED |
 | At least one line SHIPPED, not all DELIVERED | SHIPPED |
 | All non-cancelled lines DELIVERED | DELIVERED |
@@ -59,7 +38,7 @@ States: `RESERVED, ALLOCATED, PICKED, PACKED, SHIPPED, DELIVERED, DELIVERY_FAILE
 A DELIVERED line with no return stays DELIVERED; the order moves to CLOSED when the window ends.
 
 ## 3. Reservation [0]
-`ACTIVE → CONVERTED | RELEASED | EXPIRED`. `ACTIVE` carries `expiresAt` (default 15 minutes, `CHECKOUT_RESERVATION_TTL_MINUTES`). Converted on payment verification. A sweeper (database truth) expires overdue reservations. Late payment after expiry re-reserves or refunds.
+`ACTIVE → CONVERTED | RELEASED | EXPIRED`. `ACTIVE` carries `expiresAt` (`CHECKOUT_RESERVATION_TTL_MINUTES`, default 15 min). Converted when paid. The sweeper (database truth) expires overdue ones; §4's timeout job, held ones found unpaid. Extended once when the payment becomes UNKNOWN (§4).
 
 ## 4. Payment intent [0]
 `CREATED → REQUIRES_ACTION → PROCESSING → SUCCEEDED | FAILED | EXPIRED | CANCELLED`, plus `UNKNOWN` (no definitive provider answer).
@@ -67,15 +46,15 @@ A DELIVERED line with no return stays DELIVERED; the order moves to CLOSED when 
 |---|---|---|
 | CREATED | REQUIRES_ACTION | customer must confirm in wallet or redirect |
 | REQUIRES_ACTION | PROCESSING | provider acknowledges |
-| PROCESSING | SUCCEEDED | signed webhook or lookup, then provider verify call, amount and currency match |
+| PROCESSING, REQUIRES_ACTION | SUCCEEDED | signed webhook or lookup, then provider verify call, amount and currency match |
 | PROCESSING, REQUIRES_ACTION | FAILED | definitive provider failure |
 | REQUIRES_ACTION, PROCESSING | EXPIRED | deadline passed and verify says unpaid |
 | PROCESSING, REQUIRES_ACTION | UNKNOWN | deadline passed and verify unavailable or inconclusive |
-| UNKNOWN | SUCCEEDED, FAILED, EXPIRED | reconciliation resolves it |
+| UNKNOWN | SUCCEEDED, FAILED, EXPIRED | re-verification resolves it; SUCCEEDED after the order expired is a late success |
 | CREATED | CANCELLED | customer abandons |
-| EXPIRED, FAILED | SUCCEEDED | **late success**: allowed only through the late-success handler (re-reserve or auto-refund) |
-UNKNOWN holds stock only up to `PAYMENT_UNKNOWN_HOLD_MAX_MINUTES` and a per-customer limit.
-Attempt states: `INITIATED, PENDING_CUSTOMER, CONFIRMED, FAILED, TIMEOUT, UNKNOWN`. One CONFIRMED attempt per intent, one provider reference per intent (unique).
+| EXPIRED, FAILED | SUCCEEDED | paid after all: order still PENDING_PAYMENT with reservations ACTIVE → converted (saga §2 step 4); otherwise **late success**, only through its handler (saga §2 step 5) |
+Deadline, timeout job, stock hold and re-verification: [saga §2 step 6](CONSISTENCY_AND_SAGAS.md#2-payment-confirmation-saga-0).
+Attempt states: `INITIATED, PENDING_CUSTOMER, CONFIRMED, FAILED, TIMEOUT, UNKNOWN`; the attempt follows its intent in the same transaction: SUCCEEDED → CONFIRMED, FAILED → FAILED, EXPIRED → TIMEOUT, UNKNOWN → UNKNOWN. One CONFIRMED attempt per intent, one provider reference per intent (unique).
 
 ## 5. Refund [0]
 `REQUESTED → PENDING_APPROVAL → APPROVED → SUBMITTED → SUCCEEDED`; exits `FAILED → MANUAL_REQUIRED → SUCCEEDED`, `REVERSED`.

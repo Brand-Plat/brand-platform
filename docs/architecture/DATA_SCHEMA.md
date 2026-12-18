@@ -330,7 +330,8 @@ CREATE TABLE payments.payment_intents (
   provider text NOT NULL, method text NOT NULL,
   status text NOT NULL CHECK (status IN ('CREATED','REQUIRES_ACTION','PROCESSING','SUCCEEDED','FAILED','EXPIRED','CANCELLED','UNKNOWN')),
   risk_score numeric(5,2), risk_decision text,
-  expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,   -- deadline: the order's reservation expiry at intent creation minus PAYMENT_VERIFY_MARGIN_MINUTES; extending a reservation does not move it
+  created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(), version bigint NOT NULL DEFAULT 0
 );
 CREATE UNIQUE INDEX one_live_intent_per_order ON payments.payment_intents (order_id)   -- SUCCEEDED included: a paid order never gets a second intent
