@@ -3,8 +3,8 @@
 # Current status
 
 - **Stage:** 0 (see [STAGES.md](../STAGES.md)).
-- **Stage tasks by status:** planned 107, done 35, retired 12.
+- **Stage tasks by status:** planned 107, done 36, retired 12.
 - **In progress:** none.
-- **Next ready task:** S-005 Squawk + dbmate.
+- **Next ready task:** T0-027 Test stack (ADR-0032).
 
 Open questions: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md). Compliance gates: [COMPLIANCE_REGISTER.md](../ethiopia/COMPLIANCE_REGISTER.md).

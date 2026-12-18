@@ -2,8 +2,9 @@
 
 A task is ready when its status is planned or ready, its kind is not external (external items are human
 actions), its stage is the current stage (docs/STAGES.md), and every dependency is done or retired.
-Tie-break, so the answer is deterministic: lowest wave (longest dependency chain below the task),
-then longest critical path (longest chain of tasks waiting on it), then id.
+Every ready task's dependencies are finished, so the depth of work below it says nothing about its order.
+Tie-break, so the answer is deterministic: longest critical path (longest chain of unfinished tasks waiting on it),
+then the most unfinished tasks waiting on it directly or through others, then id.
 Run: python3 -I tools/tasks/next.py   (exit 1 when nothing is ready; it then names the work in progress)"""
 
 import functools, pathlib, re, sys
@@ -23,18 +24,19 @@ def ranking(tasks):
     index = load.by_id(tasks)
     waiting = {i: [] for i in index}
     for t in tasks:
-        for d in t["depends"]:
-            waiting[d].append(t["id"])
-
-    @functools.cache
-    def wave(i):
-        return 1 + max((wave(d) for d in index[i]["depends"]), default=-1)
+        if t["status"] not in DONE:
+            for d in t["depends"]:
+                waiting[d].append(t["id"])
 
     @functools.cache
     def critical(i):
         return 1 + max((critical(w) for w in waiting[i]), default=0)
 
-    return lambda t: (wave(t["id"]), -critical(t["id"]), t["id"])
+    @functools.cache
+    def blocked(i):
+        return frozenset(waiting[i]).union(*(blocked(w) for w in waiting[i]))
+
+    return lambda t: (-critical(t["id"]), -len(blocked(t["id"])), t["id"])
 
 
 def ready(tasks, stage):
