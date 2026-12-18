@@ -3,7 +3,7 @@
 # Current status
 
 - **Stage:** 0 (see [STAGES.md](../STAGES.md)).
-- **Stage tasks by status:** planned 108, done 25, retired 12.
+- **Stage tasks by status:** planned 107, done 26, retired 12.
 - **In progress:** none.
 - **Next ready task:** T0-070 Make the server-stack spike decide, and fix the storefront and runtime rules.
 

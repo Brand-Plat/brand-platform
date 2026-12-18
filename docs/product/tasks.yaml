@@ -3169,7 +3169,7 @@ tasks:
   kind: task
   stage: '0'
   title: 'Define the payment deadline and when a payment becomes UNKNOWN'
-  status: planned
+  status: done
   depends:
   - T0-100
   - T0-125
