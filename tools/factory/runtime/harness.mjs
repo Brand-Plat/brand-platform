@@ -276,15 +276,32 @@ export function readVerdict(text, sha, stage) {
   return { outcome: VERDICTS[m[1]], verdict: m[1] };
 }
 
+/**
+ * A plan with its front matter first, as factory/stages/plan.md asks. Planners have wrapped the front matter in a code
+ * fence (T0-133) or written a sentence before it (T0-070); both are only form, so the runtime drops what comes before
+ * the front matter and unwraps a fence, rather than spending a planner run on it. Text it cannot place is left as it is.
+ */
+export function normalizePlan(text) {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const start = lines.findIndex((l) => l.trimEnd() === '---' || /^```/.test(l));
+  if (start === -1) return text;
+  if (lines[start].trimEnd() === '---') return lines.slice(start).join('\n');
+  const end = lines.findIndex((l, i) => i > start && /^```\s*$/.test(l));
+  if (end === -1) return text;
+  const inner = lines.slice(start + 1, end);
+  const body = inner[0]?.trimEnd() === '---' ? inner.slice(1, inner.at(-1)?.trimEnd() === '---' ? -1 : undefined) : inner;
+  return ['---', ...body, '---', ...lines.slice(end + 1)].join('\n');
+}
+
 /** Checks a plan's front matter (factory/stages/plan.md). Returns its fields, or the problems that send it back. */
 export function readPlan(text, taskId) {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
-  if (!m) return { problems: ['the plan has no YAML front matter'] };
+  const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(normalizePlan(text));
+  if (!m) return { problems: ['the plan has no YAML front matter: start the message with a --- line, the fields, then a --- line'] };
   let plan;
   try {
     plan = parse(m[1]);
   } catch (e) {
-    return { problems: [`the front matter is not YAML: ${e.message}`] };
+    return { problems: [`the front matter is not YAML: ${e.message}. Quote a value that holds ': ' or '#', or write it as a block scalar (|)`] };
   }
   const problems = [];
   if (plan?.task !== taskId) problems.push(`task is '${plan?.task}', not ${taskId}`);

@@ -15,7 +15,7 @@ import { askedOfFounder, claudeVersionCheck, claudeVersionProblem, codeOwners, c
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { makeAgentStage } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
-import { agentEnv, CHECK_STAGES, chooseHarness, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, isDeep, stageModel, hasApp, READ_ONLY, READ_TOOLS, readLabel, readPlan, readVerdict, reviewChecklist, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf } from '../../tools/factory/runtime/harness.mjs';
+import { agentEnv, CHECK_STAGES, chooseHarness, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, isDeep, stageModel, hasApp, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf } from '../../tools/factory/runtime/harness.mjs';
 import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
 import { StopRequested } from '../../tools/factory/runtime/processes.mjs';
 import { cannotStart, founderMergeGate, founderPlanGate, localGates, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
@@ -765,6 +765,32 @@ describe('stage results', () => {
     assert.match(readPlan('no front matter', 'T0-001').problems.join(), /no YAML/);
   });
 
+  it('a plan whose front matter is fenced or follows a sentence passes, and is saved with its front matter first', () => {
+    const fields = `task: T0-001\ncommit: ${SHA}\ntitle: 'docs(repo): x'\ncriteria:\n  - id: AC-1\n    text: t\n    source: s\n    proof: p\n    failsWhen: f\nfiles: [a.md]`;
+    const plain = `---\n${fields}\n---\nprose`;
+    // the three shapes real planners sent: a yaml fence (T0-133), a sentence first (T0-070), and a fence holding the --- lines
+    const shapes = [`\`\`\`yaml\n${fields}\n\`\`\`\nprose`, `The plan is below.\n\n---\n${fields}\n---\nprose`, `\`\`\`\n---\n${fields}\n---\n\`\`\`\nprose`, `Here it is:\r\n\r\n${plain.replace(/\n/g, '\r\n')}`];
+    for (const text of shapes) {
+      assert.equal(normalizePlan(text), plain, JSON.stringify(text.slice(0, 20)));
+      assert.ok(readPlan(text, 'T0-001').plan, JSON.stringify(text.slice(0, 20)));
+    }
+    assert.equal(normalizePlan(plain), plain, 'a plan already in form is unchanged');
+    assert.equal(normalizePlan('just prose'), 'just prose');
+    assert.equal(normalizePlan('```yaml\ntask: T0-001'), '```yaml\ntask: T0-001', 'an unclosed fence is left alone');
+    assert.match(readPlan('```js\nconsole.log(1)\n```\n', 'T0-001').problems.join(), /task is/, 'a fence that is not front matter is still sent back');
+    const bad = readPlan(`---\ntask: T0-001\nsummary: the cap: 30 minutes: always\n---\n`, 'T0-001').problems.join();
+    assert.match(bad, /not YAML/);
+    assert.match(bad, /block scalar/, 'the message says how to fix the YAML');
+    assert.match(readPlan('no front matter', 'T0-001').problems.join(), /start the message with a --- line/);
+  });
+
+  it('the plan stage shows its front matter between --- lines, not in a code fence', () => {
+    const prompt = readFileSync(path.join(ROOT, 'factory/stages/plan.md'), 'utf8');
+    const head = prompt.split('\n1. ')[0];
+    assert.doesNotMatch(head, /```/);
+    assert.match(head, /\n---\ntask: T0-000\n[\s\S]*\nopenQuestions: .*\n---\n/);
+  });
+
   it('every stage runs on its worker\'s own harness; reviews may share the builder\'s provider', () => {
     for (const name of ['planner', 'implementer', 'reviewer', 'test-auditor']) assert.equal(chooseHarness({ worker: workers[name] }), workers[name].harness.type);
     assert.equal(chooseHarness({ worker: { harness: { type: 'codex' } } }), 'codex');
@@ -1367,6 +1393,14 @@ describe('agent stages', () => {
     const plan = world(() => ({ text: PLAN }));
     await plan.agent('plan', 'planner', ctx());
     assert.deepEqual([at(plan, 'plan').model, at(plan, 'plan').effort], [workers.planner.harness.model, undefined]);
+  });
+
+  it('the plan stage passes a fenced plan and saves it with its front matter first', async () => {
+    const fenced = `\`\`\`yaml\n${PLAN.replace(/^---\n/, '').replace('\n---\nprose', '\n\`\`\`\nprose')}`;
+    const w = world(() => ({ text: fenced }));
+    const result = await w.agent('plan', 'planner', ctx());
+    assert.equal(result.outcome, 'pass', result.reason);
+    assert.equal(w.files['plan.md'], PLAN);
   });
 
   const OUT_CODEX = { code: 1, stderr: "user\nR-OPS-007: a size and rate limit\nERROR: You've hit your usage limit. Try again at Dec 19th, 2026 6:12 PM." };
