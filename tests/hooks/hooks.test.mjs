@@ -2,7 +2,7 @@
 // Needs git, python3 and node on the PATH. Builds a throw-away repository for each test.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -37,6 +37,8 @@ function toolBin(extra = {}) {
   return bin;
 }
 
+// The scripts of CI's documentation checks, which the pre-push hook runs in the same order.
+const DOC_CHECKS = ['check_docs.py', 'check_contracts.py', 'check_events.py', 'check_roles.py', 'check_gates.py', 'check_rules.py', 'check_naming.py', 'icm_walk_test.py', 'tasks/check.py'];
 function scratch() {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'hooks-'));
   const git = (...args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
@@ -50,6 +52,8 @@ function scratch() {
   cpSync(path.join(REPO, 'tools', 'tasks', 'load.py'), path.join(dir, 'tools', 'tasks', 'load.py'));
   // The real test-quality check needs installed packages and has its own tests.
   writeFileSync(path.join(dir, 'tools/check-test-quality.mjs'), '');
+  // The documentation job's checks read a whole repository and have their own tests; these stand in for them.
+  for (const f of DOC_CHECKS) writeFileSync(path.join(dir, 'tools', f), `print("${f} ran")\n`);
   cpSync(path.join(REPO, '.githooks'), path.join(dir, '.githooks'), { recursive: true });
   mkdirSync(path.join(dir, 'docs/product'), { recursive: true });
   writeFileSync(path.join(dir, 'docs/product/TASKS.md'), '| ID | Task |\n|---|---|\n| T0-041 | Inventory |\n');
@@ -220,6 +224,46 @@ test('pre-push passes signed commits on a good branch, a deps branch, a deletion
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stderr, /no pnpm workspace yet/);
   } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('pre-push runs the hygiene check and CI\'s documentation checks after the signatures and before typecheck', () => {
+  const ctx = scratch(); const bin = toolBin();
+  try {
+    const signed = commitObject(ctx, { signed: true });
+    const push = () => prePush(ctx, bin, `refs/heads/feat/t0-041-reserve ${signed} refs/heads/feat/t0-041-reserve ${ZERO}\n`);
+    const ok = push();
+    assert.equal(ok.status, 0, ok.stderr);
+    const order = [...DOC_CHECKS.map((f) => `${f} ran`), 'no pnpm workspace yet'].map((line) => ok.stderr.indexOf(line));
+    assert.ok(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])), ok.stderr);
+    for (const file of DOC_CHECKS) {
+      writeFileSync(path.join(ctx.dir, 'tools', file), 'import sys\nprint("DOC-FAIL", file=sys.stderr)\nsys.exit(1)\n');
+      const failed = push();
+      assert.equal(failed.status, 1, file);
+      assert.match(failed.stderr, /DOC-FAIL/);
+      assert.match(failed.stderr, new RegExp(`pre-push: tools/${file.replace(/[./]/g, (c) => `\\${c}`)}( --strict-budget)? failed, and CI would fail the same way`), file);
+      assert.doesNotMatch(failed.stderr, /no pnpm workspace yet/, 'typecheck and tests do not run after a failure');
+      writeFileSync(path.join(ctx.dir, 'tools', file), `print("${file} ran")\n`);
+    }
+    writeFileSync(path.join(ctx.dir, 'tools/a.mjs'), '// TODO handle expiry\nexport const a = 1;\n');
+    ctx.git('add', 'tools/a.mjs');
+    const dirty = push();
+    assert.equal(dirty.status, 1);
+    assert.match(dirty.stdout + dirty.stderr, /todo-without-task/);
+    assert.match(dirty.stderr, /pre-push: the hygiene check \(node tools\/check-hygiene\.mjs\) failed/);
+    assert.doesNotMatch(dirty.stderr, /check_docs\.py ran/, 'the checks stop at the first failure');
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('pre-push runs the same documentation checks as CI, in the same order', () => {
+  const ci = readFileSync(path.join(REPO, '.github/workflows/ci.yml'), 'utf8');
+  const step = ci.split('- name: Run documentation, stage, trace, link, catalogue, and metadata checks')[1].split('- name:')[0];
+  const fromCi = [...step.matchAll(/python -I tools\/(.+)$/gm)].map((m) => m[1].trim());
+  const hook = readFileSync(path.join(REPO, '.githooks/pre-push'), 'utf8');
+  const list = /^for check in (.+); do$/m.exec(hook)[1];
+  const fromHook = [...list.matchAll(/"([^"]+)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
+  assert.ok(fromCi.length >= 9, step);
+  assert.deepEqual(fromHook, fromCi, 'add or remove a check in .githooks/pre-push when the CI documentation step changes');
+  assert.deepEqual(fromCi.map((c) => c.split(' ')[0]), DOC_CHECKS, 'the scratch repository stubs every check the hook runs');
 });
 
 test('pre-push reports, and passes, before the workspace exists', () => {
