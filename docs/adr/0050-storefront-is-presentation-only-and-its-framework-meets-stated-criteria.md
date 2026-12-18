@@ -22,6 +22,7 @@ The storefront is built outside this repository and imported into `apps/storefro
    6. It uses no experimental features in production (ADR-0052).
    7. It works as an installable web app (`TECH_STACK.md` Storefront row).
 3. **No framework is ratified yet.** This ADR does not ratify Next.js. T0-017 checks the founder's new storefront against the criteria in item 2 and records the result in `docs/testing/VERIFICATION_LOG.md`, and this ADR may be accepted after that, with criterion 3 still pending G-040.
+4. **How criterion 3 is recorded.** T0-059 records each of the three requirements of "Storefront performance" (interaction, hydration, images) separately in `docs/testing/VERIFICATION_LOG.md`, as met, not met or pending, naming the task that completes each (T0-056 for the home-page interaction, T0-058 for images). Criterion 3 is met only when G-040 passes every requirement on the home, product and bag pages (founder decision, 2026-12-18).
 
 ## Enforcement
 - The presentation-only rule (item 1) is enforced by review until G-015 (`pnpm test:arch`, T0-011) can stop `apps/storefront` from importing domain packages; T0-137 adds that rule.
@@ -33,4 +34,4 @@ The storefront is built outside this repository and imported into `apps/storefro
 - T0-017 gains a check against item 2. If the imported storefront fails a criterion, the founder decides whether to fix the storefront or change this proposal before it is accepted.
 
 ## Revisit trigger
-The T0-017 result against the criteria in item 2.
+The T0-017 result against the criteria in item 2; or criterion 3 still not met once T0-056, T0-058 and T0-059 are done, in which case the founder decides.
