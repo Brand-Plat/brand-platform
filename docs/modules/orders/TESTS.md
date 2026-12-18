@@ -19,6 +19,7 @@ Every requirement ID in SPEC.md has at least one test named `ORD-NNN` in its tit
 | ORD-002 | property | `ORD-002: human order number check character validates and rejects mistypes` |
 | ORD-003 | unit | `ORD-003: illegal order transition returns ORDER_INVALID_TRANSITION without event` |
 | ORD-004 | integration | `ORD-004: payment.succeeded approves order and allocates lines in one transaction` |
+| ORD-004 | integration | `ORD-004: payment.failed cancels the order; payment.expired leaves it PENDING_PAYMENT until its reservations expire` |
 | ORD-005 | integration | `ORD-005: cancel after PICKED returns ORDER_CANNOT_CANCEL and offers intercept` |
 | ORD-006 | integration | `ORD-006: order approval creates fulfilment order and warehouse pick tasks` |
 | ORD-007 | integration | `ORD-007: unfulfillable line triggers SLA refund within configured days` |
