@@ -15,7 +15,7 @@ ADR-0045 pins Node.js, pnpm and TypeScript for the product, and notes that Pytho
 1. **Product code** is TypeScript. Product code is everything under `apps/` and `packages/`, and nothing else. Server code runs on Node; code that runs in the browser or in the mobile app (ADR-0020) runs in that client runtime.
 2. **Repository tooling** is everything under `tools/` and the test harnesses under `tests/`. It never ships to production. It is written in Python, at the version pinned in `.python-version`, or in JavaScript run by the same Node that product code uses.
 3. **Versions are not restated here.** The Node.js, pnpm and TypeScript versions are those ADR-0045 pins; the Python version is the one in `.python-version`.
-4. A further runtime language in either scope needs its own ADR. Shell scripts that start a tool or a suite (for example `tests/sql/run.sh`) are not a runtime language for this rule, and neither is SQL run by PostgreSQL (ADR-0006 migrations, the integrity functions and the `tests/sql` suite).
+4. A further runtime language in either scope needs its own ADR. Shell scripts that start a tool or a suite (for example `tests/sql/run.sh`) are not a runtime language for this rule, and neither is SQL run by PostgreSQL (ADR-0006 migrations, the integrity functions and the `tests/sql` suite), nor a build tool's configuration file in the form that tool reads (for example `postcss.config.mjs`), which is configuration, not product code.
 5. **Enforcement.** Review enforces this decision until T0-137 adds a G-005 (`node tools/check-hygiene.mjs`) rule that rejects source files in another runtime language under `apps/` and `packages/`.
 
 ## Consequences

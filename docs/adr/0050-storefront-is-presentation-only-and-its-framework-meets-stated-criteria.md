@@ -25,7 +25,7 @@ The storefront is built outside this repository and imported into `apps/storefro
 
 ## Enforcement
 - The presentation-only rule (item 1) is enforced by review until G-015 (`pnpm test:arch`, T0-011) can stop `apps/storefront` from importing domain packages; T0-137 adds that rule.
-- Criterion 3 is enforced by G-040; criterion 5 by G-008 (`pnpm exec biome ci`); criterion 2 by G-006 (`node tools/check-tsconfig.mjs`); criterion 6 as ADR-0052 says. Criteria 1, 4 and 7 are checked by the T0-017 review, because no gate can test them before hosting exists.
+- Criterion 3 is enforced by G-040; criterion 5 by G-008 (`pnpm exec biome ci`); criterion 2 by G-006 (`node tools/check-tsconfig.mjs`); criterion 6 as ADR-0052 says. Criteria 1, 4 and 7 are checked by the T0-017 review; criterion 1 needs a host, and T0-137 adds static checks for criteria 4 (image loader, remote patterns, CSP) and 7 (a web app manifest in the build output).
 
 ## Consequences
 - A business rule found in the storefront is a defect to move behind the API, not a pattern to follow.

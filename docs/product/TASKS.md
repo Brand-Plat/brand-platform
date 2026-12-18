@@ -63,7 +63,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-056 | task | Make the home page respond to an early tap on a mid-range phone | planned | T0-027, T0-001, T0-059 | docs/testing/TESTING_GUIDE.md#storefront-performance-0 |
 | T0-057 | task | Run the live contract verification in CI. The `Live contract verification` job is skipped on every run because the repository variable `LIVE_CONTRACT_BASE_URL` is not set, so `createHttpCatalogSource` has never been checked against a real catalogue API in CI, and `gates` does not require the job | retired | T0-029, T0-040 | — |
 | T0-058 | task | Measure real images in the performance budgets | planned | T0-027, T0-001, T0-059, T0-088 | docs/testing/TESTING_GUIDE.md#storefront-performance-0 |
-| T0-059 | task | Performance budgets for the home, product and bag pages | planned | T0-027, T0-001 | docs/testing/TESTING_GUIDE.md#storefront-performance-0 |
+| T0-059 | task | Performance budgets for the home, product and bag pages | planned | T0-027, T0-001 | docs/adr/0050-storefront-is-presentation-only-and-its-framework-meets-stated-criteria.md, docs/testing/TESTING_GUIDE.md#storefront-performance-0 |
 | T0-060 | task | Rate limits for the storefront's report endpoints | planned | T0-025, T0-001, T0-027 | docs/security/SECURITY_TESTING.md#6-rate-limits-and-waf |
 | T0-061 | task | Stop a hand-raised test-quality baseline | planned | T0-027 | docs/testing/test-quality-rules.md#the-ratchet |
 | T0-062 | task | The command guard refuses read-only git configuration reads | done | — | — |
@@ -141,7 +141,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-134 | task | Pause a factory run when the machine, not the change, is at fault | done | T0-095, T0-132 | factory/DECISIONS.md |
 | T0-135 | task | Run the factory mutation check only when its inputs change | done | T0-094 | docs/testing/quality-gates.yaml |
 | T0-136 | task | Judge a change by the skills and review checklist of main | done | T0-095, T0-134 | factory/DECISIONS.md |
-| T0-137 | task | Make the ADR-0050, ADR-0051 and ADR-0052 rules mechanical | planned | T0-070, T0-011 | docs/adr/0050-storefront-is-presentation-only-and-its-framework-meets-stated-criteria.md, docs/adr/0051-one-runtime-language-typescript-on-node-python-for-repository-tooling.md, docs/adr/0052-no-experimental-framework-features-in-production.md |
+| T0-137 | task | Make the ADR-0050, ADR-0051 and ADR-0052 rules mechanical | planned | T0-070, T0-011 | docs/adr/0050-storefront-is-presentation-only-and-its-framework-meets-stated-criteria.md, docs/adr/0051-one-product-language-typescript-repository-tooling-in-python-or-javascript.md, docs/adr/0052-no-experimental-framework-features-in-production.md |
 | S-001 | spike | Server stack, two arms: NestJS with Fastify against plain Fastify, each with Zod v4 → OpenAPI 3.1 → client | planned | T0-070 | — |
 | S-002 | spike | Telecloud | planned | — | — |
 | S-003 | spike | Chapa sandbox | planned | — | — |
