@@ -3398,7 +3398,7 @@ tasks:
   kind: task
   stage: '0'
   title: Lift the factory freeze
-  status: planned
+  status: done
   depends:
   - T0-142
   description: 'Founder decision, 2026-12-19, from the factory audit against the Open Factory Spec of 2026-12-19. FD-002 froze the factory until five tasks merged through it end to end; none of the six runs merged, and the audit found that the runs failed on how the factory is built (every stage and every return a cold session, a plan title CI rejects only after the push), so waiting for five merges would not end the freeze. FD-002 is superseded: factory changes are allowed again, each still needs a task and the founder''s merge.'
@@ -3410,7 +3410,7 @@ tasks:
   kind: task
   stage: '0'
   title: Follow the Open Factory Spec schemas at commit 131a6e0
-  status: planned
+  status: done
   depends:
   - T0-094
   description: 'From the factory audit of 2026-12-19. The spec revised version 0.2.0 in place at commit 131a6e0 (2026-12-18, "hosting your own shared Factory components"): it changed five schemas and added component-exports, import and settings. The vendored copy is at b1eb020. The schemas are copied again with their SHA-256 table, and because this runtime cannot resolve shared Factory components, the validator rejects `extends`, `imports/` and `@<alias>` override paths, as SPEC.md requires of a runtime that cannot resolve an authored reference.'
@@ -3422,7 +3422,7 @@ tasks:
   kind: task
   stage: '0'
   title: Keep the builder in one Claude Code session across plan and implement
-  status: planned
+  status: done
   depends:
   - T0-095
   - T0-149
@@ -3435,7 +3435,7 @@ tasks:
   kind: task
   stage: '0'
   title: Check the pull request title at plan and the pull request job in verify
-  status: planned
+  status: done
   depends:
   - T0-095
   - T0-149
@@ -3448,7 +3448,7 @@ tasks:
   kind: task
   stage: '0'
   title: Report cost per merged pull request, tokens and run time
-  status: planned
+  status: done
   depends:
   - T0-141
   description: 'From the factory audit of 2026-12-19. `pnpm factory:metrics` adds up cost but not what it bought: none of the six runs merged, and the report cannot say what a merged change costs, how many tokens a run used or how long it took. The report adds, per run, whether it merged (it reached end), its input, output and cache tokens and its agent time; and in total, the merged runs, the cost per merged pull request and the median agent time.'
@@ -3460,7 +3460,7 @@ tasks:
   kind: task
   stage: '0'
   title: Move to the Brand-Plat organization and merge through the merge queue
-  status: planned
+  status: done
   depends:
   - T0-095
   - T0-149

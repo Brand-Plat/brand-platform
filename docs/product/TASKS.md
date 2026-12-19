@@ -153,12 +153,12 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-146 | task | Drop prose that a check already enforces | done | T0-142 | factory/DECISIONS.md |
 | T0-147 | task | Rank ready tasks by the work waiting on them, not the finished work below them | done | — | docs/process/AGENT_OPERATING_MANUAL.md |
 | T0-148 | task | Integration and browser test harness (ADR-0032) | planned | T0-027 | docs/testing/TEST_INFRASTRUCTURE.md |
-| T0-149 | task | Lift the factory freeze | planned | T0-142 | factory/DECISIONS.md |
-| T0-150 | task | Follow the Open Factory Spec schemas at commit 131a6e0 | planned | T0-094 | factory/DECISIONS.md |
-| T0-151 | task | Keep the builder in one Claude Code session across plan and implement | planned | T0-095, T0-149 | factory/DECISIONS.md |
-| T0-152 | task | Check the pull request title at plan and the pull request job in verify | planned | T0-095, T0-149 | factory/DECISIONS.md |
-| T0-153 | task | Report cost per merged pull request, tokens and run time | planned | T0-141 | factory/DECISIONS.md |
-| T0-154 | task | Move to the Brand-Plat organization and merge through the merge queue | planned | T0-095, T0-149 | factory/DECISIONS.md, docs/process/ENGINEERING_WORKFLOW.md |
+| T0-149 | task | Lift the factory freeze | done | T0-142 | factory/DECISIONS.md |
+| T0-150 | task | Follow the Open Factory Spec schemas at commit 131a6e0 | done | T0-094 | factory/DECISIONS.md |
+| T0-151 | task | Keep the builder in one Claude Code session across plan and implement | done | T0-095, T0-149 | factory/DECISIONS.md |
+| T0-152 | task | Check the pull request title at plan and the pull request job in verify | done | T0-095, T0-149 | factory/DECISIONS.md |
+| T0-153 | task | Report cost per merged pull request, tokens and run time | done | T0-141 | factory/DECISIONS.md |
+| T0-154 | task | Move to the Brand-Plat organization and merge through the merge queue | done | T0-095, T0-149 | factory/DECISIONS.md, docs/process/ENGINEERING_WORKFLOW.md |
 | S-001 | spike | Server stack, two arms: NestJS with Fastify against plain Fastify, each with Zod v4 → OpenAPI 3.1 → client | planned | T0-070 | — |
 | S-002 | spike | Telecloud | planned | — | — |
 | S-003 | spike | Chapa sandbox | planned | — | — |
