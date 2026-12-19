@@ -88,7 +88,7 @@ tasks:
   depends:
   - T0-012
   - T0-027
-  description: 'Mutation testing: choose the tool for the TypeScript workspace (licence and maintainer checked per SUPPLY_CHAIN.md), record the choice, and run it weekly on the domain packages with a score ratchet that only rises'
+  description: 'Mutation testing with StrykerJS and its Vitest runner, the tool ADR-0032 Decision 6 chose and T0-027 confirms. `pnpm test:mutation` mutates only the strict zone''s domain code, runs in incremental mode on pull requests and in full weekly, and has a starting break threshold of 75 and a score ratchet that only rises. G-035 belongs to this task.'
   acceptance: The weekly job runs and reports a score; a planted surviving mutant lowers the score and fails the ratchet
   verification: '`pnpm test:mutation` reports a score; Human: the weekly run is recorded in `docs/testing/VERIFICATION_LOG.md`'
   requirements:
@@ -236,9 +236,21 @@ tasks:
   status: planned
   depends:
   - T0-010
-  description: 'Test stack (ADR-0032): Vitest projects for every package and app, `unplugin-swc` for the server, fast-check settings (pull request and nightly), Testcontainers harness, `tools/test/coverage-thresholds.mjs`, StrykerJS on the strict-zone domain code (confirm it works with the Vitest major in use), Playwright with axe skeleton'
-  acceptance: Removing a test from the strict zone drops coverage below its floor and fails; a deliberately wrong money allocation fails a property test; Stryker reports a surviving mutant for a fixture function
+  description: 'Test stack (ADR-0032). Split on 2026-12-19 (founder decision) so each run stays small enough to merge end to end: T0-148 builds the Testcontainers harness and the Playwright skeleton, and T0-074 the weekly mutation job. This task adds a test-support package, with its name and location recorded in TECH_STACK.md and TEST_INFRASTRUCTURE.md section 2. It adds Vitest projects for every package and app from one root config, and `unplugin-swc` as a server preset. fast-check runs the default number of runs on pull requests and ten times as many nightly, with a recorded seed. `tools/test/coverage-thresholds.mjs` is imported by every Vitest config and takes its strict-zone globs from `strictZone` in tools/lint/eslint.strict.mjs. One `pnpm test` also runs the `node --test` suites and the Python tool tests with the repository''s virtual environment (Decision 1). StrykerJS with its Vitest runner is confirmed on a fixture function under the Vitest major in use, and the result is recorded in VERIFICATION_LOG.md (Decision 6). Each package is the newest version the three-day release-age rule allows.'
+  acceptance: Removing a test from the strict zone drops coverage below its floor and fails; a deliberately wrong money allocation fails a property test; Stryker reports a surviving mutant for a fixture function; `pnpm test` runs the Python tool tests
   verification: '`pnpm test:coverage` fails when a strict-zone test is removed, and `pnpm test` passes on the repository'
+- id: T0-148
+  kind: task
+  stage: '0'
+  title: Integration and browser test harness (ADR-0032)
+  status: planned
+  depends:
+  - T0-027
+  description: 'Split from T0-027 on 2026-12-19 (founder decision) so each run stays small enough to merge end to end. In the test-support package T0-027 creates, a Testcontainers harness starts one PostgreSQL per run from `postgres:17`, pinned by digest until T0-023 moves the pin to `.squawk.toml`. It applies setup SQL once into a template database and gives each test file its own clone (TEST_INFRASTRUCTURE.md section 2). The Redis piece follows S-006. `pnpm test:int` runs the `*.int.test.ts` files and fails with a message when Docker is missing. A Playwright skeleton with `@axe-core/playwright` lives in tests/e2e/, with `pnpm test:e2e`, on static fixture pages from the repository, with no screenshot comparison and at most one retry in CI. A CI job that `gates` needs runs both.'
+  acceptance: 'A test that violates a database constraint fails (G-032); each test file gets its own clone of the template; the axe helper passes a labelled form and fails a form with a missing label; G-032 is marked exists with its CI job'
+  verification: '`pnpm test:int` and `pnpm test:e2e` exit 0 with Docker running, and the constraint and missing-label fixtures fail; `python3 -I tools/check_gates.py` exits 0'
+  requirements:
+  - docs/testing/TEST_INFRASTRUCTURE.md
 - id: T0-028
   kind: task
   stage: '0'
@@ -561,6 +573,7 @@ tasks:
   - T0-065
   - T0-010
   - T0-064
+  - T0-148
   description: '`packages/db`: dbmate setup, Squawk config, `tools/lint-migrations`, `tools/check-migrations`, migration ledger, kysely-codegen with `--camel-case` and a Kysely instance using `CamelCasePlugin({ maintainNestedObjectKeys: true })`; `lint-migrations` also enforces snake_case identifiers; base schemas (`market`, `idempotency_keys`, `outbox`, `inbox`, `audit_log`, `feature_flags`, `config_values`)'
   acceptance: Bad migrations fixtures fail; types regenerate
   verification: '`pnpm db:lint && pnpm db:migrate && pnpm db:codegen` exit 0, and the bad-migration fixtures fail `pnpm db:lint`'
@@ -1185,6 +1198,7 @@ tasks:
   - T0-012
   - T0-014
   - T0-027
+  - T0-148
   - T0-029
   - T0-034
   - T0-019
@@ -3108,6 +3122,7 @@ tasks:
   depends:
   - T0-126
   - T0-027
+  - T0-148
   description: 'Write fast-check model-based tests (`fc.scheduledModelRun` against PostgreSQL in Testcontainers) for reservation, the reservation sweeper and payment confirmation as described in docs/architecture/CONSISTENCY_AND_SAGAS.md and ADR-0048, checking INV-002, INV-003, INV-004 and PAY-004 to PAY-006, each with a kept broken-variant fixture. Propose, as a new ADR for the founder, whether to add TLA+ with the TLC model checker for design-level models; if accepted, add the TLA+ model of the same flows with its covered files and confirmed commit.'
   acceptance: 'Each property fails on its broken-variant fixture (the conditional update without `available >= q`, the sweeper release split into two transactions, two confirmations of one intent) and passes on the real code; each model lists the files and functions it covers and the commit it was confirmed against; the ADR is written with status Proposed'
   verification: '`pnpm test` runs the model-based tests and they pass; removing the guard in a fixture makes them fail with a shrunk counterexample'

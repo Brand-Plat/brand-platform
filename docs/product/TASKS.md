@@ -27,7 +27,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-020 | task | `packages/domain-et` | planned | T0-010, T0-027, T0-091 | — |
 | T0-021 | task | `packages/errors` | planned | T0-010, T0-027 | — |
 | T0-022 | task | `packages/contracts` | planned | S-001, T0-010, T0-027 | — |
-| T0-023 | task | `packages/db` | planned | S-005, T0-065, T0-010, T0-064 | — |
+| T0-023 | task | `packages/db` | planned | S-005, T0-065, T0-010, T0-064, T0-148 | — |
 | T0-024 | task | `packages/telemetry` | planned | T0-010, T0-027 | docs/architecture/OBSERVABILITY.md#logging-rules, docs/security/SECURITY_COMPLIANCE.md#6-logging-analytics-error-reports |
 | T0-025 | task | Security-testing pipeline (ADR-0043) | planned | T0-012, T0-068, T0-073, T0-027 | — |
 | T0-026 | task | Gate catalogue in CI: run `python3 -I tools/check_gates.py` as a pull-request gate | planned | — | — |
@@ -54,7 +54,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-047 | task | Delivery adapter stub and delivery code | planned | T0-044, T0-027 | DEL-001..002 |
 | T0-048 | task | Refund path with approval and ledger reversal and credit note | planned | T0-045, T0-046, T0-035, T0-072, T0-027, T0-089, T0-090 | PAY-007, LED-003 (refund posting), FIS-004 (credit note) |
 | T0-049 | task | Wire storefront screens of this slice to the real API; fill missing states | planned | T0-001, T0-069, T0-027, T0-080, T0-042, T0-043 | docs/STAGES.md#stage-definitions, CAT-002, CAT-015, CHK-001..004 |
-| T0-050 | task | End-to-end test, failure-injection run, restore drill, deploy and rollback proven | planned | T0-094, T0-095, T0-096, T0-097, T0-098, T0-099, T0-100, T0-101, T0-102, T0-103, T0-104, T0-105, T0-106, T0-107, T0-108, T0-109, T0-110, T0-111, T0-112, T0-113, T0-114, T0-115, T0-116, T0-117, T0-118, T0-119, T0-120, T0-121, T0-122, T0-123, T0-124, T0-125, T0-126, T0-127, T0-128, T0-129, T0-130, T0-131, T0-132, T0-133, T0-134, T0-135, T0-136, T0-137, T0-138, T0-139, T0-140, T0-141, T0-142, T0-143, T0-144, T0-145, T0-146, T0-147, T0-080, T0-041, T0-042, T0-043, T0-044, T0-045, T0-046, T0-047, T0-048, T0-049, T0-012, T0-014, T0-027, T0-029, T0-034, T0-019, T0-025, T0-068, T0-069, T0-075, T0-077, T0-079, T0-002, T0-003, T0-004, T0-036, T0-051, S-004, S-007, S-009, T0-016, T0-018, T0-026, T0-038, T0-056, T0-058, T0-060, T0-061, T0-074, T0-076, T0-085, T0-087, T0-088, T0-092, T0-093 | docs/STAGES.md#stage-definitions, docs/architecture/FAILURE_MATRIX.md, docs/architecture/RELIABILITY_AND_DR.md#drills |
+| T0-050 | task | End-to-end test, failure-injection run, restore drill, deploy and rollback proven | planned | T0-094, T0-095, T0-096, T0-097, T0-098, T0-099, T0-100, T0-101, T0-102, T0-103, T0-104, T0-105, T0-106, T0-107, T0-108, T0-109, T0-110, T0-111, T0-112, T0-113, T0-114, T0-115, T0-116, T0-117, T0-118, T0-119, T0-120, T0-121, T0-122, T0-123, T0-124, T0-125, T0-126, T0-127, T0-128, T0-129, T0-130, T0-131, T0-132, T0-133, T0-134, T0-135, T0-136, T0-137, T0-138, T0-139, T0-140, T0-141, T0-142, T0-143, T0-144, T0-145, T0-146, T0-147, T0-080, T0-041, T0-042, T0-043, T0-044, T0-045, T0-046, T0-047, T0-048, T0-049, T0-012, T0-014, T0-027, T0-148, T0-029, T0-034, T0-019, T0-025, T0-068, T0-069, T0-075, T0-077, T0-079, T0-002, T0-003, T0-004, T0-036, T0-051, S-004, S-007, S-009, T0-016, T0-018, T0-026, T0-038, T0-056, T0-058, T0-060, T0-061, T0-074, T0-076, T0-085, T0-087, T0-088, T0-092, T0-093 | docs/STAGES.md#stage-definitions, docs/architecture/FAILURE_MATRIX.md, docs/architecture/RELIABILITY_AND_DR.md#drills |
 | T0-051 | task | Threat-model review and ASVS checklist (ADR-0043) | planned | T0-025 | — |
 | T0-052 | task | Documentation governance housekeeping (old prototype) | retired | T0-003, T0-018 | — |
 | T0-053 | task | Newsletter sign-up for more than one instance | retired | T0-023, T0-025 | — |
@@ -131,7 +131,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-124 | task | Payment initiation timeouts and the lookup-hash keys | planned | T0-100 | docs/architecture/CONSISTENCY_AND_SAGAS.md, docs/security/PRIVACY_AND_RETENTION.md |
 | T0-125 | task | Test ids for the checkout and payment failure matrix | done | T0-100 | docs/architecture/CONSISTENCY_AND_SAGAS.md |
 | T0-126 | task | Skills adapted from three agent-skill repositories | done | T0-100 | docs/process/rule-register.yaml |
-| T0-127 | task | Model-check the reservation and payment-confirmation race | planned | T0-126, T0-027 | INV-002..004, PAY-004..006, docs/architecture/CONSISTENCY_AND_SAGAS.md |
+| T0-127 | task | Model-check the reservation and payment-confirmation race | planned | T0-126, T0-027, T0-148 | INV-002..004, PAY-004..006, docs/architecture/CONSISTENCY_AND_SAGAS.md |
 | T0-128 | task | Skills adapted from a second set of agent-skill repositories | done | T0-126 | docs/process/rule-register.yaml |
 | T0-129 | task | Plan-review stage before the founder_plan gate | planned | T0-128, T0-010 | docs/process/ENGINEERING_WORKFLOW.md |
 | T0-130 | task | Evaluate Chrome DevTools MCP and Bombadil for verification and performance work | planned | T0-017, T0-098 | docs/testing/TESTING_GUIDE.md |
@@ -152,6 +152,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-145 | task | Remove a factory run's worktree and branch after it merges | done | T0-095 | factory/DECISIONS.md |
 | T0-146 | task | Drop prose that a check already enforces | done | T0-142 | factory/DECISIONS.md |
 | T0-147 | task | Rank ready tasks by the work waiting on them, not the finished work below them | done | — | docs/process/AGENT_OPERATING_MANUAL.md |
+| T0-148 | task | Integration and browser test harness (ADR-0032) | planned | T0-027 | docs/testing/TEST_INFRASTRUCTURE.md |
 | S-001 | spike | Server stack, two arms: NestJS with Fastify against plain Fastify, each with Zod v4 → OpenAPI 3.1 → client | planned | T0-070 | — |
 | S-002 | spike | Telecloud | planned | — | — |
 | S-003 | spike | Chapa sandbox | planned | — | — |

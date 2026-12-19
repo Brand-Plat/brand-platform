@@ -355,7 +355,7 @@ gates:
     command: pnpm test:int
     when: [pr]
     blocking: "yes"
-    owner: T0-027
+    owner: T0-148
     status: planned
     proof: a repository test that violates a database constraint fails
     source: docs/testing/TEST_INFRASTRUCTURE.md
@@ -385,7 +385,7 @@ gates:
     command: pnpm test:mutation (to be rebuilt for the domain packages)
     when: [weekly]
     blocking: "no"
-    owner: T0-027
+    owner: T0-074
     status: planned
     proof: not yet run in this repository. The earlier storefront baselines were left behind with the prototype
     source: docs/adr/0032-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
