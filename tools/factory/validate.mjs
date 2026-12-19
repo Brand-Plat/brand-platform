@@ -13,7 +13,6 @@ import { parseDocument } from 'yaml';
 
 const SPEC = 'factory/schemas/0.2.0';
 const BASE = 'https://factory.invalid/0.2.0/';
-const SCHEMAS = ['common', 'factory', 'worker', 'automation', 'runner', 'webhook', 'scorer', 'benchmark-suite', 'benchmark-task'];
 // every file the factory may hold (SPEC.md section 2, less what this runtime does not run)
 // DECISIONS.md is this repository's record of the factory's decisions, kept beside the factory, not a spec file
 const ALLOWED = [/^factory\.yaml$/, /^README\.md$/, /^DECISIONS\.md$/, /^stages\/[^/]+\.md$/, /^workers\/[^/]+\/worker\.md$/, /^automations\/[^/]+\/automation\.md$/, /^runners\/[^/]+\.yaml$/, /^scorers\/[^/]+\/scorer\.md$/, /^schemas\/0\.2\.0\/[^/]+$/, /^schemas\/x-local\.schema\.json$/];
@@ -23,6 +22,9 @@ const UNSUPPORTED = [
   [/^benchmarks\//, 'benchmarks'],
   [/^skills\//, 'factory-level skills (skills live in x-local.skills)'],
   [/^workers\/[^/]+\/skills\//, 'worker-scoped skills'],
+  // shared Factory components (spec commit 131a6e0): SPEC.md requires a runtime that cannot resolve a reference to say so
+  [/^imports\//, 'shared Factory component imports'],
+  [/(^|\/)@[^/]+\//, 'shared Factory component overrides'],
 ];
 // hook formats this runtime supports: each harness's own hook file, all calling tools/agent-guard
 const HOOK_FORMATS = { 'claude-code': '.claude/settings.json', codex: '.codex/hooks.json', antigravity: '.agents/hooks.json' };
@@ -52,8 +54,9 @@ function compile(root) {
   // Schema; unknown keywords and formats stay errors
   const ajv = new Ajv2020({ allErrors: true, strict: true, strictTypes: false, strictRequired: false, allowUnionTypes: true });
   // the schemas have no $id and refer to each other by file name, so each is registered under a base URI in one
-  // directory and the relative references resolve there; nothing is fetched
-  for (const name of SCHEMAS) ajv.addSchema(readJson(path.join(root, SPEC, `${name}.schema.json`)), `${BASE}${name}.schema.json`);
+  // directory and the relative references resolve there; nothing is fetched. Every vendored schema is registered, since
+  // the spec's schemas refer to one another (common to import, since commit 131a6e0)
+  for (const file of readdirSync(path.join(root, SPEC)).filter((n) => n.endsWith('.schema.json')).sort()) ajv.addSchema(readJson(path.join(root, SPEC, file)), `${BASE}${file}`);
   ajv.addSchema(readJson(path.join(root, 'factory/schemas/x-local.schema.json')), `${BASE}x-local.schema.json`);
   return ajv;
 }
@@ -369,6 +372,7 @@ function checkWorkers(ctx, used, runners) {
   if (defaultRunner && !runners.has(defaultRunner)) problems.push(`factory/factory.yaml: /workerDefaults/runner: no factory/runners/${defaultRunner}.yaml`);
   const defaultHarness = factory.workerDefaults?.harness?.type;
   if (defaultHarness && !harnesses[defaultHarness]) problems.push(`factory/factory.yaml: /workerDefaults/harness/type ${defaultHarness} has no entry in /x-local/harnesses`);
+  if (factory.extends !== undefined) problems.push('factory/factory.yaml: /extends: shared Factory components are not supported by this runtime, which cannot resolve them (SPEC.md, Hosting your own shared Factory components)');
   checkHookList(ctx, factory.workerDefaults?.hooks, 'factory/factory.yaml: /workerDefaults');
   for (const [name, worker] of workers) {
     if (worker.data.extends !== undefined) problems.push(`${worker.file}: extends is not supported by this runtime, which cannot resolve shared components (SPEC.md section 4.1)`);

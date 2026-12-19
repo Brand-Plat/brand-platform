@@ -19,7 +19,7 @@ const SITE = 'problems.push(';
 const DISABLED = '(() => {})(';
 // the validator has at least this many rules; fewer means a refactor hid them from this check (G-068).
 // Raise it with each new rule.
-const MIN_SITES = 76;
+const MIN_SITES = 79;
 const live = new Set();
 // remove the node_modules links of mirrors still on disk, so no later recursive delete can reach through one
 function cleanUp() {
