@@ -35,20 +35,19 @@ export function verdictLines(sha) {
 
 /**
  * Whether the commit may land. Pure: every input is what GitHub returned.
- * `kind` says who can fix a refusal: `commit` (back to implement), `behind` (the runtime updates the branch),
- * `founder` (the founder decides) or `setup` (the founder fixes the repository's configuration).
+ * `kind` says who can fix a refusal: `commit` (back to implement), `founder` (the founder decides) or `setup` (the
+ * founder fixes the repository's configuration). A branch behind main may land: the merge queue runs the gates on it
+ * on top of the newest main before it merges (T0-154).
  * @returns {{ok: boolean, kind?: string, reasons: string[]}}
  */
-export function decide({ sha, pr, behindBy, files, codeowners, tasksBase, tasksHead, taskId, checkRuns, comments }) {
+export function decide({ sha, pr, files, codeowners, tasksBase, tasksHead, taskId, checkRuns, comments }) {
   if (!/^[0-9a-f]{40}$/.test(sha)) return { ok: false, kind: 'setup', reasons: [`'${sha}' is not a full commit SHA`] };
   if (!ownedPatterns(codeowners ?? '').length) return { ok: false, kind: 'setup', reasons: ['CODEOWNERS on main could not be read or owns nothing'] };
-  const reasons = { commit: [], behind: [], founder: [], setup: [] };
+  const reasons = { commit: [], founder: [], setup: [] };
   if (pr.state !== 'open') reasons.setup.push(`the pull request is ${pr.state}`);
   if (pr.draft) reasons.setup.push('the pull request is a draft');
   if (pr.base?.ref !== 'main') reasons.setup.push(`the pull request targets ${pr.base?.ref}, not main`);
   if (pr.head?.sha !== sha) reasons.commit.push(`the head is ${pr.head?.sha}, not the reviewed ${sha}`);
-  if (!Number.isInteger(behindBy)) reasons.setup.push('the branch could not be compared with main');
-  else if (behindBy > 0) reasons.behind.push(`the branch is ${behindBy} commit(s) behind main`);
   if (!taskId) reasons.commit.push('the pull request body has no Task: line');
   if (files.count !== pr.changed_files || pr.changed_files >= FILE_LIMIT) reasons.setup.push(`GitHub listed ${files.count} of ${pr.changed_files} changed files`);
 
@@ -73,7 +72,7 @@ export function decide({ sha, pr, behindBy, files, codeowners, tasksBase, tasksH
   const needFounder = founderFiles({ changed: files.names, codeowners, taskId, tasksBase, tasksHead });
   if (needFounder.length) reasons.founder.push(`the founder approves changes to ${needFounder.slice(0, 5).join(', ')}${needFounder.length > 5 ? ` and ${needFounder.length - 5} more` : ''}`);
   // the first kind with a reason decides who acts; every reason is reported
-  const kind = ['setup', 'founder', 'commit', 'behind'].find((k) => reasons[k].length);
+  const kind = ['setup', 'founder', 'commit'].find((k) => reasons[k].length);
   const all = Object.values(reasons).flat();
   return kind ? { ok: false, kind, reasons: all } : { ok: true, reasons: [] };
 }
@@ -131,9 +130,7 @@ export async function gather(token, repo, prNumber, sha) {
   const [tasksBase, tasksHead] = files.names.includes(tasks) ? [await fileAt(token, repo, tasks, pr.base.sha), await fileAt(token, repo, tasks, sha)] : [];
   const checkRuns = await all(token, `/repos/${repo}/commits/${sha}/check-runs`, 'check_runs');
   const comments = await all(token, `/repos/${repo}/issues/${prNumber}/comments`);
-  // mergeable_state reports `blocked` before the approval exists, whether or not the branch is behind
-  const { behind_by: behindBy } = await api(token, `/repos/${repo}/compare/${pr.base.ref}...${sha}`);
-  return { sha, pr, behindBy, files, codeowners, tasksBase, tasksHead, taskId: taskOf(pr.body), checkRuns, comments };
+  return { sha, pr, files, codeowners, tasksBase, tasksHead, taskId: taskOf(pr.body), checkRuns, comments };
 }
 
 function report(result, detail) {

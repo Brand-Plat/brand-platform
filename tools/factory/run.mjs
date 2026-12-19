@@ -26,7 +26,7 @@ import { resolvePython } from './runtime/python.mjs';
 import { changedFiles, cleanUpAfterRun, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, reviewProviders, verify, waitForChecks, withReviewers } from './runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const REPO = 'Inactionisaslowdeath/brand-platform';
+const REPO = 'Brand-Plat/brand-platform';
 const STAGE_TIMEOUT_MS = 60 * 60 * 1000;
 
 export { run, shell };

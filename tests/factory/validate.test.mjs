@@ -14,7 +14,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const COPIED = ['docs/testing/quality-gates.yaml'];
 const CREATED = ['.claude/settings.json', '.codex/hooks.json', '.agents/hooks.json', 'docs/product/tasks.yaml', '.github/CODEOWNERS'];
 const FACTORY = 'factory/factory.yaml';
-const REPO = 'repository: { owner: Inactionisaslowdeath, name: brand-platform }';
+const REPO = 'repository: { owner: Brand-Plat, name: brand-platform }';
 
 function withFactory(change) {
   const dir = mkdtempSync(join(tmpdir(), 'factory-'));
