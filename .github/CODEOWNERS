@@ -61,6 +61,8 @@
 /.jscpd.json                            @Inactionisaslowdeath
 /.jscpd.strict.json                     @Inactionisaslowdeath
 /turbo.json                             @Inactionisaslowdeath
+/vitest.config.mjs                      @Inactionisaslowdeath
+/stryker.fixture.config.mjs             @Inactionisaslowdeath
 /packages/config-ts/                    @Inactionisaslowdeath
 /docs/testing/quality-gates.yaml        @Inactionisaslowdeath
 /docs/testing/DEFINITION_OF_DONE.md     @Inactionisaslowdeath

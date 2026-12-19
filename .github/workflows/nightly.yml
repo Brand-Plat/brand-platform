@@ -1,0 +1,49 @@
+name: Nightly
+
+# ADR-0032 Decision 5: the nightly run checks every property ten times as often as a pull request, with a recorded seed.
+# A failure prints the seed; replay it with FC_PROFILE=nightly FC_SEED=<seed> pnpm test.
+on:
+  schedule:
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  property-tests:
+    name: Property tests with the nightly profile (G-030)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: pnpm
+
+      - name: Install the workspace
+        run: pnpm install --frozen-lockfile
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+
+      - name: Create the Python environment for the tool tests
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --disable-pip-version-check -r tools/requirements.txt
+
+      - name: Unit, property and tool tests, nightly profile
+        env:
+          FC_PROFILE: nightly
+          FC_SEED: ${{ github.run_number }}
+        run: pnpm test
