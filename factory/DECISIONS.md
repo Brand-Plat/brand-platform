@@ -9,7 +9,7 @@ The founder owns this file (`.github/CODEOWNERS`). A change to a decision here i
 Status: Accepted (founder, 2026-12-16)
 Stage: 0
 Owner: Repository owner
-Tasks: T0-094, T0-095, T0-134
+Tasks: T0-094, T0-095, T0-134, T0-150, T0-151, T0-152, T0-154
 
 ### Context
 The factory follows the Open Factory Spec v0.2.0 (MIT, Warp, commit `b1eb020`), run locally through Claude Code, Codex and Antigravity rather than Warp's hosted product. Every agent runs on the founder's machine as the same Windows user. On Windows, `gh` reads its token from the Credential Manager whatever configuration it is given, so any program an agent starts can obtain the token of every account `gh` is logged in as. No setting hides it. The only way an agent cannot read the founder's credential is for the credential not to be on the machine, so the merge runs in GitHub (founder decision, 2026-12-16).
@@ -74,10 +74,12 @@ A new spec version, a harness that cannot run headless, a merge the founder woul
 
 ## FD-002: The factory is frozen until five tasks merge through it end to end
 
-Status: Accepted (founder, 2026-12-18)
+Status: Superseded (founder, 2026-12-19, T0-149)
 Stage: 0
 Owner: Repository owner
-Tasks: T0-142
+Tasks: T0-142, T0-149
+
+**Superseded.** The factory audit against the Open Factory Spec of 2026-12-19 found that none of the six runs merged, and why: every stage and every return to `implement` was a cold session, so a return could not see the failure it was sent to fix, and the plan's title failed CI only after the push. A freeze that waits for five merges would not end while those faults stay. The founder lifted it (2026-12-19): factory changes are allowed again, and each still needs a task in `docs/product/tasks.yaml` and the founder's merge (`.github/CODEOWNERS`). The decision below is kept as it was accepted.
 
 ### Context
 The agent-setup audit of 2026-12-18 found that none of the factory's five runs reached `merge`: each stopped on a limit or a failure the runtime had no next step for, and the founder merged by hand. Most factory changes so far were made before a run had shown they were needed. Lauren Tan's method climbs one rung at a time: trust one agent's output before adding more machinery around it.
