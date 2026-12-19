@@ -1185,6 +1185,12 @@ tasks:
   - T0-145
   - T0-146
   - T0-147
+  - T0-149
+  - T0-150
+  - T0-151
+  - T0-152
+  - T0-153
+  - T0-154
   - T0-080
   - T0-041
   - T0-042
@@ -3388,6 +3394,82 @@ tasks:
   verification: '`python3 -I tools/tasks/test_tasks.py` and `python3 -I tools/tasks/check.py` exit 0, and `python3 -I tools/tasks/next.py` names T0-027'
   requirements:
   - docs/process/AGENT_OPERATING_MANUAL.md
+- id: T0-149
+  kind: task
+  stage: '0'
+  title: Lift the factory freeze
+  status: planned
+  depends:
+  - T0-142
+  description: 'Founder decision, 2026-12-19, from the factory audit against the Open Factory Spec of 2026-12-19. FD-002 froze the factory until five tasks merged through it end to end; none of the six runs merged, and the audit found that the runs failed on how the factory is built (every stage and every return a cold session, a plan title CI rejects only after the push), so waiting for five merges would not end the freeze. FD-002 is superseded: factory changes are allowed again, each still needs a task and the founder''s merge.'
+  acceptance: 'factory/DECISIONS.md FD-002 has status Superseded with the founder decision of 2026-12-19 and why, and no other document says the factory is frozen; docs/testing/VERIFICATION_LOG.md records the founder''s decision'
+  verification: '`python3 -I tools/check_docs.py` exits 0. Human: the founder approves the FD-002 change by merging the pull request'
+  requirements:
+  - factory/DECISIONS.md
+- id: T0-150
+  kind: task
+  stage: '0'
+  title: Follow the Open Factory Spec schemas at commit 131a6e0
+  status: planned
+  depends:
+  - T0-094
+  description: 'From the factory audit of 2026-12-19. The spec revised version 0.2.0 in place at commit 131a6e0 (2026-12-18, "hosting your own shared Factory components"): it changed five schemas and added component-exports, import and settings. The vendored copy is at b1eb020. The schemas are copied again with their SHA-256 table, and because this runtime cannot resolve shared Factory components, the validator rejects `extends`, `imports/` and `@<alias>` override paths, as SPEC.md requires of a runtime that cannot resolve an authored reference.'
+  acceptance: 'factory/schemas/0.2.0/ holds every file of the spec''s schemas/ directory at 131a6e0 and its LICENSE, unchanged, and SOURCE.md names that commit with the SHA-256 of each; the validator registers every vendored schema; factory.yaml with `extends`, a file under factory/imports/, and a `workers/@<alias>/` override each fail validation, naming shared Factory components; the real factory passes; each case has a test and `pnpm factory:mutate` finds every rule tested'
+  verification: '`node --test tests/factory/validate.test.mjs`, `pnpm factory:validate` and `pnpm factory:mutate` exit 0. Human: the founder approves by merging the pull request'
+  requirements:
+  - factory/DECISIONS.md
+- id: T0-151
+  kind: task
+  stage: '0'
+  title: Keep the builder in one Claude Code session across plan and implement
+  status: planned
+  depends:
+  - T0-095
+  - T0-149
+  description: 'From the factory audit of 2026-12-19. Every agent stage is a fresh `claude -p`, so a return to implement starts with none of the context of the attempt it fixes: three of six runs stopped with "implement made no new commit on a return" (T0-125 47c11693 and 75d3b2ed, T0-133 0198a12b), T0-070''s implementer wrote that the failing runs "are not in this step''s context", and plans sent back for their form were written again from nothing. About $10.5 of the $40.23 the runs cost went to these cold starts. With `x-local.builderSession: resume`, plan, every plan revision, implement and every return to implement continue one Claude Code session (`claude -p --resume <session_id>`, https://code.claude.com/docs/en/headless); tools and permission mode are passed again on every launch, as a resumed print-mode session does not restore them. The judges and graders always start fresh, so they stay independent (G-065). A resume that runs no session starts a fresh one. `pnpm factory pending` shows the session id so the founder can open it with `claude --resume` and take over.'
+  acceptance: 'With builderSession resume, the first builder launch of a run starts a session and records its id; every later plan or implement launch of that run resumes it; audit-tests, review, e2e and the graders never resume and never get the id; a resumed launch that ran no session is launched once more without --resume; with builderSession fresh, or on a harness other than Claude Code, nothing is resumed; harnessArgs puts --resume before the other flags only when given; usageOf reads session_id and token counts; each step records its session id and whether it resumed; pending prints the session id of a waiting run; the x-local schema defines builderSession; DECISIONS.md FD-001 item 5 says the same; each case has a test'
+  verification: '`node --test tests/factory/runtime.test.mjs tests/factory/validate.test.mjs` and `pnpm factory:validate` exit 0. Human: the founder approves by merging the pull request'
+  requirements:
+  - factory/DECISIONS.md
+- id: T0-152
+  kind: task
+  stage: '0'
+  title: Check the pull request title at plan and the pull request job in verify
+  status: planned
+  depends:
+  - T0-095
+  - T0-149
+  description: 'From the factory audit of 2026-12-19. Run T0-070 2e436a34 reached publish with every local gate green and then failed CI''s "Pull request format and scope" job: the plan''s title, which becomes the pull request title, was 90 characters and the limit is 72. The implementer cannot change the plan''s title, so the return could not fix it. The plan stage now checks its title with tools/check_commit.py and sends a failing plan back to the planner; verify also runs the commands of CI''s pr-checks job on the head (the title, body and branch; each commit message; check_pr_scope.py; check_adr_immutable.py) against the body publish will send.'
+  acceptance: 'A plan whose title tools/check_commit.py refuses goes back to the planner with that tool''s errors; verify records the pull-request checks beside the gates and fails, naming them, when one exits non-zero; the body checked is the one publish sends; a pull-request check that could not start pauses the run; factory/stages/verify.md and DECISIONS.md FD-001 item 4 say so; each case has a test'
+  verification: '`node --test tests/factory/runtime.test.mjs` and `pnpm factory:validate` exit 0. Human: the founder approves by merging the pull request'
+  requirements:
+  - factory/DECISIONS.md
+- id: T0-153
+  kind: task
+  stage: '0'
+  title: Report cost per merged pull request, tokens and run time
+  status: planned
+  depends:
+  - T0-141
+  description: 'From the factory audit of 2026-12-19. `pnpm factory:metrics` adds up cost but not what it bought: none of the six runs merged, and the report cannot say what a merged change costs, how many tokens a run used or how long it took. The report adds, per run, whether it merged (it reached end), its input, output and cache tokens and its agent time; and in total, the merged runs, the cost per merged pull request and the median agent time.'
+  acceptance: 'A run that has an `end` step counts as merged; tokens add the input, output, cache-read and cache-write counts of each launch once, as cost does; agent time adds durationMs; the totals give merged runs, cost per merged pull request (total cost over merged runs, or none when no run merged) and the median agent time per run; a record without token counts reports zero tokens; the text and --json reports show them; each case has a test'
+  verification: '`node --test tests/factory/metrics.test.mjs` exits 0 and `pnpm factory:metrics` prints the report for the records on the machine'
+  requirements:
+  - factory/DECISIONS.md
+- id: T0-154
+  kind: task
+  stage: '0'
+  title: Move to the Brand-Plat organization and merge through the merge queue
+  status: planned
+  depends:
+  - T0-095
+  - T0-149
+  description: 'Founder decision, 2026-12-19. Every merge put the other open pull requests behind main, and the ruleset''s up-to-date rule made each wait for an update and a new CI run. GitHub''s merge queue removes that, but only in a repository an organization owns (GitHub Docs, "Merging a pull request with a merge queue"), so the founder transferred the repository to the Brand-Plat organization. The repository''s name in the factory follows it. The ruleset requires the merge queue (squash, every entry green) and no longer requires an up-to-date branch: the queue runs the gates on each pull request on top of the newest main and the entries ahead of it (`merge_group` in ci.yml). The factory''s merge no longer refuses a branch behind main; land.mjs approves the reviewed SHA and adds it to the queue with `enqueuePullRequest` pinned to that SHA, and the merge stage waits for the queue: merged passes, dropped from the queue updates the branch from main and checks it again.'
+  acceptance: 'factory.yaml, tools/factory/run.mjs and the validator test name Brand-Plat/brand-platform; .github/rulesets/main.json has a merge_queue rule with merge_method SQUASH and grouping_strategy ALLGREEN, and strict_required_status_checks_policy false; merge-gate.mjs lets a branch behind main land; land.mjs adds the pull request to the merge queue with the reviewed SHA as expectedHeadOid and reports queued, or commit when the head moved; the merge stage passes once the queue merged it, updates the branch from main when the queue dropped it, waits while it is still queued, and does not dispatch the merge again for a pull request already in the queue; ENGINEERING_WORKFLOW.md section 7 and DECISIONS.md FD-001 item 7 say so; each case has a test'
+  verification: '`node --test tests/factory/runtime.test.mjs tests/factory/validate.test.mjs`, `pnpm factory:validate` and `python3 -I tools/gf_ready.py --references` exit 0. Human: the founder applies the ruleset with `gh api` and approves by merging the pull request'
+  requirements:
+  - factory/DECISIONS.md
+  - docs/process/ENGINEERING_WORKFLOW.md
 - id: TA-034
   kind: task
   stage: 'A'
