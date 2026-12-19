@@ -1,0 +1,43 @@
+// `pnpm test` (ADR-0032 Decision 1): the Vitest projects, then every node --test suite under tests/ except the Stryker
+// fixture proof (`pnpm test:stryker-fixture`), then the Python tool tests; it stops at the first step that fails.
+// It first removes the variables git exports to a hook (githooks(5)). Under the pre-push hook they would make every
+// test fixture's `git init` and `git commit` act on the repository being pushed instead of the fixture's own folder.
+// Usage: node tools/test/run-tests.mjs
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+export const STEPS = [
+  { command: 'vitest', args: ['run'] },
+  { command: 'node', args: ['--test', 'tests/**/!(stryker).test.mjs'] },
+  { command: 'node', args: ['tools/test/run-python-tests.mjs'] },
+];
+
+const HOOK_VARIABLES = new Set([
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_COMMON_DIR',
+  'GIT_PREFIX',
+]);
+const withoutHookVariables = (env) => Object.fromEntries(Object.entries(env).filter(([key]) => !HOOK_VARIABLES.has(key)));
+
+// node runs the steps directly, not through a shell, so the glob reaches node --test unexpanded
+const executable = ({ command, args }) =>
+  command === 'vitest' ? [path.join(ROOT, 'node_modules/vitest/vitest.mjs'), ...args] : args;
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const env = withoutHookVariables(process.env);
+  for (const step of STEPS) {
+    const r = spawnSync(process.execPath, executable(step), { cwd: ROOT, stdio: 'inherit', env });
+    if (r.status !== 0) {
+      console.error(`pnpm test: ${step.command} ${step.args.join(' ')} failed`);
+      process.exit(r.status ?? 1);
+    }
+  }
+  console.log('pnpm test: Vitest, node --test and the Python tool tests passed');
+}

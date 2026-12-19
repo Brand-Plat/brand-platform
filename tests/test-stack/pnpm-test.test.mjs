@@ -5,28 +5,31 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolvePython } from '../../tools/factory/runtime/python.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPTS = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts;
 const RUNNER = 'tools/test/run-python-tests.mjs';
+const WRAPPER = 'tools/test/run-tests.mjs';
 const SETUP_COMMAND = 'uv venv && uv pip install -r tools/requirements.txt';
 const posix = (p) => p.replaceAll('\\', '/');
-const unquote = (word) => word.replace(/^"(.*)"$/, '$1');
 
-test('G-030: pnpm test runs Vitest, node --test and the Python tool tests', () => {
-  const steps = SCRIPTS.test.split('&&').map((part) => part.trim().split(/\s+/));
-  assert.deepEqual(steps.map((words) => words[0]), ['vitest', 'node', 'node'], SCRIPTS.test);
+test('G-030: pnpm test runs Vitest, node --test and the Python tool tests', async () => {
+  // the root script runs the wrapper, which clears the git variables a hook exports before each step
+  assert.deepEqual(SCRIPTS.test.trim().split(/\s+/), ['node', WRAPPER], SCRIPTS.test);
+  const { STEPS } = await import(pathToFileURL(join(ROOT, WRAPPER)).href);
+  const steps = STEPS.map((step) => [step.command, ...step.args]);
+  assert.deepEqual(steps.map((words) => words[0]), ['vitest', 'node', 'node']);
   assert.deepEqual(steps[0], ['vitest', 'run']);
   assert.equal(steps[1][1], '--test');
   assert.deepEqual(steps[2], ['node', RUNNER]);
   // every node suite under tests/ runs, except the Stryker fixture proof, which has its own script and CI step
   const all = globSync('tests/**/*.test.mjs', { cwd: ROOT }).map(posix).sort();
-  const reached = new Set(steps[1].slice(2).flatMap((glob) => globSync(unquote(glob), { cwd: ROOT })).map(posix));
+  const reached = new Set(steps[1].slice(2).flatMap((glob) => globSync(glob, { cwd: ROOT })).map(posix));
   const stryker = 'tests/test-stack/stryker.test.mjs';
   assert.ok(!reached.has(stryker), 'pnpm test must not run the Stryker fixture proof (ADR-0032 Decision 10)');
   assert.deepEqual([...reached].sort(), all.filter((rel) => rel !== stryker));
@@ -123,5 +126,77 @@ test('G-030: with no virtual environment and no Python with PyYAML it fails with
     assert.doesNotMatch(r.out, /prefix=/, 'no test ran');
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The variables git exports to a hook (githooks(5)). If a test inherits them, its fixture's `git init` and `git commit`
+// act on the repository that ran the hook instead of the fixture's folder.
+const HOOK_VARIABLES = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR', 'GIT_PREFIX'];
+const withoutHookVariables = (env) => Object.fromEntries(Object.entries(env).filter(([key]) => !HOOK_VARIABLES.includes(key)));
+// A node suite that builds a throwaway repository, as many of the repository's suites do.
+const WRITES_GIT = `import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+test('builds a throwaway repository', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fixture-repo-'));
+  const git = (...args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
+  git('init', '-q');
+  writeFileSync(join(dir, 'a.md'), 'fixture\\n');
+  git('add', 'a.md');
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'fixture');
+  writeFileSync(process.env.FIXTURE_MARKER, 'ran');
+});
+`;
+
+test('G-030: pnpm test clears the git variables a hook exports, so a fixture cannot write into the calling repository', () => {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hook-scratch-')));
+  const work = realpathSync(mkdtempSync(join(tmpdir(), 'test-wrapper-')));
+  const clean = withoutHookVariables(process.env);
+  const scratchGit = (...args) => spawnSync('git', ['-C', scratch, ...args], { encoding: 'utf8', env: clean }).stdout;
+  scratchGit('init', '-q');
+  writeFileSync(join(scratch, 'keep.md'), 'scratch\n');
+  scratchGit('add', 'keep.md');
+  scratchGit('-c', 'user.name=s', '-c', 'user.email=s@example.test', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'scratch');
+  const state = () => ({
+    config: readFileSync(join(scratch, '.git/config'), 'utf8'),
+    head: readFileSync(join(scratch, '.git/HEAD'), 'utf8'),
+    refs: scratchGit('for-each-ref', '--format=%(refname) %(objectname)'),
+  });
+  const before = state();
+  assert.match(before.refs, /refs\/heads\/\S+ [0-9a-f]{40}/, 'the scratch repository has a commit');
+
+  // the wrapper and the runners it starts, a Vitest step that passes, and the suite above as the node step
+  for (const rel of [WRAPPER, RUNNER, 'tools/factory/runtime/python.mjs']) {
+    mkdirSync(dirname(join(work, rel)), { recursive: true });
+    copyFileSync(join(ROOT, rel), join(work, rel));
+  }
+  const files = {
+    'vitest.config.mjs': "export default { test: { include: ['ok.test.mjs'] } };\n",
+    'ok.test.mjs': "import { expect, test } from 'vitest';\ntest('ok', () => expect(1).toBe(1));\n",
+    'tests/fixture/writes-git.test.mjs': WRITES_GIT,
+    'tools/test_ok.py': "print('ok')\n",
+  };
+  for (const [rel, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(work, rel)), { recursive: true });
+    writeFileSync(join(work, rel), text);
+  }
+  const link = join(work, 'node_modules');
+  symlinkSync(join(ROOT, 'node_modules'), link, 'junction');
+  const marker = join(work, 'fixture-ran');
+  try {
+    // what a pre-push hook in the scratch repository hands to `pnpm test`
+    const env = { ...clean, GIT_DIR: join(scratch, '.git'), GIT_INDEX_FILE: join(scratch, '.git/index'), FIXTURE_MARKER: marker, CI: '1' };
+    delete env.NODE_TEST_CONTEXT; // set by this test run; with it the wrapper's node --test would skip its files
+    const r = spawnSync(process.execPath, [WRAPPER], { cwd: work, encoding: 'utf8', env });
+    const out = `${r.stdout}${r.stderr}`;
+    assert.ok(existsSync(marker), `the node step ran the fixture suite: ${out}`);
+    assert.deepEqual(state(), before, 'the scratch repository is unchanged');
+  } finally {
+    unlinkSync(link); // remove the link itself first, so the cleanup never reaches the real folder
+    rmSync(work, { recursive: true, force: true });
+    rmSync(scratch, { recursive: true, force: true });
   }
 });

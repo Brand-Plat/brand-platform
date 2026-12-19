@@ -111,7 +111,7 @@ test('the root scripts run the gate tools', () => {
   assert.deepEqual(new Set(expand(general.pattern).map((g) => g.split('/')[0])), new Set(['apps', 'packages', 'tools']));
   assert.deepEqual(fromScript('typecheck', 'turbo'), [['run', 'typecheck']]);
   // one root Vitest config runs every package's tests (ADR-0032); tests/test-stack/pnpm-test.test.mjs checks the rest
-  assert.deepEqual(fromScript('test', 'vitest'), [['run']]);
+  assert.deepEqual(fromScript('test', 'node'), [['tools/test/run-tests.mjs']]);
   assert.deepEqual(fromScript('test:coverage', 'vitest'), [['run', '--coverage']]);
 });
 
