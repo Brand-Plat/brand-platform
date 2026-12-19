@@ -116,8 +116,11 @@ test('G-030: through the setup file, the nightly profile runs ten times as many,
   assert.match(failing.out, /seed: 7\b/, 'fast-check ran with the given seed');
 });
 
-test("G-030: the repository's own Vitest projects pass under the nightly profile, as the nightly job runs them", () => {
+// Only the test-support project reads the settings the setup file changes; the nightly job itself runs every project,
+// so pull requests keep fast-check's default number of runs everywhere else (ADR-0032 Decision 5).
+test('G-030: the test-support project passes under the nightly profile, as the nightly job runs it', () => {
   const env = { ...process.env, CI: '1', FC_PROFILE: 'nightly', FC_SEED: '7' };
-  const r = spawnSync(process.execPath, [join(ROOT, 'node_modules/vitest/vitest.mjs'), 'run'], { cwd: ROOT, encoding: 'utf8', env });
+  const vitest = [join(ROOT, 'node_modules/vitest/vitest.mjs'), 'run', '--project', '@repo/test-support'];
+  const r = spawnSync(process.execPath, vitest, { cwd: ROOT, encoding: 'utf8', env });
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
 });
