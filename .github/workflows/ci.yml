@@ -76,6 +76,17 @@ jobs:
       - name: Install the workspace
         run: pnpm install --frozen-lockfile
 
+      # pnpm test also runs the Python tool tests (ADR-0032 Decision 1); tools/test/run-python-tests.mjs finds this .venv
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+
+      - name: Create the Python environment for the tool tests
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --disable-pip-version-check -r tools/requirements.txt
+
       - name: Format, lint and naming, then type-aware rules on the strict zone (G-007, G-008, G-010)
         run: |
           pnpm exec biome ci
@@ -84,10 +95,17 @@ jobs:
       - name: The combined lint command developers run (Biome, file names and the strict zone)
         run: pnpm lint
 
-      - name: Type checking and tests (G-009)
-        run: |
-          pnpm typecheck
-          pnpm test
+      - name: Type checking (G-009)
+        run: pnpm typecheck
+
+      - name: Unit, property and tool tests (G-030)
+        run: pnpm test
+
+      - name: Coverage floors by area (G-034)
+        run: pnpm test:coverage
+
+      - name: Stryker with the Vitest runner reports a surviving mutant on its fixture (ADR-0032 Decision 6)
+        run: pnpm test:stryker-fixture
 
       - name: Unused code and duplication (G-013, G-014)
         run: |

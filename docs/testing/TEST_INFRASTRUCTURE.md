@@ -1,10 +1,10 @@
 # Test infrastructure specification
 
-Status: mixed specification and current-state record. Some tooling described below already exists; planned items name their owning task. Treat each command's availability and passing state as repository evidence, not as an assumption from this document. Directory names under `tests/fixtures/` and the test-support package remain proposals that the named task fixes and records in docs/architecture/TECH_STACK.md; behaviour and failure conditions are not. Until that task is done, no agent may report the command as passing. Test categories and CI gates are in [TESTING_GUIDE.md](TESTING_GUIDE.md); completion rules are in [DEFINITION_OF_DONE.md](DEFINITION_OF_DONE.md). Tests are written before implementation and every test title starts with its requirement id (`REV-001: ...`) so the trace check can find it.
+Status: mixed specification and current-state record. Some tooling described below already exists; planned items name their owning task. Treat each command's availability and passing state as repository evidence, not as an assumption from this document. Directory names under `tests/fixtures/` remain proposals that the named task fixes; behaviour and failure conditions are not. The test-support package is `@repo/test-support` in `packages/test-support` (section 2, recorded in docs/architecture/TECH_STACK.md). Until that task is done, no agent may report the command as passing. Test categories and CI gates are in [TESTING_GUIDE.md](TESTING_GUIDE.md); completion rules are in [DEFINITION_OF_DONE.md](DEFINITION_OF_DONE.md). Tests are written before implementation and every test title starts with its requirement id (`REV-001: ...`) so the trace check can find it.
 
 ## Contents
 - [1. Command contracts](#1-command-contracts)
-- [2. Shared harness](#2-shared-harness-a-test-support-package-whose-name-and-location-t0-027-fixes-each-later-task-extends-it)
+- [2. Shared harness](#2-shared-harness)
 - [3. Fixture catalogue](#3-fixture-catalogue)
 - [4. Traceability directions that `check:trace` verifies](#4-traceability-directions-that-checktrace-verifies)
 - [5. CI job graph](#5-ci-job-graph)
@@ -28,7 +28,9 @@ Each command is run from the repository root, writes nothing outside its stated 
 
 Until T0-003, T0-004 and T0-022 exist, `python3 -I tools/trace_seed.py`, `python3 -I tools/check_docs.py` and `python3 -I tools/check_contracts.py` and `python3 -I tools/check_events.py` and `python3 -I tools/check_naming.py` stand in for the documentation half of these checks; `python3 -I tools/check_gates.py` keeps this document's commands in step with the gate catalogue.
 
-## 2. Shared harness (a test-support package whose name and location T0-027 fixes; each later task extends it)
+## 2. Shared harness
+The harness is the test-support package `@repo/test-support` in `packages/test-support` (T0-027); each later task extends it. Each piece has its own entry point, so a unit test loads only what it uses: today `.` (property run settings), `./setup` (the Vitest setup file that applies them: fast-check's default number of runs on pull requests, ten times as many with `FC_PROFILE=nightly`, and the seed from `FC_SEED`, printed so a run can be replayed) and `./server-preset` (the NestJS server's Vitest settings with `unplugin-swc`). One root `vitest.config.mjs` makes every package and app a Vitest project. Coverage is set only there, with the floors of `tools/test/coverage-thresholds.mjs` (ADR-0032 Decision 7).
+
 | Piece | Rule |
 |---|---|
 | PostgreSQL | Testcontainers starts one PostgreSQL per test run at the version pinned in `.squawk.toml`. Migrations run once into a template database; each test file clones the template. Tests never share a database across files and never use mocks for SQL. |

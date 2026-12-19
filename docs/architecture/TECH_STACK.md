@@ -26,7 +26,7 @@ Status key: **D** decided, **R** recommended pending a spike, **O** open. Stage 
 | Payments | `PaymentProvider` interface with capability flags; Chapa first; second provider decided after contracts | 0 / B | D | 0023 |
 | Fiscal | `FiscalAdapter` interface; stub at Stage 0; provider or direct per Ministry rules | 0 | D | 0022 |
 | Messaging | `NotificationProvider`: two SMS gateways (one live), in-app messages, content-free push; email deferred | A | D | — |
-| Testing | Vitest (with `unplugin-swc` for the server), Playwright with axe, Maestro (mobile, Stage B), fast-check, k6, Testcontainers, StrykerJS on money and state domain code, coverage floors | 0 | D | 0032 |
+| Testing | Vitest (with `unplugin-swc` for the server), Playwright with axe, Maestro (mobile, Stage B), fast-check, k6, Testcontainers, StrykerJS on money and state domain code, coverage floors. The shared harness is the test-support package `@repo/test-support` in `packages/test-support` (T0-027) | 0 | D | 0032 |
 | Supply chain | pnpm age gate and trust policy, exact versions, dependency register, self-hosted Renovate, OSV-Scanner, gitleaks, Syft SBOM, cosign signing with an OpenBao key | 0 / A | R (T0-019) | 0042 |
 | Security testing | ASVS 5.0 level 2 (level 3 for money and identity), Semgrep CE, OWASP ZAP on staging, header and CSP baseline | 0 / A | R (T0-025) | 0043 |
 | Code quality gates | Strict TypeScript flag set, Knip, jscpd, Biome complexity limits, hygiene checks | 0 | D | 0033 |

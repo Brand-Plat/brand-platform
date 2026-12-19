@@ -1,0 +1,22 @@
+{
+  "name": "@repo/test-support",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./setup": "./src/setup.ts",
+    "./server-preset": "./src/server-preset.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@swc/core": "1.16.31",
+    "fast-check": "4.11.0",
+    "unplugin-swc": "2.0.0"
+  },
+  "devDependencies": {
+    "vitest": "5.1.2"
+  }
+}

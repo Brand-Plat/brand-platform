@@ -1,0 +1,6 @@
+{
+  "extends": "../config-ts/base.json",
+  // the package's files are loaded as TypeScript by Vitest and by Node, which both need the .ts extension in imports
+  "compilerOptions": { "allowImportingTsExtensions": true },
+  "include": ["src"]
+}
