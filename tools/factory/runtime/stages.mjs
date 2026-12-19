@@ -68,11 +68,51 @@ export async function filesForFounder(sys, cwd, taskId, changed) {
   return founderFiles({ changed, codeowners, taskId, tasksBase, tasksHead });
 }
 
+// the checks of CI's pull-request job (.github/workflows/ci.yml pr-checks) that verify runs too (T0-152), by gate id
+export const PULL_REQUEST_CHECKS = ['G-002', 'G-001', 'G-065', 'G-063'];
+
+/**
+ * CI's pull-request job, run before the push on the title, body and branch publish will send (T0-152): the title,
+ * body and branch (G-002), every commit message on the branch (G-001), the money, sign-in and security scope (G-065)
+ * and the accepted ADRs (G-063). One result per gate, in the shape verify records.
+ */
+export async function pullRequestChecks(sys, { cwd, recordDir, python, pullRequest }) {
+  const py = python ?? 'python3';
+  const bodyFile = path.join(recordDir, 'pr-draft-body.md');
+  const pathsFile = path.join(recordDir, 'pr-draft-paths.txt');
+  writeFileSync(bodyFile, pullRequest.body);
+  writeFileSync(pathsFile, `${(await changedFiles(sys, cwd)).join('\n')}\n`);
+  const result = (id, args, out) => {
+    const why = out.code === 0 ? null : cannotStart(out);
+    return { id, command: [py, ...args].join(' '), code: out.code, log: `${out.stdout ?? ''}${out.stderr ?? ''}`.slice(-4000), ...(why ? { cannotStart: why } : {}) };
+  };
+  const tool = async (id, args) => result(id, args, await sys.run(py, args, { cwd }));
+  const results = [await tool('G-002', ['-I', 'tools/check_commit.py', '--pr-title', pullRequest.title, '--pr-body', bodyFile, '--branch', pullRequest.branch, '--paths', pathsFile])];
+  // every commit on the branch, as CI checks them: its message and the paths it changed
+  const commits = (await sys.run('git', ['rev-list', '--no-merges', 'origin/main..HEAD'], { cwd })).stdout.split(/\r?\n/).filter(Boolean);
+  const each = [];
+  for (const [i, commit] of commits.entries()) {
+    const message = path.join(recordDir, `pr-draft-commit-${i}.txt`);
+    const paths = path.join(recordDir, `pr-draft-commit-${i}-paths.txt`);
+    writeFileSync(message, (await sys.run('git', ['log', '-1', '--format=%B', commit], { cwd })).stdout);
+    writeFileSync(paths, (await sys.run('git', ['diff-tree', '--no-commit-id', '--name-only', '-r', commit], { cwd })).stdout);
+    const args = ['-I', 'tools/check_commit.py', '--message', message, '--paths', paths];
+    each.push({ commit, args, out: await sys.run(py, args, { cwd }) });
+  }
+  const worst = each.find((e) => e.out.code !== 0);
+  const messages = { code: worst?.out.code ?? 0, stdout: each.map((e) => `commit ${e.commit}\n${e.out.stdout ?? ''}`).join(''), stderr: each.map((e) => e.out.stderr ?? '').join(''), notStarted: each.some((e) => e.out.notStarted) };
+  results.push(result('G-001', ['-I', 'tools/check_commit.py', '--message', '<each commit>'], messages));
+  results.push(await tool('G-065', ['-I', 'tools/check_pr_scope.py', '--base', 'origin/main', '--pr-body', bodyFile]));
+  results.push(await tool('G-063', ['-I', 'tools/check_adr_immutable.py', '--base', 'origin/main']));
+  return results;
+}
+
 /**
  * verify: runs every verify gate on the head commit and records each exit code. A failure counts against the change only
- * if every gate could start and the worktree was still whole afterwards; otherwise the run pauses.
+ * if every gate could start and the worktree was still whole afterwards; otherwise the run pauses. With `pullRequest`
+ * (count => { title, body, branch }), it also runs CI's pull-request job on what publish will send (T0-152).
  */
-export async function verify(sys, { cwd, recordDir, python }) {
+export async function verify(sys, { cwd, recordDir, python, pullRequest }) {
   const sha = await head(sys, cwd);
   const catalogue = path.join(cwd, 'docs/testing/quality-gates.yaml');
   if (!isSha(sha)) return worktreeGone();
@@ -85,6 +125,7 @@ export async function verify(sys, { cwd, recordDir, python }) {
     const why = out.code === 0 ? null : cannotStart(out);
     results.push({ id: g.id, command, code: out.code, log: `${out.stdout}${out.stderr}`.slice(-4000), ...(why ? { cannotStart: why } : {}) });
   }
+  if (pullRequest) results.push(...(await pullRequestChecks(sys, { cwd, recordDir, python, pullRequest: await pullRequest(gates.length + PULL_REQUEST_CHECKS.length) })));
   writeFileSync(path.join(recordDir, 'verify.json'), `${JSON.stringify({ sha, results }, null, 2)}\n`);
   const after = await head(sys, cwd);
   if (after !== sha) return machineProblem(`the worktree changed while verify ran: its head was ${sha} and is now ${after || 'unreadable'}`);

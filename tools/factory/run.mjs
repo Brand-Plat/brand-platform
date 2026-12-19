@@ -11,7 +11,7 @@
 // approval credential lives only in GitHub's factory-merge environment, never where an agent could read it.
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -313,6 +313,24 @@ export function prBody({ task, plan, verified, builder, reviewer }) {
   ].join('\n');
 }
 
+/**
+ * What tools/check_commit.py says of a plan's title as the subject of a commit for the task, or [] when it passes
+ * (T0-152). The pull request title follows the same subject rules, and the planner, not the implementer, can fix it.
+ */
+export async function titleProblems(runCommand, python, cwd, taskId, title) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-title-'));
+  try {
+    const message = path.join(dir, 'message.txt');
+    writeFileSync(message, `${title ?? ''}\n\nTask: ${taskId}\n`);
+    const out = await runCommand(python, ['-I', 'tools/check_commit.py', '--message', message], { cwd });
+    if (out.code === 0) return [];
+    const errors = `${out.stdout ?? ''}${out.stderr ?? ''}`.split(/\r?\n/).filter((l) => l.startsWith('ERROR ')).map((l) => l.slice(6));
+    return errors.length ? errors : [`tools/check_commit.py exited ${out.code}`];
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** One line of a run's progress log: what a step decided, why, on which commit and at what cost. */
 export function progressLine(entry) {
   const reason = String(entry.reason ?? entry.verdict ?? '').split(/\r?\n/)[0].slice(0, 200);
@@ -440,6 +458,17 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
   };
 
   const last = (stage) => [...(state.steps ?? [])].reverse().find((s) => s.stage === stage);
+
+  /** The pull request publish sends, which verify checks first: its title, body and branch. */
+  const pullRequestFor = async (ctx, verified) => {
+    const plan = ctx.plan ?? readPlan(readIf(path.join(recordDir, 'plan.md')) ?? '', task.id).plan;
+    // only a deep change is reviewed (factory/DECISIONS.md item 8), so only its body names a reviewer
+    const files = await changedFiles(sys, cwd);
+    const deep = isDeep({ sensitive: await sensitiveModules(python, cwd, files), files });
+    const reviewer = deep ? harnesses[chooseHarness({ worker: workers.reviewer })].provider : 'none';
+    const body = prBody({ task, plan, verified, builder: harnesses[builderType].provider, reviewer });
+    return { title: plan?.title ?? `feat(repo): ${task.title.toLowerCase()}`, body, branch };
+  };
   const { agent, grade, verdicts } = makeAgentStage({
     task,
     workers,
@@ -457,6 +486,7 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
       hasApp: () => hasApp(cwd),
       sensitiveModules: (files) => sensitiveModules(python, cwd, files),
       recorded: last,
+      checkTitle: (title) => titleProblems(run, python, cwd, task.id, title),
       now: () => new Date().toISOString(),
       instructions,
     },
@@ -466,16 +496,12 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
     agent,
     stopRequested,
     deterministic: {
-      verify: () => verify(sys, { cwd, recordDir, python }),
+      // verify checks the title, body and branch publish will send, as CI's pull-request job does (T0-152)
+      verify: (ctx) => verify(sys, { cwd, recordDir, python, pullRequest: (verified) => pullRequestFor(ctx, verified) }),
       publish: async (ctx) => {
-        const plan = ctx.plan ?? readPlan(readIf(path.join(recordDir, 'plan.md')) ?? '', task.id).plan;
-        // only a deep change is reviewed (factory/DECISIONS.md item 8), so only its body names a reviewer
-        const files = await changedFiles(sys, cwd);
-        const deep = isDeep({ sensitive: await sensitiveModules(python, cwd, files), files });
-        const reviewer = deep ? harnesses[chooseHarness({ worker: workers.reviewer })].provider : 'none';
         const verified = (ctx.history.findLast((h) => h.stage === 'verify') ?? last('verify'))?.gates;
-        const body = prBody({ task, plan, verified, builder: harnesses[builderType].provider, reviewer });
-        return publish(sys, { cwd, recordDir, branch, title: plan?.title ?? `feat(repo): ${task.title.toLowerCase()}`, body, ghEnv, repo: REPO });
+        const { title, body } = await pullRequestFor(ctx, verified);
+        return publish(sys, { cwd, recordDir, branch, title, body, ghEnv, repo: REPO });
       },
       merge: async (ctx) => {
         const pub = ctx.history.findLast((h) => h.stage === 'publish') ?? last('publish');

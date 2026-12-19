@@ -44,6 +44,7 @@ const CHECKLIST_INTRO = (stage) => `The questions of the review-enforced rules f
  *   runs one headless agent; `text` is its final message, `error` why that could not be read
  * - records: { read(name), save(name, text) } for the run record directory
  * - hasApp(), sensitiveModules(files), recorded(stage): the last recorded step of a stage from an earlier invocation
+ * - checkTitle(title) => problems: what tools/check_commit.py says of the plan's title as a pull request title (T0-152)
  * - now(): the time grades are stamped with
  * - instructions: { useMain() => why it could not | undefined, restore() }: puts main's skills in the worktree for a
  *   read-only stage and the branch's back after it (./instructions.mjs)
@@ -172,6 +173,9 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     if (stage === 'plan') {
       const { plan, problems } = readPlan(text, task.id);
       if (problems) return { outcome: 'revise', reason: `the plan does not pass: ${problems.join('; ')}`, harness: type, usage };
+      // the title becomes the pull request title, and only the planner can change it (T0-152, run T0-070 2e436a34)
+      const titled = (await ports.checkTitle?.(plan.title)) ?? [];
+      if (titled.length) return { outcome: 'revise', reason: `the plan's title, which becomes the pull request title, does not pass tools/check_commit.py: ${titled.join('; ')}`, harness: type, usage };
       ctx.plan = plan;
       return { outcome: 'pass', harness: type, usage, toGrade: ['plan-quality', { 'The plan': text, 'The task': JSON.stringify(task, null, 2) }] };
     }
