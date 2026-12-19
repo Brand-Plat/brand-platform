@@ -37,11 +37,11 @@ When a gate runs: **hook** (local git hook), **pull request** (required status c
 | G-027 | Migrations apply to an empty database; unsafe operations and naming | dbmate with Squawk and tools/lint-migrations | `pnpm db:migrate && pnpm db:lint` | pull request | yes | T0-023 | planned | tests/fixtures/migrations |
 | G-028 | Generated database types match the migrations | kysely-codegen | `pnpm db:codegen` | pull request | yes | T0-023 | planned | a migration without regenerated types leaves a diff and fails |
 | G-029 | Database integrity (journal balance, append-only, refund bound, partitions, naming) | tests/sql/run.sh | `tests/sql/run.sh` | pull request | yes | T0-023 | exists | tests/sql/stage0_integrity.test.sql |
-| G-030 | Unit, property and known-answer tests | Vitest and fast-check | `pnpm test` | hook, pull request | yes | T0-027 | planned | a deliberately wrong money allocation fails a property test |
+| G-030 | Unit, property and known-answer tests | Vitest and fast-check | `pnpm test` | hook, pull request, nightly | yes | T0-027 | exists | a deliberately wrong money allocation fails a property test |
 | G-031 | Money known-answer vectors | node --test | `node --test tests/money/money.test.mjs` | pull request | yes | T0-020 | exists | tests/money/money.test.mjs |
 | G-032 | Integration tests against real PostgreSQL and Redis | Vitest with Testcontainers | `pnpm test:int` | pull request | yes | T0-148 | planned | a repository test that violates a database constraint fails |
 | G-033 | Replay and failure-injection tests for changed money, stock, payment or webhook code | Vitest with provider fakes | `pnpm test:replay` | pull request | yes | T0-043 | planned | duplicate, late and out-of-order webhook fixtures |
-| G-034 | Coverage floors by area | @vitest/coverage-v8 | `pnpm test:coverage` | pull request | yes | T0-027 | planned | removing a test from the strict zone drops coverage below the floor and fails |
+| G-034 | Coverage floors by area | @vitest/coverage-v8 | `pnpm test:coverage` | pull request | yes | T0-027 | exists | removing a test from the strict zone drops coverage below the floor and fails |
 | G-035 | Mutation score on domain packages (weekly, advisory) | StrykerJS | `pnpm test:mutation (to be rebuilt for the domain packages)` | weekly | no (becomes blocking after the first clean weekly run) | T0-074 | planned | not yet run in this repository. The earlier storefront baselines were left behind with the prototype |
 | G-036 | Web end-to-end journeys with accessibility checks | Playwright with axe | `pnpm test:e2e` | nightly, stage gate | yes | T0-050 | planned | a page with a missing form label fails the axe check |
 | G-037 | Mobile end-to-end flows | Maestro | `maestro test tests/e2e-mobile` | stage gate | yes | S-009 | planned | decided with the build service in S-009; Stage B |
@@ -81,7 +81,7 @@ When a gate runs: **hook** (local git hook), **pull request** (required status c
 | G-071 | Factory metrics - the report counts each agent launch of a run once, its returns, founder and machine stops and graders, reads live and archived run records, reports an unreadable one, and gives the revert rate of main | tests/factory/metrics.test.mjs | `node --test tests/factory/metrics.test.mjs` | pull request | yes | T0-141 | exists | tests/factory/metrics.test.mjs (a record that repeats a launch on resume, an unreadable record, and a git history with one revert in three commits) |
 | G-072 | Merged-work sample - pnpm factory:sample picks at most --count pull requests merged into main within --days from its first-parent history, the same ones for a --seed, prints each with its number, title and files and the environment checklist, and says so when nothing merged | tests/factory/sample.test.mjs | `node --test tests/factory/sample.test.mjs` | pull request | yes | T0-143 | exists | tests/factory/sample.test.mjs (a real git repository with squash merges inside and outside the window and a commit with no pull request number) |
 
-72 gates; 70 block; 34 exist today and 38 are planned.
+72 gates; 70 block; 36 exist today and 36 are planned.
 
 ## Rules
 1. A new check is a new row. A check that is not in this table is not a gate and may not be cited as one.

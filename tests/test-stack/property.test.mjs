@@ -58,8 +58,8 @@ function run(allocate) {
   const dir = mkdtempSync(join(tmpdir(), 'property-'));
   const files = {
     'vitest.config.mjs': `export default { test: { setupFiles: [${JSON.stringify(pathToFileURL(SETUP).href)}] } };\n`,
-    'src/allocate.ts': allocate,
-    'src/allocate.test.ts': PROPERTY,
+    'packages/fixture/src/allocate.ts': allocate,
+    'packages/fixture/src/allocate.test.ts': PROPERTY,
   };
   for (const [rel, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, rel)), { recursive: true });

@@ -332,10 +332,11 @@ gates:
     gate: Unit, property and known-answer tests
     tool: Vitest and fast-check
     command: pnpm test
-    when: [hook, pr]
+    when: [hook, pr, nightly]
     blocking: "yes"
     owner: T0-027
-    status: planned
+    status: exists
+    ci_job: workspace-gate
     proof: a deliberately wrong money allocation fails a property test
     source: docs/adr/0032-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
   - id: G-031
@@ -376,7 +377,8 @@ gates:
     when: [pr]
     blocking: "yes"
     owner: T0-027
-    status: planned
+    status: exists
+    ci_job: workspace-gate
     proof: removing a test from the strict zone drops coverage below the floor and fails
     source: docs/adr/0032-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
   - id: G-035
