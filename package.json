@@ -35,7 +35,8 @@
     "factory:sample": "node tools/factory/sample.mjs",
     "factory:bench": "node tools/factory/bench.mjs",
     "factory:garden": "node tools/factory/garden.mjs",
-    "factory:model": "node tools/factory/models/check.mjs"
+    "factory:model": "node tools/factory/models/check.mjs",
+    "factory:watch": "node tools/factory/watch.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
