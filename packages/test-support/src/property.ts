@@ -13,9 +13,19 @@ export interface PropertySettings {
   readonly note: string | undefined;
 }
 
-/** The number of runs fast-check makes when nothing is configured, read from fast-check itself. */
+/**
+ * The number of runs fast-check makes when nothing is configured, read from fast-check itself. The global settings are
+ * cleared while it is read and then restored, so a run count the setup file already applied is never mistaken for the
+ * default (and never multiplied again).
+ */
 export function defaultNumRuns(): number {
-  return fc.check(fc.property(fc.constant(0), () => true)).numRuns;
+  const applied = fc.readConfigureGlobal();
+  fc.resetConfigureGlobal();
+  try {
+    return fc.check(fc.property(fc.constant(0), () => true)).numRuns;
+  } finally {
+    fc.configureGlobal(applied);
+  }
 }
 
 function parseSeed(raw: string): number {

@@ -54,12 +54,23 @@ test('allocation sums exactly and each share is its floor or one more', () => {
 });
 `;
 
-function run(allocate) {
+// Counts how often fast-check calls the property, so a test can see the run count the setup file applied.
+const COUNTING = `import fc from 'fast-check';
+import { expect, test } from 'vitest';
+
+test('the property runs as often as the profile says', () => {
+  let calls = 0;
+  fc.assert(fc.property(fc.integer(), () => { calls += 1; return true; }));
+  expect(calls).toBe(Number(process.env.EXPECTED_RUNS));
+});
+`;
+
+function run(allocate, profile = {}, tests = { 'packages/fixture/src/allocate.test.ts': PROPERTY }) {
   const dir = mkdtempSync(join(tmpdir(), 'property-'));
   const files = {
     'vitest.config.mjs': `export default { test: { setupFiles: [${JSON.stringify(pathToFileURL(SETUP).href)}] } };\n`,
     'packages/fixture/src/allocate.ts': allocate,
-    'packages/fixture/src/allocate.test.ts': PROPERTY,
+    ...tests,
   };
   for (const [rel, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, rel)), { recursive: true });
@@ -73,6 +84,7 @@ function run(allocate) {
     const env = { ...process.env, CI: '1' };
     delete env.FC_PROFILE;
     delete env.FC_SEED;
+    Object.assign(env, profile);
     const r = spawnSync(process.execPath, [join(MODULES, 'vitest/vitest.mjs'), 'run'], { cwd: dir, encoding: 'utf8', env });
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   } finally {
@@ -88,4 +100,24 @@ test('G-030: a wrong money allocation fails a property test and prints its seed'
   assert.notEqual(bad.code, 0, bad.out);
   assert.match(bad.out, /Property failed after \d+ tests?/, bad.out);
   assert.match(bad.out, /seed: -?\d+/, 'the failure names the seed that replays it');
+});
+
+test('G-030: through the setup file, the nightly profile runs ten times as many, and a failure prints the seed to replay', () => {
+  const counting = { 'packages/fixture/src/count.test.ts': COUNTING };
+  const nightly = run(CORRECT, { FC_PROFILE: 'nightly', FC_SEED: '7', EXPECTED_RUNS: '1000' }, counting);
+  assert.equal(nightly.code, 0, nightly.out);
+  // without the profile the same property keeps fast-check's default, so the setup file is what changed it
+  const pr = run(CORRECT, { EXPECTED_RUNS: '100' }, counting);
+  assert.equal(pr.code, 0, pr.out);
+  // Vitest shows a setup file's output with a failing run, which is when the seed is needed
+  const failing = run(WRONG, { FC_PROFILE: 'nightly', FC_SEED: '7' });
+  assert.notEqual(failing.code, 0, failing.out);
+  assert.match(failing.out, /fast-check: nightly profile, 1000 runs, seed 7 \(replay with FC_SEED=7\)/);
+  assert.match(failing.out, /seed: 7\b/, 'fast-check ran with the given seed');
+});
+
+test("G-030: the repository's own Vitest projects pass under the nightly profile, as the nightly job runs them", () => {
+  const env = { ...process.env, CI: '1', FC_PROFILE: 'nightly', FC_SEED: '7' };
+  const r = spawnSync(process.execPath, [join(ROOT, 'node_modules/vitest/vitest.mjs'), 'run'], { cwd: ROOT, encoding: 'utf8', env });
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
 });

@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { expect, test } from 'vitest';
 import { defaultNumRuns, propertySettings } from './property.ts';
 
@@ -36,4 +37,16 @@ test.each(['abc', '1.5', '4294967296', ''])(
 
 test('defaultNumRuns: reads the number of runs fast-check makes when nothing is configured', () => {
   expect(defaultNumRuns()).toBe(DEFAULT);
+});
+
+test('G-030: a run count already set globally is not taken for the default, and is kept', () => {
+  const applied = fc.readConfigureGlobal();
+  fc.configureGlobal({ ...applied, numRuns: 1000 });
+  try {
+    expect(defaultNumRuns()).toBe(DEFAULT);
+    expect(fc.readConfigureGlobal().numRuns).toBe(1000);
+  } finally {
+    fc.resetConfigureGlobal();
+    fc.configureGlobal(applied);
+  }
 });
