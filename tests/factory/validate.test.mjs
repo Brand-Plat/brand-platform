@@ -81,6 +81,9 @@ test('the factory directory holds only the layout this runtime runs, and no link
       put(d, 'factory/benchmarks/suite/suite.yaml', 'name: x\n');
       put(d, 'factory/skills/x/SKILL.md', 'x');
       put(d, 'factory/workers/planner/skills/x/SKILL.md', 'x');
+      put(d, 'factory/imports/acme.yaml', 'source: { type: github, owner: acme, repo: factory-components }\n');
+      put(d, 'factory/workers/@acme/planner/worker.md', worker('workerRole: spec'));
+      put(d, 'factory/runners/@acme/linux.yaml', 'platform: { os: linux }\n');
     }),
     /factory\/notes\.txt: not part of the factory layout/,
     /factory\/runners\/spare\.yml: not part of the factory layout/,
@@ -89,6 +92,10 @@ test('the factory directory holds only the layout this runtime runs, and no link
     /factory\/benchmarks\/suite\/suite\.yaml: benchmarks are not supported by this runtime/,
     /factory\/skills\/x\/SKILL\.md: factory-level skills/,
     /factory\/workers\/planner\/skills\/x\/SKILL\.md: worker-scoped skills are not supported/,
+    // spec commit 131a6e0: shared Factory components, which this runtime cannot resolve (T0-150)
+    /factory\/imports\/acme\.yaml: shared Factory component imports are not supported by this runtime/,
+    /factory\/workers\/@acme\/planner\/worker\.md: shared Factory component overrides are not supported by this runtime/,
+    /factory\/runners\/@acme\/linux\.yaml: shared Factory component overrides are not supported by this runtime/,
   );
   expect(withFactory((d) => mkdirSync(join(d, 'factory/workers/ghost'))), /factory\/workers\/ghost\/worker\.md: missing/);
   let linked = true;
@@ -269,6 +276,7 @@ test('one foreman; workers are used, unspawnable under a blueprint, and on decla
   expect(withFactory((d) => edit(d, 'factory/workers/planner/worker.md', 'workerRole: spec', 'workerRole: foreman')), /exactly one worker must have workerRole: foreman, found 2/);
   expect(withFactory((d) => put(d, 'factory/workers/spare/worker.md', worker('workerRole: custom'))), /workers\/spare\/worker\.md: no blueprint stage uses this worker/);
   expect(withFactory((d) => edit(d, 'factory/workers/planner/worker.md', 'workerRole: spec', 'workerRole: spec\nextends: warp/acme/planner@1')), /planner\/worker\.md: extends is not supported by this runtime/);
+  expect(withFactory((d) => edit(d, FACTORY, 'workerDefaults:', 'extends: acme/defaults\nworkerDefaults:')), /factory\.yaml: \/extends: shared Factory components are not supported by this runtime/);
   expect(withFactory((d) => edit(d, 'factory/workers/planner/worker.md', 'workerRole: spec', 'workerRole: spec\nspawnableBy: []')), /planner\/worker\.md: spawnableBy must not be declared when a blueprint exists/);
   expect(withFactory((d) => edit(d, FACTORY, 'runner: local-windows', 'runner: local-mac')), /\/workerDefaults\/runner: no factory\/runners\/local-mac\.yaml/);
   expect(withFactory((d) => edit(d, 'factory/workers/planner/worker.md', 'workerRole: spec', 'workerRole: spec\nrunner: local-mac')), /planner\/worker\.md: runner local-mac has no factory\/runners\/local-mac\.yaml/);
