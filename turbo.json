@@ -1,7 +1,6 @@
 {
   "$schema": "./node_modules/turbo/schema.json",
   "tasks": {
-    "typecheck": { "dependsOn": ["^typecheck"] },
-    "test": { "dependsOn": ["^typecheck"] }
+    "typecheck": { "dependsOn": ["^typecheck"] }
   }
 }

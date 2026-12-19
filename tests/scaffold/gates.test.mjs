@@ -110,7 +110,9 @@ test('the root scripts run the gate tools', () => {
   const general = JSON.parse(readFileSync(join(ROOT, '.jscpd.json'), 'utf8'));
   assert.deepEqual(new Set(expand(general.pattern).map((g) => g.split('/')[0])), new Set(['apps', 'packages', 'tools']));
   assert.deepEqual(fromScript('typecheck', 'turbo'), [['run', 'typecheck']]);
-  assert.deepEqual(fromScript('test', 'turbo'), [['run', 'test']]);
+  // one root Vitest config runs every package's tests (ADR-0032); tests/test-stack/pnpm-test.test.mjs checks the rest
+  assert.deepEqual(fromScript('test', 'vitest'), [['run']]);
+  assert.deepEqual(fromScript('test:coverage', 'vitest'), [['run', '--coverage']]);
 });
 
 const BIOME = ['biome.json', 'tools/lint/biome.naming.json'];

@@ -16,7 +16,9 @@
   },
   "scripts": {
     "typecheck": "turbo run typecheck",
-    "test": "turbo run test",
+    "test": "vitest run && node --test \"tests/**/!(stryker).test.mjs\" && node tools/test/run-python-tests.mjs",
+    "test:coverage": "vitest run --coverage",
+    "test:stryker-fixture": "node --test tests/test-stack/stryker.test.mjs",
     "lint": "biome ci && node tools/lint-names.mjs && pnpm lint:strict",
     "lint:strict": "eslint --max-warnings 0",
     "format": "biome format --write",
@@ -31,8 +33,11 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "26.6.12",
     "@typescript/native": "npm:typescript@7.0.2",
+    "@vitest/coverage-v8": "5.1.2",
     "ajv": "8.20.0",
     "eslint": "10.17.0",
     "jscpd": "5.4.3",
@@ -40,6 +45,7 @@
     "turbo": "2.11.14",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2",
     "yaml": "2.9.1"
   }
 }

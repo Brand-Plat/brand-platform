@@ -8,12 +8,15 @@ This directory contains platform conformance tests that sit outside the applicat
 - `hygiene/` — tests of `tools/check-hygiene.mjs` (ADR-0033).
 - `tsconfig/` — tests of `tools/check-tsconfig.mjs` (ADR-0033).
 - `hooks/` — tests of the git hooks in `.githooks/`; they need `git`, `python3` and `node` and build throw-away repositories.
+- `test-stack/` — tests of the test stack (ADR-0032): coverage floors, Vitest projects, property settings, the server preset, what `pnpm test` runs, and the StrykerJS fixture proof (`stryker.test.mjs`, run only by `pnpm test:stryker-fixture`).
 
 ## Run
 
 ```bash
+pnpm test                 # Vitest projects, every node suite here except the Stryker proof, and the Python tool tests
+pnpm test:coverage        # Vitest with the coverage floors of tools/test/coverage-thresholds.mjs
+pnpm test:stryker-fixture # StrykerJS on a fixture function
 node --test tests/money/money.test.mjs
-node --test "tests/**/*.test.mjs"
 bash tests/sql/run.sh -h localhost -p 5432 -U postgres
 ```
 

@@ -1,0 +1,127 @@
+// G-030 (ADR-0032 Decision 1): one `pnpm test` runs the Vitest projects, the node --test suites and the Python tool
+// tests. The Python step finds its interpreter as tools/factory/runtime/python.mjs does: this checkout's .venv, then the
+// main checkout's .venv, then a python3 or python on the PATH that has PyYAML; with none it fails, never skips.
+// Run: node --test tests/test-stack/pnpm-test.test.mjs (after pnpm install; needs git and a Python).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { resolvePython } from '../../tools/factory/runtime/python.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const SCRIPTS = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts;
+const RUNNER = 'tools/test/run-python-tests.mjs';
+const SETUP_COMMAND = 'uv venv && uv pip install -r tools/requirements.txt';
+const posix = (p) => p.replaceAll('\\', '/');
+const unquote = (word) => word.replace(/^"(.*)"$/, '$1');
+
+test('G-030: pnpm test runs Vitest, node --test and the Python tool tests', () => {
+  const steps = SCRIPTS.test.split('&&').map((part) => part.trim().split(/\s+/));
+  assert.deepEqual(steps.map((words) => words[0]), ['vitest', 'node', 'node'], SCRIPTS.test);
+  assert.deepEqual(steps[0], ['vitest', 'run']);
+  assert.equal(steps[1][1], '--test');
+  assert.deepEqual(steps[2], ['node', RUNNER]);
+  // every node suite under tests/ runs, except the Stryker fixture proof, which has its own script and CI step
+  const all = globSync('tests/**/*.test.mjs', { cwd: ROOT }).map(posix).sort();
+  const reached = new Set(steps[1].slice(2).flatMap((glob) => globSync(unquote(glob), { cwd: ROOT })).map(posix));
+  const stryker = 'tests/test-stack/stryker.test.mjs';
+  assert.ok(!reached.has(stryker), 'pnpm test must not run the Stryker fixture proof (ADR-0032 Decision 10)');
+  assert.deepEqual([...reached].sort(), all.filter((rel) => rel !== stryker));
+  assert.deepEqual(SCRIPTS['test:stryker-fixture'].trim().split(/\s+/), ['node', '--test', stryker]);
+});
+
+// A Python that can make the fixture virtual environments: the one the repository's own tools use.
+const run = async (name, args) => ({ code: spawnSync(name, args, { stdio: 'ignore' }).status });
+const mainCheckout = dirname(spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim());
+const PYTHON = await resolvePython(run, [ROOT, mainCheckout]);
+const GIT_DIR = spawnSync('git', ['--exec-path'], { encoding: 'utf8' }).stdout.trim();
+
+const git = (cwd, ...args) => {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
+};
+
+// A throwaway repository with the runner, the lookup it shares with the factory, and the given Python tests.
+function repository(tests, { venv = true } = {}) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'python-tests-')));
+  for (const rel of [RUNNER, 'tools/factory/runtime/python.mjs']) {
+    mkdirSync(dirname(join(dir, rel)), { recursive: true });
+    copyFileSync(join(ROOT, rel), join(dir, rel));
+  }
+  for (const [rel, text] of Object.entries(tests)) {
+    mkdirSync(dirname(join(dir, rel)), { recursive: true });
+    writeFileSync(join(dir, rel), text);
+  }
+  if (venv) {
+    const r = spawnSync(PYTHON, ['-m', 'venv', '--without-pip', join(dir, '.venv')], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+  }
+  writeFileSync(join(dir, '.gitignore'), '.venv/\n');
+  git(dir, 'init', '-q');
+  git(dir, 'add', '.');
+  git(dir, '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'fixture');
+  return dir;
+}
+
+const runner = (cwd, env = process.env) => {
+  const r = spawnSync(process.execPath, [RUNNER], { cwd, encoding: 'utf8', env });
+  return { code: r.status, out: `${r.stdout}${r.stderr}` };
+};
+// The interpreter's prefix, printed by a fixture test, says which virtual environment ran it.
+const PREFIX = "import sys\nprint('prefix=' + sys.prefix)\n";
+const ranIn = (out, dir) => {
+  const prefix = /prefix=(.*)/.exec(out)?.[1]?.trim() ?? '';
+  return posix(prefix).toLowerCase() === posix(join(dir, '.venv')).toLowerCase();
+};
+
+test('G-030: a failing Python tool test fails the Python step', () => {
+  const ok = { 'tools/test_ok.py': PREFIX, 'tools/tasks/test_nested.py': "print('nested ran')\n" };
+  const dir = repository(ok);
+  try {
+    const pass = runner(dir);
+    assert.equal(pass.code, 0, pass.out);
+    assert.ok(ranIn(pass.out, dir), `this checkout's .venv runs the tests: ${pass.out}`);
+    assert.match(pass.out, /nested ran/, 'a test in a subfolder of tools/ runs too');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const failing = repository({ ...ok, 'tools/test_bad.py': 'raise SystemExit(1)\n' });
+  try {
+    const fail = runner(failing);
+    assert.notEqual(fail.code, 0, fail.out);
+    assert.match(fail.out, /tools\/test_bad\.py/);
+  } finally {
+    rmSync(failing, { recursive: true, force: true });
+  }
+});
+
+test("G-030: in a git worktree with no .venv the main checkout's .venv runs the Python tests", () => {
+  const main = repository({ 'tools/test_ok.py': PREFIX });
+  const worktree = `${main}-worktree`;
+  try {
+    git(main, 'worktree', 'add', '-q', worktree);
+    const r = runner(worktree);
+    assert.equal(r.code, 0, r.out);
+    assert.ok(ranIn(r.out, main), `the main checkout's .venv runs the tests: ${r.out}`);
+  } finally {
+    rmSync(worktree, { recursive: true, force: true });
+    rmSync(main, { recursive: true, force: true });
+  }
+});
+
+test('G-030: with no virtual environment and no Python with PyYAML it fails with the setup command', () => {
+  const dir = repository({ 'tools/test_ok.py': PREFIX }, { venv: false });
+  try {
+    // only git on the PATH: no python3 or python can be found
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'PATH'));
+    const r = runner(dir, { ...env, PATH: GIT_DIR });
+    assert.notEqual(r.code, 0, r.out);
+    assert.ok(r.out.includes(SETUP_COMMAND), r.out);
+    assert.doesNotMatch(r.out, /prefix=/, 'no test ran');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

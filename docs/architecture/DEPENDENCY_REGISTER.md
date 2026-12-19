@@ -7,9 +7,12 @@ Row format: `| package | tier | licence | maintainers and last release | why not
 <!-- register:start -->
 | Package | Tier | Licence | Maintainers and last release | Why not our own code | Task | Status |
 |---|---|---|---|---|---|---|
+| `fast-check` | dev (declared by `@repo/test-support`, which only tests import) | MIT | one npm maintainer (ndubien); 4.11.0 of 2026-11-21 | Property-based tests with shrinking and replayable seeds (ADR-0032 Decision 5); one maintainer accepted by the founder as a dev-only dependency, 2026-12-19 (VERIFICATION_LOG.md). Fallback: the properties keep plain seeded loops, as `tests/money/money.test.mjs` does. 5.0.1 was younger than three days at install | T0-027 | approved |
+| `unplugin-swc` | dev (declared by `@repo/test-support`) | MIT | two npm maintainers (egoist, hannoeru); 2.0.0 of 2026-09-21 | Compiles the server's tests with SWC so decorator metadata is emitted (ADR-0032 Decision 1, NestJS SWC recipe) | T0-027 | approved |
+| `@swc/core` | dev (declared by `@repo/test-support`, the peer `unplugin-swc` needs) | Apache-2.0 | one npm maintainer (kdy1); 1.16.31 of 2026-12-15 | The SWC compiler `unplugin-swc` runs; one maintainer accepted by the founder as a dev-only dependency, 2026-12-19 (VERIFICATION_LOG.md). Its postinstall is refused in `allowBuilds` (pnpm-workspace.yaml gives the reason); the native binary comes from its optional dependencies | T0-027 | approved |
 <!-- register:end -->
 
-No runtime dependency exists yet: the workspace has only `packages/config-ts`, which has none. T0-017 adds the storefront's rows.
+The test-support package's dependencies are the only rows: it is a development package that only tests import. T0-017 adds the storefront's rows.
 
 ## Imported storefront (to settle in T0-017)
 T0-017 adds a row above for every runtime dependency of the imported storefront. The earlier prototype raised the questions below; any of these packages the imported storefront still declares is settled first. Licence facts here are recalled, not verified; T0-017 verifies them.
@@ -35,4 +38,8 @@ Repository tools declared in the root `package.json`, in the register's format. 
 | `typescript` (`npm:@typescript/typescript6@6.0.2`, bringing `typescript` 6.0.3) | dev | Apache-2.0 | Microsoft; 2026-07-06 | The TypeScript 6.0 API for `typescript-eslint` and `tools/check-test-quality.mjs`, which TypeScript 7.0 does not ship (ADR-0045) | T0-010 | approved |
 | `ajv` 8.20.0 | dev | MIT | ajv-validator organisation, two npm maintainers; 2026-04-24 | Validates the factory files against the Open Factory Spec's JSON Schema 2020-12 schemas (factory/DECISIONS.md) | T0-094 | approved |
 | `typescript-eslint` 8.75.0 | dev | MIT | typescript-eslint project; 2026-12-07 | Type-aware rules for the strict zone (ADR-0031) | T0-010 | approved |
+| `vitest` 5.1.2 (also a devDependency of `@repo/test-support`) | dev | MIT | Vitest project, five npm maintainers; 2026-11-25 | The test runner for every package and app (ADR-0032 Decision 1) | T0-027 | approved |
+| `@vitest/coverage-v8` 5.1.2 | dev | MIT | Vitest project, five npm maintainers; 2026-11-25 | Coverage floors by area (ADR-0032 Decision 7) | T0-027 | approved |
+| `@stryker-mutator/core` 10.1.1 | dev | Apache-2.0 | Stryker project, three npm maintainers; 2026-10-23 | Mutation testing (ADR-0032 Decision 6); 10.2.0 was younger than three days at install | T0-027 | approved |
+| `@stryker-mutator/vitest-runner` 10.1.1 | dev | Apache-2.0 | Stryker project, three npm maintainers; 2026-10-23 | Runs Stryker's mutants through Vitest (ADR-0032 Decision 6) | T0-027 | approved |
 | `yaml` 2.9.1 | dev | ISC | one maintainer (eemeli), no dependencies; 2026-09-11 | Parses the factory's YAML and rejects duplicate keys, which the Open Factory Spec requires and PyYAML does not (factory/DECISIONS.md); one maintainer accepted by the founder, 2026-12-16 | T0-094 | approved |
