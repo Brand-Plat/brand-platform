@@ -11,13 +11,14 @@ import { parse } from 'yaml';
 import { branchPolicyOk, landProblem } from '../../tools/factory/land.mjs';
 import { decide, DEEP_FILES, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
 import { pickGates } from '../../tools/factory/gate.mjs';
-import { askedOfFounder, claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, openRecord, prBody, prepareWorktree, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unansweredQuestion, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
+import { askedOfFounder, titleProblems, claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, openRecord, prBody, prepareWorktree, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unansweredQuestion, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { makeAgentStage } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
 import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, isDeep, stageModel, hasApp, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf } from '../../tools/factory/runtime/harness.mjs';
 import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
 import { StopRequested } from '../../tools/factory/runtime/processes.mjs';
+import { resolvePython } from '../../tools/factory/runtime/python.mjs';
 import { cannotStart, cleanUpAfterRun, founderMergeGate, founderPlanGate, localGates, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -1152,6 +1153,8 @@ describe('agent stages', () => {
         recorded: () => undefined,
         now: () => '2026-12-17T00:00:00Z',
         instructions: { useMain: () => (w.swaps.push('main'), swap), restore: () => w.swaps.push('branch') },
+        // what tools/check_commit.py says of a plan title: nothing, unless a test sets w.titleProblems (T0-152)
+        checkTitle: async (title) => ((w.titles = [...(w.titles ?? []), title]), w.titleProblems ?? []),
       },
     });
     return Object.assign(w, stage);
@@ -1299,6 +1302,18 @@ describe('agent stages', () => {
     const failed = await crashed.agent('audit-tests', 'test-auditor', ctx());
     assert.deepEqual([failed.outcome, failed.usage.costUsd], ['waiting', 0.5]);
     assert.match(crashed.files['audit-tests.log'], /budget exceeded/);
+  });
+
+  // T0-152: run T0-070 2e436a34 failed CI on a plan title of 90 characters, which the implementer cannot change
+  it("a plan whose title the commit checker refuses goes back to the planner with the checker's errors, ungraded", async () => {
+    const w = Object.assign(world(() => ({ text: PLAN })), { titleProblems: ['subject is 90 characters; the limit is 72'] });
+    const result = await w.agent('plan', 'planner', ctx());
+    assert.equal(result.outcome, 'revise');
+    assert.match(result.reason, /the plan's title, which becomes the pull request title, does not pass tools\/check_commit\.py: subject is 90 characters; the limit is 72/);
+    assert.deepEqual(w.titles, ['docs(repo): x']);
+    assert.equal(w.launches.filter((l) => l.stage === SCORE).length, 0, 'a plan sent back is not graded');
+    const ok = world(() => ({ text: PLAN }));
+    assert.equal((await ok.agent('plan', 'planner', ctx())).outcome, 'pass');
   });
 
   it('implement must leave a new, clean commit, and a return must commit its fix', async () => {
@@ -1625,6 +1640,65 @@ describe('machine problems, the run lock and stopping', () => {
     await paused({ heads: [SHA, OTHER] }, /is now b{40}/);
     await paused({ gates: red, status: ' D .agents/hooks.json\n D factory/factory.yaml\n' }, /2 tracked file\(s\) disappeared .*\.agents\/hooks\.json first/);
     await paused({ gates: { ...red, two: { code: 1, stderr: `'"python"' is not recognized as an internal or external command,\r\noperable program or batch file.` } } }, /gate G-2 could not start \(two\): '"python"' is not recognized/);
+  });
+
+  // T0-152: verify runs CI's pull-request job too, on the body publish will send, before anything is pushed
+  async function verifyPullRequest(dir, { fail = {}, notStarted } = {}) {
+    mkdirSync(path.join(dir, 'docs/testing'), { recursive: true });
+    mkdirSync(path.join(dir, 'record'), { recursive: true });
+    writeFileSync(path.join(dir, 'docs/testing/quality-gates.yaml'), CATALOGUE);
+    const calls = [];
+    const sys = {
+      run: async (cmd, args) => {
+        calls.push([cmd, ...args]);
+        if (args[0] === 'rev-parse') return { code: 0, stdout: `${SHA}\n`, stderr: '' };
+        if (args[0] === 'rev-list') return { code: 0, stdout: `${SHA}\n${OTHER}\n`, stderr: '' };
+        if (args[0] === 'log') return { code: 0, stdout: 'feat(x): y\n\nTask: T0-001\n', stderr: '' };
+        if (args[0] === 'diff-tree' || args[0] === 'diff') return { code: 0, stdout: 'a.md\n', stderr: '' };
+        const tool = args.find((a) => a.startsWith('tools/'));
+        if (tool && notStarted === tool) return { code: -1, stdout: '', stderr: 'spawn python ENOENT', notStarted: true };
+        if (tool && fail[tool]) return { code: 1, stdout: fail[tool], stderr: '' };
+        return { code: 0, stdout: '', stderr: '' };
+      },
+      shell: async () => ({ code: 0, stdout: '', stderr: '' }),
+    };
+    let asked;
+    const pullRequest = async (count) => ((asked = count), { title: 'docs(repo): a title', body: `ran ${count} gates\n\nTask: T0-001\n`, branch: 'docs/t0-001-x' });
+    const result = await verify(sys, { cwd: dir, recordDir: path.join(dir, 'record'), python: 'py', pullRequest });
+    return { result, calls, asked, record: JSON.parse(readFileSync(path.join(dir, 'record', 'verify.json'), 'utf8')) };
+  }
+
+  it("verify runs the pull-request job's checks on the body publish sends, and fails naming them", async (t) => {
+    const dir = temp(t);
+    const green = await verifyPullRequest(dir);
+    assert.equal(green.result.outcome, 'pass');
+    assert.deepEqual(green.record.results.map((r) => r.id), ['G-1', 'G-2', 'G-002', 'G-001', 'G-065', 'G-063']);
+    assert.equal(green.asked, 6, 'the body names the number of checks verify runs');
+    assert.equal(green.result.gates, 6, 'and publish reports the same number');
+    assert.equal(readFileSync(path.join(dir, 'record', 'pr-draft-body.md'), 'utf8'), 'ran 6 gates\n\nTask: T0-001\n', 'the checked body is the one the builder gave');
+    const title = green.calls.find((c) => c.includes('--pr-title'));
+    assert.deepEqual(title.slice(0, 5), ['py', '-I', 'tools/check_commit.py', '--pr-title', 'docs(repo): a title']);
+    assert.ok(title.includes('--branch') && title.includes('docs/t0-001-x'));
+    assert.equal(green.calls.filter((c) => c.includes('--message')).length, 2, 'every commit message on the branch is checked');
+    assert.ok(green.calls.some((c) => c.includes('tools/check_pr_scope.py') && c.includes('origin/main')));
+    assert.ok(green.calls.some((c) => c.includes('tools/check_adr_immutable.py')));
+    const red = await verifyPullRequest(dir, { fail: { 'tools/check_commit.py': 'ERROR subject is 90 characters; the limit is 72' } });
+    assert.equal(red.result.outcome, 'fail');
+    assert.match(red.result.reason, /gates failed: G-002, G-001/);
+    assert.match(red.result.log, /subject is 90 characters/);
+    const scope = await verifyPullRequest(dir, { fail: { 'tools/check_pr_scope.py': 'ERROR tests must merge first' } });
+    assert.match(scope.result.reason, /gates failed: G-065$/);
+    const broken = await verifyPullRequest(dir, { notStarted: 'tools/check_adr_immutable.py' });
+    assert.equal(broken.result.outcome, 'waiting');
+    assert.match(broken.result.reason, /gate G-063 could not start/);
+  });
+
+  it('the plan title check runs the real commit checker', async () => {
+    const python = await resolvePython(run, [ROOT]);
+    assert.deepEqual(await titleProblems(run, python, ROOT, 'T0-001', 'docs(repo): a short title'), []);
+    const long = await titleProblems(run, python, ROOT, 'T0-001', `docs(adr): ${'x'.repeat(80)}`);
+    assert.ok(long.some((p) => /the limit is 72/.test(p)), long.join('\n'));
+    assert.ok((await titleProblems(run, python, ROOT, 'T0-001', 'Not a subject.')).length > 0);
   });
 
   it('only the shell itself not finding a gate counts as a gate that could not start', async () => {

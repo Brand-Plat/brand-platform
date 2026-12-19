@@ -5,7 +5,7 @@ Your final message is `plan.md`; the runtime saves it in the run record director
 ---
 task: T0-000
 commit: <full SHA of main the plan is based on>
-title: "<the pull request title, quoted: a commit subject such as docs(repo): record the decision>"
+title: "<the pull request title, quoted: a commit subject such as docs(repo): record the decision, at most 72 characters; tools/check_commit.py checks it>"
 summary: "<two or three sentences for the pull request: what changes and why>"
 criteria:
   - id: AC-1
