@@ -348,3 +348,15 @@ export function saveStageFile(dir, name, text) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, name), text.endsWith('\n') ? text : `${text}\n`);
 }
+
+/** The tokens a Claude Code stage used, from its JSON result (T0-153); Codex reports none. */
+export function tokensOf(type, stdout) {
+  if (type !== 'claude-code') return undefined;
+  try {
+    const u = JSON.parse(stdout).usage;
+    if (!u || typeof u !== 'object') return undefined;
+    return { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 };
+  } catch {
+    return undefined;
+  }
+}

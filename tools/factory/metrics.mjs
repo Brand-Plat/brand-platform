@@ -12,12 +12,29 @@
 //   machine      stops that waited for a machine problem
 //   revert rate  commits on main in the window whose subject starts with revert or whose body says
 //                "This reverts commit", over all commits on main in the window
+//   merged       the run reached `end`, which only a merged run does (T0-153)
+//   tokens       input, output, cache-read and cache-write tokens of each launch once, as cost, graders included
+//   agent time   durationMs of each launch once, graders included; the median is over runs
+//   cost per merged pull request  the cost of every run over the runs that merged: what a merged change costs
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const usd = (n) => `$${n.toFixed(2)}`;
+const TOKENS = ['input', 'output', 'cacheRead', 'cacheWrite'];
+const noTokens = () => Object.fromEntries(TOKENS.map((k) => [k, 0]));
+const addTokens = (sum, tokens) => {
+  for (const k of TOKENS) sum[k] += Number(tokens?.[k] ?? 0);
+  return sum;
+};
+const minutes = (ms) => `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s`;
+const median = (values) => {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+};
 
 /** The metrics of one run record (run.json) and its graders (scores.json, a list, or undefined). */
 export function runMetrics(record, scores = []) {
@@ -27,13 +44,19 @@ export function runMetrics(record, scores = []) {
   let returns = 0;
   let founderStops = 0;
   let machineStops = 0;
+  let merged = false;
+  let agentMs = 0;
+  const tokens = noTokens();
   for (const step of record.steps ?? []) {
+    if (step.stage === 'end') merged = true;
     if (step.usage) {
       const key = `${step.stage}|${JSON.stringify(step.usage)}`;
       if (seen.has(key)) continue;
       seen.add(key);
       agentSteps += 1;
       cost += Number(step.usage.costUsd ?? 0);
+      agentMs += Number(step.usage.durationMs ?? 0);
+      addTokens(tokens, step.usage.tokens);
     }
     if (step.step === 'final') {
       if (step.outcome === 'waiting' && /founder/.test(step.reason ?? '')) founderStops += 1;
@@ -42,7 +65,12 @@ export function runMetrics(record, scores = []) {
       returns += 1;
     }
   }
-  const graderCost = (Array.isArray(scores) ? scores : []).reduce((sum, s) => sum + Number(s?.usage?.costUsd ?? 0), 0);
+  const graders = Array.isArray(scores) ? scores : [];
+  const graderCost = graders.reduce((sum, s) => sum + Number(s?.usage?.costUsd ?? 0), 0);
+  for (const g of graders) {
+    agentMs += Number(g?.usage?.durationMs ?? 0);
+    addTokens(tokens, g?.usage?.tokens);
+  }
   const last = (record.steps ?? []).at(-1);
   return {
     task: record.task,
@@ -52,6 +80,9 @@ export function runMetrics(record, scores = []) {
     returns,
     founderStops,
     machineStops,
+    merged,
+    tokens,
+    agentMs,
     last: last ? `${last.stage} ${last.outcome}${last.reason ? `: ${last.reason}` : ''}` : 'no steps',
   };
 }
@@ -106,10 +137,12 @@ export function mainCommits(root, ref, days) {
 export function buildReport({ root, ref = 'main', days = 30 }) {
   const { runs, problems } = readRuns(path.join(root, '.factory', 'runs'));
   const rows = runs.map(({ record, scores }) => runMetrics(record, scores)).sort((a, b) => `${a.task}${a.runId}`.localeCompare(`${b.task}${b.runId}`));
-  const totals = rows.reduce(
-    (t, r) => ({ runs: t.runs + 1, costUsd: t.costUsd + r.costUsd, agentSteps: t.agentSteps + r.agentSteps, returns: t.returns + r.returns, founderStops: t.founderStops + r.founderStops, machineStops: t.machineStops + r.machineStops }),
-    { runs: 0, costUsd: 0, agentSteps: 0, returns: 0, founderStops: 0, machineStops: 0 },
+  const sums = rows.reduce(
+    (t, r) => ({ runs: t.runs + 1, costUsd: t.costUsd + r.costUsd, agentSteps: t.agentSteps + r.agentSteps, returns: t.returns + r.returns, founderStops: t.founderStops + r.founderStops, machineStops: t.machineStops + r.machineStops, merged: t.merged + (r.merged ? 1 : 0) }),
+    { runs: 0, costUsd: 0, agentSteps: 0, returns: 0, founderStops: 0, machineStops: 0, merged: 0 },
   );
+  // every run's cost counts toward what the merged changes cost, the runs that never merged included (T0-153)
+  const totals = { ...sums, costPerMergedUsd: sums.merged ? sums.costUsd / sums.merged : null, tokens: rows.reduce((t, r) => addTokens(t, r.tokens), noTokens()), medianAgentMs: median(rows.map((r) => r.agentMs)) };
   let reverts;
   try {
     reverts = { ref, days, ...revertRate(mainCommits(root, ref, days)) };
@@ -121,12 +154,14 @@ export function buildReport({ root, ref = 'main', days = 30 }) {
 
 /** The report as text. */
 export function formatReport(report) {
-  const lines = ['task     run       cost    steps  returns  founder  machine  last'];
+  const lines = ['task     run       cost    steps  returns  founder  machine  merged  agent time  last'];
   for (const r of report.runs) {
-    lines.push(`${r.task.padEnd(8)} ${String(r.runId).slice(0, 8).padEnd(9)} ${usd(r.costUsd).padStart(7)} ${String(r.agentSteps).padStart(6)} ${String(r.returns).padStart(8)} ${String(r.founderStops).padStart(8)} ${String(r.machineStops).padStart(8)}  ${r.last.slice(0, 70)}`);
+    lines.push(`${r.task.padEnd(8)} ${String(r.runId).slice(0, 8).padEnd(9)} ${usd(r.costUsd).padStart(7)} ${String(r.agentSteps).padStart(6)} ${String(r.returns).padStart(8)} ${String(r.founderStops).padStart(8)} ${String(r.machineStops).padStart(8)}  ${(r.merged ? 'yes' : 'no').padEnd(6)}  ${minutes(r.agentMs).padEnd(10)}  ${r.last.slice(0, 70)}`);
   }
   const t = report.totals;
   lines.push(`total    ${String(t.runs).padEnd(9)} ${usd(t.costUsd).padStart(7)} ${String(t.agentSteps).padStart(6)} ${String(t.returns).padStart(8)} ${String(t.founderStops).padStart(8)} ${String(t.machineStops).padStart(8)}`);
+  lines.push(`merged ${t.merged} of ${t.runs} runs; cost per merged pull request: ${t.costPerMergedUsd == null ? 'none merged yet' : usd(t.costPerMergedUsd)}`);
+  lines.push(`median agent time per run: ${minutes(t.medianAgentMs)}; tokens: ${t.tokens.input} in, ${t.tokens.output} out, ${t.tokens.cacheRead} cache read, ${t.tokens.cacheWrite} cache write`);
   if (report.reverts) {
     const v = report.reverts;
     lines.push('', `revert rate on ${v.ref}, last ${v.days} days: ${v.reverts} of ${v.commits} commits (${(v.rate * 100).toFixed(1)}%)`);

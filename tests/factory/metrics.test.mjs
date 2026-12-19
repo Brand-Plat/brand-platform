@@ -39,8 +39,31 @@ describe('one run', () => {
       returns: 3,
       founderStops: 1,
       machineStops: 1,
+      merged: false,
+      tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      agentMs: 610,
       last: 'review stopped: return 4 exceeds loopLimit 3',
     });
+  });
+
+  // T0-153: what a run bought and how much of the model it used
+  it('a run that reached end merged; tokens and agent time add each launch once, graders included', () => {
+    const tok = (input, output, cacheRead, cacheWrite) => ({ input, output, cacheRead, cacheWrite });
+    const record = {
+      task: 'T0-151',
+      runId: 'r',
+      steps: [
+        { step: 1, stage: 'plan', outcome: 'pass', usage: { ...use(1, 1000), tokens: tok(10, 20, 30, 40) } },
+        { step: 1, stage: 'plan', outcome: 'pass', usage: { ...use(1, 1000), tokens: tok(10, 20, 30, 40) } },
+        { step: 2, stage: 'implement', outcome: 'pass', usage: { ...use(2, 3000), tokens: tok(1, 2, 3, 4) } },
+        { step: 3, stage: 'end', outcome: 'pass' },
+      ],
+    };
+    const m = runMetrics(record, [{ scorer: 'task-outcome', usage: { ...use(0.5, 500), tokens: tok(100, 0, 0, 0) } }]);
+    assert.equal(m.merged, true);
+    assert.deepEqual(m.tokens, tok(111, 22, 33, 44));
+    assert.equal(m.agentMs, 4500);
+    assert.equal(m.costUsd, 3.5);
   });
 
   it('two launches with different usage both count', () => {
@@ -50,7 +73,7 @@ describe('one run', () => {
   });
 
   it('a record with no steps reports zeros', () => {
-    assert.deepEqual(runMetrics({ task: 'T0-001', runId: 'r' }), { task: 'T0-001', runId: 'r', costUsd: 0, agentSteps: 0, returns: 0, founderStops: 0, machineStops: 0, last: 'no steps' });
+    assert.deepEqual(runMetrics({ task: 'T0-001', runId: 'r' }), { task: 'T0-001', runId: 'r', costUsd: 0, agentSteps: 0, returns: 0, founderStops: 0, machineStops: 0, merged: false, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, agentMs: 0, last: 'no steps' });
   });
 });
 
@@ -93,14 +116,37 @@ describe('the report', () => {
     try {
       const report = buildReport({ root, ref: 'main', days: 30 });
       assert.deepEqual(report.runs.map((r) => r.task), ['T0-070', 'T0-133']);
-      assert.deepEqual(report.totals, { runs: 2, costUsd: 4.75, agentSteps: 4, returns: 3, founderStops: 1, machineStops: 1 });
+      assert.deepEqual(report.totals, { runs: 2, costUsd: 4.75, agentSteps: 4, returns: 3, founderStops: 1, machineStops: 1, merged: 0, costPerMergedUsd: null, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, medianAgentMs: 305.5 });
       assert.deepEqual(report.reverts, { ref: 'main', days: 30, commits: 3, reverts: 1, rate: 1 / 3 });
       assert.equal(report.problems.length, 1);
       assert.match(report.problems[0], /T0-125-broken[\\/]run\.json/);
       const text = formatReport(report);
       assert.match(text, /^total +2 +\$4\.75 +4 +3 +1 +1$/m);
       assert.match(text, /revert rate on main, last 30 days: 1 of 3 commits \(33\.3%\)/);
+      assert.match(text, /^merged 0 of 2 runs; cost per merged pull request: none merged yet$/m);
+      assert.match(text, /^median agent time per run: 0m 0s; tokens: 0 in, 0 out, 0 cache read, 0 cache write$/m);
       assert.match(text, /could not read .*T0-125-broken/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('cost per merged pull request is the total cost over the merged runs, and the median agent time is per run', () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'metrics-merged-'));
+    try {
+      const runs = path.join(root, '.factory', 'runs');
+      const write = (dir, record) => (mkdirSync(path.join(runs, dir), { recursive: true }), writeFileSync(path.join(runs, dir, 'run.json'), JSON.stringify(record)));
+      write('T0-001', { task: 'T0-001', runId: 'a', steps: [{ step: 1, stage: 'implement', outcome: 'pass', usage: { ...use(3, 60000), tokens: { input: 1000, output: 2000, cacheRead: 0, cacheWrite: 0 } } }, { step: 2, stage: 'end', outcome: 'pass' }] });
+      write('.archive/T0-002-b', { task: 'T0-002', runId: 'b', steps: [{ step: 1, stage: 'plan', outcome: 'pass', usage: use(1, 120000) }] });
+      write('.archive/T0-003-c', { task: 'T0-003', runId: 'c', steps: [{ step: 1, stage: 'plan', outcome: 'pass', usage: use(2, 600000) }] });
+      const report = buildReport({ root, ref: 'main', days: 30 });
+      assert.equal(report.totals.merged, 1);
+      assert.equal(report.totals.costPerMergedUsd, 6, 'every run counts toward what merged changes cost');
+      assert.equal(report.totals.medianAgentMs, 120000);
+      const text = formatReport(report);
+      assert.match(text, /^merged 1 of 3 runs; cost per merged pull request: \$6\.00$/m);
+      assert.match(text, /^median agent time per run: 2m 0s; tokens: 1000 in, 2000 out, 0 cache read, 0 cache write$/m);
+      assert.match(text, /^T0-001 +a +\$3\.00 +1 +0 +0 +0 +yes +1m 0s/m);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
