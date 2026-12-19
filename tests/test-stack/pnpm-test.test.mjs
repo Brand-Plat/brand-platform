@@ -200,3 +200,16 @@ test('G-030: pnpm test clears the git variables a hook exports, so a fixture can
     rmSync(scratch, { recursive: true, force: true });
   }
 });
+
+test('G-030: pnpm test drops the configuration a `git -c` caller passes on, and keeps the rest of the environment', async () => {
+  const { withoutHookVariables } = await import('../../tools/test/run-tests.mjs');
+  const env = withoutHookVariables({
+    PATH: '/bin',
+    GIT_CONFIG_PARAMETERS: "'credential.helper'='!gh auth git-credential'",
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'credential.helper',
+    GIT_CONFIG_VALUE_0: '!gh auth git-credential',
+    GIT_AUTHOR_NAME: 'kept',
+  });
+  assert.deepEqual(env, { PATH: '/bin', GIT_AUTHOR_NAME: 'kept' });
+});

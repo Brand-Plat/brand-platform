@@ -2,6 +2,9 @@
 // fixture proof (`pnpm test:stryker-fixture`), then the Python tool tests; it stops at the first step that fails.
 // It first removes the variables git exports to a hook (githooks(5)). Under the pre-push hook they would make every
 // test fixture's `git init` and `git commit` act on the repository being pushed instead of the fixture's own folder.
+// It also removes the configuration git passes on with `git -c` (GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT and its
+// GIT_CONFIG_KEY_n and GIT_CONFIG_VALUE_n pairs): the factory pushes with `-c credential.helper=...`, which would hand
+// every fixture's git a credential helper.
 // Usage: node tools/test/run-tests.mjs
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -23,8 +26,12 @@ const HOOK_VARIABLES = new Set([
   'GIT_ALTERNATE_OBJECT_DIRECTORIES',
   'GIT_COMMON_DIR',
   'GIT_PREFIX',
+  'GIT_CONFIG_PARAMETERS',
+  'GIT_CONFIG_COUNT',
 ]);
-const withoutHookVariables = (env) => Object.fromEntries(Object.entries(env).filter(([key]) => !HOOK_VARIABLES.has(key)));
+const CONFIG_PAIR = /^GIT_CONFIG_(KEY|VALUE)_\d+$/;
+export const withoutHookVariables = (env) =>
+  Object.fromEntries(Object.entries(env).filter(([key]) => !HOOK_VARIABLES.has(key) && !CONFIG_PAIR.test(key)));
 
 // node runs the steps directly, not through a shell, so the glob reaches node --test unexpanded
 const executable = ({ command, args }) =>
