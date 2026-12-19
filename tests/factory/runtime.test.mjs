@@ -8,7 +8,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { branchPolicyOk, landProblem } from '../../tools/factory/land.mjs';
+import { branchPolicyOk, enqueueRequest, enqueueResult, landProblem } from '../../tools/factory/land.mjs';
 import { decide, DEEP_FILES, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
 import { pickGates } from '../../tools/factory/gate.mjs';
 import { askedOfFounder, titleProblems, claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, openRecord, prBody, prepareWorktree, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unansweredQuestion, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
@@ -335,7 +335,6 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
     sha: SHA,
     taskId: 'T0-001',
     pr: { state: 'open', draft: false, base: { ref: 'main' }, head: { sha: SHA }, user: { login: 'agent' }, changed_files: 1, mergeable_state: 'blocked' },
-    behindBy: 0,
     files: { count: 1, names: ['apps/web/a.ts'] },
     codeowners: '/tools/ @f\n',
     checkRuns: [{ name: 'gates', status: 'completed', conclusion: 'success' }, { name: 'post', status: 'completed', conclusion: 'skipped' }],
@@ -417,9 +416,8 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
     }
   });
 
-  it('a branch behind main is the runtime\'s to update, not the implementer\'s', () => {
-    assert.equal(decide({ ...good(), behindBy: 2 }).kind, 'behind');
-    assert.equal(decide({ ...good(), behindBy: undefined }).kind, 'setup', 'no comparison: refuse');
+  it('a branch behind main may land: the merge queue runs the gates on it on top of the newest main (T0-154)', () => {
+    assert.deepEqual(decide({ ...good(), behindBy: 2 }), { ok: true, reasons: [] });
     assert.equal(decide({ ...good(), pr: { ...good().pr, head: { sha: OTHER } } }).kind, 'commit');
   });
 
@@ -446,6 +444,31 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
     assert.match(landProblem({ sha: SHA, pr: { ...pr, head: { sha: OTHER } }, environment: env, policies: main }), /not the reviewed/);
     assert.match(landProblem({ sha: SHA, pr, environment: null, policies: [] }), /main alone/);
     assert.match(landProblem({ sha: SHA, pr: { ...pr, state: 'closed' }, environment: env, policies: main }), /^the pull request is closed/);
+  });
+
+  // T0-154: the ruleset requires the merge queue, so the reviewed SHA is queued, never merged directly
+  it('land adds the reviewed SHA to the merge queue, pinned to that SHA, and says who acts when it cannot', () => {
+    const req = enqueueRequest('PR_kwDO1', SHA);
+    assert.match(req.query, /enqueuePullRequest\(input: \{ pullRequestId: \$id, expectedHeadOid: \$sha \}\)/);
+    assert.deepEqual(req.variables, { id: 'PR_kwDO1', sha: SHA });
+    assert.deepEqual(enqueueResult({ data: { enqueuePullRequest: { mergeQueueEntry: { position: 2, state: 'QUEUED' } } } }, SHA), { result: 'queued', detail: `${SHA} at position 2` });
+    assert.equal(enqueueResult({ errors: [{ message: 'The expected head oid does not match the head of the pull request' }] }, SHA).result, 'commit', 'a moved head goes back through the checks');
+    const blocked = enqueueResult({ errors: [{ message: 'Pull request is not in a mergeable state' }] }, SHA);
+    assert.deepEqual(blocked, { result: 'blocked', detail: 'Pull request is not in a mergeable state' });
+    assert.equal(enqueueResult({ data: { enqueuePullRequest: { mergeQueueEntry: null } } }, SHA).result, 'blocked', 'no entry: not queued');
+    const land = readFileSync(path.join(ROOT, 'tools/factory/land.mjs'), 'utf8');
+    assert.doesNotMatch(land, /\/pulls\/\$\{pr\}\/merge/, 'no direct merge, which the merge queue refuses');
+  });
+
+  it('the ruleset requires the merge queue and no up-to-date branch (T0-154)', () => {
+    const rules = JSON.parse(readFileSync(path.join(ROOT, '.github/rulesets/main.json'), 'utf8')).rules;
+    const queue = rules.find((r) => r.type === 'merge_queue');
+    assert.ok(queue, 'a merge_queue rule');
+    assert.equal(queue.parameters.merge_method, 'SQUASH');
+    assert.equal(queue.parameters.grouping_strategy, 'ALLGREEN', 'every entry passes the gates, so each squash commit was tested');
+    for (const key of ['check_response_timeout_minutes', 'max_entries_to_build', 'max_entries_to_merge', 'min_entries_to_merge', 'min_entries_to_merge_wait_minutes']) assert.ok(Number.isInteger(queue.parameters[key]), key);
+    assert.equal(rules.find((r) => r.type === 'required_status_checks').parameters.strict_required_status_checks_policy, false);
+    assert.deepEqual(rules.find((r) => r.type === 'pull_request').parameters.allowed_merge_methods, ['squash']);
   });
 
   it('the workflow keeps the token in one job that runs only from main and runs no package code', () => {
@@ -507,8 +530,14 @@ describe('the local merge stage', () => {
       if (cmd === 'gh' && args[0] === 'api' && args.includes('.head.sha')) return { code: 0, stdout: `${OTHER}\n`, stderr: '' };
       if (cmd === 'git' && args[0] === 'merge') head = args[2];
       if (cmd === 'gh' && args[0] === 'run' && args[1] === 'list') return { code: 0, stdout: JSON.stringify([{ databaseId: 1, createdAt: '9999', status: 'completed', conclusion: 'success', url: 'u' }]), stderr: '' };
+      // the merge queue (T0-154): each answer in turn, the last one repeated
+      if (cmd === 'gh' && args[0] === 'api' && args[1] === 'graphql') {
+        const answer = this.queue.length > 1 ? this.queue.shift() : (this.queue[0] ?? { state: 'OPEN', mergeQueueEntry: null });
+        return { code: 0, stdout: JSON.stringify({ data: { repository: { pullRequest: answer } } }), stderr: '' };
+      }
       return { code: 0, stdout: '', stderr: '' };
     },
+    queue: [],
     sleep: async () => {},
   });
 
@@ -553,6 +582,45 @@ describe('the local merge stage', () => {
     assert.ok(behind.calls.some((c) => c === `git merge --ff-only ${OTHER}`), 'the worktree moves to exactly the new head');
     assert.match(updated.reason, new RegExp(OTHER));
     assert.deepEqual(mergeResult('FACTORY-MERGE-RESULT: ok a\nFACTORY-MERGE-RESULT: setup b c'), { kind: 'setup', detail: 'b c' });
+  });
+
+  it('a queued merge waits for the queue: merged passes, dropped updates from main, still queued waits, already queued is not dispatched again (T0-154)', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-merge-'));
+    const input = { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, branch: 'feat/t0-001-x', verdicts: {}, runId: 'r', queueTimeoutMs: 0 };
+    const open = { state: 'OPEN' };
+    const queued = 'FACTORY-MERGE-RESULT: queued sha at position 1\n';
+    const notQueued = { state: 'OPEN', mergeQueueEntry: null };
+    const inQueue = { state: 'OPEN', mergeQueueEntry: { state: 'AWAITING_CHECKS', position: 1 } };
+
+    const lands = sys(SHA, open, queued);
+    lands.queue = [notQueued, inQueue, { state: 'MERGED', mergeCommit: { oid: OTHER }, mergeQueueEntry: null }];
+    const pass = await merge(lands, { ...input, queueTimeoutMs: 60000 });
+    assert.deepEqual([pass.outcome, pass.mergeCommit, pass.by], ['pass', OTHER, 'merge-queue']);
+    assert.ok(lands.calls.some((c) => c.includes('workflow run factory-merge.yml')));
+    const query = lands.calls.find((c) => c.startsWith('gh api graphql'));
+    assert.match(query, /mergeQueueEntry/);
+    assert.match(query, /-f owner=o -f name=r -F number=3/);
+
+    const dropped = sys(SHA, open, queued);
+    dropped.queue = [notQueued, inQueue, notQueued];
+    const back = await merge(dropped, { ...input, queueTimeoutMs: 60000 });
+    assert.deepEqual([back.outcome, back.kind], ['fail', 'behind'], 'the queue found it breaks on top of main: update the branch and check again');
+    assert.match(back.reason, /dropped from the merge queue/);
+    assert.ok(dropped.calls.some((c) => c.includes(`pulls/3/update-branch -f expected_head_sha=${SHA}`)));
+
+    const slow = sys(SHA, open, queued);
+    slow.queue = [notQueued, inQueue];
+    const waits = await merge(slow, input);
+    assert.equal(waits.outcome, 'waiting');
+    assert.match(waits.reason, /still in the merge queue/);
+
+    const resumed = sys(SHA, open, '');
+    resumed.queue = [inQueue, { state: 'MERGED', mergeCommit: { oid: OTHER }, mergeQueueEntry: null }];
+    const again = await merge(resumed, { ...input, queueTimeoutMs: 60000 });
+    assert.equal(again.outcome, 'pass');
+    assert.ok(!resumed.calls.some((c) => c.includes('workflow run')), 'a pull request already in the queue is not dispatched again');
+    assert.ok(!resumed.calls.some((c) => c.startsWith('gh pr comment')), 'nor are its verdicts posted twice');
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it("publish waits until CI is idle on the commit and reads each check's newest run", async () => {

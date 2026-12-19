@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// The last step of the factory's merge (factory/DECISIONS.md): approve and squash-merge one commit with the founder's token.
+// The last step of the factory's merge (factory/DECISIONS.md): approve one commit with the founder's token and add it to
+// main's merge queue, pinned to that commit (T0-154). The queue squash-merges it once the gates pass on top of main.
 // It is the last step of .github/workflows/factory-merge.yml, after tools/factory/merge-gate.mjs found the commit may
 // land. That job holds the token, so it installs no packages and checks out only these scripts, which import nothing
 // but Node's built-ins: no dependency's code ever runs next to the token.
@@ -16,6 +17,25 @@ export function branchPolicyOk(environment, policies) {
   const p = environment?.deployment_branch_policy;
   if (!p || p.protected_branches !== false || p.custom_branch_policies !== true) return false;
   return policies.length === 1 && policies[0].name === 'main' && (policies[0].type ?? 'branch') === 'branch';
+}
+
+/** The GraphQL request that adds a pull request to the merge queue, only while its head is still `sha`. */
+export function enqueueRequest(pullRequestId, sha) {
+  return {
+    query: 'mutation($id: ID!, $sha: GitObjectID!) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $sha }) { mergeQueueEntry { position state } } }',
+    variables: { id: pullRequestId, sha },
+  };
+}
+
+/**
+ * What GitHub's answer to enqueueRequest means: `queued`, `commit` when the head is no longer the reviewed SHA (the run
+ * goes back through the checks), or `blocked` for anything else, which the founder looks at.
+ */
+export function enqueueResult(response, sha) {
+  const entry = response?.data?.enqueuePullRequest?.mergeQueueEntry;
+  if (entry && !response.errors?.length) return { result: 'queued', detail: `${sha} at position ${entry.position}` };
+  const message = (response?.errors ?? []).map((e) => e.message).join('; ') || 'GitHub did not add the pull request to the merge queue';
+  return { result: /\bhead\b/i.test(message) ? 'commit' : 'blocked', detail: message };
 }
 
 /** Why the commit may not land now, or null. */
@@ -61,15 +81,11 @@ async function main() {
   if (problem) return report(problem.startsWith('the head') ? 'commit' : 'setup', problem), 1;
   const note = `Approved by the factory's merge stage (factory/DECISIONS.md) for ${sha}: every check on it is green, and the factory's audit, review and e2e verdicts are for this commit. No human read this diff.`;
   await api(token, 'POST', `/repos/${repo}/pulls/${pr}/reviews`, { commit_id: sha, event: 'APPROVE', body: note });
-  try {
-    const merged = await api(token, 'PUT', `/repos/${repo}/pulls/${pr}/merge`, { merge_method: 'squash', sha });
-    report('landed', merged.sha);
-    return 0;
-  } catch (e) {
-    // 405: not mergeable (branch behind main, unresolved threads); 409: the head moved
-    report(e.status === 409 ? 'commit' : 'blocked', e.message);
-    return 1;
-  }
+  // main requires the merge queue, which refuses a direct merge; the queue merges the commit once the gates pass on
+  // top of main and the entries ahead of it (.github/rulesets/main.json, T0-154)
+  const { result, detail } = enqueueResult(await api(token, 'POST', '/graphql', enqueueRequest(pull.node_id, sha)), sha);
+  report(result, detail);
+  return result === 'queued' ? 0 : 1;
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

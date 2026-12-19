@@ -7,7 +7,7 @@ description: Builds the platform one task at a time, from plan to merge, with de
 codeForges:
   - github
 repositories:
-  - owner: Inactionisaslowdeath
+  - owner: Brand-Plat
     name: brand-platform
 workerDefaults:
   harness:
@@ -18,17 +18,17 @@ hooks:
   # one guard policy (tools/agent-guard/), wired into each harness's own hook file; it fails closed
   - format: claude-code
     path: .claude
-    repository: { owner: Inactionisaslowdeath, name: brand-platform }
+    repository: { owner: Brand-Plat, name: brand-platform }
     strict: true
     onAsk: deny
   - format: codex
     path: .codex
-    repository: { owner: Inactionisaslowdeath, name: brand-platform }
+    repository: { owner: Brand-Plat, name: brand-platform }
     strict: true
     onAsk: deny
   - format: antigravity
     path: .agents
-    repository: { owner: Inactionisaslowdeath, name: brand-platform }
+    repository: { owner: Brand-Plat, name: brand-platform }
     strict: true
     onAsk: deny
 x-local:

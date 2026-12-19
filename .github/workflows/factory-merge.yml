@@ -6,7 +6,8 @@ name: factory-merge
 # - tools/factory/merge-gate.mjs decides with this workflow's read-only token. It re-checks everything from GitHub's
 #   records; dispatching the workflow is not trusted.
 # - tools/factory/land.mjs, the only step given the founder's token, re-checks the environment and the head, then
-#   approves and squash-merges the reviewed SHA.
+#   approves the reviewed SHA and adds it to main's merge queue, pinned to that SHA; the queue squash-merges it once
+#   the gates pass on top of main (T0-154).
 # The factory-merge environment must admit the branch main alone: that GitHub setting, not this file, keeps a branch's
 # workflow from the token. pnpm factory run and land.mjs refuse when it does not.
 
@@ -60,7 +61,7 @@ jobs:
           REVIEWED_SHA: ${{ inputs.sha }}
         run: node tools/factory/merge-gate.mjs --pr "$PR_NUMBER" --sha "$REVIEWED_SHA"
 
-      - name: Approve and squash-merge the reviewed SHA
+      - name: Approve the reviewed SHA and add it to the merge queue
         env:
           FOUNDER_TOKEN: ${{ secrets.FOUNDER_MERGE_TOKEN }}
           PR_NUMBER: ${{ inputs.pr }}

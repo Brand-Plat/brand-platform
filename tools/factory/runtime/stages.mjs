@@ -202,7 +202,7 @@ export function verdictComment(sha, verdicts, runId) {
  * merge: lands the reviewed commit through the factory-merge workflow, or, when the founder approved at
  * founder_merge, confirms the founder merged it. Never merges from this machine.
  */
-export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch, verdicts, runId, founderApproved }) {
+export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch, verdicts, runId, founderApproved, queueTimeoutMs }) {
   const current = await head(sys, cwd);
   if (!isSha(current)) return worktreeGone();
   if (current !== sha) return record(recordDir, { outcome: 'fail', reason: `the head is ${current}, not the reviewed ${sha}` });
@@ -210,6 +210,9 @@ export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch,
     const merged = await prState(sys, { cwd, env: ghEnv, repo, pr });
     return record(recordDir, merged.mergeCommit ? { outcome: 'pass', sha, mergeCommit: merged.mergeCommit, by: 'founder' } : { outcome: 'waiting', reason: 'founder_merge' });
   }
+  const wait = { cwd, env: ghEnv, repo, pr, ...(queueTimeoutMs !== undefined ? { timeoutMs: queueTimeoutMs } : {}) };
+  // a run that resumes while its pull request is already in the merge queue only waits for it (T0-154)
+  if ((await queueState(sys, wait)).queued) return queueOutcome(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch }, await waitForQueue(sys, wait));
   const comment = verdictComment(sha, verdicts, runId);
   await sys.run('gh', ['pr', 'comment', String(pr), '--repo', repo, '--body', comment], { cwd, env: ghEnv });
   const started = new Date().toISOString();
@@ -219,21 +222,65 @@ export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch,
   const state = await prState(sys, { cwd, env: ghEnv, repo, pr });
   if (state.mergeCommit) return record(recordDir, { outcome: 'pass', sha, mergeCommit: state.mergeCommit, by: 'factory-merge', run: run.url });
   const { kind, detail } = mergeResult(run.log);
-  if (kind === 'behind') {
-    // GitHub merges main into the branch; the new head goes through every check again, and implement has nothing to do
-    const update = await sys.run('gh', ['api', '-X', 'PUT', `repos/${repo}/pulls/${pr}/update-branch`, '-f', `expected_head_sha=${sha}`], { cwd, env: ghEnv });
-    if (update.code !== 0) return record(recordDir, { outcome: 'waiting', reason: `the branch is behind main and could not be updated: ${update.stderr.trim()}` });
-    // GitHub merges main in after it answers: wait for the new head, then move the worktree to exactly that commit
-    const updated = await newHead(sys, { cwd, env: ghEnv, repo, pr, from: sha });
-    if (!updated) return record(recordDir, { outcome: 'waiting', reason: `GitHub accepted the branch update, but the head is still ${sha}` });
-    const fetch = await sys.run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'fetch', 'origin', branch], { cwd, env: ghEnv });
-    const move = fetch.code === 0 ? await sys.run('git', ['merge', '--ff-only', updated], { cwd }) : fetch;
-    if (move.code !== 0 || (await head(sys, cwd)) !== updated) return record(recordDir, { outcome: 'waiting', reason: `the worktree could not move to the updated head ${updated}: ${move.stderr.trim()}` });
-    return record(recordDir, { outcome: 'fail', kind: 'behind', reason: `the branch was behind main; GitHub merged main into it as ${updated}, which is checked again`, run: run.url });
-  }
+  if (kind === 'queued') return queueOutcome(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch }, await waitForQueue(sys, wait), run.url);
+  if (kind === 'behind') return updateFromMain(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch }, 'the branch was behind main', run.url);
   if (kind === 'commit') return record(recordDir, { outcome: 'fail', reason: `factory-merge did not land ${sha}: ${detail}`, log: run.log, run: run.url });
   // a founder or setup problem is not the implementer's to fix: the run waits here
   return record(recordDir, { outcome: 'waiting', reason: `factory-merge did not land ${sha} (${kind ?? run.conclusion}): ${detail ?? 'see the workflow run'}`, run: run.url });
+}
+
+/**
+ * GitHub merges main into the branch; the new head goes through every check again, and implement has nothing to do.
+ * `why` says what sent the branch back.
+ */
+async function updateFromMain(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch }, why, url) {
+  const update = await sys.run('gh', ['api', '-X', 'PUT', `repos/${repo}/pulls/${pr}/update-branch`, '-f', `expected_head_sha=${sha}`], { cwd, env: ghEnv });
+  if (update.code !== 0) return record(recordDir, { outcome: 'waiting', reason: `${why}, and the branch could not be updated from main: ${update.stderr.trim()}` });
+  // GitHub merges main in after it answers: wait for the new head, then move the worktree to exactly that commit
+  const updated = await newHead(sys, { cwd, env: ghEnv, repo, pr, from: sha });
+  if (!updated) return record(recordDir, { outcome: 'waiting', reason: `GitHub accepted the branch update, but the head is still ${sha}` });
+  const fetch = await sys.run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'fetch', 'origin', branch], { cwd, env: ghEnv });
+  const move = fetch.code === 0 ? await sys.run('git', ['merge', '--ff-only', updated], { cwd }) : fetch;
+  if (move.code !== 0 || (await head(sys, cwd)) !== updated) return record(recordDir, { outcome: 'waiting', reason: `the worktree could not move to the updated head ${updated}: ${move.stderr.trim()}` });
+  return record(recordDir, { outcome: 'fail', kind: 'behind', reason: `${why}; GitHub merged main into it as ${updated}, which is checked again`, ...(url ? { run: url } : {}) });
+}
+
+// the pull request's state and its place in main's merge queue (T0-154)
+const QUEUE_QUERY = 'query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { state mergeCommit { oid } mergeQueueEntry { state position } } } }';
+
+/** Whether GitHub answered, the merge commit once merged, and whether the pull request is in the merge queue. */
+async function queueState(sys, { cwd, env, repo, pr }) {
+  const [owner, name] = repo.split('/');
+  const out = await sys.run('gh', ['api', 'graphql', '-f', `query=${QUEUE_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `number=${pr}`], { cwd, env });
+  let pull;
+  try {
+    pull = out.code === 0 ? JSON.parse(out.stdout)?.data?.repository?.pullRequest : undefined;
+  } catch {
+    pull = undefined;
+  }
+  if (!pull) return { known: false, queued: false };
+  return { known: true, queued: Boolean(pull.mergeQueueEntry), mergeCommit: pull.state === 'MERGED' ? pull.mergeCommit?.oid : undefined };
+}
+
+/** Waits until the queue merged the pull request ({ merged }), dropped it ({ dropped }), or the timeout ({ waiting }). */
+async function waitForQueue(sys, { cwd, env, repo, pr, pollMs = 15000, timeoutMs = 3600000 }) {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const q = await queueState(sys, { cwd, env, repo, pr });
+    if (q.mergeCommit) return { merged: q.mergeCommit };
+    if (q.known && !q.queued) return { dropped: true };
+    if (Date.now() >= until) return { waiting: true };
+    await sys.sleep(pollMs);
+  }
+}
+
+/** The merge stage's outcome once the queue has answered. */
+function queueOutcome(sys, ports, waited, url) {
+  const { recordDir, sha } = ports;
+  if (waited.merged) return record(recordDir, { outcome: 'pass', sha, mergeCommit: waited.merged, by: 'merge-queue', ...(url ? { run: url } : {}) });
+  // the queue ran the gates on the change on top of main and the entries ahead of it, and they failed
+  if (waited.dropped) return updateFromMain(sys, ports, 'it was dropped from the merge queue: the gates failed on it on top of main', url);
+  return record(recordDir, { outcome: 'waiting', reason: `${sha} is still in the merge queue; pnpm factory run waits for it again`, ...(url ? { run: url } : {}) });
 }
 
 /** The pull request's head once it is no longer `from`, or undefined after the timeout. */
