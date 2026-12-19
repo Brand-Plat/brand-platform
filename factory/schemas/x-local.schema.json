@@ -17,6 +17,7 @@
         "sensitivePaths": { "const": ".github/CODEOWNERS", "description": "CODEOWNERS file; a covered path opens the founder gates." },
         "runRecords": { "$ref": "#/$defs/path", "description": "Git-ignored directory for run records." },
         "loopLimit": { "type": "integer", "minimum": 1, "maximum": 5, "description": "Returns to implement before the foreman stops and asks the founder." },
+        "builderSession": { "enum": ["resume", "fresh"], "description": "resume: plan, its revisions, implement and every return to implement continue one Claude Code session (claude -p --resume), so a return sees what the attempt it fixes did; the judges and graders always start fresh (T0-151). fresh, or absent: every launch starts a new session." },
         "stageLimits": {
           "description": "Caps on one Claude Code agent stage: its turns and its spend in US dollars. stages overrides them per stage; 'score' is the scorers' grader.",
           "type": "object",

@@ -421,12 +421,12 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
   const { register, instructions } = judgeInstructions(cwd);
 
   /** Runs one headless agent: its exit, its final message (or why it could not be read) and its cost. */
-  const launch = async ({ type, stage, model, prompt, withIdentity, name, effort }) => {
+  const launch = async ({ type, stage, model, prompt, withIdentity, name, effort, resume }) => {
     commands[type] ??= await resolveCommand(harnesses[type].command);
     // a file of its own for every launch, so one grader can never read another's message
     const lastMessage = path.join(scratch, `${name ?? stage}-${randomUUID()}-last.md`);
     mkdirSync(scratch, { recursive: true });
-    const args = harnessArgs(type, { cwd, stage, model, lastMessage, effort, limits: stageLimits(factory['x-local'], stage) });
+    const args = harnessArgs(type, { cwd, stage, model, lastMessage, effort, resume, limits: stageLimits(factory['x-local'], stage) });
     const env = agentEnv(process.env, path.join(scratch, name ?? stage), withIdentity ? identity : undefined);
     const out = await runProcess({ command: commands[type], args, cwd, env, input: prompt, timeoutMs: STAGE_TIMEOUT_MS });
     // a failed launch keeps the end of its output: a provider may report its outage there rather than on stderr
@@ -448,6 +448,7 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
     harnesses,
     builderType,
     register,
+    builderSession: factory['x-local'].builderSession,
     models: { tiers: factory['x-local'].models, stages: Object.fromEntries(Object.entries(factory.blueprint.stages).flatMap(([name, s]) => (s['x-local']?.model ? [[name, s['x-local'].model]] : []))) },
     ports: {
       git,
@@ -653,7 +654,10 @@ export function pendingSummary(taskId, state, scores = [], lock = undefined) {
     status = `interrupted after ${latest?.stage ?? 'its start'}`;
     next = ` (to continue: pnpm factory run ${taskId})`;
   }
-  return { taskId, done: status === 'done', line: `${taskId}: ${status}${next}; cost $${cost.toFixed(2)}${grades ? `; grades: ${grades}` : ''}` };
+  // the founder can open the builder's session and take over, but never while the run itself is using it (T0-151)
+  const session = lock?.live || status === 'done' ? undefined : steps.findLast((s) => s.session?.id)?.session.id;
+  const takeOver = session ? `; builder session ${session} (to take over, in the task's worktree: claude --resume ${session})` : '';
+  return { taskId, done: status === 'done', line: `${taskId}: ${status}${next}; cost $${cost.toFixed(2)}${grades ? `; grades: ${grades}` : ''}${takeOver}` };
 }
 
 function commandPending() {

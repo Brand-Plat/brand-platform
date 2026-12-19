@@ -10,6 +10,9 @@ import { killTree, startProcess, whenDone } from './processes.mjs';
 
 // stages whose worker edits nothing and gets no git identity; implement is the only stage that edits
 export const READ_ONLY = new Set(['plan', 'audit-tests', 'review', 'e2e']);
+// the builder's stages: with x-local.builderSession resume they continue one Claude Code session (T0-151); the judges
+// and graders always start fresh, so they stay independent of the build
+export const BUILDERS = new Set(['plan', 'implement']);
 // stages that judge a commit: they may run the repository's own scripts and read git history to prove a finding,
 // and the runtime fails them if they moved HEAD or changed a file (agent-stage.mjs worktreeChange)
 export const CHECK_STAGES = new Set(['audit-tests', 'review', 'e2e']);
@@ -71,13 +74,14 @@ export function agentEnv(base, scratch, identity) {
 /**
  * The command line that runs one stage headless in `cwd`. The prompt goes to standard input. `limits` caps a
  * Claude Code stage's turns and spend (factory.yaml `x-local.stageLimits`); Codex has no such flags, so its
- * stage is bounded by the runtime's timeout alone.
+ * stage is bounded by the runtime's timeout alone. `resume` continues a Claude Code session by its id; a resumed
+ * print-mode session does not restore its tools or permission mode, so both are passed on every launch.
  */
-export function harnessArgs(type, { cwd, stage, model, lastMessage, limits, effort }) {
+export function harnessArgs(type, { cwd, stage, model, lastMessage, limits, effort, resume }) {
   const readOnly = readOnlyStage(stage);
   if (type === 'claude-code') {
     const caps = [...(limits?.maxTurns ? ['--max-turns', String(limits.maxTurns)] : []), ...(limits?.maxBudgetUsd ? ['--max-budget-usd', String(limits.maxBudgetUsd)] : [])];
-    return ['-p', '--output-format', 'json', '--permission-mode', readOnly ? 'dontAsk' : 'acceptEdits', '--allowedTools', stageTools(stage).join(','), ...caps, ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])];
+    return ['-p', ...(resume ? ['--resume', resume] : []), '--output-format', 'json', '--permission-mode', readOnly ? 'dontAsk' : 'acceptEdits', '--allowedTools', stageTools(stage).join(','), ...caps, ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])];
   }
   if (type === 'codex') {
     return ['exec', '--sandbox', readOnly ? 'read-only' : 'workspace-write', '-C', cwd, '--output-last-message', lastMessage, ...(model ? ['-m', model] : []), '-'];
@@ -157,12 +161,15 @@ export function stageLimits(xLocal, stage) {
   return { ...defaults, ...(stages[stage] ?? {}) };
 }
 
-/** What a stage cost, from Claude Code's JSON result; Codex reports none. */
+/**
+ * What a stage cost, from Claude Code's JSON result: dollars, turns, time and the session it ran in (to resume it,
+ * T0-151); Codex reports none.
+ */
 export function usageOf(type, stdout) {
   if (type !== 'claude-code') return undefined;
   try {
     const out = JSON.parse(stdout);
-    return { costUsd: out.total_cost_usd, turns: out.num_turns, durationMs: out.duration_ms };
+    return { costUsd: out.total_cost_usd, turns: out.num_turns, durationMs: out.duration_ms, ...(out.session_id ? { sessionId: out.session_id } : {}) };
   } catch {
     return undefined;
   }
