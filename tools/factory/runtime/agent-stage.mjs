@@ -1,7 +1,7 @@
 // One agent stage of a factory run (factory/DECISIONS.md item 5): what an agent is given, how it is launched, and
 // how its result becomes an outcome. git, the agent launcher and the run record are ports, so the same code runs
 // real harnesses in tools/factory/run.mjs and stubs in tests/factory/runtime.test.mjs.
-import { chooseHarness, CHECK_STAGES, DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, isDeep, normalizePlan, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, SCORE, scorerPrompt, stageModel, stagePrompt, taskStage } from './harness.mjs';
+import { BUILDERS, chooseHarness, CHECK_STAGES, DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, isDeep, normalizePlan, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, SCORE, scorerPrompt, stageModel, stagePrompt, taskStage } from './harness.mjs';
 import { isSha, machineProblem, worktreeGone } from './stages.mjs';
 
 /**
@@ -29,6 +29,8 @@ const REVIEWS = new Set(['review']);
 const ANSWERS = 'founder-answers.json';
 // the head before an implement attempt, on disk while it runs: a run killed outright keeps the commits the attempt made
 const IMPLEMENT_START = 'implement-start.txt';
+// the builder's Claude Code session, which plan and implement continue when x-local.builderSession is resume (T0-151)
+const SESSION = 'builder-session.json';
 
 const MAIN_SKILLS = "For this stage every skill folder in the worktree (.claude/skills, .agents/skills, and any below another folder) holds main's skills, so you work by main's rules; git status shows those files as changed, which is not part of the change. Read a skill as the branch has it with `git show HEAD:<path>`. A gate that reads the skills may give a different result here than in verify; verify.json is the record of the gates.";
 
@@ -46,10 +48,13 @@ const CHECKLIST_INTRO = (stage) => `The questions of the review-enforced rules f
  * - instructions: { useMain() => why it could not | undefined, restore() }: puts main's skills in the worktree for a
  *   read-only stage and the branch's back after it (./instructions.mjs)
  * `models`: { tiers: { quick, final }, stages: { <stage>: 'quick' | 'final' } } from factory.yaml.
+ * `builderSession`: factory.yaml x-local.builderSession; 'resume' keeps the builder in one Claude Code session.
  */
-export function makeAgentStage({ task, workers, stageText, scorers, harnesses, builderType, register, models, ports }) {
+export function makeAgentStage({ task, workers, stageText, scorers, harnesses, builderType, register, models, builderSession, ports }) {
   const { git, launch, records } = ports;
   const verdicts = {};
+  // the builder session the last builder launch ran in, recorded on its step for pnpm factory pending (T0-151)
+  let lastSession;
 
   const snapshot = async () => ({ head: await git.head(), status: await git.status(), digest: await git.digest() });
   const changeSince = (a, b) => worktreeChange({ before: a.head, after: b.head, statusBefore: a.status, statusAfter: b.status, digestBefore: a.digest, digestAfter: b.digest });
@@ -119,6 +124,16 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
   };
 
   const answers = () => JSON.parse(records.read(ANSWERS) ?? '[]');
+
+  /** The builder session a plan or implement launch continues, or undefined: a judge or grader never gets one. */
+  const sessionToResume = (stage, type) => {
+    if (builderSession !== 'resume' || !BUILDERS.has(stage) || type !== 'claude-code') return undefined;
+    try {
+      return JSON.parse(records.read(SESSION) ?? 'null')?.sessionId || undefined;
+    } catch {
+      return undefined;
+    }
+  };
 
   const inputsFor = async (stage, ctx) => {
     const inputs = {};
@@ -207,7 +222,21 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     const since = stage === 'implement' ? ctx.startSha : sha;
     let type = chooseHarness({ worker });
     const prompt = stagePrompt({ workerText: worker.text, stageText: stageText[stage], task, stageFile: `${stage}.md`, headSha: stage === 'plan' ? undefined : sha, inputs: await inputsFor(stage, ctx) });
-    let out = await launch({ type, stage, ...(await modelFor(stage, worker, type)), prompt, withIdentity: !READ_ONLY.has(stage), name: stage });
+    const model = await modelFor(stage, worker, type);
+    const resume = sessionToResume(stage, type);
+    let out = await launch({ type, stage, ...model, prompt, withIdentity: !READ_ONLY.has(stage), name: stage, ...(resume ? { resume } : {}) });
+    let resumeFailed = false;
+    // a resume that failed without reporting the session it was asked for ran no session (one that is gone, say): the
+    // stage starts a fresh one. A resumed session that ran and failed (a cap, a crash) is not launched again
+    if (resume && out.code !== 0 && out.usage?.sessionId !== resume && !providerOutage(type, out)) {
+      records.save(`${stage}-resume.log`, logOf(out));
+      resumeFailed = true;
+      out = await launch({ type, stage, ...model, prompt, withIdentity: !READ_ONLY.has(stage), name: stage });
+    }
+    if (BUILDERS.has(stage) && builderSession === 'resume' && out.usage?.sessionId) {
+      records.save(SESSION, `${JSON.stringify({ sessionId: out.usage.sessionId, stage }, null, 2)}\n`);
+      lastSession = { id: out.usage.sessionId, resumed: Boolean(resume) && !resumeFailed, ...(resumeFailed ? { resumeFailed } : {}) };
+    }
     records.save(`${stage}.log`, logOf(out));
     // a provider that cannot serve the run is an outage, not a judgement: a review goes on in a fresh Claude Code
     // session, given the same prompt and never the other review; anything else pauses until the provider is back
@@ -252,7 +281,9 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     const before = READ_ONLY.has(stage) ? await snapshot() : undefined;
     const sha = before?.head ?? (await git.head());
     if (!isSha(sha)) return worktreeGone();
-    const { toGrade, ...result } = await runStage(stage, workers[workerName], ctx, sha);
+    lastSession = undefined;
+    const { toGrade, ...staged } = await runStage(stage, workers[workerName], ctx, sha);
+    const result = lastSession ? { ...staged, session: lastSession } : staged;
     if (before) {
       const now = await snapshot();
       if (!isSha(now.head)) return worktreeGone({ harness: result.harness, usage: result.usage });

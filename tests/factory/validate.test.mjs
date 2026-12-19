@@ -137,6 +137,8 @@ test('extension keys are x-local only, only where defined, and valid there', () 
   expect(withFactory((d) => edit(d, 'factory/workers/planner/worker.md', 'workerRole: spec', 'workerRole: spec\nx-local: { anything: 1 }')), /planner\/worker\.md: \/: x-local is not defined here/);
   expect(withFactory((d) => edit(d, FACTORY, 'blueprint:\n  worker: foreman', 'blueprint:\n  x-local: { loopLimit: 9 }\n  worker: foreman')), /factory\.yaml: \/blueprint: x-local is not defined here/);
   expect(withFactory((d) => edit(d, FACTORY, `    path: .codex\n    ${REPO}`, `    path: .codex\n    x-local: { a: 1 }\n    ${REPO}`)), /factory\.yaml: \/hooks\/1: x-local is not defined here/);
+  // T0-151: the builder either resumes its session or starts fresh, and nothing else
+  expect(withFactory((d) => edit(d, FACTORY, 'builderSession: resume', 'builderSession: forever')), /factory\.yaml \/ x-local: \/builderSession must be equal to one of the allowed values/);
   expect(withFactory((d) => edit(d, 'factory/runners/local-windows.yaml', 'worktreeRoot:', 'colour: blue\n  worktreeRoot:')), /local-windows\.yaml \/ x-local: \/ must NOT have additional properties \(colour\)/);
   expect(withFactory((d) => edit(d, FACTORY, 'loopLimit: 3', 'loopLimit: 0')), /\/ x-local: \/loopLimit must be >= 1/);
   expect(withFactory((d) => edit(d, FACTORY, 'deterministic: true\n        gates:', 'deterministic: yes-please\n        gates:')), /\/stages\/verify x-local: \/deterministic must be boolean/);

@@ -895,8 +895,21 @@ describe('stage results', () => {
     assert.ok(!harnessArgs('codex', { cwd: '.', stage: 'review', lastMessage: 'm', limits: { maxTurns: 1 } }).includes('--max-turns'));
   });
 
+  it('a builder launch resumes its session only when given one, and still gets its own tools and permission mode (T0-151)', () => {
+    const args = harnessArgs('claude-code', { stage: 'implement', resume: 'S1' });
+    assert.deepEqual(args.slice(0, 3), ['-p', '--resume', 'S1']);
+    // a resumed print-mode session does not restore tool access or the permission mode (code.claude.com/docs/en/sessions)
+    assert.equal(args[args.indexOf('--permission-mode') + 1], 'acceptEdits');
+    assert.equal(args[args.indexOf('--allowedTools') + 1], stageTools('implement').join(','));
+    assert.ok(!harnessArgs('claude-code', { stage: 'implement' }).includes('--resume'));
+    assert.ok(!harnessArgs('codex', { cwd: '.', stage: 'implement', lastMessage: 'm', resume: 'S1' }).includes('S1'), 'codex is never resumed');
+  });
+
   it("a stage's cost and turns come from Claude Code's result; Codex reports none", () => {
     assert.deepEqual(usageOf('claude-code', JSON.stringify({ result: 'x', total_cost_usd: 0.42, num_turns: 7, duration_ms: 1200 })), { costUsd: 0.42, turns: 7, durationMs: 1200 });
+    // T0-151: the session to resume
+    const full = { result: 'x', total_cost_usd: 0.42, num_turns: 7, duration_ms: 1200, session_id: 'S1' };
+    assert.deepEqual(usageOf('claude-code', JSON.stringify(full)), { costUsd: 0.42, turns: 7, durationMs: 1200, sessionId: 'S1' });
     assert.equal(usageOf('claude-code', 'not json'), undefined);
     assert.equal(usageOf('codex', '{}'), undefined);
   });
@@ -966,6 +979,11 @@ describe('stage results', () => {
     assert.match(paused('verify', 'machine problem: x'), /after fixing the machine: pnpm factory run T0-005/);
     assert.match(paused('verify', STOPPED), /to continue: pnpm factory run T0-005/);
     assert.match(paused('implement', 'founder_answer: false positive?'), /answer: pnpm factory revise T0-005 "<your decision>", then pnpm factory run T0-005/);
+    // T0-151: the founder can take over the builder's session of a run that is not running
+    const withSession = pendingSummary('T0-006', { resume: { stage: 'implement', gate: 'founder_answer: x' }, steps: [{ step: 2, stage: 'implement', outcome: 'pass', session: { id: 'S9', resumed: false } }, { step: 'final', stage: 'implement', outcome: 'waiting', reason: 'founder_answer: x' }] });
+    assert.match(withSession.line, /builder session S9 \(to take over, in the task's worktree: claude --resume S9\)/);
+    const running = pendingSummary('T0-006', { steps: [{ step: 2, stage: 'implement', outcome: 'pass', session: { id: 'S9' } }] }, [], { live: true, pid: 1 });
+    assert.ok(!running.line.includes('claude --resume'), 'never while the run itself uses it');
   });
 
   it('the progress log keeps one line per step, without the logs a judge must not see', () => {
@@ -1110,7 +1128,7 @@ describe('agent stages', () => {
    * world.head or world.status, as an agent that commits or edits would.
    */
   const models = { tiers: factory['x-local'].models, stages: Object.fromEntries(Object.entries(factory.blueprint.stages).flatMap(([n, s]) => (s['x-local']?.model ? [[n, s['x-local'].model]] : []))) };
-  function world(answer, { app = true, files = {}, sensitive = ['payments'], changed = ['x'], reviewerOn, swap } = {}) {
+  function world(answer, { app = true, files = {}, sensitive = ['payments'], changed = ['x'], reviewerOn, swap, builderSession } = {}) {
     const w = { head: SHA, status: '', digest: '', launches: [], files: { ...files }, swaps: [] };
     const stage = makeAgentStage({
       task,
@@ -1121,6 +1139,7 @@ describe('agent stages', () => {
       harnesses,
       builderType,
       register,
+      builderSession,
       ports: {
         git: { head: async () => w.head, status: async () => w.status, digest: async () => w.digest, diff: async () => 'diff --git a/x b/x\n+changed', changedFiles: async () => changed },
         launch: async (call) => {
@@ -1141,6 +1160,66 @@ describe('agent stages', () => {
   const approve = (sha = SHA) => `looks right\n\nVERDICT: APPROVE ${sha}`;
   const prompts = (w, stage) => w.launches.filter((l) => l.stage === stage).map((l) => l.prompt);
   const scores = (w) => JSON.parse(w.files['scores.json'] ?? '[]');
+
+  // T0-151: the builder keeps one Claude Code session; a return sees what the attempt it fixes did
+  const session = (id) => ({ usage: { costUsd: 0.5, turns: 3, sessionId: id } });
+  it('the builder keeps one Claude Code session across plan, its revision, implement and returns; judges and graders never resume', async () => {
+    let n = 0;
+    const w = world((call, state) => {
+      if (call.stage === 'plan') return { ...session('S1'), text: (n += 1) === 1 ? 'no front matter' : PLAN };
+      if (call.stage === 'implement') return (state.head = state.head === SHA ? OTHER : SHA), { ...session('S1'), text: 'done' };
+      if (call.stage === 'audit-tests') return { ...session('J1'), text: `ok\n\nVERDICT: PASS ${state.head}` };
+      return { ...session(`G${n}`), text: 'LABEL: testable' };
+    }, { builderSession: 'resume' });
+    const first = await w.agent('plan', 'planner', ctx());
+    assert.equal(first.outcome, 'revise');
+    assert.equal(w.launches[0].resume, undefined, 'the first builder launch starts the session');
+    assert.deepEqual(first.session, { id: 'S1', resumed: false });
+    assert.equal(JSON.parse(w.files['builder-session.json']).sessionId, 'S1');
+    const plan = await w.agent('plan', 'planner', ctx({ lastFailure: { stage: 'plan', reason: first.reason } }));
+    assert.deepEqual([plan.outcome, plan.session], ['pass', { id: 'S1', resumed: true }], 'a plan revision resumes it');
+    const built = await w.agent('implement', 'implementer', ctx());
+    assert.deepEqual([built.outcome, built.session], ['pass', { id: 'S1', resumed: true }]);
+    await w.agent('audit-tests', 'test-auditor', ctx());
+    const back = await w.agent('implement', 'implementer', ctx({ history: [{ stage: 'implement' }], lastFailure: { stage: 'audit-tests', reason: 'weak test' } }));
+    assert.equal(back.session.resumed, true, 'a return resumes the same session');
+    const builders = w.launches.filter((l) => ['plan', 'implement'].includes(l.stage));
+    assert.deepEqual(builders.map((l) => l.resume), [undefined, 'S1', 'S1', 'S1']);
+    const others = w.launches.filter((l) => !['plan', 'implement'].includes(l.stage));
+    assert.ok(others.length >= 2, 'the judge and the plan grader ran');
+    for (const l of others) assert.equal(l.resume, undefined, `${l.stage} never resumes`);
+    for (const l of others) assert.ok(!l.prompt.includes('S1'), `${l.stage} is never given the builder's session`);
+    assert.equal(JSON.parse(w.files['builder-session.json']).sessionId, 'S1', "a judge's session never replaces the builder's");
+  });
+
+  it('a resume that ran no session is launched once more without it, and that session is kept', async () => {
+    const w = world((call) => (call.resume ? { code: 1, usage: undefined, stderr: 'No conversation found with session ID: S1' } : { ...session('S2'), text: PLAN }), { builderSession: 'resume', files: { 'builder-session.json': JSON.stringify({ sessionId: 'S1' }) } });
+    const result = await w.agent('plan', 'planner', ctx());
+    assert.equal(result.outcome, 'pass');
+    assert.deepEqual(w.launches.filter((l) => l.stage === 'plan').map((l) => l.resume), ['S1', undefined]);
+    assert.deepEqual(result.session, { id: 'S2', resumed: false, resumeFailed: true });
+    assert.equal(JSON.parse(w.files['builder-session.json']).sessionId, 'S2');
+    assert.match(w.files['plan-resume.log'], /No conversation found/);
+    // a resumed session that ran and failed (a cap, a crash) is not launched again: it would spend twice
+    const capped = world(() => ({ code: 1, ...session('S1'), stderr: 'error_max_turns' }), { builderSession: 'resume', files: { 'builder-session.json': JSON.stringify({ sessionId: 'S1' }) } });
+    assert.equal((await capped.agent('implement', 'implementer', ctx())).outcome, 'waiting');
+    assert.equal(capped.launches.length, 1);
+  });
+
+  it('with builderSession fresh or unset, or on a harness other than Claude Code, nothing is resumed', async () => {
+    for (const builderSession of ['fresh', undefined]) {
+      const w = world(() => ({ ...session('S1'), text: PLAN }), { builderSession });
+      await w.agent('plan', 'planner', ctx());
+      await w.agent('plan', 'planner', ctx());
+      assert.deepEqual(w.launches.filter((l) => l.stage === 'plan').map((l) => l.resume), [undefined, undefined], String(builderSession));
+      assert.equal(w.files['builder-session.json'], undefined);
+    }
+    const codex = makeAgentStage({ task, workers: { ...workers, planner: { ...workers.planner, harness: { type: 'codex' } } }, models, stageText, scorers, harnesses, builderType, register, builderSession: 'resume', ports: { git: { head: async () => SHA, status: async () => '', digest: async () => '', diff: async () => '', changedFiles: async () => [] }, launch: async (call) => (calls.push(call), { code: 0, stderr: '', text: PLAN, usage: undefined }), records: { read: (n) => files[n], save: (n, t) => (files[n] = t) }, hasApp: () => true, sensitiveModules: async () => [], recorded: () => undefined, now: () => 'now', instructions: { useMain: () => undefined, restore: () => {} } } });
+    const calls = [];
+    const files = { 'builder-session.json': JSON.stringify({ sessionId: 'S1' }) };
+    await codex.agent('plan', 'planner', ctx());
+    assert.equal(calls.find((c) => c.stage === 'plan').resume, undefined, 'codex is never resumed');
+  });
 
   it('with no app the runtime records NO-APP itself and launches no agent', async () => {
     const w = world(() => ({ text: 'VERDICT: PASS x' }), { app: false });
