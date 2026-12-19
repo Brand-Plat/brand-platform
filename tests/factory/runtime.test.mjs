@@ -15,7 +15,7 @@ import { askedOfFounder, titleProblems, claudeVersionCheck, claudeVersionProblem
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { makeAgentStage } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
-import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, isDeep, stageModel, hasApp, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf } from '../../tools/factory/runtime/harness.mjs';
+import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, tokensOf, isDeep, stageModel, hasApp, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf } from '../../tools/factory/runtime/harness.mjs';
 import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
 import { StopRequested } from '../../tools/factory/runtime/processes.mjs';
 import { resolvePython } from '../../tools/factory/runtime/python.mjs';
@@ -913,6 +913,16 @@ describe('stage results', () => {
     assert.deepEqual(usageOf('claude-code', JSON.stringify(full)), { costUsd: 0.42, turns: 7, durationMs: 1200, sessionId: 'S1' });
     assert.equal(usageOf('claude-code', 'not json'), undefined);
     assert.equal(usageOf('codex', '{}'), undefined);
+  });
+
+  // T0-153: the tokens a stage used, for pnpm factory:metrics
+  it("a stage's tokens come from Claude Code's result; Codex and a result without usage report none", () => {
+    const full = { result: 'x', usage: { input_tokens: 10, output_tokens: 20, cache_read_input_tokens: 30, cache_creation_input_tokens: 40 } };
+    assert.deepEqual(tokensOf('claude-code', JSON.stringify(full)), { input: 10, output: 20, cacheRead: 30, cacheWrite: 40 });
+    assert.deepEqual(tokensOf('claude-code', JSON.stringify({ usage: { output_tokens: 5 } })), { input: 0, output: 5, cacheRead: 0, cacheWrite: 0 });
+    assert.equal(tokensOf('claude-code', JSON.stringify({ result: 'x' })), undefined);
+    assert.equal(tokensOf('claude-code', 'not json'), undefined);
+    assert.equal(tokensOf('codex', JSON.stringify(full)), undefined);
   });
 
   it('a judge is told when the diff is cut, and how to read the rest', () => {

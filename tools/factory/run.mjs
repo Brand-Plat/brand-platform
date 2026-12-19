@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { compileBlueprint, INTERRUPTED, runTask, STOPPED } from './runtime/engine.mjs';
 import { makeAgentStage } from './runtime/agent-stage.mjs';
-import { agentEnv, chooseHarness, finalMessage, harnessArgs, hasApp, isDeep, readPlan, runProcess, saveStageFile, stageLimits, usageOf } from './runtime/harness.mjs';
+import { agentEnv, chooseHarness, finalMessage, harnessArgs, hasApp, isDeep, readPlan, runProcess, saveStageFile, stageLimits, tokensOf, usageOf } from './runtime/harness.mjs';
 import { judgeInstructions } from './runtime/instructions.mjs';
 import { askToStop, holdLock, readLock } from './runtime/lock.mjs';
 import { run, shell, sleep, stopRequested } from './runtime/processes.mjs';
@@ -448,7 +448,9 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
     const env = agentEnv(process.env, path.join(scratch, name ?? stage), withIdentity ? identity : undefined);
     const out = await runProcess({ command: commands[type], args, cwd, env, input: prompt, timeoutMs: STAGE_TIMEOUT_MS });
     // a failed launch keeps the end of its output: a provider may report its outage there rather than on stderr
-    const result = { code: out.code, stderr: out.stderr, usage: usageOf(type, out.stdout), ...(out.code !== 0 ? { stdout: String(out.stdout ?? '').slice(-20000) } : {}) };
+    const usage = usageOf(type, out.stdout);
+    const tokens = tokensOf(type, out.stdout);
+    const result = { code: out.code, stderr: out.stderr, usage: usage && tokens ? { ...usage, tokens } : usage, ...(out.code !== 0 ? { stdout: String(out.stdout ?? '').slice(-20000) } : {}) };
     if (out.code !== 0) return result;
     try {
       return { ...result, text: finalMessage(type, out.stdout, readIf(lastMessage)) };
