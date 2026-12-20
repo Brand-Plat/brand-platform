@@ -15,6 +15,8 @@ describe('traceIdFrom', () => {
     expect(traceIdFrom('garbage', generated)).toBe(generated());
     expect(traceIdFrom('00-00000000000000000000000000000000-b7ad6b7169203331-01', generated)).toBe(generated());
     expect(traceIdFrom('ff-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01', generated)).toBe(generated());
+    // an all-zero parent-id is invalid too (W3C Trace Context, parent-id)
+    expect(traceIdFrom('00-0af7651916cd43dd8448eb211c80319c-0000000000000000-01', generated)).toBe(generated());
     expect(traceIdFrom('00-0AF7651916CD43DD8448EB211C80319C-b7ad6b7169203331-01', generated)).toBe(generated());
   });
 });
