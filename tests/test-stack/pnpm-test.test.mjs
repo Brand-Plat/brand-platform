@@ -27,8 +27,10 @@ test('G-030: pnpm test runs Vitest, node --test and the Python tool tests', asyn
   assert.deepEqual(steps[0], ['vitest', 'run']);
   assert.equal(steps[1][1], '--test');
   assert.deepEqual(steps[2], ['node', RUNNER]);
-  // every node suite under tests/ runs, except the Stryker fixture proof, which has its own script and CI step
-  const all = globSync('tests/**/*.test.mjs', { cwd: ROOT }).map(posix).sort();
+  // every node suite under tests/ runs, except the Stryker fixture proof, which has its own script and CI step; on the
+  // S-001 spike branch the spike's own suites run too, so its checks are proved at the head (founder decision, 2026-12-20)
+  const all = globSync(['tests/**/*.test.mjs', 'spikes/s-001/**/*.test.mjs'], { cwd: ROOT }).map(posix).sort();
+  assert.ok(all.some((rel) => rel.startsWith('spikes/s-001/')), 'the S-001 spike suites are missing');
   const reached = new Set(steps[1].slice(2).flatMap((glob) => globSync(glob, { cwd: ROOT })).map(posix));
   const stryker = 'tests/test-stack/stryker.test.mjs';
   assert.ok(!reached.has(stryker), 'pnpm test must not run the Stryker fixture proof (ADR-0032 Decision 10)');

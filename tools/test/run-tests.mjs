@@ -1,5 +1,6 @@
 // `pnpm test` (ADR-0032 Decision 1): the Vitest projects, then every node --test suite under tests/ except the Stryker
-// fixture proof (`pnpm test:stryker-fixture`), then the Python tool tests; it stops at the first step that fails.
+// fixture proof (`pnpm test:stryker-fixture`), plus the S-001 spike's suites, then the Python tool tests; it stops at
+// the first step that fails.
 // It first removes the variables git exports to a hook (githooks(5)). Under the pre-push hook they would make every
 // test fixture's `git init` and `git commit` act on the repository being pushed instead of the fixture's own folder.
 // It also removes the configuration git passes on with `git -c` (GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT and its
@@ -16,7 +17,8 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 export const STEPS = [
   { command: 'vitest', args: ['run'] },
-  { command: 'node', args: ['--test', 'tests/**/!(stryker).test.mjs'] },
+  // the S-001 spike's suites run here too, on its never-merged branch (founder decision, 2026-12-20)
+  { command: 'node', args: ['--test', 'tests/**/!(stryker).test.mjs', 'spikes/s-001/**/*.test.mjs'] },
   { command: 'node', args: ['tools/test/run-python-tests.mjs'] },
 ];
 
