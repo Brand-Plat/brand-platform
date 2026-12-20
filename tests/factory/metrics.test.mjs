@@ -72,6 +72,25 @@ describe('one run', () => {
     assert.equal(runMetrics(record).costUsd, 2);
   });
 
+  it('a resumed session counts what its total rose by, not every total it reported', () => {
+    // plan and implement share one Claude Code session, which reports its total so far at each launch (S-001)
+    const session = (costUsd) => ({ ...use(costUsd, 10), sessionId: 'builder' });
+    const record = {
+      task: 'T0-001',
+      runId: 'r',
+      steps: [
+        { step: 1, stage: 'plan', outcome: 'pass', usage: session(2) },
+        { step: 2, stage: 'implement', outcome: 'revise', usage: session(5) },
+        { step: 3, stage: 'audit-tests', outcome: 'pass', usage: { ...use(1, 10), sessionId: 'auditor' } },
+        { step: 4, stage: 'implement', outcome: 'pass', usage: session(9) },
+      ],
+    };
+    const m = runMetrics(record, [{ scorer: 'task-outcome', usage: { ...use(0.5, 10), sessionId: 'grader' } }]);
+    assert.equal(m.costUsd, 10.5);
+    assert.equal(m.agentSteps, 4);
+    assert.equal(m.agentMs, 50);
+  });
+
   it('a record with no steps reports zeros', () => {
     assert.deepEqual(runMetrics({ task: 'T0-001', runId: 'r' }), { task: 'T0-001', runId: 'r', costUsd: 0, agentSteps: 0, returns: 0, founderStops: 0, machineStops: 0, merged: false, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, agentMs: 0, last: 'no steps' });
   });

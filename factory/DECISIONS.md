@@ -109,3 +109,51 @@ The agent-setup audit of 2026-12-18 found that none of the factory's five runs r
 
 ### Revisit trigger
 The fifth end-to-end merge, or a run failure that cannot be fixed without a new feature; the founder decides that exception in its pull request.
+
+## FD-003: Implement checks its own work in one session, a stuck run asks the founder, and the factory is measured on a fixed benchmark
+
+Status: Accepted (founder, 2026-12-20)
+Stage: 0
+Owner: Repository owner
+Tasks: none; factory work names this decision (decision 6)
+
+### Context
+By 2026-12-20 the factory had made eight runs for $94.30 and merged none. The records under `.factory/runs/` show why, and none of the causes is the blueprint's shape, which already loops back to `implement` from every later stage:
+- **A refused push.** A task's worktree had no `.venv`, so its pre-push hook fell back to a `python3` without PyYAML and refused the push. This happened in four steps of T0-027 (run 3b0d94ed) and S-001. The runtime counted each refusal as a return.
+- **No edge for a stuck implement.** When a return made no commit, `implement` failed, and the blueprint had no edge for that failure, so the run stopped. This happened in T0-125 (twice) and T0-133.
+- **Checks failed after implement handed off.** A check failed after the implementer said it had passed: S-001 (G-034), T0-070 (CI and the pull request format), and T0-133 (audit-tests twice, review once). Each cost a full return through `verify`.
+- **Questions arrived late.** S-001 paused four times inside `implement` on decisions the plan could have asked.
+
+An audit on 2026-12-20 compared the factory with three current sources:
+- Lauren Tan's (@poteto) posts on X of the last month on software factories and her AI Engineer talk;
+- Addy Osmani's posts of the same month;
+- Warp's walkthrough of the Open Factory Spec.
+
+All three agree on two points:
+- the coding agent should prove its own work inside its loop (a test or a Stop-style check that sends a failure straight back) before anything downstream looks at it;
+- a factory change should be measured on a fixed set of past tasks, one change at a time, with cost per merged change as the number that matters.
+
+### Decision
+1. **Setup.** The runner's setup makes each worktree's own `.venv` with `uv` (`factory/runners/local-windows.yaml`). A worktree's setup marker is named by a hash of the setup commands, so a changed setup runs again in worktrees made before it. `pnpm factory doctor` reports a missing `uv`. A push refused because the hook could not run is a machine problem: the run pauses and no return is counted.
+2. **The inner loop.** When `implement` passes, the runtime runs verify's own checks on its commit, the same gates and pull-request checks as `verify`. A failure goes back to the same builder session as `Why the run came back`, up to `x-local.innerChecks` rounds (2). A commit that passed is recorded, and `verify` reuses that result for the same commit instead of running the checks a second time. After the last round, a failure leaves the commit to `verify`, and the run returns as before.
+3. **A stuck implement asks.** An attempt that commits nothing waits for the founder at `founder_answer`, with the reason the run came back, instead of stopping the run. Uncommitted changes are a `fail` that goes back to `implement` (its new `fail` edge).
+4. **The plan settles questions.** The plan lists every decision the change needs before any code is written (`factory/stages/plan.md`, step 5). One the documents do not settle becomes an open question at `founder_plan`, not a pause in `implement`.
+5. **Benchmark.**
+   - `tools/factory/benchmark.yaml` holds ten tasks merged by hand, each with its merge commit and the commit before it.
+   - `pnpm factory run <task> --bench <variant>` replays a task from that commit on its own branch and in its own worktree and record directory. The replay ends after `verify`, so it never pushes, reviews or merges.
+   - `pnpm factory:bench score` judges a replay's correctness by running verify's gates with the merge's own test files in place.
+   - `pnpm factory:bench compare` reports, per variant, how many replays were verified and correct, their cost, the cost per correct replay, the median agent time and the returns.
+   - `pnpm factory:bench text` lists the agent-facing text largest first, which is the order in which to test removing it.
+   - A variant changes one thing: a model, a stage or a skill.
+6. **Factory work and the backlog.** Factory work names a decision in this file (`Task: FD-003`, branch `feat/fd-003-slug`), not a task in `docs/product/tasks.yaml`, which is the platform's backlog. `tools/check_commit.py` accepts an `FD-NNN` id only when this file has its heading, and refuses a change under it that touches `apps/` or `packages/`. This replaces the line in FD-002's note that factory changes need a task in `docs/product/tasks.yaml`.
+7. **Cost.** Claude Code reports a resumed session's total so far, not a launch's own cost. A launch in a resumed session therefore costs what the session's total rose by (`ownCosts` in `tools/factory/runtime/harness.mjs`). Before this, the plan and implement launches of one builder session were counted again at every launch.
+
+### Consequences
+- A failed check costs a fix inside `implement`, in the session that wrote the code, instead of a trip through `verify` and a new launch. `verify` becomes a confirmation for a commit that already passed.
+- A run no longer ends on a stuck `implement`: the founder reads `implement.md` and answers with `pnpm factory revise`.
+- Each inner check runs every verify gate, so `implement` takes longer in exchange for fewer returns. `innerChecks: 0` turns it off.
+- A replay costs as much as a real run up to `verify`, so the benchmark is run when a factory change is to be judged, not on every change.
+- `pnpm factory:metrics` leaves out replays, which live under `.factory/runs/.bench/` and never merge.
+
+### Revisit trigger
+When the benchmark shows that a variant without the inner loop costs less per correct replay, or when five tasks have merged through the factory end to end, review the benchmark set and the `innerChecks` limit.

@@ -63,6 +63,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          # the factory benchmark's test reads the merge commits it names (G-071, factory/DECISIONS.md FD-003)
+          fetch-depth: 0
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
@@ -122,7 +125,7 @@ jobs:
       - name: The factory runtime and its GitHub merge stage pass their acceptance cases (G-070)
         run: node --test tests/factory/runtime.test.mjs tests/factory/instructions.test.mjs
       - name: The factory metrics report reads every run record once (G-071)
-        run: node --test tests/factory/metrics.test.mjs
+        run: node --test tests/factory/metrics.test.mjs tests/factory/bench.test.mjs
       - name: The merged-work sample picks pull requests from main's history and prints the checklist (G-072)
         run: node --test tests/factory/sample.test.mjs
 

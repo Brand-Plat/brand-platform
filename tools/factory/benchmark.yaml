@@ -1,0 +1,59 @@
+# The factory's benchmark (factory/DECISIONS.md, FD-003): ten hard tasks that were merged by hand, each replayed from
+# the commit before its merge so a change to the factory is measured against the same work every time.
+#   pnpm factory run <task> --bench <variant>     replays one task from `base`; it stops after verify and never pushes
+#   pnpm factory:bench score <task> <variant>     runs verify's gates with the merge's own tests on the replay's result
+#   pnpm factory:bench compare                    cost, agent time, returns and correctness by variant
+# Change one thing per variant (a model, a stage, a skill), keep the rest, and compare. `merged` is the squash merge on
+# main; `base` is its first parent. The task row is read from `merged`, as the founder wrote it, with its status
+# set back to planned. A bench run's builder reads the skills of `base`, which is part of the task as it was.
+tasks:
+  - id: T0-027
+    pr: 76
+    merged: a40dbc6929b7f29288e8e45349451428abf2953e
+    base: 9fa42e4a236c7a8f9015d1e0d72e768b4cd5c810
+    why: The test stack and coverage floors; 37 files, 13 test files; the factory ran it twice and stopped on returns.
+  - id: T0-010
+    pr: 16
+    merged: 6ed5e3f963dd3ab1a63e792a50b14f7067840cbb
+    base: b206480d99e56b12622f9641c8a5e3e73815e6b9
+    why: The pnpm workspace scaffold and its gates; 46 files.
+  - id: T0-018
+    pr: 10
+    merged: a5005b6a47277e6e6d45650d4b57c55e4fe2ca6d
+    base: 80fa9d07374344fe78ecbcffdf52111711788abc
+    why: Closes the stage 0 entry blockers found in verification; changes spread over 33 files.
+  - id: T0-094
+    pr: 18
+    merged: 89dd71bfaaf5f4514ea628f191a669c253ad6afd
+    base: c8f89369aca9e330d9b0e56c643707eaf2b455f0
+    why: Defines the factory and its validator; the largest change, 58 files.
+  - id: T0-095
+    pr: 20
+    merged: 6eaba043e3e37ef88afd4766de3743eafe7178ff
+    base: 4e7ef6fd46a6c54227f74942bbef0926b752e612
+    why: The local runtime and the merge in GitHub; a state machine with ports.
+  - id: T0-132
+    pr: 27
+    merged: 40fea38053c1a97d7835207cb93554ad50eda7ef
+    base: 243d0b1297589c2cc0674ac8e7f26439d3dd2afb
+    why: Agents prove their work and each run is measured; 41 files.
+  - id: T0-134
+    pr: 44
+    merged: 41d5949e80ba21399484bb7f7cd77219b70e9af5
+    base: cb560d0cf0b875ae8792a50a9715e7b1231e89b7
+    why: Pauses a run when the change is not at fault; judging failure causes.
+  - id: T0-136
+    pr: 46
+    merged: 4e733beda289dbc8e995c4bdf4a01678d35c7c5c
+    base: 851670515f62d3d6611a80d8f5701da9b7aaa3eb
+    why: Judges a change by main's skills and checklist; a swap that must always be undone.
+  - id: T0-139
+    pr: 56
+    merged: b1199be43e82a65180bc42a0f73ae14c833a46ca
+    base: 0ec68ed67890300bdb3d0308b97fb9bbc7ae8c7a
+    why: Branch names and commit signatures checked before a push; shell in a git hook.
+  - id: T0-141
+    pr: 58
+    merged: add918d006e7d3cbe0b72e8f318b1b90bdfc9378
+    base: 009e042c8e3dd0a100431f447331718da3086f57
+    why: What runs cost and how often they go back; a report over run records.

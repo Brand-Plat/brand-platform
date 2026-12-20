@@ -150,7 +150,8 @@ test('the blueprint belongs to the foreman and its stages name real workers, sib
   expect(withFactory((d) => edit(d, FACTORY, 'blueprint:\n', 'unused:\n')), /factory\.yaml: \/blueprint is required/);
   expect(withFactory((d) => edit(d, FACTORY, 'blueprint:\n  worker: foreman', 'blueprint:\n  worker: planner')), /\/blueprint\/worker must be the foreman \(foreman\), not planner/);
   expect(withFactory((d) => edit(d, FACTORY, 'worker: implementer', 'worker: builder')), /\/stages\/implement\/worker: no worker factory\/workers\/builder\/worker\.md/);
-  expect(withFactory((d) => edit(d, FACTORY, '      to: verify', '      to: verfy')), /\/stages\/implement\/to names verfy, which is not a sibling stage or end/);
+  expect(withFactory((d) => edit(d, FACTORY, '      to: end', '      to: ned')), /\/stages\/handoff\/to names ned, which is not a sibling stage or end/);
+  expect(withFactory((d) => edit(d, FACTORY, '        - stage: verify\n          when: The attempt left', '        - stage: verfy\n          when: The attempt left')), /\/stages\/implement\/to names verfy, which is not a sibling stage or end/);
   expect(withFactory((d) => edit(d, FACTORY, 'file: stages/merge.md', 'file: stages/missing.md')), /prompt\/file: factory\/stages\/missing\.md is not a file/);
   expect(withFactory((d) => edit(d, FACTORY, 'file: stages/merge.md', 'file: ../README.md')), /prompt\/file must be a forward-slash path inside factory\/$/);
   expect(withFactory((d) => edit(d, FACTORY, 'file: stages/merge.md', 'file: stages\\merge.md')), /prompt\/file must be a forward-slash path inside factory\/$/);

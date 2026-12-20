@@ -165,6 +165,23 @@ export function stageLimits(xLocal, stage) {
  * What a stage cost, from Claude Code's JSON result: dollars, turns, time and the session it ran in (to resume it,
  * T0-151); Codex reports none.
  */
+/**
+ * What each launch cost by itself, in the order given. Claude Code's total_cost_usd for a resumed session is that
+ * session's total so far, not the launch's own cost, so a launch that names a session costs what the session's total
+ * rose by since its last launch. A launch without a session costs what it reports.
+ */
+export function ownCosts(launches) {
+  const totals = new Map();
+  return launches.map((launch) => {
+    const total = Number(launch?.usage?.costUsd ?? 0);
+    const id = launch?.usage?.sessionId;
+    if (!id) return total;
+    const before = totals.get(id) ?? 0;
+    totals.set(id, Math.max(before, total));
+    return Math.max(0, total - before);
+  });
+}
+
 export function usageOf(type, stdout) {
   if (type !== 'claude-code') return undefined;
   try {

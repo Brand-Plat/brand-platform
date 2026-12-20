@@ -23,6 +23,8 @@ class CheckCommit(unittest.TestCase):
         (self.root / "docs/product/TASKS.md").write_text(TASKS, encoding="utf-8")
         (self.root / "docs/modules/inventory").mkdir(parents=True)
         (self.root / "docs/modules/inventory/SPEC.md").write_text(SPEC_MD, encoding="utf-8")
+        (self.root / "factory").mkdir()
+        (self.root / "factory/DECISIONS.md").write_text("# Decisions\n\n## FD-003: The inner loop\n\nSee FD-009.\n", encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -54,6 +56,24 @@ class CheckCommit(unittest.TestCase):
     def test_malformed_task(self):
         errors = self.msg("fix(db): correct index name\n\nTask: 41\n")
         self.assertTrue(any("not a task id" in e for e in errors))
+
+    def test_factory_work_names_a_factory_decision(self):
+        text = "feat(factory): check before handing off\n\nWhy.\n\nTask: FD-003\n"
+        self.assertEqual(self.msg(text, ["tools/factory/run.mjs", "factory/factory.yaml", "AGENTS.md"]), [])
+        self.assertEqual(cc.check_branch("feat/fd-003-inner-loop", self.root), [])
+        self.assertEqual(cc.check_pr("feat(factory): check before handing off", "Why.\n\nTask: FD-003\n",
+                                     "feat/fd-003-inner-loop", ["tools/factory/run.mjs"], self.root), [])
+
+    def test_a_factory_decision_must_exist_as_a_heading(self):
+        errors = self.msg("feat(factory): x\n\nTask: FD-009\n")
+        self.assertTrue(any("FD-009" in e and "decision heading" in e for e in errors), errors)
+        self.assertTrue(cc.check_branch("feat/fd-009-x", self.root))
+
+    def test_a_factory_decision_never_covers_platform_code(self):
+        for path in ("apps/web/src/page.tsx", "packages/domain-et/src/vat.ts"):
+            with self.subTest(path=path):
+                errors = self.msg("feat(factory): x\n\nTask: FD-003\n", [path])
+                self.assertTrue(any("platform code" in e and path in e for e in errors), errors)
 
     def test_subject_only_has_no_trailers(self):
         errors = self.msg("fix(db): correct index name\n")

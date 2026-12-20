@@ -38,6 +38,9 @@ x-local:
   sensitivePaths: .github/CODEOWNERS
   runRecords: .factory/runs
   loopLimit: 3
+  # implement runs verify's checks on its own commit and fixes them in its own session before it hands off; these
+  # rounds are not returns (factory/DECISIONS.md, FD-003)
+  innerChecks: 2
   # plan, implement and every return continue one Claude Code session; judges and graders start fresh (T0-151)
   builderSession: resume
   # caps on each Claude Code stage (turns, US dollars); a stage that hits one fails and its run returns or stops
@@ -82,12 +85,18 @@ blueprint:
           x-local: { outcome: pass }
     implement:
       worker: implementer
-      description: Write the plan's tests first, see them fail, then make the smallest change that passes them.
-      inputs: The approved plan and, on a return, the failure that sent the task back.
-      outputs: Commits on the task branch, and the commands run with their results.
+      description: Write the plan's tests first, see them fail, then make the smallest change that passes them. Before it hands off, the runtime runs verify's checks on its commit and gives any failure back to the same session to fix, up to x-local.innerChecks times. An attempt that commits nothing waits for the founder instead of stopping the run (factory/DECISIONS.md, FD-003).
+      inputs: The approved plan and, on a return or an inner check, the failure that sent the task back.
+      outputs: Commits on the task branch, the commands run with their results, and verify's result for the head commit.
       prompt:
         file: stages/implement.md
-      to: verify
+      to:
+        - stage: verify
+          when: The attempt left a new, clean commit.
+          x-local: { outcome: pass }
+        - stage: implement
+          when: The attempt left changes it did not commit.
+          x-local: { outcome: fail }
     verify:
       worker: foreman
       description: The runtime runs the local gates of three CI jobs on the head commit and reads exit codes. No agent judgement.

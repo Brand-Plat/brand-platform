@@ -142,9 +142,22 @@ export async function verify(sys, { cwd, recordDir, python, pullRequest }) {
     : { outcome: 'pass', sha, gates: results.length };
 }
 
+/**
+ * verify's result when the implement step that made `sha` already passed verify's checks on it (FD-003), or
+ * undefined. The checks are deterministic and verify.json holds their record for that commit, so running them again
+ * on the same commit would prove nothing new.
+ */
+export function checkedBefore(history, sha) {
+  const checked = history.findLast((h) => h.stage === 'implement')?.checked;
+  return isSha(sha) && checked?.sha === sha ? { outcome: 'pass', sha, gates: checked.gates, reused: 'implement passed these checks on this commit' } : undefined;
+}
+
 // git's own line that it could not reach GitHub or sign in to it, as opposed to GitHub refusing the commit. Only a line
 // git starts with fatal: or error: counts, because the pre-push hook's output, test names included, is in the same text
 const UNREACHABLE = /^(fatal|error): (unable to access|RPC failed|the remote end hung up|authentication failed|could not read (username|password))/im;
+// the pre-push hook's own line that it found no Python to run its checks with: the worktree's setup, not the change
+// (.githooks/pre-push; runs T0-027 3b0d94ed and S-001, FD-003)
+const HOOK_CANNOT_RUN = /^pre-push: python3 is not installed/m;
 
 /**
  * publish: pushes as the agent account, opens or updates the pull request, and waits for CI on the head. GitHub being
@@ -161,6 +174,7 @@ export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv,
   if (number) await sys.run('gh', ['pr', 'edit', String(number), '--repo', repo, '--title', title, '--body-file', bodyFile], { cwd, env: ghEnv });
   const push = await sys.run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'push', '-u', 'origin', `HEAD:refs/heads/${branch}`], { cwd, env: ghEnv });
   if (push.code !== 0 && UNREACHABLE.test(push.stderr)) return machineProblem(`the push did not reach GitHub: ${push.stderr.trim().slice(-300)}`, { sha });
+  if (push.code !== 0 && HOOK_CANNOT_RUN.test(push.stderr)) return machineProblem("the pre-push hook found no Python in the worktree; run the runner's setup (uv venv and uv pip install -r tools/requirements.txt) in it", { sha });
   if (push.code !== 0) return { outcome: 'fail', sha, reason: 'the push was refused', log: push.stderr };
   if (!number) {
     // a spike's pull request is a draft, which GitHub will not merge or queue (factory/DECISIONS.md, FD-001 item 11)

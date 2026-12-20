@@ -21,4 +21,5 @@ openQuestions: [<question and the documents that disagree>]
 2. Cover every part of the task's `acceptance` and `verification` text with at least one criterion.
 3. Prefer existing test cases from the module's TESTS.md; name them by their IDs.
 4. For a spike (`kind: spike`), the pull request is a draft that is never merged (factory/DECISIONS.md, FD-001 item 11). The plan's criteria name the evidence the spike's acceptance asks for and the report the founder decides from.
-5. List open questions instead of guessing. A plan with an open question stops at the `founder_plan` gate.
+5. List every decision the change needs before any code is written: a dependency and its version, an API, file or data shape, a tool, a limit, a choice between two designs. A decision the documents settle goes into a criterion with its source. One they do not settle is an open question. Implement should never have to stop and ask the founder something the plan could have asked (factory/DECISIONS.md, FD-003; spike S-001 stopped four times in implement for decisions like these).
+6. List open questions instead of guessing. A plan with an open question stops at the `founder_plan` gate.

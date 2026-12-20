@@ -28,7 +28,7 @@ Every change names a task ID from `docs/product/tasks.yaml` (AGENTS.md, "How wor
 | Pull request (CI) | PR title format; `Task:` and `Req:` trailers in the PR body; branch name; every task ID exists in the task files | `tools/check_commit.py --pr-title --pr-body --branch` |
 | Source (CI and `pre-commit`) | A `TODO`, `FIXME`, `HACK` or `XXX` comment carries a task ID that exists | `tools/check-hygiene.mjs` |
 
-A task ID is valid when it is an `id` in `docs/product/tasks.yaml` (pattern and schema: `tools/tasks/load.py`). There are no exemptions. Standing tasks cover recurring work: dependency updates belong to T0-019, repository tooling and CI upkeep to T0-018 and T0-012, a documentation fix to the task of the document it fixes.
+A task ID is valid when it is an `id` in `docs/product/tasks.yaml` (pattern and schema: `tools/tasks/load.py`). Factory work names a decision in `factory/DECISIONS.md` instead (FD-003). Standing tasks cover recurring work: dependency updates belong to T0-019, repository tooling and CI upkeep to T0-018 and T0-012, a documentation fix to the task of the document it fixes.
 
 ## 2. Branches and merging (Decided: trunk-based; Proposed: details)
 - One long-lived branch: `main`. It is always releasable to staging.
