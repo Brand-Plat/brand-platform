@@ -12,7 +12,7 @@ export default defineConfig({
       reporter: ['text'],
       // every source file counts, including one no test imports
       include: ['packages/*/src/**/*.{ts,tsx}', 'apps/*/src/**/*.{ts,tsx}'],
-      exclude: ['**/*.test.{ts,tsx}', '**/generated/**', '**/*.gen.ts', '**/migrations/**'],
+      exclude: ['**/*.test.{ts,tsx}', '**/*.test-d.{ts,tsx}', '**/generated/**', '**/*.gen.ts', '**/migrations/**'],
       thresholds: coverageThresholds,
     },
   },
