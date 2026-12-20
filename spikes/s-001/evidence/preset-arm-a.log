@@ -1,0 +1,43 @@
+$ vitest run --project @repo/s001-arm-nest --root ../..
+
+ RUN  v5.1.2 C:/Users/user/Desktop/brand-platform-worktrees/s-001
+
+[31m[Nest] 24416  - [39m12/20/2026, 12:31:53 PM [31m  ERROR[39m [38;5;3m[ProblemFilter] [39m[31mrequest failed traceId=11111111111111111111111111111111[39m
+ZodSerializationException: Internal Server Error
+    at createZodSerializationException (file:///C:/Users/user/Desktop/brand-platform-worktrees/s-001/node_modules/.pnpm/nestjs-zod@5.6.0_@nestjs+co_8fe0bdbe0a5ed675dd36c92a51cc9d4d/node_modules/nestjs-zod/dist/index.mjs:36:9)
+    at file:///C:/Users/user/Desktop/brand-platform-worktrees/s-001/node_modules/.pnpm/nestjs-zod@5.6.0_@nestjs+co_8fe0bdbe0a5ed675dd36c92a51cc9d4d/node_modules/nestjs-zod/dist/index.mjs:192:13
+    at C:\Users\user\Desktop\brand-platform-worktrees\s-001\node_modules\.pnpm\rxjs@7.8.2\node_modules\rxjs\dist\cjs\internal\operators\map.js:10:37
+    at OperatorSubscriber._this._next (C:\Users\user\Desktop\brand-platform-worktrees\s-001\node_modules\.pnpm\rxjs@7.8.2\node_modules\rxjs\dist\cjs\internal\operators\OperatorSubscriber.js:33:21)
+    at Subscriber.next (C:\Users\user\Desktop\brand-platform-worktrees\s-001\node_modules\.pnpm\rxjs@7.8.2\node_modules\rxjs\dist\cjs\internal\Subscriber.js:51:18)
+    at Observable._subscribe (C:\Users\user\Desktop\brand-platform-worktrees\s-001\node_modules\.pnpm\rxjs@7.8.2\node_modules\rxjs\dist\cjs\internal\observable\innerFrom.js:109:24)
+    at Observable._trySubscribe (C:\Users\user\Desktop\brand-platform-worktrees\s-001\node_modules\.pnpm\rxjs@7.8.2\node_modules\rxjs\dist\cjs\internal\Observable.js:41:25)
+    at C:\Users\user\Desktop\brand-platform-worktrees\s-001\node_modules\.pnpm\rxjs@7.8.2\node_modules\rxjs\dist\cjs\internal\Observable.js:35:31
+    at Object.errorContext (C:\Users\user\Desktop\brand-platform-worktrees\s-001\node_modules\.pnpm\rxjs@7.8.2\node_modules\rxjs\dist\cjs\internal\util\errorContext.js:22:9)
+    at Observable.subscribe (C:\Users\user\Desktop\brand-platform-worktrees\s-001\node_modules\.pnpm\rxjs@7.8.2\node_modules\rxjs\dist\cjs\internal\Observable.js:26:24)
+
+ Test Files  1 passed (1)
+      Tests  10 passed (10)
+   Start at  12:31:52
+   Duration  1.22s (import 73%, tests 24%, transform 3%)
+
+
+ RUN  v5.1.2 C:/Users/user/Desktop/brand-platform-worktrees/s-001/apps/server
+
+[31m[Nest] 2404  - [39m12/20/2026, 12:31:55 PM [31m  ERROR[39m [38;5;3m[ProblemFilter] [39m[31mrequest failed traceId=11111111111111111111111111111111[39m
+ZodSerializationException: Internal Server Error
+    at createZodSerializationException (file:///C:/Users/user/Desktop/brand-platform-worktrees/s-001/node_modules/.pnpm/nestjs-zod@5.6.0_@nestjs+co_8fe0bdbe0a5ed675dd36c92a51cc9d4d/node_modules/nestjs-zod/dist/index.mjs:36:9)
+    at file:///C:/Users/user/Desktop/brand-platform-worktrees/s-001/node_modules/.pnpm/nestjs-zod@5.6.0_@nestjs+co_8fe0bdbe0a5ed675dd36c92a51cc9d4d/node_modules/nestjs-zod/dist/index.mjs:192:13
+    at C:\Users\user\Desktop\brand-platform-worktrees\s-001\node_modules\.pnpm\rxjs@7.8.2\node_modules\rxjs\dist\cjs\internal\operators\map.js:10:37
+    at OperatorSubscriber._this._next (C:\Users\user\Desktop\brand-platform-worktrees\s-001\node_modules\.pnpm\rxjs@7.8.2\node_modules\rxjs\dist\cjs\internal\operators\OperatorSubscriber.js:33:21)
+    at Subscriber.next (C:\Users\user\Desktop\brand-platform-worktrees\s-001\node_modules\.pnpm\rxjs@7.8.2\node_modules\rxjs\dist\cjs\internal\Subscriber.js:51:18)
+    at Observable._subscribe (C:\Users\user\Desktop\brand-platform-worktrees\s-001\node_modules\.pnpm\rxjs@7.8.2\node_modules\rxjs\dist\cjs\internal\observable\innerFrom.js:109:24)
+    at Observable._trySubscribe (C:\Users\user\Desktop\brand-platform-worktrees\s-001\node_modules\.pnpm\rxjs@7.8.2\node_modules\rxjs\dist\cjs\internal\Observable.js:41:25)
+    at C:\Users\user\Desktop\brand-platform-worktrees\s-001\node_modules\.pnpm\rxjs@7.8.2\node_modules\rxjs\dist\cjs\internal\Observable.js:35:31
+    at Object.errorContext (C:\Users\user\Desktop\brand-platform-worktrees\s-001\node_modules\.pnpm\rxjs@7.8.2\node_modules\rxjs\dist\cjs\internal\util\errorContext.js:22:9)
+    at Observable.subscribe (C:\Users\user\Desktop\brand-platform-worktrees\s-001\node_modules\.pnpm\rxjs@7.8.2\node_modules\rxjs\dist\cjs\internal\Observable.js:26:24)
+
+ Test Files  1 passed (1)
+      Tests  10 passed (10)
+   Start at  12:31:54
+   Duration  1.33s (import 65%, tests 22%, transform 13%)
+

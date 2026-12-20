@@ -1,0 +1,43 @@
+# S-001 AC-8 evidence, arm B: recorded in process from the built arm (dist/) with Fastify inject.
+# Command: node .tmp-s001/record-422.mjs <repo>; the trace id comes from the incoming traceparent.
+POST /api/orders HTTP/1.1
+content-type: application/json
+idempotency-key: s001-evidence-422
+traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+
+{"lines":[],"deliveryPin":{"lat":51.5,"lng":-0.12},"expectedTotal":{"amountMinor":10.5,"currency":"ETB"}}
+
+HTTP/1.1 422
+trace-id: 4bf92f3577b34da6a3ce929d0e0e4736
+content-type: application/problem+json; charset=utf-8
+content-length: 565
+
+{
+  "type": "urn:s001:problem:validation-failed",
+  "title": "Validation failed",
+  "status": 422,
+  "code": "VALIDATION_FAILED",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "errors": [
+    {
+      "field": "lines",
+      "code": "TOO_SMALL",
+      "detail": "Too small: expected array to have >=1 items"
+    },
+    {
+      "field": "deliveryPin.lat",
+      "code": "TOO_BIG",
+      "detail": "Too big: expected number to be <=15"
+    },
+    {
+      "field": "deliveryPin.lng",
+      "code": "TOO_SMALL",
+      "detail": "Too small: expected number to be >=33"
+    },
+    {
+      "field": "expectedTotal.amountMinor",
+      "code": "INVALID_TYPE",
+      "detail": "Invalid input: expected int, received number"
+    }
+  ]
+}

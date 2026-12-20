@@ -1,0 +1,46 @@
+{
+  "task": "S-001",
+  "fixedAt": "2026-12-20",
+  "rate": null,
+  "rateRule": "floor(arm B maximum / 2); written only by max-search.mjs, and committed before the first measured run",
+  "timeUnit": "1s",
+  "route": { "method": "POST", "path": "/api/orders", "expectedStatus": 201 },
+  "order": ["a1", "b1", "a2", "b2", "a3", "b3", "a4", "b4", "a5", "b5"],
+  "measured": { "warmupSeconds": 60, "durationSeconds": 300 },
+  "smoke": { "rate": 50, "warmupSeconds": 5, "durationSeconds": 5 },
+  "maxSearch": {
+    "arm": "b",
+    "startRate": 250,
+    "growth": "double until a step has an error, an unexpected status or a dropped iteration",
+    "precision": 0.05,
+    "warmupSeconds": 30,
+    "durationSeconds": 60
+  },
+  "vus": { "preAllocatedPerRate": 0.2, "minPreAllocated": 50, "maxPerRate": 1, "minMax": 200 },
+  "payload": {
+    "seed": 20261220,
+    "catalogueSize": 500,
+    "linesPerOrder": 3,
+    "quantityMin": 1,
+    "quantityMax": 3,
+    "deliveryPin": { "lat": 9.0108, "lng": 38.7613 },
+    "idempotencyKey": "<run id>-<scenario>-<iteration in test>"
+  },
+  "arm": {
+    "containerName": "s001-arm",
+    "port": 3000,
+    "cpusetCpus": "0,1",
+    "cpus": "2",
+    "memory": "1g",
+    "memorySwap": "1g",
+    "env": { "NODE_ENV": "production", "PORT": "3000" },
+    "command": "node dist/main.js"
+  },
+  "k6": { "image": "grafana/k6:latest", "pinnedBy": "digest recorded by run.mjs --build", "cpusetCpus": "2-5" },
+  "network": "s001-bench",
+  "minLogicalCpus": 6,
+  "background": { "sampleSeconds": 10 },
+  "limiter": { "k6CpuShare": 0.9, "armCpuShare": 0.8, "armMemoryShare": 0.8 },
+  "rawFiles": ["metadata.json", "summary.json", "per-second.json", "cgroup.json", "container.log"],
+  "maxCommittedFileBytes": 5242880
+}
