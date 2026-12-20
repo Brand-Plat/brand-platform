@@ -112,6 +112,8 @@ jobs:
 
       - name: Module and layer boundaries (G-015)
         run: pnpm test:arch
+      - name: Personal data never in logs or errors (G-075)
+        run: pnpm check:log-fields
 
       - name: Unused code and duplication (G-013, G-014)
         run: |
@@ -195,6 +197,7 @@ jobs:
           .tmp-docs-venv/bin/python -I tools/test_check_commit.py
           .tmp-docs-venv/bin/python -I tools/test_naming.py
           .tmp-docs-venv/bin/python -I tools/test_check_pr_scope.py
+          .tmp-docs-venv/bin/python -I tools/test_check_applied_migrations.py
           .tmp-docs-venv/bin/python -I tools/check_codeowners_gates.py
           .tmp-docs-venv/bin/python -I tools/test_check_codeowners_gates.py
 
@@ -275,6 +278,11 @@ jobs:
         run: |
           printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
           python3 -I tools/check_pr_scope.py --base "origin/$BASE_REF" --pr-body "$RUNNER_TEMP/pr-body.md"
+
+      - name: Applied migrations are never edited (G-074)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 -I tools/check_applied_migrations.py --base "origin/$BASE_REF"
 
       - name: Accepted ADRs are unchanged
         env:

@@ -35,6 +35,10 @@ DECISION_ID = re.compile(r"^FD-\d{3}$")
 DECISIONS = "factory/DECISIONS.md"
 PLATFORM_PATHS = ("apps/", "packages/")
 MAX_SUBJECT = 72
+# R-TEST-024: a bug fix adds a test. A fix is a `fix(...)` subject; code is a source file under these folders.
+CODE_DIRS = ("apps/", "packages/", "tools/", ".githooks/")
+CODE_FILE = re.compile(r"\.(?:[cm]?[jt]sx?|py|sql|sh)$")
+TEST_FILE = re.compile(r"(?:^|/)(?:tests?|__tests__|fixtures)/|\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|/)test_[^/]+\.py$|_test\.py$")
 
 
 def task_ids(root: Path) -> set[str]:
@@ -118,6 +122,17 @@ def body_trailers(text: str) -> dict[str, str]:
     return found
 
 
+def check_fix_has_test(subject: str, paths: list[str]) -> list[str]:
+    """A `fix(...)` change to code must add or change a test in the same commit or pull request (R-TEST-024)."""
+    match = SUBJECT.match(subject)
+    if not match or match.group("type") != "fix":
+        return []
+    code = [p for p in paths if p.startswith(CODE_DIRS) and CODE_FILE.search(p) and not TEST_FILE.search(p)]
+    if code and not any(TEST_FILE.search(p) for p in paths):
+        return [f"a fix changes code ({code[0]}) but adds or changes no test; add the test that fails without the fix (R-TEST-024)"]
+    return []
+
+
 def check_message(text: str, paths: list[str], root: Path) -> list[str]:
     lines = [line for line in text.splitlines() if not line.startswith("#")]
     text = "\n".join(lines).strip("\n")
@@ -127,6 +142,7 @@ def check_message(text: str, paths: list[str], root: Path) -> list[str]:
     errors = check_subject(subject)
     trailers = last_paragraph_trailers(text)
     errors += check_trailers(trailers.get("Task"), trailers.get("Req"), paths, root)
+    errors += check_fix_has_test(subject, paths)
     return errors
 
 
@@ -151,6 +167,7 @@ def check_pr(title: str, body: str, branch: str, paths: list[str], root: Path) -
     errors = check_subject(title)
     trailers = body_trailers(body)
     errors += check_trailers(trailers.get("Task"), trailers.get("Req"), paths, root)
+    errors += check_fix_has_test(title, paths)
     errors += check_branch(branch, root)
     match = BRANCH.match(branch)
     if match and trailers.get("Task") and match.group("task") != trailers["Task"].lower():

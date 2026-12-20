@@ -84,6 +84,22 @@ class CheckCommit(unittest.TestCase):
         self.assertTrue(any("missing `Req:" in e for e in self.msg(text, [MODULE_FILE])))
         self.assertEqual(self.msg(text, ["docs/README.md"]), [])
 
+    def test_a_fix_to_code_needs_a_test(self):
+        text = "fix(tools): stop the doc check crashing on an empty file\n\nTask: T0-012\n"
+        errors = self.msg(text, ["tools/check_docs.py"])
+        self.assertTrue(any("R-TEST-024" in e and "tools/check_docs.py" in e for e in errors), errors)
+        self.assertEqual(self.msg(text, ["tools/check_docs.py", "tools/test_check_docs.py"]), [])
+        self.assertEqual(self.msg(text, ["tools/check_docs.py", "tests/hygiene/hygiene.test.mjs"]), [])
+
+    def test_a_fix_without_code_or_another_type_needs_no_test(self):
+        self.assertEqual(self.msg("fix(docs): correct a broken link\n\nTask: T0-012\n", ["docs/README.md"]), [])
+        self.assertEqual(self.msg("feat(tools): add a check\n\nTask: T0-012\n", ["tools/check_docs.py"]), [])
+        self.assertEqual(self.msg("fix(tools): change only a test\n\nTask: T0-012\n", ["tests/x/y.test.mjs"]), [])
+
+    def test_a_fix_pull_request_needs_a_test(self):
+        errors = cc.check_pr("fix(tools): handle an empty file", "Why.\n\nTask: T0-012\n", "fix/t0-012-empty-file", ["tools/check_docs.py"], self.root)
+        self.assertTrue(any("R-TEST-024" in e for e in errors), errors)
+
     def test_unknown_requirement(self):
         text = "feat(inventory): reserve stock\n\nTask: T0-041\nReq: INV-777\n"
         self.assertTrue(any("INV-777" in e for e in self.msg(text, [MODULE_FILE])))
