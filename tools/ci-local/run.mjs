@@ -24,6 +24,14 @@ const git = (...args) => {
   if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr.trim()}`);
   return r.stdout.trim();
 };
+const SLOWER = 3;
+
+/** Minutes a job may run here: this machine is slower than GitHub's runner, so SLOWER times CI's own limit. */
+export const localLimit = (job) => job.timeout * SLOWER;
+
+/** Why a job that finished here could still time out on GitHub, or '' when it stayed inside CI's own limit. */
+export const pastCiLimit = (job, seconds) =>
+  seconds > job.timeout * 60 ? `; it ran past CI's ${job.timeout}-minute limit, which GitHub's faster runner may still meet` : '';
 const docker = (args, opts = {}) => spawnSync('docker', args, { encoding: 'utf8', ...opts });
 
 /** The image for these pins, built once: its tag hashes the Dockerfile and the versions. */
@@ -124,9 +132,11 @@ export async function main(argv) {
       if (job.needs.length && only.length && !job.needs.every((n) => results[n])) continue;
       const started = Date.now();
       process.stdout.write(`ci-local: ${job.id} ... `);
-      const { status, note } = await runJob({ image, job, script, dir, gitDir, timeout: job.timeout });
+      const { status, note } = await runJob({ image, job, script, dir, gitDir, timeout: localLimit(job) });
       results[job.id] = status === 0 ? 'success' : 'failure';
-      console.log(`${results[job.id]} in ${Math.round((Date.now() - started) / 1000)}s${note ? ` (${note})` : ''}${status ? `; log ${path.join(dir, `${job.id}.log`)}` : ''}`);
+      const seconds = Math.round((Date.now() - started) / 1000);
+      const slow = pastCiLimit(job, seconds);
+      console.log(`${results[job.id]} in ${seconds}s${note ? ` (${note})` : ''}${slow}${status ? `; log ${path.join(dir, `${job.id}.log`)}` : ''}`);
       if (status && !flag('--keep-going')) break;
     }
   } finally {
