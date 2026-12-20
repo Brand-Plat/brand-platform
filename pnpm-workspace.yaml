@@ -15,3 +15,6 @@ allowBuilds:
   # @swc/wasm` outside the lockfile. The binary comes from @swc/core's optionalDependencies, which pnpm installs
   # without a script, and tests/test-stack/server-preset.test.mjs fails if it does not load. So the script never runs.
   '@swc/core': false
+  # S-001 spike branch only (founder decision 2026-12-20): it comes in through @nestjs/swagger -> swagger-ui-dist, and
+  # its postinstall (`node ./report.js`) sends install analytics. So the script never runs.
+  '@scarf/scarf': false

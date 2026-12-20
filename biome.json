@@ -61,6 +61,52 @@
           }
         }
       }
+    },
+    {
+      "includes": ["apps/server/**"],
+      "javascript": { "parser": { "unsafeParameterDecoratorsEnabled": true } },
+      "linter": {
+        "rules": {
+          "style": {
+            "useImportType": "off",
+            "useNamingConvention": {
+              "level": "error",
+              "options": {
+                "strictCase": true,
+                "requireAscii": true,
+                "conventions": [
+                  {
+                    "selector": { "kind": "objectLiteralProperty" },
+                    "match": "(?:\\$(ref))|([^$].*)",
+                    "formats": ["camelCase", "CONSTANT_CASE"]
+                  },
+                  { "selector": { "kind": "typeLike" }, "formats": ["PascalCase"] },
+                  { "selector": { "kind": "enumMember" }, "formats": ["CONSTANT_CASE"] },
+                  { "selector": { "kind": "typeParameter" }, "formats": ["PascalCase"] },
+                  {
+                    "selector": { "kind": "const", "scope": "global" },
+                    "formats": ["camelCase", "PascalCase", "CONSTANT_CASE"]
+                  },
+                  { "selector": { "kind": "function" }, "formats": ["camelCase", "PascalCase"] },
+                  {
+                    "selector": { "kind": "classProperty", "modifiers": ["static", "readonly"] },
+                    "formats": ["camelCase", "CONSTANT_CASE"]
+                  },
+                  { "selector": { "kind": "typeProperty" }, "formats": ["camelCase", "CONSTANT_CASE"] },
+                  { "selector": { "kind": "importNamespace" }, "formats": ["camelCase", "PascalCase"] },
+                  { "selector": { "kind": "any" }, "formats": ["camelCase"] }
+                ]
+              }
+            }
+          },
+          "complexity": { "noStaticOnlyClass": "off" }
+        }
+      }
+    },
+    {
+      "includes": ["packages/s001-clients/src/arm-*.d.ts"],
+      "linter": { "enabled": false },
+      "formatter": { "enabled": false }
     }
   ]
 }
