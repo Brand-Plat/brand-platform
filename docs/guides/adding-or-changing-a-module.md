@@ -50,7 +50,7 @@ python3 -I tools/trace_seed.py
 
 Stage 0 target checks (not yet implemented in `package.json`):
 
-- `pnpm test:arch` — **Stage 0 target (`T0-011`)**: validates module layering and facade boundaries once `apps/server` exists.
+- `pnpm test:arch` (`T0-011`, G-015): validates module layering, facade boundaries and that every module folder is listed in ARCHITECTURE.md.
 - `pnpm check:stages` — **Stage 0 target (`T0-004`)**: validates stage tags across specs, tasks, and schemas.
 
 ## Rollback and fix guidance

@@ -15,7 +15,7 @@ Rules: vertical slices over layers; acceptance tests first; every commit names i
 | T0-003 | task | Traceability tooling `tools/trace` | planned | T0-010 | — |
 | T0-004 | task | Stage-tag lint `pnpm check:stages` | planned | T0-010 | — |
 | T0-010 | task | Monorepo scaffold | done | — | — |
-| T0-011 | task | Architecture tests (`pnpm test:arch`) | planned | T0-010, T0-027 | — |
+| T0-011 | task | Architecture tests (`pnpm test:arch`) | done | T0-010, T0-027 | — |
 | T0-012 | task | CI pipeline | planned | T0-010 | — |
 | T0-013 | task | Onshore CI plan | planned | X-008, T0-068 | docs/architecture/HOSTING_AND_DEPLOYMENT.md#delivery-pipeline-0-design-a-built |
 | T0-014 | task | Local dev stack `infra/compose/dev.yml` | planned | T0-010, T0-027 | docs/architecture/ENVIRONMENTS.md#1-the-five-environments |

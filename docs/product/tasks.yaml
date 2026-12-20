@@ -63,7 +63,7 @@ tasks:
   kind: task
   stage: '0'
   title: Architecture tests (`pnpm test:arch`)
-  status: planned
+  status: done
   depends:
   - T0-010
   - T0-027

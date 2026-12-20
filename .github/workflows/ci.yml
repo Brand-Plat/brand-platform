@@ -107,6 +107,9 @@ jobs:
       - name: Stryker with the Vitest runner reports a surviving mutant on its fixture (ADR-0032 Decision 6)
         run: pnpm test:stryker-fixture
 
+      - name: Module and layer boundaries (G-015)
+        run: pnpm test:arch
+
       - name: Unused code and duplication (G-013, G-014)
         run: |
           pnpm knip

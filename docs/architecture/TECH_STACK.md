@@ -30,7 +30,7 @@ Status key: **D** decided, **R** recommended pending a spike, **O** open. Stage 
 | Supply chain | pnpm age gate and trust policy, exact versions, dependency register, self-hosted Renovate, OSV-Scanner, gitleaks, Syft SBOM, cosign signing with an OpenBao key | 0 / A | R (T0-019) | 0042 |
 | Security testing | ASVS 5.0 level 2 (level 3 for money and identity), Semgrep CE, OWASP ZAP on staging, header and CSP baseline | 0 / A | R (T0-025) | 0043 |
 | Code quality gates | Strict TypeScript flag set, Knip, jscpd, Biome complexity limits, hygiene checks | 0 | D | 0033 |
-| Lint and structure | Biome (format, lint, naming) plus typescript-eslint `strictTypeChecked` on money and state code only (ADR-0031); dependency-cruiser or eslint-plugin-boundaries for `pnpm test:arch` | 0 | R | — |
+| Lint and structure | Biome (format, lint, naming) plus typescript-eslint `strictTypeChecked` on money and state code only (ADR-0031); `tools/test-arch.mjs` on the TypeScript compiler for `pnpm test:arch` (ADR-0053, proposed) | 0 | R | — |
 | CI/CD | Git remote offshore plus onshore mirror; onshore runners, container registry, npm mirror (Verdaccio); pull-based deploys | 0 / A | R | 0041 |
 | Provisioning | Scripts first (Telecloud automation limits unknown); Terraform/Ansible where APIs exist | A | O | — |
 

@@ -21,7 +21,7 @@ The current stage is 0 (walking skeleton; docs/STAGES.md). Build only items tagg
 - If the spec is unclear or missing, add a row to docs/process/OPEN_QUESTIONS.md and stop the work it blocks. Never guess. Never invent an API, package, endpoint, legal rule or vendor behaviour. Cite the document you relied on.
 - Never change the meaning of a shipped error code, event name or API field; add a new one. A breaking change needs an ADR.
 - Never edit an applied migration. Locking or breaking schema changes follow expand/contract (docs/architecture/MIGRATIONS.md).
-- Until `pnpm test:arch` exists (T0-011): domain code imports no framework, database or other module internals; modules talk only through their `index.ts` facade or events; money is never floating point; VAT is computed only in `packages/domain-et`.
+- Money is never floating point. Module boundaries and where VAT is computed are checked by `pnpm test:arch`.
 - Before adding a runtime dependency, confirm the package exists and check its licence and maintainer health (docs/security/SUPPLY_CHAIN.md).
 - Reference projects stay outside the repository. Never copy, vendor or import them, and never read code under a commercial or copyleft licence.
 
