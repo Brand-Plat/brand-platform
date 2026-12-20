@@ -1,0 +1,38 @@
+{
+  "recordedAt": "2026-12-20T11:19:23.310Z",
+  "host": {
+    "cpuModel": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+    "logicalCpus": 16,
+    "memoryBytes": 16866881536,
+    "os": {
+      "platform": "win32",
+      "release": "10.0.26200",
+      "version": "Windows 11 Pro",
+      "arch": "x64"
+    }
+  },
+  "containerRuntime": {
+    "client": "29.9.3",
+    "server": "29.9.3",
+    "platform": "Docker Desktop 4.100.1 (247138)",
+    "operatingSystem": "Docker Desktop",
+    "kernel": "6.6.87.2-microsoft-standard-WSL2",
+    "cgroupVersion": "2",
+    "vmLogicalCpus": 8,
+    "vmMemoryBytes": 8328019968
+  },
+  "limits": {
+    "arm": [
+      "--cpuset-cpus",
+      "0,1",
+      "--cpus",
+      "2",
+      "--memory",
+      "1g",
+      "--memory-swap",
+      "1g"
+    ],
+    "k6CpusetCpus": "2-5"
+  },
+  "nodeVersionOnHost": "v26.15.0"
+}

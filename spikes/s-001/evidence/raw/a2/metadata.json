@@ -1,0 +1,48 @@
+{
+  "runId": "a2",
+  "arm": "a",
+  "kind": "measured",
+  "command": "node spikes/s-001/bench/run.mjs --measured",
+  "gitHead": "ad3d6bfb2489a3a248fd4c99f12b8c4eee5e7cfb",
+  "startedAt": "2026-12-20T10:28:05.418Z",
+  "endedAt": "2026-12-20T10:34:15.994Z",
+  "rate": 1093,
+  "warmupSeconds": 60,
+  "durationSeconds": 300,
+  "image": {
+    "tag": "s001-arm-a:spike",
+    "id": "sha256:b9df45ca2a9fb49d8049deb6982c703714b41d28dc6f8793f7ffbd82b0c999fa"
+  },
+  "k6Image": "grafana/k6@sha256:3d8e5c7f1d53ec59408c2ffbd9943602a0985ffcbd4a2430ec00f3ffca89796e",
+  "limits": {
+    "arm": [
+      "--cpuset-cpus",
+      "0,1",
+      "--cpus",
+      "2",
+      "--memory",
+      "1g",
+      "--memory-swap",
+      "1g"
+    ],
+    "k6CpusetCpus": "2-5"
+  },
+  "env": {
+    "NODE_ENV": "production",
+    "PORT": "3000"
+  },
+  "k6ExitCode": 0,
+  "ordersCreated": 393483,
+  "background": {
+    "startedAt": "2026-12-20T10:27:55.403Z",
+    "endedAt": "2026-12-20T10:28:05.417Z",
+    "seconds": 10,
+    "cpuBusyPercent": 3.9,
+    "logicalCpus": 16,
+    "freeMemoryBytes": {
+      "start": 7103062016,
+      "end": 7527403520
+    },
+    "totalMemoryBytes": 16866881536
+  }
+}

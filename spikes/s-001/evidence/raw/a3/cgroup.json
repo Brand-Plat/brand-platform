@@ -1,0 +1,32 @@
+{
+  "arm": {
+    "cpuStat": {
+      "usage_usec": 249114119,
+      "user_usec": 175784307,
+      "system_usec": 73329812,
+      "nr_periods": 3617,
+      "nr_throttled": 0,
+      "throttled_usec": 0,
+      "nr_bursts": 0,
+      "burst_usec": 0
+    },
+    "memoryPeakBytes": 263901184,
+    "memoryPeakSource": "cgroup memory.peak",
+    "dockerStatsPeakBytes": null,
+    "memoryMaxBytes": 1073741824,
+    "cpuMax": "200000 100000"
+  },
+  "k6": {
+    "cpuStat": {
+      "usage_usec": 285740017,
+      "user_usec": 200147079,
+      "system_usec": 85592937,
+      "nr_periods": 0,
+      "nr_throttled": 0,
+      "throttled_usec": 0,
+      "nr_bursts": 0,
+      "burst_usec": 0,
+      "": null
+    }
+  }
+}

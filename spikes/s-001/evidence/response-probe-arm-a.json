@@ -1,0 +1,23 @@
+{
+  "arm": "a",
+  "command": "node spikes/s-001/bench/probe.mjs --arm a",
+  "at": "2026-12-20T11:19:20.760Z",
+  "imageId": "sha256:b9df45ca2a9fb49d8049deb6982c703714b41d28dc6f8793f7ffbd82b0c999fa",
+  "env": {
+    "NODE_ENV": "production",
+    "PORT": "3000"
+  },
+  "request": "GET /api/spike-probes/invalid-order",
+  "status": 500,
+  "headers": {
+    "content-type": "application/problem+json; charset=utf-8",
+    "trace-id": "488cc477334cada3d54962a8aba89afd"
+  },
+  "body": {
+    "type": "urn:s001:problem:system-internal-error",
+    "title": "Internal error",
+    "status": 500,
+    "code": "SYSTEM_INTERNAL_ERROR",
+    "traceId": "488cc477334cada3d54962a8aba89afd"
+  }
+}
