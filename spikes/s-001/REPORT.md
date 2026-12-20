@@ -42,7 +42,7 @@ Each row has a per-arm result and its evidence. Paths are relative to `spikes/s-
 | OpenAPI 3.1 generated without boot errors (AC-5) | met | met | [evidence/openapi-arm-a.json](evidence/openapi-arm-a.json), [evidence/openapi-arm-b.json](evidence/openapi-arm-b.json), [checks/openapi.test.mjs](checks/openapi.test.mjs) |
 | Nested schemas as named components (AC-6) | met | met | [checks/openapi.test.mjs](checks/openapi.test.mjs) |
 | Clients type 201 and the 422/409 problem union (AC-7) | met | met | `packages/s001-clients/src/clients.test-d.ts` |
-| Global handler: problem+json with the trace id (AC-8) | met | met | [evidence/problem-422-arm-a.http](evidence/problem-422-arm-a.http), [evidence/problem-422-arm-b.http](evidence/problem-422-arm-b.http) |
+| Global handler: problem+json with the trace id (AC-8) | met on every declared route; **not met for an unknown route** | met on every declared route; **not met for an unknown route** | [evidence/problem-422-arm-a.http](evidence/problem-422-arm-a.http), [evidence/problem-422-arm-b.http](evidence/problem-422-arm-b.http); the unknown-route gap is described below the table |
 | Schema-breaking request gets 422 (AC-9) | met | met | `orders.test.ts` in each arm |
 | Responses pass through the schema (AC-10) | met | met | `orders.test.ts` in each arm |
 | Response validation ran in the measured build (AC-11) | met | met | [evidence/response-probe-arm-a.json](evidence/response-probe-arm-a.json), [evidence/response-probe-arm-b.json](evidence/response-probe-arm-b.json) |
@@ -50,8 +50,17 @@ Each row has a per-arm result and its evidence. Paths are relative to `spikes/s-
 | nestjs-zod check (1) | **failed** | not applicable | [evidence/versions.json](evidence/versions.json), [evidence/install.log](evidence/install.log) |
 | Relative benchmark rule (3) | **fails** (p95 inconclusive, p99 fails) | reference | "Benchmark results" below |
 
-`summarize.mjs` records rows AC-5 to AC-10 as met for both arms. The tests and checks named in the table show this;
-they all pass on the branch (see the implement record). AC-11 is read from the probe files.
+`summarize.mjs` records rows AC-5 to AC-10 as met for both arms. **These values were entered by hand** from the tests
+and checks named in the table; no check result feeds them, so a failing check would not change `results.json` or the
+verdict. AC-11 is the only row read from evidence (the probe files).
+
+**AC-8 has a gap in both arms that the hand-entered "met" does not show.** A request to a route that does not exist
+(`GET /api/nope`) gets the framework's default 404 body as `application/json`, not problem+json with a `traceId`:
+arm A sends Nest's `{"message":"Cannot GET /api/nope","error":"Not Found","statusCode":404}` and arm B sends
+Fastify's `{"message":"Route GET:/api/nope not found","error":"Not Found","statusCode":404}`. Both still set the
+`Trace-Id` header. The benchmark never sent such a request. Both arms fail this case in the same way, so under rule
+(4) it counts against neither arm and would make AC-8 inconclusive. `results.json` and the outcome below do not yet
+reflect it; you decide whether the 404 is fixed or accepted as an exception.
 
 ## The nestjs-zod check (1)
 
@@ -184,8 +193,11 @@ Before `packages/telemetry` (T0-024) exists, "the same logging and tracing" mean
   sets the `Trace-Id` header and the problem `traceId`;
 - no OpenTelemetry SDK or exporter.
 
-Arm A keeps Nest's own logger at warn and error only. Captured logs hold no `lat`, `lng`, `body` or `payload` field
-(AC-26). All data is synthetic.
+Arm A keeps Nest's own logger at warn and error only. Built in process with `LOGGER_OPTIONS`, both arms write the same
+two pino lines for one order, with no `lat`, `lng`, `body` or `payload` field (`S-001 AC-14 one order writes the same
+two pino request lines`, in each arm's `orders.test.ts`). All data is synthetic.
+
+The captured benchmark logs are incomplete; see "Threats to validity".
 
 ## Arm A lint exceptions
 
@@ -227,8 +239,18 @@ to both arms: openapi-typescript chooses those names, not us.
   only the measured 300 s.
 - **Docker Desktop on Windows.** Arm and k6 ran in Docker Desktop's WSL 2 VM, not on bare Linux. Both arms shared the
   same conditions, which the relative rule allows. Background CPU before each run was 2.8–6.0%, shown per run above.
-- **Condensed logs.** `container.log` keeps every line except the per-request lines, which are counted (your decision
-  of 2026-12-20).
+- **The captured server logs are truncated and not yet committed.**
+  - `container.log` was meant to keep every line except the per-request lines, which are counted (your decision of
+    2026-12-20).
+  - Every run created about 393,480 orders, but each `container.log` counts only about 209,100 pairs of request
+    lines, about 53%. The startup "Server listening" line is missing, and only one status-200 line (the stats probe
+    at the end) remains. The start of each log was lost, so the AC-26 check covers only the last part of each run.
+  - `run.mjs` read the log once, with `docker logs`, after the run. The likely cause is Docker's log rotation for the
+    container, but that is not confirmed, because agents may not run docker.
+  - The arms wrote every line during the run, so the cost of logging is in both arms' latencies. Only the record of it
+    is incomplete.
+  - `.gitignore` (`*.log`) kept all ten `container.log` files out of the raw-output commit, so the branch did not hold
+    them either. `S-001 AC-19` and `S-001 AC-26` now read what git tracks and fail until they are committed.
 - **Structural OpenAPI check.** OpenAPI 3.1 conformance is a structural check: the version field, `$ref` resolution,
   no 3.0-only keywords, and the required responses. It is not an ajv validation against the official OAS 3.1 JSON
   Schema, because ajv is not an approved dependency and the schema could not be fetched. You accepted this on
