@@ -57,6 +57,15 @@ function pullRequestText(branch) {
   return { title: git('log', '-1', '--format=%s'), body: git('log', '-1', '--format=%b') };
 }
 
+const STORE = '/home/runner/.local/share/pnpm';
+
+/** The `docker run` arguments for one job. pnpm keeps its store on the checkout's filesystem unless told, which would
+ * leave the cache volume empty and make every job download every package again. */
+export function containerArgs({ name, net = [], gitDir, dir, image, jobId }) {
+  return ['run', '--rm', '--name', name, ...net, '-v', `${gitDir}:/src.git:ro`, '-v', `${dir}:/ci:ro`,
+    '-v', `brand-platform-ci-local-pnpm-store:${STORE}`, '-e', `pnpm_config_store_dir=${STORE}/store`, image, 'bash', `/ci/${jobId}.sh`];
+}
+
 function runJob({ image, job, script, dir, gitDir, timeout }) {
   const name = `ci-local-${path.basename(dir)}-${job.id}`.slice(0, 60);
   const scriptFile = path.join(dir, `${job.id}.sh`);
@@ -82,8 +91,7 @@ function runJob({ image, job, script, dir, gitDir, timeout }) {
     }
   }
   const log = createWriteStream(path.join(dir, `${job.id}.log`));
-  const args = ['run', '--rm', '--name', name, ...net, '-v', `${gitDir}:/src.git:ro`, '-v', `${dir}:/ci:ro`,
-    '-v', 'brand-platform-ci-local-pnpm-store:/home/runner/.local/share/pnpm', image, 'bash', `/ci/${job.id}.sh`];
+  const args = containerArgs({ name, net, gitDir, dir, image, jobId: job.id });
   return new Promise((resolve) => {
     const child = spawn('docker', args, { stdio: ['ignore', 'pipe', 'pipe'] });
     const timer = setTimeout(() => docker(['kill', name]), timeout * 60_000);

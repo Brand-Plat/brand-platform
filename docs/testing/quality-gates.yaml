@@ -814,7 +814,7 @@ gates:
     owner: FD-004
     status: exists
     ci_job: workspace-gate
-    proof: tests/ci-local/plan.test.mjs (the real ci.yml plans with no unknown key, action or expression; an unknown action, step if and shell each fail; expressions are evaluated on a pull request context); tests/ci-local/run.test.mjs (a job's local limit is three times CI's, and a job past CI's own limit is reported)
+    proof: tests/ci-local/plan.test.mjs (the real ci.yml plans with no unknown key, action or expression; an unknown action, step if and shell each fail; expressions are evaluated on a pull request context); tests/ci-local/run.test.mjs (a job's local limit is three times CI's, a job past CI's own limit is reported, and pnpm's store is inside the cache volume)
     source: factory/DECISIONS.md
   - id: G-077
     gate: Factory gardening, benchmark variants and engine model - the gardening report counts the skills and files agents really used from their transcripts and lists unused skills; a benchmark variant changes only prompts, hidden files or stage caps and hidden files can never be committed as deleted; the engine model's edges, start, loop limit and deterministic stages are factory.yaml's (FD-004)
