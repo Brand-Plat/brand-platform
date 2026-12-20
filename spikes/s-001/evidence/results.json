@@ -443,7 +443,17 @@
         "evidence/openapi-arm-b.json"
       ],
       "a": "met",
-      "b": "met"
+      "b": "met",
+      "checks": {
+        "a": {
+          "passed": 2,
+          "total": 2
+        },
+        "b": {
+          "passed": 2,
+          "total": 2
+        }
+      }
     },
     {
       "id": "AC-6",
@@ -452,7 +462,17 @@
         "checks/openapi.test.mjs"
       ],
       "a": "met",
-      "b": "met"
+      "b": "met",
+      "checks": {
+        "a": {
+          "passed": 1,
+          "total": 1
+        },
+        "b": {
+          "passed": 1,
+          "total": 1
+        }
+      }
     },
     {
       "id": "AC-7",
@@ -461,7 +481,17 @@
         "../../packages/s001-clients/src/clients.test-d.ts"
       ],
       "a": "met",
-      "b": "met"
+      "b": "met",
+      "checks": {
+        "a": {
+          "passed": 2,
+          "total": 2
+        },
+        "b": {
+          "passed": 2,
+          "total": 2
+        }
+      }
     },
     {
       "id": "AC-8",
@@ -470,8 +500,18 @@
         "evidence/problem-422-arm-a.http",
         "evidence/problem-422-arm-b.http"
       ],
-      "a": "met",
-      "b": "met"
+      "a": "not met",
+      "b": "not met",
+      "checks": {
+        "a": {
+          "passed": 4,
+          "total": 4
+        },
+        "b": {
+          "passed": 4,
+          "total": 4
+        }
+      }
     },
     {
       "id": "AC-9",
@@ -481,7 +521,17 @@
         "../../apps/s001-arm-fastify/src/orders.test.ts"
       ],
       "a": "met",
-      "b": "met"
+      "b": "met",
+      "checks": {
+        "a": {
+          "passed": 6,
+          "total": 6
+        },
+        "b": {
+          "passed": 6,
+          "total": 6
+        }
+      }
     },
     {
       "id": "AC-10",
@@ -491,7 +541,17 @@
         "../../apps/s001-arm-fastify/src/orders.test.ts"
       ],
       "a": "met",
-      "b": "met"
+      "b": "met",
+      "checks": {
+        "a": {
+          "passed": 1,
+          "total": 1
+        },
+        "b": {
+          "passed": 1,
+          "total": 1
+        }
+      }
     },
     {
       "id": "AC-11",

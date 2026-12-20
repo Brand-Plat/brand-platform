@@ -1,0 +1,166 @@
+{
+  "AC-5": {
+    "a": [
+      {
+        "check": "S-001 AC-5 arm A generates its document with exit 0, empty stderr, equal to the committed file",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-5 openapi field is 3.1.x and the arm A document has the 3.1 structure",
+        "passed": true
+      }
+    ],
+    "b": [
+      {
+        "check": "S-001 AC-5 arm B generates its document with exit 0, empty stderr, equal to the committed file",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-5 openapi field is 3.1.x and the arm B document has the 3.1 structure",
+        "passed": true
+      }
+    ]
+  },
+  "AC-6": {
+    "a": [
+      {
+        "check": "S-001 AC-6 Order references Money and DeliveryPin through \\#/components/schemas (arm A)",
+        "passed": true
+      }
+    ],
+    "b": [
+      {
+        "check": "S-001 AC-6 Order references Money and DeliveryPin through \\#/components/schemas (arm B)",
+        "passed": true
+      }
+    ]
+  },
+  "AC-7": {
+    "a": [
+      {
+        "check": "S-001 AC-7 clients.test-d.ts armA() typechecks",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-7 regenerating each client from its committed OpenAPI file gives the committed client byte for byte",
+        "passed": true
+      }
+    ],
+    "b": [
+      {
+        "check": "S-001 AC-7 clients.test-d.ts armB() typechecks",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-7 regenerating each client from its committed OpenAPI file gives the committed client byte for byte",
+        "passed": true
+      }
+    ]
+  },
+  "AC-8": {
+    "a": [
+      {
+        "check": "S-001 AC-8 an incoming traceparent trace-id is reused",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-8 an invalid traceparent gets a generated id",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-8 gap: an unknown route gets the framework default JSON 404, not problem+json (T0-030)",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-8 problem carries traceId equal to the Trace-Id header",
+        "passed": true
+      }
+    ],
+    "b": [
+      {
+        "check": "S-001 AC-8 an incoming traceparent trace-id is reused",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-8 an invalid traceparent gets a generated id",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-8 gap: an unknown route gets the framework default JSON 404, not problem+json (T0-030)",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-8 problem carries traceId equal to the Trace-Id header",
+        "passed": true
+      }
+    ]
+  },
+  "AC-9": {
+    "a": [
+      {
+        "check": "S-001 AC-9 a body that is not JSON returns 422 VALIDATION_FAILED",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-9 a missing Idempotency-Key returns 400 and a changed price 409",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-9 a valid order returns 201 with the priced order",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-9 an invalid line element gets one whole field error with an indexed path",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-9 same key with different payload returns 409 IDEMPOTENCY_KEY_REUSED",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-9 schema-breaking body returns 422 VALIDATION_FAILED with field paths",
+        "passed": true
+      }
+    ],
+    "b": [
+      {
+        "check": "S-001 AC-9 a body that is not JSON returns 422 VALIDATION_FAILED",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-9 a missing Idempotency-Key returns 400 and a changed price 409",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-9 a valid order returns 201 with the priced order",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-9 an invalid line element gets one whole field error with an indexed path",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-9 same key with different payload returns 409 IDEMPOTENCY_KEY_REUSED",
+        "passed": true
+      },
+      {
+        "check": "S-001 AC-9 schema-breaking body returns 422 VALIDATION_FAILED with field paths",
+        "passed": true
+      }
+    ]
+  },
+  "AC-10": {
+    "a": [
+      {
+        "check": "S-001 AC-10 a schema-rejected response becomes 500 SYSTEM_INTERNAL_ERROR and leaks no body",
+        "passed": true
+      }
+    ],
+    "b": [
+      {
+        "check": "S-001 AC-10 a schema-rejected response becomes 500 SYSTEM_INTERNAL_ERROR and leaks no body",
+        "passed": true
+      }
+    ]
+  }
+}

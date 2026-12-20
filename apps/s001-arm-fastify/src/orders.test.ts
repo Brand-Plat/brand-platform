@@ -190,3 +190,17 @@ describe('arm B problems and trace ids', () => {
     expect((await app.inject({ method: 'GET', url: '/api/health' })).json()).toEqual({ status: 'ok' });
   });
 });
+
+// Founder decision 2026-12-20: the unknown-route 404 is not fixed on the spike branch (T0-030 builds the real
+// not-found handler). This test pins the gap, and summarize.mjs reads a passing "AC-8 gap" test as AC-8 not met.
+describe('arm B known gaps', () => {
+  it('S-001 AC-8 gap: an unknown route gets the framework default JSON 404, not problem+json (T0-030)', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/nope' });
+    expect([res.statusCode, res.headers['content-type'], res.headers['trace-id'], res.json()]).toEqual([
+      404,
+      'application/json; charset=utf-8',
+      GENERATED,
+      { message: 'Route GET:/api/nope not found', error: 'Not Found', statusCode: 404 },
+    ]);
+  });
+});

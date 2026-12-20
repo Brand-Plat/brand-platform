@@ -6,7 +6,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { judgeBenchmark, judgePercentile, outcome, worst } from './judge.mjs';
-import { median, range, summarizeArms, summarizeRun } from './summarize.mjs';
+import { criteriaResults, criterionResult, median, range, summarizeArms, summarizeRun } from './summarize.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const RESULTS = path.join(here, '../evidence/results.json');
@@ -122,6 +122,54 @@ describe('S-001 AC-22 the outcome rules (4)', () => {
 
   it('S-001 AC-22 an inconclusive benchmark makes ADR-0004 inconclusive', () => {
     assert.equal(outcome({ criteria: met, nestjsZod: 'passed', benchmark: 'inconclusive' }).adr0004, 'inconclusive');
+  });
+});
+
+describe('S-001 AC-22 criteria derived from the checks', () => {
+  const pass = (check) => ({ check, passed: true });
+  const allPassing = () =>
+    Object.fromEntries(['AC-5', 'AC-6', 'AC-7', 'AC-8', 'AC-9', 'AC-10'].map((id) => [id, { a: [pass(`S-001 ${id} x`)], b: [pass(`S-001 ${id} x`)] }]));
+  const probe = { status: 500, body: { code: 'SYSTEM_INTERNAL_ERROR' } };
+  const verdict = (checks) => {
+    const criteria = criteriaResults(checks, { a: probe, b: probe });
+    return { ...outcome({ criteria, nestjsZod: 'passed', benchmark: 'pass' }), criteria };
+  };
+
+  it('S-001 AC-22 a failing check in arm A changes the criterion and the verdict', () => {
+    const checks = allPassing();
+    const before = verdict(checks);
+    checks['AC-6'].a = [{ check: 'S-001 AC-6 x', passed: false }];
+    const after = verdict(checks);
+    assert.deepEqual(
+      [before.adr0004, before.against, after.criteria.find((c) => c.id === 'AC-6').a, after.adr0004, after.against],
+      ['stands', [], 'not met', 'changes', ['AC-6']],
+    );
+  });
+
+  it('S-001 AC-22 a passing gap test makes the criterion not met, and in both arms inconclusive', () => {
+    const checks = allPassing();
+    for (const arm of ['a', 'b']) checks['AC-8'][arm].push(pass('S-001 AC-8 gap: an unknown route gets JSON'));
+    const result = verdict(checks);
+    assert.deepEqual([result.criteria.find((c) => c.id === 'AC-8').a, result.adr0004, result.inconclusive], ['not met', 'inconclusive', ['AC-8']]);
+  });
+
+  it('S-001 AC-22 a criterion with no checks is inconclusive, and a failing gap test does not count', () => {
+    assert.deepEqual(
+      [criterionResult([]), criterionResult([pass('S-001 AC-9 x'), { check: 'S-001 AC-9 gap: y', passed: false }])],
+      ['inconclusive', 'met'],
+    );
+  });
+
+  it('S-001 AC-22 the recorded checks name every AC-8 to AC-10 test of each arm', () => {
+    const recorded = JSON.parse(readFileSync(path.join(here, '../evidence/criteria-checks.json'), 'utf8'));
+    const files = { a: 'apps/server/src/orders.test.ts', b: 'apps/s001-arm-fastify/src/orders.test.ts' };
+    const rows = Object.entries(files).map(([arm, file]) => {
+      const source = readFileSync(path.join(here, '../../..', file), 'utf8');
+      const inSource = [...source.matchAll(/it\('(S-001 AC-(?:8|9|10)\b[^']*)'/g)].map((m) => m[1]).sort();
+      const inRecord = ['AC-8', 'AC-9', 'AC-10'].flatMap((id) => recorded[id][arm].map((c) => c.check)).sort();
+      return [arm, inRecord.length > 0 && JSON.stringify(inSource) === JSON.stringify(inRecord)];
+    });
+    assert.deepEqual(rows, [['a', true], ['b', true]]);
   });
 });
 

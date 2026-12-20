@@ -101,8 +101,8 @@ export function summarizeArms(runs) {
 }
 
 /**
- * The functional pass criteria per arm, with their evidence. These come from the in-process tests and the evidence
- * files on the branch; implement updates them on the resume from what the checks show.
+ * The functional pass criteria per arm, with their evidence. AC-5 to AC-10 are derived from the checks that
+ * criteria.mjs ran (evidence/criteria-checks.json); AC-11 is read from the probe files of the measured images.
  */
 export const CRITERIA = [
   { id: 'AC-5', text: 'OpenAPI 3.1 generated without boot errors', evidence: ['evidence/openapi-arm-a.json', 'evidence/openapi-arm-b.json'] },
@@ -114,14 +114,36 @@ export const CRITERIA = [
   { id: 'AC-11', text: 'response validation ran in the measured build', evidence: ['evidence/response-probe-arm-a.json', 'evidence/response-probe-arm-b.json'] },
 ];
 
-function criteriaResults() {
-  const probe = (arm) => {
-    const file = path.join(EVIDENCE, `response-probe-arm-${arm}.json`);
-    if (!existsSync(file)) return 'inconclusive';
-    const p = readJson(file);
-    return p.status === 500 && p.body.code === 'SYSTEM_INTERNAL_ERROR' ? 'met' : 'not met';
-  };
-  return CRITERIA.map((c) => (c.id === 'AC-11' ? { ...c, a: probe('a'), b: probe('b') } : { ...c, a: 'met', b: 'met' }));
+const isGap = (check) => / gap: /.test(check);
+
+/**
+ * One arm's result for one criterion from its checks: met when it has at least one check, every check passes and no
+ * "gap:" test passes. A passing gap test pins behaviour the criterion forbids (the AC-8 unknown-route 404, founder
+ * decision 2026-12-20), so it makes the criterion not met. No checks at all is inconclusive.
+ */
+export function criterionResult(checks) {
+  const proper = (checks ?? []).filter((c) => !isGap(c.check));
+  if (proper.length === 0) return 'inconclusive';
+  const gapShown = (checks ?? []).some((c) => isGap(c.check) && c.passed);
+  return proper.every((c) => c.passed) && !gapShown ? 'met' : 'not met';
+}
+
+/** The criteria rows: AC-5 to AC-10 from the recorded checks, AC-11 from the probe files. */
+export function criteriaResults(checks, probes) {
+  const probe = (p) => (p === null ? 'inconclusive' : p.status === 500 && p.body.code === 'SYSTEM_INTERNAL_ERROR' ? 'met' : 'not met');
+  return CRITERIA.map((c) => {
+    if (c.id === 'AC-11') return { ...c, a: probe(probes.a), b: probe(probes.b) };
+    const own = checks[c.id] ?? { a: [], b: [] };
+    const count = (arm) => ({ passed: own[arm].filter((x) => x.passed).length, total: own[arm].length });
+    return { ...c, a: criterionResult(own.a), b: criterionResult(own.b), checks: { a: count('a'), b: count('b') } };
+  });
+}
+
+function readCriteria() {
+  const probeFile = (arm) => path.join(EVIDENCE, `response-probe-arm-${arm}.json`);
+  const probes = Object.fromEntries(['a', 'b'].map((arm) => [arm, existsSync(probeFile(arm)) ? readJson(probeFile(arm)) : null]));
+  const checksFile = path.join(EVIDENCE, 'criteria-checks.json');
+  return criteriaResults(existsSync(checksFile) ? readJson(checksFile) : {}, probes);
 }
 
 function readRun(runId) {
@@ -143,7 +165,7 @@ export function summarizeFromRaw() {
     runs,
     arms,
     benchmark: judgeBenchmark(arms),
-    criteria: criteriaResults(),
+    criteria: readCriteria(),
     nestjsZod: versions.result?.nestjsZodDeclaresCurrentNestMajor === true ? 'passed' : 'failed',
   };
 }
