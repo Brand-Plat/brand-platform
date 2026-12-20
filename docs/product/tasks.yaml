@@ -1198,6 +1198,7 @@ tasks:
   - T0-160
   - T0-161
   - T0-162
+  - T0-163
   - T0-080
   - T0-041
   - T0-042
@@ -3558,6 +3559,18 @@ tasks:
   description: 'Founder decision, 2026-12-20. `pnpm factory run S-001` was refused: the factory took only `T` ids, and every run ends by merging, while a spike''s branch is never merged and the founder decides from its report. A spike now runs the same blueprint (factory/DECISIONS.md, FD-001 item 11). `publish` opens a draft pull request whose body says it is never merged; `founder_merge` does not open; `merge` confirms the reviewed head and an open pull request, and dispatches nothing; `handoff` names the draft and its branch; the branch on GitHub is kept after the run; metrics do not count a spike as merged.'
   acceptance: 'The factory accepts `S-` ids and refuses external ones; for a spike, publish passes `--draft`, the merge stage passes without a dispatch, comment or merge, a merged spike pull request leaves the run waiting, `founder_merge` stays closed, the handoff names the draft pull request and branch, cleanup keeps the remote branch, and metrics count the run as not merged; each case has a test that fails on the old runtime'
   verification: '`node --test tests/factory/` and `pnpm factory:validate` exit 0. Human: the founder approves the FD-001 change by merging the pull request'
+  requirements:
+  - factory/DECISIONS.md
+- id: T0-163
+  kind: task
+  stage: '0'
+  title: Spike runs review follow-ups
+  status: planned
+  depends:
+  - T0-162
+  description: 'The nits of the two reviews of pull request #78 (T0-162), listed in its body; the founder chose to fix them after the first S-001 run (2026-12-20). (1) The spike wiring in `runLocked` (draft, spike, keepRemote and the ls-remote check with its exit codes) has no test: extract a pure function and test it, including that a task that is not a spike never runs `git ls-remote`. (2) publish never turns a spike pull request marked ready by hand back into a draft. (3) A spike run waiting because its pull request was merged or closed has no command to abandon it. (4) The header comment of tools/factory/metrics.mjs still says only a merged run reaches `end`, and a spike''s cost counts in the cost per merged pull request. (5) The merge and handoff descriptions and the merge `pass` edge in factory/factory.yaml do not mention spikes. (6) The task-outcome scorer has no label for a spike. (7) The VERIFICATION_LOG entry of 2026-12-20 for T0-162 has no `Commit:` field. (8) FD-001 items 7 and 8 do not point to the item 11 exception. (9) `pnpm factory pending` does not list an ended spike that waits for the founder''s decision. (10) The re-run check looks only at the branch named from the current title, so a renamed spike opens a second draft; match `refs/heads/feat/<id>-*`. (11) The ls-remote pattern also matches longer ref names; pass `refs/heads/<branch>`. (12) The refusal can name the leftover worktree''s branch rather than the branch checked. (13) The spike merge stage compares the reviewed commit with the local head, not with GitHub''s head of the pull request. (14) The refusal suggests `git push origin --delete`, which the factory machine cannot do without the founder''s login; say how to delete the branch on GitHub, and state in FD-001 that a run is also refused when the check cannot reach GitHub.'
+  acceptance: 'Each numbered item is fixed, with a test where it changes behaviour, or the pull request records why it is not'
+  verification: '`node --test tests/factory/` and `pnpm factory:validate` exit 0. Human: the founder approves any factory/DECISIONS.md change by merging the pull request'
   requirements:
   - factory/DECISIONS.md
 - id: TA-034
