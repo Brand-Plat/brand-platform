@@ -150,7 +150,7 @@ const UNREACHABLE = /^(fatal|error): (unable to access|RPC failed|the remote end
  * publish: pushes as the agent account, opens or updates the pull request, and waits for CI on the head. GitHub being
  * out of reach, a pull request it does not open, or checks that never finish pause the run; they are not the change's.
  */
-export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv, repo, checksTimeoutMs }) {
+export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv, repo, checksTimeoutMs, draft = false }) {
   const sha = await head(sys, cwd);
   if (!isSha(sha)) return worktreeGone();
   const bodyFile = path.join(recordDir, 'pr-body.md');
@@ -163,7 +163,8 @@ export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv,
   if (push.code !== 0 && UNREACHABLE.test(push.stderr)) return machineProblem(`the push did not reach GitHub: ${push.stderr.trim().slice(-300)}`, { sha });
   if (push.code !== 0) return { outcome: 'fail', sha, reason: 'the push was refused', log: push.stderr };
   if (!number) {
-    const made = await sys.run('gh', ['pr', 'create', '--repo', repo, '--base', 'main', '--head', branch, '--title', title, '--body-file', bodyFile], { cwd, env: ghEnv });
+    // a spike's pull request is a draft, which GitHub will not merge or queue (factory/DECISIONS.md, FD-001 item 11)
+    const made = await sys.run('gh', ['pr', 'create', '--repo', repo, '--base', 'main', '--head', branch, ...(draft ? ['--draft'] : []), '--title', title, '--body-file', bodyFile], { cwd, env: ghEnv });
     if (made.code !== 0) return machineProblem(`the pull request could not be opened: ${made.stderr.trim().slice(-300)}`, { sha });
     number = Number(/\/pull\/(\d+)/.exec(made.stdout)?.[1]);
   }
@@ -200,12 +201,18 @@ export function verdictComment(sha, verdicts, runId) {
 
 /**
  * merge: lands the reviewed commit through the factory-merge workflow, or, when the founder approved at
- * founder_merge, confirms the founder merged it. Never merges from this machine.
+ * founder_merge, confirms the founder merged it. Never merges from this machine. A spike is never merged: its stage
+ * only confirms the reviewed commit is the head and its pull request is still open, and records that (T0-162).
  */
-export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch, verdicts, runId, founderApproved, queueTimeoutMs }) {
+export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch, verdicts, runId, founderApproved, queueTimeoutMs, spike = false }) {
   const current = await head(sys, cwd);
   if (!isSha(current)) return worktreeGone();
   if (current !== sha) return record(recordDir, { outcome: 'fail', reason: `the head is ${current}, not the reviewed ${sha}` });
+  if (spike) {
+    const state = await prState(sys, { cwd, env: ghEnv, repo, pr });
+    if (state.mergeCommit) return record(recordDir, { outcome: 'waiting', reason: `spike pull request #${pr} was merged as ${state.mergeCommit}, but a spike must never be merged; the founder decides what to do with it` });
+    return record(recordDir, { outcome: 'pass', sha, pr, spike: true });
+  }
   if (founderApproved) {
     const merged = await prState(sys, { cwd, env: ghEnv, repo, pr });
     return record(recordDir, merged.mergeCommit ? { outcome: 'pass', sha, mergeCommit: merged.mergeCommit, by: 'founder' } : { outcome: 'waiting', reason: 'founder_merge' });
@@ -331,7 +338,9 @@ async function waitForWorkflow(sys, { cwd, env, repo, since, pollMs = 10000, tim
  * founder_merge: opens when a changed file needs the founder. The founder answers on GitHub: merging the pull
  * request approves, a change request on the head commit asks for a revision; anything else waits.
  */
-export async function founderMergeGate(sys, { cwd, repo, ghEnv, taskId, pr, founders }) {
+export async function founderMergeGate(sys, { cwd, repo, ghEnv, taskId, pr, founders, spike = false }) {
+  // a spike is never merged, so there is no merge for the founder to approve (T0-162)
+  if (spike) return { opened: false };
   const changed = await changedFiles(sys, cwd);
   const files = await filesForFounder(sys, cwd, taskId, changed);
   if (!files.length) return { opened: false };
@@ -380,7 +389,7 @@ export function founderPlanGate({ plan, planHash, needFounder, answerFile }) {
  * kept for the founder to look at. GitHub answers 422 for a branch that is already gone, which counts as removed.
  * Returns { removed: [what went], problems: [what did not, and how to remove it by hand] }.
  */
-export async function cleanUp(sys, { root, dir, branch, repo, ghEnv }) {
+export async function cleanUp(sys, { root, dir, branch, repo, ghEnv, keepRemote = false }) {
   const removed = [];
   const problems = [];
   const why = (out) => String(out.stderr || out.stdout).trim().split(/\r?\n/)[0];
@@ -392,6 +401,8 @@ export async function cleanUp(sys, { root, dir, branch, repo, ghEnv }) {
   const local = await sys.run('git', ['branch', '-D', branch], { cwd: root });
   if (local.code === 0) removed.push(`local branch ${branch}`);
   else problems.push(`the local branch ${branch} was kept: ${why(local)}; delete it with git branch -D ${branch}`);
+  // a spike's branch on GitHub holds its evidence and its draft pull request, for the founder's decision (T0-162)
+  if (keepRemote) return { removed, problems, kept: [`remote branch ${branch}: it holds the spike's evidence and its draft pull request`] };
   const remote = await sys.run('gh', ['api', '-X', 'DELETE', `repos/${repo}/git/refs/heads/${branch}`], { cwd: root, env: ghEnv });
   if (remote.code === 0 || /Reference does not exist|HTTP 422/.test(`${remote.stderr}${remote.stdout}`)) removed.push(`remote branch ${branch}`);
   else problems.push(`the branch ${branch} on GitHub was kept: ${why(remote)}; delete it with git push origin --delete ${branch}`);
@@ -403,18 +414,21 @@ export async function cleanUpAfterRun(sys, status, where) {
   return status === 'end' ? cleanUp(sys, where) : undefined;
 }
 
-export async function handoff(sys, { cwd, recordDir, python, mergeCommit, taskId }) {
+export async function handoff(sys, { cwd, recordDir, python, mergeCommit, taskId, spike }) {
   if (!isSha(await head(sys, cwd))) return worktreeGone();
   const next = await sys.run(python ?? 'python3', ['-I', 'tools/tasks/next.py'], { cwd });
+  const outcome = spike
+    ? `Spike: draft pull request #${spike.pr} is never merged, and its branch ${spike.branch} is kept on GitHub. The founder decides from its report; a documentation pull request records the decision and marks ${taskId} done (factory/DECISIONS.md, FD-001 item 11).`
+    : `Merged as ${mergeCommit}.`;
   const text = [
     `# Handoff: ${taskId}`,
     '',
-    `Merged as ${mergeCommit}.`,
+    outcome,
     '',
     'Definition of Done: `pnpm factory done` does not exist yet (T0-096); the founder checks the task against docs/testing/DEFINITION_OF_DONE.md.',
     '',
     `Next task: ${next.stdout.trim().split(/\r?\n/)[0] ?? 'unknown'}`,
   ].join('\n');
   writeFileSync(path.join(recordDir, 'handoff.md'), `${text}\n`);
-  return { outcome: 'pass', mergeCommit };
+  return { outcome: 'pass', ...(spike ? { spike: true } : { mergeCommit }) };
 }

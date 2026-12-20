@@ -77,6 +77,14 @@ describe('one run', () => {
   });
 });
 
+describe('a spike is not a merged pull request (T0-162)', () => {
+  it('T0-162: a spike run that reaches the end is not counted as merged', () => {
+    const steps = [{ step: 1, stage: 'merge', outcome: 'pass', spike: true, pr: 7 }, { step: 2, stage: 'end', outcome: 'pass' }];
+    assert.equal(runMetrics({ task: 'S-001', runId: 'r', steps }).merged, false);
+    assert.equal(runMetrics({ task: 'T0-001', runId: 'r', steps: [{ ...steps[0], spike: undefined }, steps[1]] }).merged, true);
+  });
+});
+
 describe('revert rate', () => {
   it('counts a revert subject and a body that says it reverts, over all commits', () => {
     const commits = [{ subject: 'Revert "feat(x): y"', body: '' }, { subject: 'fix(x): undo z', body: 'This reverts commit abc.' }, { subject: 'feat(x): y', body: 'a revert is planned' }, { subject: 'docs(x): z', body: '' }];
