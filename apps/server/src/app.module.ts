@@ -13,7 +13,7 @@ import { ProblemFilter } from './problem.filter.js';
 import { registerTraceId } from './trace-id.js';
 
 @Module({})
-export class AppModule {
+class AppModule {
   static with(desk: OrderDesk): DynamicModule {
     return {
       module: AppModule,

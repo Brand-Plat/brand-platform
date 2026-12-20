@@ -2,7 +2,7 @@
 import type { Money } from './contracts.js';
 
 export const DATASET_SEED = 20261220;
-export const DATASET_SIZE = 500;
+const DATASET_SIZE = 500;
 const DATASET_EPOCH_MS = Date.UTC(2026, 11, 20);
 
 export interface Offer {
@@ -11,7 +11,7 @@ export interface Offer {
 }
 
 /** mulberry32: a small deterministic generator; the same seed always gives the same sequence. */
-export function seededRandom(seed: number): () => number {
+function seededRandom(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;

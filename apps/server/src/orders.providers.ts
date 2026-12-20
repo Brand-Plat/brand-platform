@@ -3,7 +3,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { type CreateOrderRequest, type Order, type OrderDesk, problemFromOutcome } from '@repo/s001-sample';
 
-export const ORDER_DESK = Symbol('ORDER_DESK');
+const ORDER_DESK = Symbol('ORDER_DESK');
 
 export const orderDeskProvider = (desk: OrderDesk) => ({ provide: ORDER_DESK, useFactory: () => desk });
 

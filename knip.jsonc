@@ -12,6 +12,14 @@
       // @typescript/native is TypeScript 7 under an alias and provides `tsc` for every package's typecheck script
       // (ADR-0045). Knip links `tsc` to the `typescript` package name, so it cannot see the alias being used.
       "ignoreDependencies": ["@typescript/native"]
+    },
+    // S-001 spike branch only: each arm's OpenAPI writer runs as `node dist/openapi.js` from the openapi:spike script,
+    // and arm A's no-preset Vitest config runs with `vitest run --config` for AC-24.
+    "apps/server": {
+      "entry": ["./src/main.ts", "./src/openapi.ts", "vitest.no-preset.config.mjs"]
+    },
+    "apps/s001-arm-fastify": {
+      "entry": ["./src/main.ts", "./src/openapi.ts"]
     }
   }
 }

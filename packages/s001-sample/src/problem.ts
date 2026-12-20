@@ -44,7 +44,7 @@ const base = (code: ProblemCode, traceId: string): Problem => ({
 });
 
 /** A dotted path with array indexes in brackets, as in `lines[0].quantity`. */
-export function fieldPath(path: readonly PropertyKey[]): string {
+function fieldPath(path: readonly PropertyKey[]): string {
   return path.reduce<string>((acc, key) => {
     if (typeof key === 'number') return `${acc}[${key}]`;
     return acc ? `${acc}.${String(key)}` : String(key);

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "generate": "openapi-typescript ../../spikes/s-001/evidence/openapi-arm-a.json -o src/arm-a.d.ts && openapi-typescript ../../spikes/s-001/evidence/openapi-arm-b.json -o src/arm-b.d.ts",
+    "generate": "openapi-typescript ../../spikes/s-001/evidence/openapi-arm-a.json -o ./src/arm-a.d.ts && openapi-typescript ../../spikes/s-001/evidence/openapi-arm-b.json -o ./src/arm-b.d.ts",
     "typecheck": "tsc -p ."
   },
   "devDependencies": {
