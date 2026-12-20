@@ -22,7 +22,7 @@ When a gate runs: **hook** (local git hook), **pull request** (required status c
 | G-012 | Naming in contracts, events, documents and environment files | tools/check_naming.py | `python3 -I tools/check_naming.py` | pull request | yes | T0-012 | exists | tools/test_naming.py |
 | G-013 | Unused files, exports and dependencies; unlisted dependencies | Knip | `pnpm knip` | pull request | yes | T0-010 | exists | fixtures with an unused export, an unused file and an unlisted import fail |
 | G-014 | Duplicated code over the repository threshold | jscpd | `pnpm jscpd` | pull request | yes | T0-010 | exists | a fixture with a copied block over the minimum size fails |
-| G-015 | Module and layer boundaries | dependency-cruiser | `pnpm test:arch` | pull request | yes | T0-011 | planned | tests/fixtures/arch/violations |
+| G-015 | Module and layer boundaries - domain purity, facade-only cross-module imports, no upward imports, no frontend import of server code, no unlisted module, and VAT computed only in packages/domain-et | tools/test-arch.mjs | `pnpm test:arch` | pull request | yes | T0-011 | exists | tests/fixtures/arch/violations (one fixture per rule; tests/arch/test-arch.test.mjs checks each fails with its rule and tests/fixtures/arch/ok passes) |
 | G-016 | Stage tags present and not later than the current stage | pnpm check:stages | `pnpm check:stages` | pull request | yes | T0-004 | planned | tests/fixtures/stages |
 | G-017 | Requirement, task, API, table, event and test traceability | pnpm check:trace | `pnpm check:trace` | pull request | yes | T0-003 | planned | tests/fixtures/trace |
 | G-018 | Error catalogue generation and meaning changes | pnpm generate:errors | `pnpm generate:errors` | pull request | yes | T0-021 | planned | tests/fixtures/errors |
@@ -81,7 +81,7 @@ When a gate runs: **hook** (local git hook), **pull request** (required status c
 | G-071 | Factory metrics - the report counts each agent launch of a run once, a resumed session by what its total rose by, its returns, founder and machine stops and graders, reads live and archived run records, reports an unreadable one, and gives the revert rate of main; the benchmark's entries are the merges they name and replays compare by variant (FD-003) | tests/factory/metrics.test.mjs | `node --test tests/factory/metrics.test.mjs tests/factory/bench.test.mjs` | pull request | yes | T0-141 | exists | tests/factory/metrics.test.mjs (a record that repeats a launch on resume, a resumed session's growing total, an unreadable record, and a git history with one revert in three commits); tests/factory/bench.test.mjs (a wrong benchmark entry, replays of two variants, and a replay scored with its merge's tests) |
 | G-072 | Merged-work sample - pnpm factory:sample picks at most --count pull requests merged into main within --days from its first-parent history, the same ones for a --seed, prints each with its number, title and files and the environment checklist, and says so when nothing merged | tests/factory/sample.test.mjs | `node --test tests/factory/sample.test.mjs` | pull request | yes | T0-143 | exists | tests/factory/sample.test.mjs (a real git repository with squash merges inside and outside the window and a commit with no pull request number) |
 
-72 gates; 70 block; 36 exist today and 36 are planned.
+72 gates; 70 block; 37 exist today and 35 are planned.
 
 ## Rules
 1. A new check is a new row. A check that is not in this table is not a gate and may not be cited as one.

@@ -171,14 +171,15 @@ gates:
     source: docs/adr/0033-code-quality-gates-for-agent-written-code.md
   # ---- architecture, contracts, data
   - id: G-015
-    gate: Module and layer boundaries
-    tool: dependency-cruiser
+    gate: Module and layer boundaries - domain purity, facade-only cross-module imports, no upward imports, no frontend import of server code, no unlisted module, and VAT computed only in packages/domain-et
+    tool: tools/test-arch.mjs
     command: pnpm test:arch
     when: [pr]
     blocking: "yes"
     owner: T0-011
-    status: planned
-    proof: tests/fixtures/arch/violations
+    status: exists
+    ci_job: workspace-gate
+    proof: tests/fixtures/arch/violations (one fixture per rule; tests/arch/test-arch.test.mjs checks each fails with its rule and tests/fixtures/arch/ok passes)
     source: docs/testing/TEST_INFRASTRUCTURE.md
   - id: G-016
     gate: Stage tags present and not later than the current stage

@@ -93,3 +93,4 @@ Every ADR/RFC file (`docs/adr/0*.md`) must include:
 | [0050](0050-storefront-is-presentation-only-and-its-framework-meets-stated-criteria.md) | Storefront is presentation-only, and its framework meets stated criteria | Proposed | 0 | Repository owner | 2026-12-18 | None | None | T0-070 |
 | [0051](0051-one-product-language-typescript-repository-tooling-in-python-or-javascript.md) | One product language, TypeScript; repository tooling in Python or JavaScript on Node | Accepted | 0 | Repository owner | 2026-12-18 | None | None | T0-070 |
 | [0052](0052-no-experimental-framework-features-in-production.md) | No experimental framework features in production | Accepted | 0 | Repository owner | 2026-12-18 | None | None | T0-070 |
+| [0053](0053-architecture-tests-read-the-import-graph-with-the-typescript-compiler.md) | Architecture tests read the import graph with the TypeScript compiler | Proposed | 0 | Repository owner | 2026-12-20 | None | None | T0-011 |
