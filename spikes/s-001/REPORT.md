@@ -26,8 +26,9 @@ documentation pull request. Two choices are open for them:
 2. what replaces the nestjs-zod bridge. Your answer of 2026-12-20 left this open. Under arm B the bridge is
    fastify-type-provider-zod, as built here.
 
-A third decision follows from the second: whether the `unplugin-swc` server preset and `@swc/core` are removed by a
-successor ADR to ADR-0032 Decision 1 (see "Server preset").
+A third decision stands apart from the other two: whether the `unplugin-swc` server preset and `@swc/core` are
+removed by a successor ADR to ADR-0032 Decision 1. Neither arm needs the preset (see "Server preset"), so the answer
+does not depend on which stack or bridge you choose.
 
 ## Pass criteria
 
@@ -182,10 +183,11 @@ No absolute budget is judged here. Absolute capacity and cost per request wait f
 
 ## Server preset (AC-24)
 
-[evidence/preset-arm-a.log](evidence/preset-arm-a.log) records arm A's Vitest suite twice:
+[evidence/preset-arm-a.log](evidence/preset-arm-a.log) records arm A's Vitest suite twice, at commit 67a752b, when the
+suite had 10 tests. The final review re-ran the current 13 tests both ways at a8bd6f6, and all 13 passed each time:
 
-- with `@repo/test-support/server-preset`: 10 of 10 tests pass;
-- with `vitest.no-preset.config.mjs`, which has no preset: 10 of 10 tests pass, including the constructor injection
+- with `@repo/test-support/server-preset`: 10 of 10 tests pass (13 of 13 at a8bd6f6);
+- with `vitest.no-preset.config.mjs`, which has no preset: 10 of 10 tests pass (13 of 13 at a8bd6f6), including the constructor injection
   that relies on `design:paramtypes`.
 
 So under Vitest 5 on Vite 8, arm A's tests do not need the `unplugin-swc` preset. Arm B has no decorators and no
@@ -234,6 +236,16 @@ to both arms: openapi-typescript chooses those names, not us.
 
 ## Threats to validity
 
+- **The deciding p99 comes from a minority of slow seconds, whose cause was not diagnosed.** ADR-0004 changes on p99
+  alone: p95 is inconclusive and no functional criterion counts against arm A. Within a typical second the two arms
+  are about 2 times apart, not 5: the median per-second p99 is 2.33–2.56 ms for arm A and 1.23–1.28 ms for arm B
+  (`raw/*/per-second.json`). The pooled 5 times comes from slow seconds: 37–41 seconds per arm A run have a p99 above
+  10 ms, against 20–26 per arm B run, with per-second maxima up to about 111 ms (A) and 91 ms (B). The pattern fits
+  garbage-collection pauses. The sample's in-memory `OrderDesk` keeps the newest 100,000 orders and evicts old ones
+  continuously (`packages/s001-sample/src/domain.ts:40`), and arm A's peak memory was 252–275 MiB against
+  200–223 MiB for arm B. No GC trace was taken, so this cause is not proven. A server backed by a database would not
+  carry that in-memory load, so the 5 times ratio may not hold in production; the 2 times gap in typical seconds is
+  the more conservative reading. Either way arm A is slower, and the rule as written fails it.
 - **The VM's CPU count was raised during setup.** The first smoke attempts failed before sending a request because
   the WSL 2 VM had 4 processors, so the arm and k6 cpusets could not both be met. With your approval the VM was
   raised to 8 processors, Docker was restarted, `--build` was run again, and both smoke runs passed.
