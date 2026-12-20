@@ -40,7 +40,7 @@ describe('gardening', () => {
   });
 
   it('keeps finding lines that cite a file and line, without verdicts or list marks', () => {
-    assert.deepEqual(findingLines('Intro\n1. null deref at src/a.ts:12\n- tests/b.test.ts:4 asserts on a mock\nVERDICT: FAIL x.ts:1\nno citation here'), ['null deref at src/a.ts:12', 'tests/b.test.ts:4 asserts on a mock']);
+    assert.deepEqual(findingLines('Intro\n1. null deref at tools/a.mjs:12\n- tests/b.test.ts:4 asserts on a mock\nVERDICT: FAIL x.ts:1\nno citation here'), ['null deref at tools/a.mjs:12', 'tests/b.test.ts:4 asserts on a mock']);
   });
 
   it('the prompt carries the report and the limits a gardening run works within', () => {

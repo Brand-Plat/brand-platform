@@ -70,9 +70,9 @@ done
 # The whole of CI, run on this machine (pnpm ci:local, factory/DECISIONS.md FD-004): when the push is the checked-out
 # commit and Docker runs, every CI job runs on its merge into origin/main, unless that commit already passed. Without
 # Docker, or for another commit, typecheck and tests stand in.
-head_now=$(git rev-parse HEAD)
+head_now=$(git rev-parse --verify -q HEAD || true)
 git_dir=$(git rev-parse --git-common-dir)
-if [ -f tools/ci-local/run.mjs ] && [ "$(echo $heads)" = "$head_now" ] && docker info >/dev/null 2>&1; then
+if [ -n "$head_now" ] && [ -f tools/ci-local/run.mjs ] && [ "$(echo $heads)" = "$head_now" ] && docker info >/dev/null 2>&1; then
   if [ -f "$git_dir/ci-local/$head_now.pass" ]; then
     echo "pre-push: CI already passed locally for $head_now (pnpm ci:local)" >&2
   else
