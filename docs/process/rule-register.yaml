@@ -154,7 +154,7 @@ rules:
   - id: R-TEST-024
     rule: Every bug fix adds a test that fails without the fix.
     source: docs/testing/TESTING_GUIDE.md
-    enforcement: {kind: review, checklist: "Does every bug fix in the diff add a test that fails when the fix is removed?"}
+    enforcement: {kind: gate, gate: G-001}
     stage: "0"
     skills: [unit-test-design, test-audit-refactor, diagnosing-bugs]
   - id: R-TEST-025
@@ -543,7 +543,7 @@ rules:
   - id: R-SEC-010
     rule: "Logs, events and error details are written from explicitly chosen fields; never log a whole object, request body, row or unchecked user input."
     source: "Deogun ch. 10 and 12; docs/security/SECURITY_COMPLIANCE.md"
-    enforcement: {kind: review, checklist: "Does any log, event or error include a whole object, body or row, or raw user input, instead of named fields?"}
+    enforcement: {kind: gate, gate: G-075}
     stage: "0"
     skills: [sensitive-data]
   - id: R-SEC-011
