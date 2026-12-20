@@ -66,8 +66,11 @@ describe('S-001 AC-21 the hand-off', () => {
 
   it('S-001 AC-21 HANDOFF-RESULTS.md records both smoke runs passing before the measured runs', { skip: NO_RAW }, () => {
     const results = readFileSync(path.join(here, 'HANDOFF-RESULTS.md'), 'utf8');
-    assert.match(results, /--smoke --arm a\D+exit(?: code)?:? 0/i);
-    assert.match(results, /--smoke --arm b\D+exit(?: code)?:? 0/i);
+    const rows = Object.fromEntries(
+      [...results.matchAll(/^\| `([^`]+)`[^|]*\| (\d+) \|$/gm)].map((m) => [m[1], Number(m[2])]),
+    );
+    const nodeCommands = handoffCommands.filter((l) => l.startsWith('node '));
+    assert.deepEqual(nodeCommands.map((c) => [c, rows[c]]), nodeCommands.map((c) => [c, 0]));
   });
 });
 
@@ -161,11 +164,18 @@ describe('S-001 AC-15 and AC-17 limits and work done', () => {
   it("S-001 AC-11 probe image digest equals every measured run's digest and status is 500 SYSTEM_INTERNAL_ERROR", { skip: NO_RAW }, () => {
     const probes = ['a', 'b'].map((arm) => readJson(path.join(EVIDENCE, `response-probe-arm-${arm}.json`)));
     const digests = probes.map((p) => runs.filter((r) => r.meta.arm === p.arm).every((r) => r.meta.image.id === p.imageId));
-    assert.deepEqual([digests, probes.map((p) => [p.status, p.body.code, p.headers['content-type']])], [
+    const seen = probes.map((p) => [
+      p.status,
+      p.body.code,
+      p.headers['content-type'].split(';')[0].trim(),
+      p.headers['trace-id'] === p.body.traceId,
+      'orderId' in p.body,
+    ]);
+    assert.deepEqual([digests, seen], [
       [true, true],
       [
-        [500, 'SYSTEM_INTERNAL_ERROR', 'application/problem+json'],
-        [500, 'SYSTEM_INTERNAL_ERROR', 'application/problem+json'],
+        [500, 'SYSTEM_INTERNAL_ERROR', 'application/problem+json', true, false],
+        [500, 'SYSTEM_INTERNAL_ERROR', 'application/problem+json', true, false],
       ],
     ]);
   });
