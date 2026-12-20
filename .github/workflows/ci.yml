@@ -133,6 +133,10 @@ jobs:
         run: node --test tests/factory/metrics.test.mjs tests/factory/bench.test.mjs
       - name: The merged-work sample picks pull requests from main's history and prints the checklist (G-072)
         run: node --test tests/factory/sample.test.mjs
+      - name: The local CI mirror plans every job of this workflow (G-076)
+        run: node --test tests/ci-local/plan.test.mjs
+      - name: Factory gardening, benchmark variants and the engine model (G-077)
+        run: node --test tests/factory/garden.test.mjs tests/factory/variants.test.mjs tests/factory/models.test.mjs
 
       # On a pull request into main it runs only if a file it reads changed since main, which a push ran in full; a
       # pull request into another branch, a push to main, a merge queue and a dispatch run it all

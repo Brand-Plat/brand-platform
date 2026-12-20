@@ -82,7 +82,21 @@
         },
         "model": { "enum": ["quick", "final"], "description": "The stage's review tier: quick (Sonnet) or final (Opus)." },
         "onlyWhenDeep": { "const": true, "description": "The stage launches an agent only on a deep change (tools/factory/runtime/harness.mjs isDeep); on any other change the runtime records VERDICT: SHALLOW without one (factory/DECISIONS.md, FD-001 item 8)." },
-        "requiresApp": { "type": "boolean" }
+        "requiresApp": { "type": "boolean" },
+        "panel": {
+          "type": "array",
+          "minItems": 2,
+          "description": "Review only: the stage's reviewers, each a fresh session on its own harness and model, run at once; any CHANGES REQUESTED fails the review (factory/DECISIONS.md, FD-004).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["harness"],
+            "properties": {
+              "harness": { "enum": ["claude-code", "codex", "antigravity"] },
+              "model": { "type": "string", "minLength": 1, "description": "quick or final for a Claude Code tier, or the harness's model id; without it, the final tier on Claude Code and the harness's own default elsewhere." }
+            }
+          }
+        }
       }
     },
     "edge": {

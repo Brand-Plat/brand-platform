@@ -67,11 +67,11 @@ class CheckDocs(unittest.TestCase):
         self.assertNotIn("later.md", result.stdout)
 
     def test_forbidden_term_fails(self):
-        result = self.with_change("docs/ops/README.md", "\nWe accept cash on delivery.\n")
-        self.assertIn("forbidden term 'cash on delivery'", result.stdout)
+        result = self.with_change("docs/ops/README.md", "\nCreators upload creator-submitted content.\n")
+        self.assertIn("forbidden term 'creator-submitted content'", result.stdout)
 
     def test_negated_forbidden_term_passes(self):
-        result = self.with_change("docs/ops/README.md", "\nThere is no cash on delivery.\n")
+        result = self.with_change("docs/ops/README.md", "\nThere is no creator-submitted content.\n")
         self.assertNotIn("forbidden term", result.stdout)
 
     def test_uncovered_document_fails(self):

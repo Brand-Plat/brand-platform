@@ -751,7 +751,7 @@ gates:
     proof: tools/test_check_codeowners_gates.py (a gate command, a CI step script, an instruction file, the factory, a configuration file and anything the harnesses load from .claude/ or .agents/ other than a skill's SKILL.md, reference pages and licence each fail when unowned; a plain skill is not required, but an unowned SKILL.md (any case) whose front matter is not a mapping of only name and description fails, and so does an unowned skill file holding a !`command` or a fenced block opened with ```! or ~~~!; the agent folders are matched in any case; the data a check runs against is not required)
     source: factory/DECISIONS.md
   - id: G-070
-    gate: Factory runtime - the engine reaches end on a passing fixture, returns every failure and plan revision to implement and stops after loopLimit, opens founder_plan and founder_merge, lands only the reviewed green commit through factory-merge (one fail-closed job that installs nothing and runs only built-in-only scripts), runs the test audit on the quick model and reviews only a deep change, on the final model, recording SHALLOW without an agent otherwise (founder decisions, 2026-12-17 and 2026-12-18), and the merge gate accepts SHALLOW only for fewer than five files outside docs/, gives read-only stages no interpreter, starts agents with no GitHub credential, pauses without counting a return on a machine problem, a question for the founder or a stop, with one run per task, and runs every read-only stage and grader on main's skills and review checklist
+    gate: Factory runtime - the engine reaches end on a passing fixture, returns every failure and plan revision to implement and stops after loopLimit, opens founder_plan and founder_merge, lands only the reviewed green commit through factory-merge (one fail-closed job that installs nothing and runs only built-in-only scripts), runs the test audit on the quick model and reviews only a deep change, on the final model, recording SHALLOW without an agent otherwise (founder decisions, 2026-12-17 and 2026-12-18), and the merge gate accepts SHALLOW only for fewer than five files outside docs/, gives read-only stages no interpreter, starts agents with no GitHub credential, pauses without counting a return on a machine problem, a question for the founder or a stop, with one run per task, and runs every read-only stage and grader on main's skills and review checklist; a deep change's review panel runs its members at once, fresh and on one prompt, fails when any member asks for changes, leaves out a member that cannot answer and waits when none answers (FD-004)
     tool: tests/factory/runtime.test.mjs, tests/factory/instructions.test.mjs
     command: node --test tests/factory/runtime.test.mjs tests/factory/instructions.test.mjs
     when: [pr]
@@ -805,3 +805,25 @@ gates:
     ci_job: workspace-gate
     proof: tests/log-fields/log-fields.test.mjs (each leak shape fails, named safe fields and string literals pass, tests and fixtures are skipped)
     source: docs/security/SECURITY_COMPLIANCE.md
+  - id: G-076
+    gate: Local CI mirror - pnpm ci:local plans every job of .github/workflows/ci.yml as a pull request would run it, refuses a job key, step condition, shell or action it cannot run the way GitHub does, and evaluates the workflow's expressions as GitHub does (FD-004)
+    tool: tests/ci-local/plan.test.mjs
+    command: node --test tests/ci-local/plan.test.mjs
+    when: [pr]
+    blocking: "yes"
+    owner: FD-004
+    status: exists
+    ci_job: workspace-gate
+    proof: tests/ci-local/plan.test.mjs (the real ci.yml plans with no unknown key, action or expression; an unknown action, step if and shell each fail; expressions are evaluated on a pull request context)
+    source: factory/DECISIONS.md
+  - id: G-077
+    gate: Factory gardening, benchmark variants and engine model - the gardening report counts the skills and files agents really used from their transcripts and lists unused skills; a benchmark variant changes only prompts, hidden files or stage caps and hidden files can never be committed as deleted; the engine model's edges, start, loop limit and deterministic stages are factory.yaml's (FD-004)
+    tool: tests/factory/garden.test.mjs, tests/factory/variants.test.mjs, tests/factory/models.test.mjs
+    command: node --test tests/factory/garden.test.mjs tests/factory/variants.test.mjs tests/factory/models.test.mjs
+    when: [pr]
+    blocking: "yes"
+    owner: FD-004
+    status: exists
+    ci_job: workspace-gate
+    proof: tests/factory/garden.test.mjs (transcript lines from two worktrees sharing a prefix); tests/factory/variants.test.mjs (every variant applied to the real factory, and a real git repository whose hidden skill survives commit -a); tests/factory/models.test.mjs (fails when an edge in the model differs from the blueprint)
+    source: factory/DECISIONS.md

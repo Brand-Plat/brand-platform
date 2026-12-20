@@ -22,7 +22,27 @@
       "Read(**/.env.*.bak)",
       "Read(**/.env.*.backup)",
       "Read(**/*.pem)",
-      "Read(**/*.key)"
+      "Read(**/*.key)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.gnupg/**)",
+      "Read(~/.config/gh/**)",
+      "Read(~/.git-credentials)",
+      "Read(~/.npmrc)",
+      "Read(~/.docker/config.json)",
+      "Read(**/*.p12)",
+      "Read(**/*.pfx)",
+      "Bash(git checkout -- *)",
+      "Bash(git restore *)",
+      "Bash(git clean *)",
+      "Bash(git stash drop *)",
+      "Bash(git stash clear *)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh release create *)",
+      "Bash(npm publish *)",
+      "Bash(pnpm publish *)"
     ]
   },
   "hooks": {
@@ -30,7 +50,10 @@
       {
         "matcher": "startup|clear|compact",
         "hooks": [
-          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/tools/hooks/session-start.mjs\"" }
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/tools/hooks/session-start.mjs\""
+          }
         ]
       }
     ],
@@ -38,7 +61,10 @@
       {
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
-          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/tools/hooks/after-edit.mjs\"" }
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/tools/hooks/after-edit.mjs\""
+          }
         ]
       }
     ],
@@ -48,7 +74,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/tools/agent-guard/hook.mjs\" claude pre"
+            "command": "node \"$CLAUDE_PROJECT_DIR/tools/agent-guard/hook.mjs\" claude pre",
+            "onFailure": "block"
           }
         ]
       }
@@ -60,6 +87,18 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/tools/agent-guard/hook.mjs\" claude skill",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "ConfigChange": [
+      {
+        "matcher": "user_settings|project_settings|local_settings",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/tools/agent-guard/hook.mjs\" claude config",
             "onFailure": "block"
           }
         ]

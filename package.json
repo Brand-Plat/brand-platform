@@ -21,6 +21,7 @@
     "test:stryker-fixture": "node --test tests/test-stack/stryker.test.mjs",
     "test:arch": "node tools/test-arch.mjs",
     "check:log-fields": "node tools/check-log-fields.mjs",
+    "ci:local": "node tools/ci-local/run.mjs",
     "lint": "biome ci && node tools/lint-names.mjs && pnpm lint:strict",
     "lint:strict": "eslint --max-warnings 0",
     "format": "biome format --write",
@@ -32,7 +33,9 @@
     "factory:mutate": "node tools/factory/mutate.mjs",
     "factory:metrics": "node tools/factory/metrics.mjs",
     "factory:sample": "node tools/factory/sample.mjs",
-    "factory:bench": "node tools/factory/bench.mjs"
+    "factory:bench": "node tools/factory/bench.mjs",
+    "factory:garden": "node tools/factory/garden.mjs",
+    "factory:model": "node tools/factory/models/check.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

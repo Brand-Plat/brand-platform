@@ -1,0 +1,24 @@
+# Benchmark variants (factory/DECISIONS.md FD-004). Each changes one thing against `base`, so a replay of the same
+# benchmark tasks shows what that one thing buys: pnpm factory run <task> --bench <variant>, then
+# pnpm factory:bench compare. A variant may:
+#   prompts      a folder whose stages/<stage>.md and workers/<worker>/worker.md replace the factory's own text;
+#   hide         tracked paths (a folder ends in /) taken out of the worktree while each agent runs;
+#   stageLimits  per-stage caps merged over x-local.stageLimits.stages.
+variants:
+  base:
+    description: The factory as it is.
+  lean-prompts:
+    description: The planner, implementer and reviewer state the goal and the contract and leave out the lists of skills to load; skills still load by their own descriptions.
+    prompts: tools/factory/variants/lean
+  no-skills:
+    description: No skill files in the worktree while an agent runs.
+    hide: [.claude/skills/, .agents/skills/]
+  no-routes:
+    description: No reading-route manifest while an agent runs; agents find documents themselves.
+    hide: [docs/process/context-routing-manifest.yaml]
+  implement-150-turns:
+    description: implement stops at 150 turns instead of 250.
+    stageLimits: { implement: { maxTurns: 150 } }
+  implement-400-turns:
+    description: implement may take 400 turns instead of 250.
+    stageLimits: { implement: { maxTurns: 400 } }

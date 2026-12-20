@@ -3,10 +3,6 @@
 `<BRAND>` (placeholder: docs/PLACEHOLDERS.md) is a first-party fashion and lifestyle shop for Addis Ababa, Ethiopia. Why it exists, who the customer is and what we will not do: `docs/product/COMPANY.md`. This repository holds documents, tools and conformance tests; Stage 0 tasks create the code.
 
 ## Product facts (never contradict them)
-- One market (`ET-AA`) and one currency (ETB, integer santim). Keep `market_id` and `currency` columns. Never build multi-market or multi-currency features.
-- English-only interface. Text inputs accept Ethiopic script. No translations.
-- Prepaid only. There is no cash on delivery in any code, copy, error, test or mock.
-- We sell our own stock, bought by hand. No marketplace, sellers, seller payouts, supplier APIs or portals.
 - Creator looks are curated by admins. Creators never upload or tag.
 - Personal data stays in Ethiopia. Never send it to a foreign service. Never put it in logs, events, errors, fixtures, URLs or labels. Staging and CI use synthetic data only. Never touch production or its secrets.
 

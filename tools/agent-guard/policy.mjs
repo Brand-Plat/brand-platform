@@ -23,6 +23,7 @@ export function stripHeredocs(command) {
 }
 
 const HOOKS_PATH = /core\.hookspath/i;
+export const CREDENTIAL_PATH = /(?:^|[\s"'=:/\\])(?:\.ssh[\\/](?!known_hosts\b)|\.aws[\\/]credentials|\.gnupg[\\/]|\.config[\\/]gh[\\/]hosts|\.git-credentials\b|\.docker[\\/]config\.json|\.pgpass\b)/i;
 
 /** Decides whether a shell command (bash or PowerShell) may run. */
 export function decideCommand(rawCommand) {
@@ -60,6 +61,11 @@ export function decideCommand(rawCommand) {
   try { merges = mergesPullRequest(rawCommand); } catch { /* refuse */ }
   if (merges) {
     return deny("No agent merges or approves a pull request, dispatches a workflow, answers the founder's plan gate, or reads or switches the GitHub login; the founder or the factory's merge stage does (factory/DECISIONS.md). Leave it ready for review.");
+  }
+  // the Read deny rules in .claude/settings.json cover the Read tool only; a shell command that names a credential store
+  // is refused here (docs: securing coding agents, "remove standing secrets")
+  if (CREDENTIAL_PATH.test(command)) {
+    return deny("This command names a credential store (SSH keys, cloud, GitHub, npm or Docker credentials). Agents never read or copy credentials.");
   }
   if (/\bgit\b[^|;&\n]*\bpush\b[^|;&\n]*--force-with-lease/.test(bare)) return ask("--force-with-lease rewrites remote history.");
   if (/\bgit\b[^|;&\n]*\breset\b[^|;&\n]*--hard/.test(bare)) return ask("git reset --hard discards uncommitted work.");

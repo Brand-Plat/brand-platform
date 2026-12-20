@@ -3,6 +3,7 @@
 //   harness: claude | codex | antigravity
 //   event:   pre   (before a shell command or file edit)  |  stop  (before the agent finishes)
 //            skill (claude only: before a command a skill runs as it loads, Claude Code's PreSkillShellCommand)
+//            config (claude only: a settings file changed during the session, Claude Code's ConfigChange)
 // Configured in .claude/settings.json, .codex/hooks.json and .agents/hooks.json.
 //
 // Fails closed. Codex and Antigravity let an action through when a hook crashes, exits non-zero or
@@ -99,17 +100,44 @@ export function stopOutput(harness, reason) {
   return { stdout: JSON.stringify({ decision: "block", reason }), stderr: "", exitCode: 0 };
 }
 
+/** The checks that take seconds and fail CI, run before the agent says it is done (Stop). */
+export const STOP_CHECKS = [
+  { name: "hygiene check (node tools/check-hygiene.mjs)", args: ["tools/check-hygiene.mjs"] },
+  { name: "test-quality gate (G-058)", args: ["tools/check-test-quality.mjs"], needsInstall: true },
+];
+
 function stopReason(event) {
   if (event.stop_hook_active) return null;
-  // The gate needs the TypeScript compiler from `pnpm install`. In a checkout without it, G-058 cannot run,
-  // and blocking would push the agent towards installing dependencies without approval.
-  if (!testQualityGateCanRun()) return null;
-  const result = spawnSync(process.execPath, ["tools/check-test-quality.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 60_000 });
-  if (result.status === 0) return null;
-  return `The test-quality gate (G-058) fails. Fix it before finishing:\n${result.stdout}${result.stderr}`.slice(0, 4000);
+  const failed = [];
+  for (const check of STOP_CHECKS) {
+    // G-058 needs the TypeScript compiler from `pnpm install`; without it, blocking would push the agent towards
+    // installing dependencies without approval.
+    if (check.needsInstall && !testQualityGateCanRun()) continue;
+    const result = spawnSync(process.execPath, check.args, { cwd: ROOT, encoding: "utf8", timeout: 60_000 });
+    if (result.status !== 0) failed.push(`The ${check.name} fails:\n${result.stdout}${result.stderr}`);
+  }
+  return failed.length ? `Fix these before finishing; CI runs the same checks.\n${failed.join("\n")}`.slice(0, 4000) : null;
+}
+
+/**
+ * A settings file changed while the session runs: the change is not applied to this session (exit 2), so an agent
+ * cannot loosen its own permissions or hooks mid-run. A human restarts the session to pick it up.
+ */
+export function configOutput(event) {
+  const where = event.file_path ? ` (${event.file_path})` : "";
+  return { stdout: "", stderr: `Settings changed during the session${where}; the change applies only after a restart.`, exitCode: 2 };
 }
 
 export function run(harness, kind, stdin) {
+  if (kind === "config") {
+    let event = {};
+    try {
+      event = JSON.parse(stdin || "{}");
+    } catch {
+      // the change is refused whether or not its event can be read
+    }
+    return configOutput(event);
+  }
   if (kind === "stop") {
     let event = {};
     try {

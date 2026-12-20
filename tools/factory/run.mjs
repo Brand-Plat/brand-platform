@@ -20,6 +20,8 @@ import { compileBlueprint, INTERRUPTED, runTask, STOPPED } from './runtime/engin
 import { makeAgentStage } from './runtime/agent-stage.mjs';
 import { agentEnv, chooseHarness, finalMessage, harnessArgs, hasApp, isDeep, ownCosts, readPlan, runProcess, saveStageFile, stageLimits, tokensOf, usageOf } from './runtime/harness.mjs';
 import { judgeInstructions } from './runtime/instructions.mjs';
+import { hideTracked } from './runtime/hide.mjs';
+import { applyVariant, variantOf } from './variants.mjs';
 import { askToStop, holdLock, readLock } from './runtime/lock.mjs';
 import { run, shell, sleep, stopRequested } from './runtime/processes.mjs';
 import { resolvePython } from './runtime/python.mjs';
@@ -114,7 +116,7 @@ const lockKey = (taskId, variant) => (variant ? `${taskId}-bench-${variant}` : t
  * of a branch and a directory name, so it is lowercase letters, digits and dashes.
  */
 export function benchRun(benchmarkText, mergedBacklogText, taskId, variant) {
-  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(variant ?? '')) throw new Error(`a benchmark variant is lowercase letters, digits and dashes, such as opus-implement; got '${variant ?? ''}'`);
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(variant ?? '')) throw new Error(`a benchmark variant is lowercase letters, digits and dashes, such as lean-prompts; got '${variant ?? ''}'`);
   const entry = parse(benchmarkText).tasks.find((t) => t.id === taskId);
   if (!entry) throw new Error(`${taskId} is not in tools/factory/benchmark.yaml`);
   const task = { ...taskFromBacklog(mergedBacklogText, taskId), status: 'planned' };
@@ -436,7 +438,11 @@ export function openRecord(recordDir, taskId) {
   };
 }
 
-async function runLocked(taskId, { factory, workers, stageText, runner, scorers }, variant) {
+async function runLocked(taskId, loaded, variant) {
+  // a replay runs the factory its variant describes (tools/factory/bench-variants.yaml, FD-004)
+  const shape = variant ? variantOf(readFileSync(path.join(ROOT, 'tools/factory/bench-variants.yaml'), 'utf8'), variant) : undefined;
+  const { factory, workers, stageText } = shape ? applyVariant(loaded, shape, ROOT) : loaded;
+  const { runner, scorers } = loaded;
   const identity = runner['x-local'].gitIdentity;
   const founders = codeOwners(readFileSync(path.join(ROOT, '.github/CODEOWNERS'), 'utf8'));
   const { problems, ghEnv } = await preflight(identity, founders);
@@ -501,7 +507,14 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
     mkdirSync(scratch, { recursive: true });
     const args = harnessArgs(type, { cwd, stage, model, lastMessage, effort, resume, limits: stageLimits(factory['x-local'], stage) });
     const env = agentEnv(process.env, path.join(scratch, name ?? stage), withIdentity ? identity : undefined);
-    const out = await runProcess({ command: commands[type], args, cwd, env, input: prompt, timeoutMs: STAGE_TIMEOUT_MS });
+    // a variant's hidden files are out of the worktree only while the agent runs
+    const unhide = hideTracked(cwd, shape?.hide);
+    let out;
+    try {
+      out = await runProcess({ command: commands[type], args, cwd, env, input: prompt, timeoutMs: STAGE_TIMEOUT_MS });
+    } finally {
+      unhide();
+    }
     // a failed launch keeps the end of its output: a provider may report its outage there rather than on stderr
     const usage = usageOf(type, out.stdout);
     const tokens = tokensOf(type, out.stdout);
@@ -536,6 +549,7 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
     register,
     builderSession: factory['x-local'].builderSession,
     innerChecks: factory['x-local'].innerChecks ?? 0,
+    panels: Object.fromEntries(Object.entries(factory.blueprint.stages).flatMap(([name, s]) => (s['x-local']?.panel ? [[name, s['x-local'].panel]] : []))),
     models: { tiers: factory['x-local'].models, stages: Object.fromEntries(Object.entries(factory.blueprint.stages).flatMap(([name, s]) => (s['x-local']?.model ? [[name, s['x-local'].model]] : []))) },
     ports: {
       git,
@@ -648,10 +662,11 @@ export async function claudeVersionCheck(runFn, command, timeoutMs = VERSION_TIM
   return claudeVersionProblem(version.stdout);
 }
 
-/** What stops this machine from running the stages: a harness program a worker, the fallback or a grader uses that is missing or too old. */
+/** What stops this machine from running the stages: a harness program a worker, the fallback, a review panel or a grader uses that is missing or too old. */
 async function harnessProblems(factory, workers) {
   const harnesses = factory['x-local'].harnesses;
-  const used = new Set([...Object.values(workers).map((w) => w.harness?.type ?? 'claude-code'), 'claude-code']);
+  const panelists = Object.values(factory.blueprint.stages).flatMap((s) => (s['x-local']?.panel ?? []).map((m) => m.harness));
+  const used = new Set([...Object.values(workers).map((w) => w.harness?.type ?? 'claude-code'), 'claude-code', ...panelists]);
   const problems = [];
   for (const [type, h] of Object.entries(harnesses)) {
     if (!used.has(type)) continue;
@@ -784,7 +799,7 @@ export const isTaskId = (id) => /^(T[0-9A-Z]+|S)-\d{3}$/.test(id ?? '');
 export function benchFlag(args) {
   const at = args.indexOf('--bench');
   if (at < 0) return { variant: undefined, rest: args };
-  if (!args[at + 1]) throw new Error('--bench needs a variant name, such as --bench opus-implement');
+  if (!args[at + 1]) throw new Error('--bench needs a variant name, such as --bench lean-prompts');
   return { variant: args[at + 1], rest: [...args.slice(0, at), ...args.slice(at + 2)] };
 }
 
