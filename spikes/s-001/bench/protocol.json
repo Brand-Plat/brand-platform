@@ -1,7 +1,7 @@
 {
   "task": "S-001",
   "fixedAt": "2026-12-20",
-  "rate": null,
+  "rate": 1093,
   "rateRule": "floor(arm B maximum / 2); written only by max-search.mjs, and committed before the first measured run",
   "timeUnit": "1s",
   "route": { "method": "POST", "path": "/api/orders", "expectedStatus": 201 },
