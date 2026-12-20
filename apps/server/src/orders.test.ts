@@ -1,6 +1,35 @@
-import { buildCatalogue, DATASET_SEED, OrderDesk, uuidV7From } from '@repo/s001-sample';
+import { buildCatalogue, DATASET_SEED, LOGGER_OPTIONS, OrderDesk, uuidV7From } from '@repo/s001-sample';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp, type InjectableApp } from './app.module.js';
+
+/** One pino line reduced to what must match across arms: message, level and field names, not times or ids. */
+const logShape = (line: string) => {
+  const entry = JSON.parse(line);
+  return {
+    msg: entry.msg,
+    level: entry.level,
+    keys: Object.keys(entry).sort(),
+    req: entry.req && Object.keys(entry.req).sort(),
+    res: entry.res,
+  };
+};
+// the same literal is in apps/s001-arm-fastify/src/orders.test.ts: both arms log a request identically
+const REQUEST_LOG_SHAPE = [
+  {
+    msg: 'incoming request',
+    level: 30,
+    keys: ['hostname', 'level', 'msg', 'pid', 'req', 'reqId', 'time'],
+    req: ['host', 'method', 'remoteAddress', 'url'],
+    res: undefined,
+  },
+  {
+    msg: 'request completed',
+    level: 30,
+    keys: ['hostname', 'level', 'msg', 'pid', 'reqId', 'res', 'responseTime', 'time'],
+    req: undefined,
+    res: { statusCode: 201 },
+  },
+];
 
 const TRACE = '0af7651916cd43dd8448eb211c80319c';
 const GENERATED = '11111111111111111111111111111111';
@@ -98,6 +127,26 @@ describe('arm A orders', () => {
     expect((await post(validBody(), {})).json()).toMatchObject({ status: 400, code: 'IDEMPOTENCY_KEY_REQUIRED' });
     const changed = await post({ ...validBody(), expectedTotal: { amountMinor: 1, currency: 'ETB' } });
     expect(changed.json()).toMatchObject({ status: 409, code: 'CART_PRICE_CHANGED' });
+  });
+});
+
+describe('arm A request logging', () => {
+  it('S-001 AC-14 one order writes the same two pino request lines as arm B, with no body', async () => {
+    const lines: string[] = [];
+    const logged = await createApp({
+      desk: testDesk(),
+      logger: { ...LOGGER_OPTIONS, stream: { write: (line: string) => lines.push(line) } },
+      generateTraceId: () => GENERATED,
+    });
+    await logged.inject({
+      method: 'POST',
+      url: '/api/orders',
+      payload: validBody(),
+      headers: { 'idempotency-key': 'log-1' },
+    });
+    await logged.close();
+    expect(lines.map(logShape)).toEqual(REQUEST_LOG_SHAPE);
+    expect(lines.join('\n')).not.toMatch(/"(lat|lng|body|payload)"\s*:/);
   });
 });
 

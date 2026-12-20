@@ -31,7 +31,8 @@ class AppModule {
 
 export interface AppOptions {
   desk: OrderDesk;
-  logger: false | { level: string };
+  // `stream` lets a test read the pino lines; production passes LOGGER_OPTIONS only (a type, no emitted code)
+  logger: false | { level: string; stream?: { write(line: string): void } };
   generateTraceId?: () => string;
 }
 
