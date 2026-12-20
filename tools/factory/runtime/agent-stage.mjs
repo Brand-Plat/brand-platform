@@ -239,7 +239,9 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       const n = i + 1;
       const type = member.harness;
       if (!harnesses[type]) return { n, type, problem: `no harness ${type} in x-local.harnesses` };
-      const model = member.model && !['quick', 'final'].includes(member.model) ? { model: member.model } : await modelFor(stage, worker, type, member.model ?? 'final');
+      const tier = member.model && !['quick', 'final'].includes(member.model) ? { model: member.model } : await modelFor(stage, worker, type, member.model ?? 'final');
+      // a member's own effort wins over its tier's
+      const model = member.effort ? { ...tier, effort: member.effort } : tier;
       const out = await launch({ type, stage, ...model, prompt, withIdentity: false, name: `${stage}-${n}` });
       records.save(`${stage}-${n}.log`, logOf(out));
       const problem = providerOutage(type, out) ?? (out.code !== 0 ? `${type} exited ${out.code}` : out.error);

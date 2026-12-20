@@ -93,7 +93,8 @@
             "required": ["harness"],
             "properties": {
               "harness": { "enum": ["claude-code", "codex", "antigravity"] },
-              "model": { "type": "string", "minLength": 1, "description": "quick or final for a Claude Code tier, or the harness's model id; without it, the final tier on Claude Code and the harness's own default elsewhere." }
+              "model": { "type": "string", "minLength": 1, "description": "quick or final for a Claude Code tier, or the harness's model id; without it, the final tier on Claude Code and the harness's own default elsewhere." },
+              "effort": { "enum": ["low", "medium", "high", "xhigh"], "description": "Reasoning effort: Claude Code's --effort, Codex's model_reasoning_effort. Without it, the tier's effort on Claude Code and the harness's own default elsewhere." }
             }
           }
         }

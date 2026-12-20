@@ -2,8 +2,8 @@
 // (factory/DECISIONS.md FD-004). Pure: it reads no files and starts nothing; run.mjs does that.
 //
 // What CI does that a script cannot is mapped here, and only here:
-//   actions/checkout       a fresh clone of this repository, then the pull request's merge commit (origin/<base>
-//                          merged with the head, as GitHub's refs/pull/N/merge), with full history;
+//   actions/checkout       the pull request's merge commit (origin/<base> merged with the head, as GitHub's
+//                          refs/pull/N/merge), cloned to the step's fetch-depth (1 by default; 0 is full history);
 //   actions/setup-node,    the node, pnpm and Python versions are baked into the image; the step checks that the
 //   pnpm/action-setup,     image has the version the workflow asks for;
 //   actions/setup-python
@@ -164,17 +164,32 @@ function versionCheck(uses, inputs, repo) {
   return [`have="$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')"`, `[ "$have" = "${want}" ] || { echo "ci-local image has Python $have, the workflow wants ${want}"; exit 1; }`];
 }
 
-function checkoutLines(base) {
-  return [
-    // actions/checkout marks the workspace safe too; the clone's source is a read-only mount owned by another user
-    "git config --global --add safe.directory '*'",
-    'git init -q "$GITHUB_WORKSPACE" && cd "$GITHUB_WORKSPACE"',
+/**
+ * The checkout GitHub makes for a pull request: its merge commit (origin/<base> merged with the head, as
+ * refs/pull/N/merge). actions/checkout fetches only `fetch-depth` commits of it (1 by default, the merge commit alone
+ * with no history); 0 fetches every branch with full history. A test that reads git history sees exactly what CI sees.
+ */
+function checkoutLines(base, depth) {
+  const merge = [
+    'git init -q "$1" && cd "$1"',
     'git remote add origin /src.git',
     "git config remote.origin.fetch '+refs/remotes/origin/*:refs/remotes/origin/*'",
     "git fetch -q origin '+refs/remotes/origin/*:refs/remotes/origin/*' '+refs/ci-local/head:refs/ci-local/head'",
     `git checkout -q --detach "origin/${base}"`,
     'git -c user.name=ci-local -c user.email=ci-local@example.invalid merge -q --no-ff --no-edit refs/ci-local/head'
       + ' || { echo "the branch does not merge cleanly into origin/' + base + '; GitHub would not run CI"; exit 1; }',
+  ];
+  const lines = [
+    // actions/checkout marks the workspace safe too; the clone's source is a read-only mount owned by another user
+    "git config --global --add safe.directory '*'",
+    `merge_into() { ${merge.join(' && ')}; }`,
+  ];
+  if (depth === 0) return [...lines, 'merge_into "$GITHUB_WORKSPACE" || exit 1', 'cd "$GITHUB_WORKSPACE"'];
+  return [
+    ...lines,
+    '( merge_into "$RUNNER_TEMP/merge" && git branch -q ci-local-merge ) || exit 1',
+    `git clone -q --no-tags --depth=${depth} --branch ci-local-merge "file://$RUNNER_TEMP/merge" "$GITHUB_WORKSPACE" || exit 1`,
+    'cd "$GITHUB_WORKSPACE" && git checkout -q --detach && git branch -q -D ci-local-merge',
   ];
 }
 
@@ -211,7 +226,9 @@ export function planJobs(workflow, context, repo, dependent = false) {
         const uses = step.uses.split('@')[0];
         if (!KNOWN_ACTIONS.includes(uses)) throw new Error(`ci-local does not know the action ${step.uses} (job ${id}); map it in tools/ci-local/plan.mjs`);
         if (uses === 'actions/checkout') {
-          lines.push(...checkoutLines(context['github.base_ref']));
+          const depth = Number(step.with?.['fetch-depth'] ?? 1);
+          if (!Number.isInteger(depth) || depth < 0) throw new Error(`ci-local cannot read fetch-depth ${step.with['fetch-depth']} (job ${id})`);
+          lines.push(...checkoutLines(context['github.base_ref'], depth));
           checkedOut = true;
         } else {
           lines.push('(', ...versionCheck(uses, step.with ?? {}, repo), `) || exit 1`);

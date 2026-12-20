@@ -178,9 +178,9 @@ After FD-003, the founder asked for the rest of the 2026-12-20 audit to be appli
    - The four feature bullets leave AGENTS.md.
    - T0-011 (`pnpm test:arch`) and T0-018 (G-001's fix-needs-a-test rule, G-074 applied migrations, G-075 log fields) make the four rules checks, and the AGENTS.md lines they replace go.
    - A rule stays prose only while no script can check it.
-2. **Review panel.** `review` may name `x-local.panel`, two or more harnesses and models. Each member reviews the same commit in a fresh session, on the same prompt, with no git identity, at the same time. Any `CHANGES REQUESTED` fails the stage. A member that cannot answer is named in `review.md` and left out. When no member answers, the run waits. The pull request names a reviewer from another provider than the builder when one approved. The panel is Opus, Fable and Codex.
+2. **Review panel.** `review` may name `x-local.panel`, two or more harnesses and models. Each member reviews the same commit in a fresh session, on the same prompt, with no git identity, at the same time. Any `CHANGES REQUESTED` fails the stage. A member that cannot answer is named in `review.md` and left out. When no member answers, the run waits. The pull request names a reviewer from another provider than the builder when one approved. The panel is Claude Opus 5.5 and Codex `gpt-6.3-astra`, both at high effort (founder, 2026-12-20).
 3. **CI on this machine first.**
-   - `pnpm ci:local` runs every job of `.github/workflows/ci.yml` in an Ubuntu 24.04 container with CI's pinned Node and pnpm, on the pull request's merge with `main`, with its services. The image is pinned by digest.
+   - `pnpm ci:local` runs every job of `.github/workflows/ci.yml` in an Ubuntu 24.04 container with CI's pinned Node and pnpm, on the pull request's merge with `main` cloned to each checkout's `fetch-depth`, with its services. The image is pinned by digest.
    - A step, key, action or expression it cannot run as GitHub does is refused, not skipped. G-076 plans the real workflow on every pull request, so the mirror cannot drift.
    - The pre-push hook runs it when Docker is up and records a pass per commit.
    - WSL Ubuntu was the first choice, but it lacks sudo-free packages and Docker integration, so the container is the runner and WSL is optional.
@@ -211,7 +211,7 @@ After FD-003, the founder asked for the rest of the 2026-12-20 audit to be appli
 
 ### Consequences
 - AGENTS.md shrinks, and a rule that moved to a check fails CI instead of relying on an agent having read it.
-- A deep change costs three reviews instead of one. The panel is measured with the benchmark like any variant.
+- A deep change costs two reviews instead of one. The panel is measured with the benchmark like any variant.
 - A push takes as long as the full CI run, about 15 minutes, unless that commit already passed. The factory's pushes pay that once instead of a return each time.
 - Gardening opens one draft pull request a week at most, and nothing merges without the founder.
 

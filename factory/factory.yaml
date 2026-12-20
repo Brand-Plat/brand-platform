@@ -158,9 +158,8 @@ blueprint:
         onlyWhenDeep: true
         # a panel of models from different providers, so no one model's blind spot decides a deep change (FD-004)
         panel:
-          - { harness: claude-code, model: final }
-          - { harness: claude-code, model: claude-fable-5-2 }
-          - { harness: codex }
+          - { harness: claude-code, model: final, effort: high }
+          - { harness: codex, model: gpt-6.3-astra, effort: high }
       to:
         - stage: implement
           when: The verdict is CHANGES REQUESTED.

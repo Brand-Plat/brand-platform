@@ -57,6 +57,15 @@ describe('ci-local plan', () => {
     assert.throws(() => planJobs(job([{ run: 'x' }], { strategy: {} }), CONTEXT, REPO), /job key strategy/);
   });
 
+  it('checks out as deep as fetch-depth asks: the merge commit alone by default, full history for 0', () => {
+    const script = (withs) => planJobs({ jobs: { a: { steps: [{ uses: 'actions/checkout@v6', ...(withs ? { with: withs } : {}) }] } } }, CONTEXT, REPO)[0].script;
+    assert.match(script(), /git clone -q --no-tags --depth=1 /);
+    assert.match(script({ 'fetch-depth': 2 }), /--depth=2 /);
+    assert.doesNotMatch(script({ 'fetch-depth': 0 }), /git clone/);
+    assert.match(script({ 'fetch-depth': 0 }), /merge_into "\$GITHUB_WORKSPACE"/);
+    assert.throws(() => script({ 'fetch-depth': 'all' }), /cannot read fetch-depth all/);
+  });
+
   it('checks the image has the versions the workflow asks for', () => {
     const [plan] = planJobs({ jobs: { a: { steps: [{ uses: 'actions/setup-python@v7', with: { 'python-version': '3.12' } }, { uses: 'actions/setup-node@v7', with: { 'node-version-file': 'package.json' } }] } } }, CONTEXT, REPO);
     assert.match(plan.script, /\[ "\$have" = "3\.12" \]/);
