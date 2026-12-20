@@ -11,7 +11,7 @@ import { parse } from 'yaml';
 import { branchPolicyOk, enqueueRequest, enqueueResult, landProblem } from '../../tools/factory/land.mjs';
 import { decide, DEEP_FILES, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
 import { pickGates } from '../../tools/factory/gate.mjs';
-import { askedOfFounder, titleProblems, claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, openRecord, prBody, prepareWorktree, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unansweredQuestion, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
+import { askedOfFounder, isTaskId, titleProblems, claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, openRecord, prBody, prepareWorktree, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unansweredQuestion, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { makeAgentStage } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
@@ -2132,5 +2132,133 @@ describe('after a merged run the runtime removes its worktree and branches (T0-1
         t.done();
       }
     }
+  });
+});
+
+describe('a spike runs every stage, opens a draft pull request and is never merged (T0-162)', () => {
+  it('T0-162: the factory takes task and spike ids, and nothing else', () => {
+    for (const id of ['T0-027', 'TA-034', 'S-001']) assert.equal(isTaskId(id), true, id);
+    for (const id of ['X-001', 's-001', 'S-01', 'S0-001', 'T0-27', undefined]) assert.equal(isTaskId(id), false, String(id));
+  });
+
+  it('T0-162: publish opens a spike pull request as a draft, and any other as ready', async (t) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-spike-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const created = async (extra) => {
+      const calls = [];
+      const sys = {
+        run: async (cmd, args) => {
+          calls.push(args);
+          if (cmd === 'git' && !args.includes('push')) return { code: 0, stdout: `${SHA}\n`, stderr: '' };
+          if (args[0] === 'pr' && args[1] === 'create') return { code: 0, stdout: 'https://github.com/o/r/pull/7\n', stderr: '' };
+          return { code: 0, stdout: '', stderr: '' };
+        },
+        sleep: async () => {},
+      };
+      await publish(sys, { cwd: dir, recordDir: dir, branch: 'feat/s-001-x', title: 't', body: 'b', ghEnv: {}, repo: 'o/r', checksTimeoutMs: -1, ...extra });
+      return calls.find((a) => a[0] === 'pr' && a[1] === 'create');
+    };
+    assert.ok((await created({ draft: true })).includes('--draft'));
+    assert.ok(!(await created({})).includes('--draft'));
+  });
+
+  const ghStub = (head, prView) => ({
+    calls: [],
+    async run(cmd, args) {
+      this.calls.push([cmd, ...args].join(' '));
+      if (cmd === 'git' && args[0] === 'rev-parse') return { code: 0, stdout: `${head}\n`, stderr: '' };
+      if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'view') return { code: 0, stdout: JSON.stringify(prView), stderr: '' };
+      return { code: 0, stdout: '', stderr: '' };
+    },
+    sleep: async () => {},
+  });
+
+  it('T0-162: the merge stage of a spike passes without merging, dispatching or commenting', async (t) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-spike-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const input = { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 7, sha: SHA, branch: 'feat/s-001-x', verdicts: {}, runId: 'r', spike: true };
+    const open = ghStub(SHA, { state: 'OPEN', isDraft: true, reviews: [] });
+    const result = await merge(open, input);
+    assert.deepEqual([result.outcome, result.spike, result.pr, result.mergeCommit], ['pass', true, 7, undefined]);
+    assert.deepEqual(open.calls.filter((c) => /workflow run|pr comment|pr merge|graphql/.test(c)), []);
+    assert.equal(JSON.parse(readFileSync(path.join(dir, 'merge.json'), 'utf8')).spike, true);
+    const moved = await merge(ghStub(OTHER, { state: 'OPEN' }), input);
+    assert.equal(moved.outcome, 'fail', 'a head that is not the reviewed commit still goes back');
+    const merged = await merge(ghStub(SHA, { state: 'MERGED', mergeCommit: { oid: OTHER } }), input);
+    assert.deepEqual([merged.outcome, /must never be merged/.test(merged.reason)], ['waiting', true]);
+  });
+
+  it('T0-162: the merge stage of a spike waits on a closed pull request and pauses when GitHub cannot be read', async (t) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-spike-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const input = { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 7, sha: SHA, branch: 'feat/s-001-x', verdicts: {}, runId: 'r', spike: true };
+    const closed = await merge(ghStub(SHA, { state: 'CLOSED', reviews: [] }), input);
+    assert.deepEqual([closed.outcome, /is closed/.test(closed.reason)], ['waiting', true]);
+    const unreadable = ghStub(SHA, {});
+    const view = unreadable.run.bind(unreadable);
+    unreadable.run = async (cmd, args) => (cmd === 'gh' && args[1] === 'view' ? { code: 1, stdout: '', stderr: 'HTTP 502' } : view(cmd, args));
+    const offline = await merge(unreadable, input);
+    assert.deepEqual([offline.outcome, /^machine problem: /.test(offline.reason)], ['waiting', true]);
+  });
+
+  it('T0-162: a new run of a spike whose branch is still on GitHub is refused before any stage', () => {
+    const task = { id: 'S-001', status: 'planned', kind: 'spike' };
+    const start = (extra) => runStart({ task, checkoutCurrent: true, worktreeExists: false, worktreeDir: 'wt', branch: 'feat/s-001-x', ...extra });
+    const refused = start({ remoteBranch: 'present' });
+    assert.equal(refused.problems.length, 1);
+    assert.match(refused.problems[0], /feat\/s-001-x is still on GitHub.*close the draft.*git push origin --delete feat\/s-001-x/);
+    assert.match(start({ remoteBranch: 'unknown' }).problems[0], /could not check/);
+    assert.deepEqual(start({ remoteBranch: 'absent' }).problems, []);
+    const waiting = JSON.stringify({ runId: 'r', task: 'S-001', steps: [{ step: 'final', stage: 'plan', outcome: 'waiting' }], resume: { stage: 'plan', gate: 'founder_plan', step: 1, returns: 0 } });
+    assert.deepEqual(start({ remoteBranch: 'present', priorRecord: waiting }).problems, [], 'a run that waits resumes on its own branch');
+  });
+
+  it('T0-162: the founder_merge gate never opens for a spike, which the founder does not merge', async () => {
+    const s = ghStub(SHA, {});
+    assert.deepEqual(await founderMergeGate(s, { cwd: '.', repo: 'o/r', ghEnv: {}, taskId: 'S-001', pr: 7, founders: ['f'], spike: true }), { opened: false });
+    assert.deepEqual(s.calls, []);
+  });
+
+  it('T0-162: the handoff of a spike names its draft pull request and kept branch, not a merge', async (t) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-spike-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const result = await handoff(ghStub(SHA, {}), { cwd: dir, recordDir: dir, python: 'p', taskId: 'S-001', spike: { pr: 7, branch: 'feat/s-001-x' } });
+    assert.equal(result.outcome, 'pass');
+    const text = readFileSync(path.join(dir, 'handoff.md'), 'utf8');
+    assert.match(text, /draft pull request #7/);
+    assert.match(text, /feat\/s-001-x/);
+    assert.doesNotMatch(text, /Merged as/);
+  });
+
+  it('T0-162: after a spike the runtime keeps its branch on GitHub and removes the rest', async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'factory-spike-clean-'));
+    try {
+      const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+      git('init', '-q', '-b', 'main');
+      git('-c', 'user.email=agent@example.invalid', '-c', 'user.name=agent', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'first');
+      const dir = path.join(root, 'wt');
+      git('worktree', 'add', '-q', '-b', 'feat/s-001-x', dir);
+      const gh = [];
+      const sys = {
+        async run(cmd, args, opts) {
+          if (cmd === 'gh') return gh.push(args), { code: 0, stdout: '', stderr: '' };
+          const out = spawnSync(cmd, args, { cwd: opts.cwd, encoding: 'utf8' });
+          return { code: out.status, stdout: out.stdout, stderr: out.stderr };
+        },
+      };
+      const result = await cleanUpAfterRun(sys, 'end', { root, dir, branch: 'feat/s-001-x', repo: 'o/r', ghEnv: {}, keepRemote: true });
+      assert.deepEqual(result.removed, [`worktree ${dir}`, 'local branch feat/s-001-x']);
+      assert.deepEqual(result.problems, []);
+      assert.match(result.kept[0], /^remote branch feat\/s-001-x: /);
+      assert.deepEqual(gh, [], 'nothing is deleted on GitHub');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('T0-162: a spike pull request says it is a draft that is never merged', () => {
+    const task = { id: 'S-001', title: 'x', kind: 'spike' };
+    assert.match(prBody({ task, plan: { summary: 's' }, verified: 3, builder: 'anthropic', reviewer: 'anthropic' }), /never merged/);
+    assert.doesNotMatch(prBody({ task: { ...task, id: 'T0-001', kind: 'task' }, plan: { summary: 's' }, verified: 3, builder: 'anthropic', reviewer: 'anthropic' }), /never merged/);
   });
 });

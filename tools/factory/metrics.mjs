@@ -45,10 +45,13 @@ export function runMetrics(record, scores = []) {
   let founderStops = 0;
   let machineStops = 0;
   let merged = false;
+  let spike = false;
   let agentMs = 0;
   const tokens = noTokens();
   for (const step of record.steps ?? []) {
     if (step.stage === 'end') merged = true;
+    // a spike reaches the end without a merge (T0-162)
+    if (step.stage === 'merge' && step.spike) spike = true;
     if (step.usage) {
       const key = `${step.stage}|${JSON.stringify(step.usage)}`;
       if (seen.has(key)) continue;
@@ -80,7 +83,7 @@ export function runMetrics(record, scores = []) {
     returns,
     founderStops,
     machineStops,
-    merged,
+    merged: merged && !spike,
     tokens,
     agentMs,
     last: last ? `${last.stage} ${last.outcome}${last.reason ? `: ${last.reason}` : ''}` : 'no steps',

@@ -9,7 +9,7 @@ The founder owns this file (`.github/CODEOWNERS`). A change to a decision here i
 Status: Accepted (founder, 2026-12-16)
 Stage: 0
 Owner: Repository owner
-Tasks: T0-094, T0-095, T0-134, T0-150, T0-151, T0-152, T0-154
+Tasks: T0-094, T0-095, T0-134, T0-150, T0-151, T0-152, T0-154, T0-162
 
 ### Context
 The factory follows the Open Factory Spec v0.2.0 (MIT, Warp, commit `131a6e0`, which revised 0.2.0 in place on 2026-12-18; T0-150), run locally through Claude Code, Codex and Antigravity rather than Warp's hosted product. Every agent runs on the founder's machine as the same Windows user. On Windows, `gh` reads its token from the Credential Manager whatever configuration it is given, so any program an agent starts can obtain the token of every account `gh` is logged in as. No setting hides it. The only way an agent cannot read the founder's credential is for the credential not to be on the machine, so the merge runs in GitHub (founder decision, 2026-12-16).
@@ -60,6 +60,15 @@ The factory follows the Open Factory Spec v0.2.0 (MIT, Warp, commit `131a6e0`, w
 
    The guard is a guardrail on an agent's own commands; the boundary is items 6 and 7.
 10. `tools/factory/validate.mjs` checks every factory file against the schemas, the spec's semantic rules, the `x-local` keys and the pipeline above (gate G-067); G-068 deletes each rule's report in turn and requires a test assertion to fail. `tests/factory/runtime.test.mjs` runs the runtime's acceptance cases with stub harnesses (gate G-070). `ajv` and `yaml` are dev dependencies for them (founder approvals, 2026-12-15 and 2026-12-16).
+11. A spike (`kind: spike`, an `S-` id) runs the same blueprint and is never merged (founder decision, 2026-12-20, T0-162). Its acceptance needs its evidence on a branch that is not merged, and the founder decides from its report. So for a spike:
+   - `publish` opens the pull request as a draft, which GitHub neither merges nor queues, and its body says it is never merged;
+   - `founder_merge` does not open, since there is no merge to approve;
+   - `merge` checks that the reviewed commit is the head and the pull request is still open, records that, and dispatches nothing. A spike pull request that was merged anyway, or closed, leaves the run waiting for the founder; one GitHub cannot show pauses the run as a machine problem;
+   - `handoff` names the draft pull request and its branch instead of a merge commit. After the run ends, the runtime removes the worktree and local branch but keeps the branch on GitHub;
+   - `pnpm factory:metrics` does not count a spike as a merged pull request;
+   - a new run of a spike is refused while its branch is still on GitHub: that branch holds the draft the founder decides from. To run it again, the founder closes the draft and deletes the branch first.
+
+   Plan approval, verify, the test audit and the review of a deep change apply as to any task. The founder's decision is recorded by a separate documentation pull request: the result in `docs/testing/VERIFICATION_LOG.md`, or a successor ADR. That pull request marks the spike done, and the founder then closes the draft.
 
 ### Consequences
 - The pipeline, its stages, its gates and the merge rule are files that a tool checks, not prose. A worker prompt is the one place a role's instructions live.

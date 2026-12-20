@@ -1197,6 +1197,7 @@ tasks:
   - T0-159
   - T0-160
   - T0-161
+  - T0-162
   - T0-080
   - T0-041
   - T0-042
@@ -3547,6 +3548,18 @@ tasks:
   verification: '`python3 -I tools/check_docs.py` and `python3 -I tools/check_adr_immutable.py --base origin/main` exit 0. Human: the founder accepts or rejects the Proposed ADR'
   requirements:
   - docs/adr/README.md
+- id: T0-162
+  kind: task
+  stage: '0'
+  title: The factory runs a spike to a draft pull request that is never merged
+  status: done
+  depends:
+  - T0-095
+  description: 'Founder decision, 2026-12-20. `pnpm factory run S-001` was refused: the factory took only `T` ids, and every run ends by merging, while a spike''s branch is never merged and the founder decides from its report. A spike now runs the same blueprint (factory/DECISIONS.md, FD-001 item 11). `publish` opens a draft pull request whose body says it is never merged; `founder_merge` does not open; `merge` confirms the reviewed head and an open pull request, and dispatches nothing; `handoff` names the draft and its branch; the branch on GitHub is kept after the run; metrics do not count a spike as merged.'
+  acceptance: 'The factory accepts `S-` ids and refuses external ones; for a spike, publish passes `--draft`, the merge stage passes without a dispatch, comment or merge, a merged spike pull request leaves the run waiting, `founder_merge` stays closed, the handoff names the draft pull request and branch, cleanup keeps the remote branch, and metrics count the run as not merged; each case has a test that fails on the old runtime'
+  verification: '`node --test tests/factory/` and `pnpm factory:validate` exit 0. Human: the founder approves the FD-001 change by merging the pull request'
+  requirements:
+  - factory/DECISIONS.md
 - id: TA-034
   kind: task
   stage: 'A'

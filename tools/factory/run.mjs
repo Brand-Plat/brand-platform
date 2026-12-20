@@ -198,8 +198,10 @@ export function resumesAfterDone(runJsonText) {
  * its record, at the stage it had reached, so commits not yet pushed are kept. A finished earlier run of the same task is archived, so a
  * new run gets a new id and none of the old run's stage files; its leftover worktree must be removed first, so the new
  * run starts from origin/main. A new run also needs every task it depends on to be done or retired on origin/main.
+ * A new run of a spike also needs its branch gone from GitHub (`remoteBranch`: present, absent or unknown): an earlier
+ * run's branch holds the draft the founder decides from, and a new run's push onto it would be refused (T0-162).
  */
-export function runStart({ task, checkoutCurrent, priorRecord, worktreeExists, worktreeDir, branch, unfinished = [] }) {
+export function runStart({ task, checkoutCurrent, priorRecord, worktreeExists, worktreeDir, branch, unfinished = [], remoteBranch = 'absent' }) {
   const prior = parseRecord(priorRecord);
   const latest = prior?.steps?.at(-1);
   const finished = Boolean(prior) && !prior.resume && (latest?.step === 'final' || latest?.stage === 'end');
@@ -209,6 +211,8 @@ export function runStart({ task, checkoutCurrent, priorRecord, worktreeExists, w
   if (['done', 'retired'].includes(task.status) && !resumesAfterDone(priorRecord)) problems.push(`${task.id} is ${task.status} on origin/main; there is nothing to run`);
   // only a new run checks: a waiting or interrupted run started when its dependencies were finished
   if (!waiting && unfinished.length) problems.push(`${task.id} depends on unfinished tasks on origin/main: ${unfinished.join(', ')}; finish them first`);
+  if (!waiting && task.kind === 'spike' && remoteBranch === 'present') problems.push(`the branch ${branch} is still on GitHub from an earlier run of ${task.id}, with the draft pull request the founder decides from. To run the spike again, close the draft and delete the branch (git push origin --delete ${branch}) first`);
+  if (!waiting && task.kind === 'spike' && remoteBranch === 'unknown') problems.push(`could not check whether the branch ${branch} of ${task.id} is still on GitHub; try again when GitHub can be reached`);
   if (!waiting && worktreeExists) problems.push(`a worktree from an earlier run of ${task.id} is still at ${worktreeDir}; remove it and its branch first (git worktree remove ${worktreeDir} && git branch -D ${branch}), so the new run starts from origin/main`);
   return { problems, resuming: waiting, archivePrior: priorRecord !== undefined && !waiting };
 }
@@ -308,6 +312,8 @@ export function prBody({ task, plan, verified, builder, reviewer }) {
     '',
     `Task: ${task.id}`,
     '',
+    // a spike's evidence stays on its branch for the founder's decision (factory/DECISIONS.md, FD-001 item 11)
+    ...(task.kind === 'spike' ? ['This is a spike: the pull request is a draft and is never merged. A documentation pull request records the founder\'s decision.', ''] : []),
     '🤖 Generated with [Claude Code](https://claude.com/claude-code)',
     '',
   ].join('\n');
@@ -402,7 +408,10 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
   const worktreeExists = existsSync(worktreeDir);
   // the branch the leftover worktree is really on, which differs from branchFor() if the task was renamed since
   const leftoverBranch = worktreeExists ? await branchOf(worktreeDir, task.id).catch(() => branchFor(task)) : branchFor(task);
-  const start = runStart({ task, checkoutCurrent, priorRecord, worktreeExists, worktreeDir, branch: leftoverBranch, unfinished });
+  // a spike's branch stays on GitHub after its run (FD-001 item 11): `git ls-remote --exit-code` exits 2 when it is gone
+  const remote = task.kind === 'spike' ? await run('git', ['ls-remote', '--exit-code', '--heads', 'origin', branchFor(task)], { cwd: mainCheckout() }) : { code: 2 };
+  const remoteBranch = remote.code === 0 ? 'present' : remote.code === 2 ? 'absent' : 'unknown';
+  const start = runStart({ task, checkoutCurrent, priorRecord, worktreeExists, worktreeDir, branch: leftoverBranch, unfinished, remoteBranch });
   if (start.problems.length) throw new Error(start.problems.join('\n'));
   // a finished earlier run keeps its record under .archive/<task>-<run id>, where pending does not list it; the new run
   // starts with an empty record
@@ -418,6 +427,8 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
   const { dir: cwd, branch } = await prepareWorktree(mainCheckout(), runner, task, state.branch);
   saved.setBranch(branch);
   const python = await resolvePython(run, [cwd, mainCheckout()]);
+  // a spike runs every stage but is never merged (factory/DECISIONS.md, FD-001 item 11)
+  const spike = task.kind === 'spike';
   const harnesses = factory['x-local'].harnesses;
   const builderType = workers.implementer.harness.type;
   const commands = {};
@@ -503,17 +514,21 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
       publish: async (ctx) => {
         const verified = (ctx.history.findLast((h) => h.stage === 'verify') ?? last('verify'))?.gates;
         const { title, body } = await pullRequestFor(ctx, verified);
-        return publish(sys, { cwd, recordDir, branch, title, body, ghEnv, repo: REPO });
+        return publish(sys, { cwd, recordDir, branch, title, body, ghEnv, repo: REPO, draft: spike });
       },
       merge: async (ctx) => {
         const pub = ctx.history.findLast((h) => h.stage === 'publish') ?? last('publish');
         for (const s of ['audit-tests', 'review', 'e2e']) verdicts[s] ??= (ctx.history.findLast((h) => h.stage === s) ?? last(s))?.verdict;
-        return merge(sys, { cwd, recordDir, repo: REPO, ghEnv, pr: pub.pr, sha: pub.sha, branch, verdicts, runId: state.runId, founderApproved: ctx.founderApproved });
+        return merge(sys, { cwd, recordDir, repo: REPO, ghEnv, pr: pub.pr, sha: pub.sha, branch, verdicts, runId: state.runId, founderApproved: ctx.founderApproved, spike });
       },
-      handoff: async (ctx) => handoff(sys, { cwd, recordDir, python, mergeCommit: (ctx.history.findLast((h) => h.stage === 'merge') ?? last('merge'))?.mergeCommit, taskId: task.id }),
+      handoff: async (ctx) => {
+        const merged = ctx.history.findLast((h) => h.stage === 'merge') ?? last('merge');
+        return handoff(sys, { cwd, recordDir, python, mergeCommit: merged?.mergeCommit, taskId: task.id, ...(spike ? { spike: { pr: merged?.pr, branch } } : {}) });
+      },
     },
     gate: async (stage, gate, ctx) => {
       if (gate.name === 'founder_merge') {
+        if (spike) return founderMergeGate(sys, { spike });
         const pub = ctx.history.findLast((h) => h.stage === 'publish') ?? last('publish');
         // after a fallback the pull request names the providers that really reviewed (factory/DECISIONS.md item 8)
         const providers = reviewProviders([...(state.steps ?? []), ...ctx.history], harnesses);
@@ -544,10 +559,11 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
   const result = await runTask({ blueprint: compileBlueprint(factory), task, ports, resume: state.resume });
   if (result.status !== 'waiting') await grade('task-outcome', { 'The run record': JSON.stringify(state, null, 2), 'handoff.md': readIf(path.join(recordDir, 'handoff.md')) ?? '(none)' });
   // only a run that reached the end has merged; one that stops or waits keeps its worktree and branch (T0-145)
-  const cleaned = await cleanUpAfterRun(sys, result.status, { root: mainCheckout(), dir: cwd, branch, repo: REPO, ghEnv });
+  const cleaned = await cleanUpAfterRun(sys, result.status, { root: mainCheckout(), dir: cwd, branch, repo: REPO, ghEnv, keepRemote: spike });
   if (cleaned) {
     writeFileSync(path.join(recordDir, 'cleanup.json'), `${JSON.stringify(cleaned, null, 2)}\n`);
     for (const line of cleaned.removed) console.log(`${task.id}: removed ${line}`);
+    for (const line of cleaned.kept ?? []) console.log(`${task.id}: kept ${line}`);
     for (const line of cleaned.problems) console.error(`${task.id}: ${line}`);
   }
   console.log(`${task.id}: ${result.status} at ${result.stage}${result.reason ? ` (${result.reason})` : ''}; run record ${recordDir}`);
@@ -707,10 +723,13 @@ export function pythonVersionProblem(versionOutput, pinned) {
   return `python: the gates would run on Python ${have ?? 'unknown'}, but .python-version pins ${want}; create the virtual environment with it (uv venv --python ${want} && uv pip install -r tools/requirements.txt)`;
 }
 
+/** A task or spike id the factory runs, such as T0-027 or S-001; an external action (X-001) is not one (T0-162). */
+export const isTaskId = (id) => /^(T[0-9A-Z]+|S)-\d{3}$/.test(id ?? '');
+
 async function main([command, taskId, ...rest]) {
   if (command === 'doctor') return commandDoctor();
   if (command === 'pending') return commandPending();
-  if (!/^T[0-9A-Z]+-\d{3}$/.test(taskId ?? '')) throw new Error('usage: pnpm factory run|stop|approve|revise <task-id> [note], pnpm factory pending, or pnpm factory doctor');
+  if (!isTaskId(taskId)) throw new Error('usage: pnpm factory run|stop|approve|revise <task-id> [note], pnpm factory pending, or pnpm factory doctor');
   if (command === 'run') return commandRun(taskId);
   if (command === 'stop') return commandStop(taskId);
   if (command === 'approve') return commandAnswer(taskId, 'approved');

@@ -6,4 +6,6 @@ Deterministic: the runtime's own code runs this stage (T0-095). No agent decides
 2. Wait for every required check on the head commit to finish.
 3. Record the pull request number, the head SHA and each check's result in `publish.json` in the run record directory.
 
+For a spike (factory/DECISIONS.md, FD-001 item 11), the pull request is opened as a draft, and its body says it is never merged.
+
 The outcome is `pass` only if the push succeeded and every required check passed on the head commit. Otherwise it is `fail`, and the failing checks' logs go to `implement`. A push that cannot reach GitHub, a pull request that cannot be opened, or checks that do not finish in time pause the run instead: they say nothing about the change.
