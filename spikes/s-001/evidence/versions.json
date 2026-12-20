@@ -1,0 +1,174 @@
+{
+  "check": "S-001 (1) nestjs-zod check",
+  "spikeDate": "2026-12-20",
+  "checkedAt": "2026-12-20T08:49:49.906Z",
+  "minimumReleaseAgeMinutes": 4320,
+  "releaseAgeCutoff": "2026-12-17T08:49:49.906Z",
+  "method": "pnpm view <name> --json name time maintainers license dist-tags repository.url; pnpm view <name>@<version> peerDependencies peerDependenciesMeta --json. newestAllowed is the highest stable x.y.z whose publish time is at or before releaseAgeCutoff.",
+  "result": {
+    "nestjsZodDeclaresCurrentNestMajor": false,
+    "summary": "The current NestJS major the release age allows is 12 (@nestjs/core 12.7.2, published 2026-12-16; 12.0.0 published 2026-08-27). The newest stable nestjs-zod the release age allows is 5.6.0 (2026-11-08), which is also dist-tag latest. Its peerDependencies declare @nestjs/common ^10.0.0 || ^11.0.0 and @nestjs/swagger ^7.4.2 || ^8.0.0 || ^11.0.0, so support for NestJS 12 and @nestjs/swagger 12 is not declared. The only other dist-tag is next = 5.0.0-beta.20250819T005332, older than 5.6.0 and not stable. Under S-001 (1), only the ADR-0005 bridge fails and the founder decides its replacement.",
+    "releaseNotes": "https://github.com/BenLorantfy/nestjs-zod/releases (not readable from the implement session: WebFetch was not permitted; the npm peer ranges above are the declared support)"
+  },
+  "packages": {
+    "@nestjs/core": {
+      "role": "arm A runtime",
+      "license": "MIT",
+      "maintainers": ["nestjscore"],
+      "latest": "12.7.3",
+      "latestPublished": "2026-12-18T08:17:54.635Z",
+      "newestAllowed": "12.7.2",
+      "newestAllowedPublished": "2026-12-16T14:30:28.022Z",
+      "peerDependencies": {
+        "rxjs": "^7.1.0",
+        "@nestjs/common": "^12.0.0",
+        "reflect-metadata": "^0.1.12 || ^0.2.0",
+        "@nestjs/websockets": "^12.0.0 (optional)",
+        "@nestjs/microservices": "^12.0.0 (optional)",
+        "@nestjs/platform-express": "^12.0.0 (optional)"
+      }
+    },
+    "@nestjs/common": {
+      "role": "arm A runtime",
+      "license": "MIT",
+      "maintainers": ["nestjscore"],
+      "latest": "12.7.3",
+      "newestAllowed": "12.7.2",
+      "newestAllowedPublished": "2026-12-16T14:30:56.287Z",
+      "peerDependencies": {
+        "rxjs": "^7.1.0",
+        "reflect-metadata": "^0.1.12 || ^0.2.0",
+        "class-validator": ">=0.13.2 (optional)",
+        "class-transformer": ">=0.4.1 (optional)"
+      }
+    },
+    "@nestjs/platform-fastify": {
+      "role": "arm A runtime",
+      "license": "MIT",
+      "maintainers": ["nestjscore", "kamilmysliwiec"],
+      "latest": "12.7.3",
+      "newestAllowed": "12.7.2",
+      "newestAllowedPublished": "2026-12-16T14:30:26.630Z",
+      "dependsOnFastify": "5.12.10",
+      "peerDependencies": {
+        "rxjs": "^7.1.0",
+        "@nestjs/core": "^12.0.0",
+        "@nestjs/common": "^12.0.0",
+        "@fastify/view": "^10.0.0 || ^11.0.0 || ^12.0.0 (optional)",
+        "@fastify/static": "^10.1.10 (optional)",
+        "@fastify/multipart": "^10.1.0 (optional)"
+      }
+    },
+    "@nestjs/swagger": {
+      "role": "arm A runtime",
+      "license": "MIT",
+      "maintainers": ["nestjscore", "kamilmysliwiec"],
+      "latest": "12.1.3",
+      "newestAllowed": "12.1.3",
+      "newestAllowedPublished": "2026-11-26T11:28:37.199Z",
+      "peerDependencies": {
+        "@nestjs/core": "^12.0.0",
+        "@nestjs/common": "^12.0.0",
+        "reflect-metadata": "^0.1.12 || ^0.2.0",
+        "typescript": "^5.5.0 || ^6.0.0 (optional)",
+        "@fastify/static": "^8.0.0 || ^9.0.0 || ^10.0.0 (optional)",
+        "class-validator": "* (optional)",
+        "class-transformer": "* (optional)"
+      }
+    },
+    "nestjs-zod": {
+      "role": "arm A runtime (the ADR-0005 bridge)",
+      "license": "MIT",
+      "maintainers": ["benlorantfy"],
+      "latest": "5.6.0",
+      "newestAllowed": "5.6.0",
+      "newestAllowedPublished": "2026-11-08T18:31:39.128Z",
+      "distTags": { "latest": "5.6.0", "next": "5.0.0-beta.20250819T005332" },
+      "peerDependencies": {
+        "zod": "^3.25.0 || ^4.0.0",
+        "rxjs": "^7.0.0",
+        "@nestjs/common": "^10.0.0 || ^11.0.0",
+        "@nestjs/swagger": "^7.4.2 || ^8.0.0 || ^11.0.0 (optional)"
+      },
+      "declaresNest12": false
+    },
+    "reflect-metadata": {
+      "role": "arm A runtime",
+      "license": "Apache-2.0",
+      "maintainers": ["rbuckton"],
+      "latest": "0.2.2",
+      "newestAllowed": "0.2.2",
+      "newestAllowedPublished": "2024-03-29T01:38:46.117Z",
+      "peerDependencies": {}
+    },
+    "rxjs": {
+      "role": "arm A runtime",
+      "license": "Apache-2.0",
+      "maintainers": ["cartant", "blesh", "kwonoj"],
+      "latest": "7.8.2",
+      "newestAllowed": "7.8.2",
+      "newestAllowedPublished": "2025-02-22T03:00:42.711Z",
+      "peerDependencies": {}
+    },
+    "zod": {
+      "role": "shared runtime (both arms)",
+      "license": "MIT",
+      "maintainers": ["colinhacks"],
+      "latest": "4.6.7",
+      "newestAllowed": "4.6.7",
+      "newestAllowedPublished": "2026-10-12T16:29:37.778Z",
+      "peerDependencies": {}
+    },
+    "fastify": {
+      "role": "arm B runtime",
+      "license": "MIT",
+      "maintainers": ["jsumners", "delvedor", "matteo.collina", "eomm", "climba03003"],
+      "latest": "5.12.10",
+      "newestAllowed": "5.12.10",
+      "newestAllowedPublished": "2026-12-15T17:45:09.906Z",
+      "peerDependencies": {}
+    },
+    "@fastify/swagger": {
+      "role": "arm B runtime",
+      "license": "MIT",
+      "maintainers": ["matteo.collina", "eomm"],
+      "latest": "9.10.0",
+      "newestAllowed": "9.10.0",
+      "newestAllowedPublished": "2026-12-10T16:02:45.459Z",
+      "peerDependencies": {}
+    },
+    "fastify-type-provider-zod": {
+      "role": "arm B runtime",
+      "license": "MIT",
+      "maintainers": ["kibertoad", "turkerd"],
+      "latest": "7.0.0",
+      "newestAllowed": "7.0.0",
+      "newestAllowedPublished": "2026-06-24T00:27:25.196Z",
+      "peerDependencies": {
+        "@fastify/swagger": ">=9.5.1",
+        "fastify": "^5.5.0",
+        "openapi-types": "^12.1.3",
+        "zod": ">=4.1.5"
+      }
+    },
+    "openapi-typescript": {
+      "role": "dev only (clients)",
+      "license": "MIT",
+      "maintainers": ["drewpowers", "gzm0"],
+      "latest": "7.13.0",
+      "newestAllowed": "7.13.0",
+      "newestAllowedPublished": "2026-02-11T16:02:25.378Z",
+      "peerDependencies": { "typescript": "^5.x (not optional)" },
+      "note": "The repository's typescript is npm:@typescript/typescript6 (TypeScript 6.0.3, ADR-0045), outside ^5.x, so this peer is unmet."
+    },
+    "openapi-fetch": {
+      "role": "dev only (clients)",
+      "license": "MIT",
+      "maintainers": ["drewpowers", "mpaucot", "gzm0"],
+      "latest": "0.17.0",
+      "newestAllowed": "0.17.0",
+      "newestAllowedPublished": "2026-02-11T16:02:21.454Z",
+      "peerDependencies": {}
+    }
+  }
+}
