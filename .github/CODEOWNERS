@@ -76,6 +76,7 @@
 /tests/scaffold/                        @Inactionisaslowdeath
 /tests/                                 @Inactionisaslowdeath
 /CLAUDE.md                              @Inactionisaslowdeath
+/REVIEW.md                              @Inactionisaslowdeath
 **/AGENTS.md                            @Inactionisaslowdeath
 /.gitleaks.toml                         @Inactionisaslowdeath
 /.gitattributes                         @Inactionisaslowdeath
