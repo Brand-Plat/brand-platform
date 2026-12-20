@@ -1,0 +1,6 @@
+{
+  "extends": "../config-ts/base.json",
+  // `source` points workspace imports at TypeScript sources; the built image resolves the default condition (dist)
+  "compilerOptions": { "customConditions": ["source"], "rootDir": "src" },
+  "include": ["src"]
+}

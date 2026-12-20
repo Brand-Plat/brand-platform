@@ -1,0 +1,12 @@
+{
+  "extends": "../../packages/config-ts/base.json",
+  // arm A only: NestJS needs the decorator flags (ADR-0033; ADR-0052 Decision 3 keeps them to apps/server).
+  // `source` resolves @repo/s001-sample to its TypeScript sources for type checking; the build emits dist/
+  "compilerOptions": {
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "customConditions": ["source"],
+    "rootDir": "src"
+  },
+  "include": ["src"]
+}

@@ -1,0 +1,6 @@
+{
+  "extends": "../../packages/config-ts/base.json",
+  // `source` resolves @repo/s001-sample to its TypeScript sources for type checking; the build emits dist/
+  "compilerOptions": { "customConditions": ["source"], "rootDir": "src" },
+  "include": ["src"]
+}

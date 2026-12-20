@@ -1,0 +1,5 @@
+{
+  "extends": "../config-ts/base.json",
+  // only typechecked: clients.test-d.ts proves the generated clients' types (S-001 AC-7) and is never run
+  "include": ["src"]
+}

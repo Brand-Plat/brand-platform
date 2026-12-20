@@ -1,0 +1,15 @@
+{
+  "name": "@repo/s001-clients",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "openapi-typescript ../../spikes/s-001/evidence/openapi-arm-a.json -o src/arm-a.d.ts && openapi-typescript ../../spikes/s-001/evidence/openapi-arm-b.json -o src/arm-b.d.ts",
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "openapi-fetch": "0.17.0",
+    "openapi-typescript": "7.13.0",
+    "vitest": "5.1.2"
+  }
+}

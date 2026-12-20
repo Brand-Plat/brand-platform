@@ -1,0 +1,23 @@
+{
+  "name": "@repo/s001-arm-fastify",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "pnpm --filter @repo/s001-sample build && tsc -p . --noEmit false --outDir dist",
+    "openapi:spike": "pnpm build && node dist/openapi.js ../../spikes/s-001/evidence/openapi-arm-b.json",
+    "start": "node dist/main.js",
+    "test": "vitest run --project @repo/s001-arm-fastify --root ../..",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@fastify/swagger": "9.10.0",
+    "@repo/s001-sample": "workspace:*",
+    "fastify": "5.12.10",
+    "fastify-type-provider-zod": "7.0.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "vitest": "5.1.2"
+  }
+}
