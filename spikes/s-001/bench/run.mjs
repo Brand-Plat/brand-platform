@@ -124,10 +124,11 @@ export function vusFor(rate, vus) {
   };
 }
 
-function k6Args({ protocol, runId, rate, warmupSeconds, durationSeconds, outDir }) {
+/** The values load.k6.js reads from __ENV: the rate, the durations and the payload rules from protocol.json. */
+export function k6Env({ protocol, runId, rate, warmupSeconds, durationSeconds }) {
   const p = protocol.payload;
   const vus = vusFor(rate, protocol.vus);
-  const env = {
+  return {
     BASE_URL: `http://${protocol.arm.containerName}:${protocol.arm.port}`,
     RUN_ID: runId,
     RATE: rate,
@@ -142,6 +143,10 @@ function k6Args({ protocol, runId, rate, warmupSeconds, durationSeconds, outDir 
     PIN_LAT: p.deliveryPin.lat,
     PIN_LNG: p.deliveryPin.lng,
   };
+}
+
+function k6Args({ protocol, runId, rate, warmupSeconds, durationSeconds, outDir }) {
+  const env = k6Env({ protocol, runId, rate, warmupSeconds, durationSeconds });
   const mount = (source, target, ro) => ['--mount', `type=bind,source=${source},target=${target}${ro ? ',readonly' : ''}`];
   const script =
     'k6 run --quiet --out csv=/out/samples.csv /scripts/load.k6.js; code=$?; ' +

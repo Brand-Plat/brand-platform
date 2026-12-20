@@ -11,6 +11,9 @@ import { EVIDENCE, PROTOCOL_FILE, readProtocol, runCounts, runOne, TMP } from '.
 /** A step passes only if every request returned its expected status and no iteration was dropped. */
 export const stepPassed = (c) => c.passed && c.droppedMeasured === 0 && c.droppedWarmup === 0;
 
+/** The measured rate: half of arm B's maximum, rounded down (founder decision, 2026-12-18); none without a maximum. */
+export const measuredRate = (maximum) => (maximum === null ? null : Math.floor(maximum / 2));
+
 /**
  * The search itself, separate from docker so judge.test.mjs-style tests can drive it with a fake `tryRate`.
  * Returns { maximum, steps } where maximum is null when the first step fails.
@@ -66,7 +69,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     return stepPassed(counts);
   };
   const { maximum } = await search(tryRate, ms);
-  const rate = maximum === null ? null : Math.floor(maximum / 2);
+  const rate = measuredRate(maximum);
   writeFileSync(
     path.join(EVIDENCE, 'max-search.json'),
     `${JSON.stringify({ arm: ms.arm, rules: ms, maximum, rate, steps: details }, null, 2)}\n`,
