@@ -11,15 +11,15 @@ import { parse } from 'yaml';
 import { branchPolicyOk, enqueueRequest, enqueueResult, landProblem } from '../../tools/factory/land.mjs';
 import { decide, DEEP_FILES, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
 import { pickGates } from '../../tools/factory/gate.mjs';
-import { askedOfFounder, isTaskId, titleProblems, claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, openRecord, prBody, prepareWorktree, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unansweredQuestion, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
+import { askedOfFounder, benchBlueprint, benchFlag, benchRun, isTaskId, setupMarker, titleProblems, claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, openRecord, prBody, prepareWorktree, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unansweredQuestion, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
-import { makeAgentStage } from '../../tools/factory/runtime/agent-stage.mjs';
+import { addUsage, makeAgentStage, noCommitQuestion } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
-import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, tokensOf, isDeep, stageModel, hasApp, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf } from '../../tools/factory/runtime/harness.mjs';
+import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, tokensOf, isDeep, stageModel, hasApp, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf, ownCosts } from '../../tools/factory/runtime/harness.mjs';
 import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
 import { StopRequested } from '../../tools/factory/runtime/processes.mjs';
 import { resolvePython } from '../../tools/factory/runtime/python.mjs';
-import { cannotStart, cleanUpAfterRun, founderMergeGate, founderPlanGate, localGates, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
+import { checkedBefore, cannotStart, cleanUpAfterRun, founderMergeGate, founderPlanGate, localGates, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHA = 'a'.repeat(40);
@@ -214,8 +214,8 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
   });
 
   it('a stage with no edge for its outcome, or an error, stops the run and keeps the reason', async () => {
-    const noEdge = stubPorts({ implement: [{ outcome: 'fail', reason: 'implement made no new commit on a return' }] });
-    assert.match((await runTask({ blueprint, task: { id: 'T0-000' }, ports: noEdge.ports })).reason, /no edge for outcome 'fail': implement made no new commit/);
+    const noEdge = stubPorts({ plan: [{ outcome: 'fail', reason: 'the planner could not plan' }] });
+    assert.match((await runTask({ blueprint, task: { id: 'T0-000' }, ports: noEdge.ports })).reason, /no edge for outcome 'fail': the planner could not plan/);
     const error = stubPorts({ review: [{ outcome: 'error', reason: 'review: the stage changed files in the worktree' }] });
     const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports: error.ports });
     assert.equal(result.status, 'stopped');
@@ -1207,7 +1207,7 @@ describe('agent stages', () => {
    * world.head or world.status, as an agent that commits or edits would.
    */
   const models = { tiers: factory['x-local'].models, stages: Object.fromEntries(Object.entries(factory.blueprint.stages).flatMap(([n, s]) => (s['x-local']?.model ? [[n, s['x-local'].model]] : []))) };
-  function world(answer, { app = true, files = {}, sensitive = ['payments'], changed = ['x'], reviewerOn, swap, builderSession } = {}) {
+  function world(answer, { app = true, files = {}, sensitive = ['payments'], changed = ['x'], reviewerOn, swap, builderSession, check, innerChecks } = {}) {
     const w = { head: SHA, status: '', digest: '', launches: [], files: { ...files }, swaps: [] };
     const stage = makeAgentStage({
       task,
@@ -1219,7 +1219,9 @@ describe('agent stages', () => {
       builderType,
       register,
       builderSession,
+      innerChecks,
       ports: {
+        ...(check ? { check: async (c) => ((w.checks = [...(w.checks ?? []), w.head]), check(c, w)) } : {}),
         git: { head: async () => w.head, status: async () => w.status, digest: async () => w.digest, diff: async () => 'diff --git a/x b/x\n+changed', changedFiles: async () => changed },
         launch: async (call) => {
           w.launches.push(call);
@@ -1395,9 +1397,13 @@ describe('agent stages', () => {
   });
 
   it('implement must leave a new, clean commit, and a return must commit its fix', async () => {
+    // FD-003: an attempt that commits nothing waits for the founder; runs T0-125 and T0-133 stopped here
     const none = world(() => ({ text: 'nothing to do' }));
-    assert.equal((await none.agent('implement', 'implementer', ctx())).reason, 'implement made no commit');
-    assert.equal((await none.agent('implement', 'implementer', ctx({ history: [{ stage: 'implement' }] }))).reason, 'implement made no new commit on a return');
+    const first = await none.agent('implement', 'implementer', ctx());
+    assert.deepEqual([first.outcome, first.startSha], ['waiting', SHA]);
+    assert.match(first.reason, /^founder_answer: implement made no commit\. Its final message \(implement\.md\) says why/);
+    const back = await none.agent('implement', 'implementer', ctx({ history: [{ stage: 'implement' }], lastFailure: { stage: 'verify', reason: 'gates failed: G-062' } }));
+    assert.match(back.reason, /^founder_answer: implement made no new commit on a return\. The run came back from verify: gates failed: G-062\./);
     const dirty = world((call, state) => ((state.head = OTHER), (state.status = ' M a.ts\n'), { text: 'done' }));
     assert.match((await dirty.agent('implement', 'implementer', ctx())).reason, /uncommitted changes remain:\n M a\.ts/);
     const clean = world((call, state) => ((state.head = OTHER), { text: 'done' }));
@@ -1423,8 +1429,8 @@ describe('agent stages', () => {
     await w.agent('review', 'reviewer', ctx());
     assert.match(prompts(w, 'review')[0], /## The founder's decisions on this change\n\n- Leave the limit at 5\./);
     assert.ok(!prompts(w, 'review')[0].includes('BUILDER REASONING'), "a judge is not given the builder's reasoning");
-    // one answer settles one return: the next return with no commit stops the run again
-    assert.equal((await w.agent('implement', 'implementer', onReturn())).reason, 'implement made no new commit on a return');
+    // one answer settles one return: the next return with no commit asks the founder again
+    assert.match((await w.agent('implement', 'implementer', onReturn())).reason, /^founder_answer: implement made no new commit on a return/);
   });
 
   it('a worktree that disappears pauses any agent stage; a head the judge really moved is still refused', async () => {
@@ -1478,9 +1484,62 @@ describe('agent stages', () => {
     assert.match(graded.launches[0].prompt, /holds main's skills[\s\S]*git show HEAD:<path>/, 'a grader is told whose skills it reads');
   });
 
+  // FD-003: verify's checks run inside implement, and a failure goes back to the same session before the stage ends
+  const fixWorld = (checks, { fix = (state) => (state.head = state.head === OTHER ? 'c'.repeat(40) : OTHER), rounds = 2 } = {}) => {
+    const results = [...checks];
+    return world((call, state) => {
+      if (call.stage === 'implement') return fix(state, call), { usage: { costUsd: 1, turns: 2, durationMs: 10, sessionId: 'S' }, text: 'done' };
+      return { text: 'other' };
+    }, { builderSession: 'resume', innerChecks: rounds, check: (_c, state) => ({ sha: state.head, ...results.shift() }) });
+  };
+  it("implement passes verify's checks before it hands off, and a failure is fixed in the same session", async () => {
+    const clean = fixWorld([{ outcome: 'pass', gates: ['G-005'] }]);
+    const first = await clean.agent('implement', 'implementer', ctx());
+    assert.deepEqual([first.outcome, first.checked], ['pass', { sha: OTHER, gates: ['G-005'] }]);
+    assert.equal(clean.launches.length, 1, 'a commit that passes needs no fix');
+    assert.equal(first.innerFixes, undefined);
+
+    const fixed = fixWorld([{ outcome: 'fail', reason: 'gates failed: G-034', log: 'G-034 lint' }, { outcome: 'pass', gates: ['G-034'] }]);
+    const result = await fixed.agent('implement', 'implementer', ctx());
+    assert.equal(result.outcome, 'pass');
+    assert.deepEqual(result.checked, { sha: 'c'.repeat(40), gates: ['G-034'] }, 'the fix commit is the one checked');
+    assert.deepEqual(result.innerFixes, ['gates failed: G-034']);
+    assert.deepEqual(fixed.checks, [OTHER, 'c'.repeat(40)]);
+    const fix = fixed.launches[1];
+    assert.equal(fix.name, 'implement-fix-1');
+    assert.equal(fix.resume, 'S', 'the fix resumes the builder session');
+    assert.match(fix.prompt, /Why the run came back[\s\S]*verify's checks on your commit b{40}, run before you hand off \(round 1 of 2\): gates failed: G-034[\s\S]*G-034 lint/);
+    assert.match(fixed.files['implement-check-1.log'], /G-034 lint/);
+    assert.equal(result.usage.costUsd, 1, "one session's launches cost what its total says, not the sum");
+    assert.equal(result.usage.turns, 4);
+  });
+
+  it('the inner checks stop after their rounds, leave a check the machine could not run to verify, and pause on no commit', async () => {
+    const stubborn = fixWorld([{ outcome: 'fail', reason: 'one' }, { outcome: 'fail', reason: 'two' }, { outcome: 'fail', reason: 'three' }]);
+    const out = await stubborn.agent('implement', 'implementer', ctx());
+    assert.equal(out.outcome, 'pass', 'verify then fails it and the run returns as before');
+    assert.equal(out.checked, undefined, 'a commit that failed is never marked as checked');
+    assert.deepEqual(out.innerFixes, ['one', 'two']);
+    assert.equal(stubborn.launches.length, 3, 'the first attempt and two fixes');
+
+    const machine = fixWorld([{ outcome: 'waiting', reason: 'machine problem: pnpm missing' }]);
+    const left = await machine.agent('implement', 'implementer', ctx());
+    assert.deepEqual([left.outcome, left.checked, machine.launches.length], ['pass', undefined, 1]);
+
+    let n = 0;
+    const idle = fixWorld([{ outcome: 'fail', reason: 'gates failed: G-062' }], { fix: (state) => (n += 1) === 1 && (state.head = OTHER) });
+    const asked = await idle.agent('implement', 'implementer', ctx());
+    assert.equal(asked.outcome, 'waiting');
+    assert.match(asked.reason, /^founder_answer: implement made no new commit on a return/);
+
+    const off = fixWorld([{ outcome: 'fail', reason: 'x' }], { rounds: 0 });
+    assert.equal((await off.agent('implement', 'implementer', ctx())).checked, undefined, 'innerChecks 0 runs no checks');
+    assert.equal(off.checks, undefined);
+  });
+
   it('an answer never lets a task through with no change at all', async () => {
     const w = world(() => ({ text: 'nothing' }), { changed: [], files: { 'founder-answers.json': JSON.stringify([{ question: 'q', note: 'n', used: false }]) } });
-    assert.equal((await w.agent('implement', 'implementer', ctx())).outcome, 'fail');
+    assert.equal((await w.agent('implement', 'implementer', ctx())).outcome, 'waiting', 'it goes back to the founder, never through');
   });
 
   it('an agent that crashes or gives no verdict for the commit judged nothing, so the run pauses', async () => {
@@ -1812,6 +1871,10 @@ describe('machine problems, the run lock and stopping', () => {
     assert.equal(offline.outcome, 'waiting');
     assert.match(offline.reason, /^machine problem: the push did not reach GitHub/);
     assert.equal((await attempt({ push: { code: 1, stderr: 'pre-push: pnpm typecheck failed' } })).outcome, 'fail');
+    // FD-003: a hook that cannot run is the worktree's setup, not the change, and never costs a return
+    const noPython = await attempt({ push: { code: 1, stderr: 'pre-push: python3 is not installed; the branch and documentation checks cannot run\nerror: failed to push some refs' } });
+    assert.deepEqual([noPython.outcome, noPython.sha], ['waiting', SHA]);
+    assert.match(noPython.reason, /^machine problem: the pre-push hook found no Python in the worktree; run the runner's setup/);
     const hook = await attempt({ push: { code: 1, stderr: "not ok 3 - payment client retries when connection refused\nerror: failed to push some refs to 'https://github.com/o/r'" } });
     assert.equal(hook.outcome, 'fail', "a test's words in the pre-push hook's output are not git's");
     const reset = await attempt({ push: { code: 1, stderr: 'error: RPC failed; curl 55 Send failure: Connection was reset\nfatal: the remote end hung up unexpectedly' } });
@@ -1969,8 +2032,11 @@ describe('machine problems, the run lock and stopping', () => {
     const setup = (line) => prepareWorktree(root, { ...runner, setupCommands: [line] }, other);
     await assert.rejects(setup('node -e "process.exit(1)"'), /setup .* failed/);
     await assert.rejects(setup('node -e "process.exit(1)"'), /setup .* failed/, 'the directory alone does not mean it is ready');
-    await setup('node -e 0');
-    assert.equal((await setup('node -e "process.exit(1)"')).branch, 'feat/t0-002-setup');
+    // FD-003: the marker names the setup's hash, so a finished setup does not run again and a changed one does
+    const once = 'node -e "require(\'fs\').mkdirSync(\'made-once\')"';
+    await setup(once);
+    assert.equal((await setup(once)).branch, 'feat/t0-002-setup', 'a finished setup does not run again');
+    await assert.rejects(setup('node -e "process.exit(1)"'), /setup .* failed/, 'a changed setup runs in a worktree made before it');
   });
 
   it('the commands use the lock: run refuses a task that is running or waits for an answer, and stop works from any checkout', async (t) => {
@@ -2260,5 +2326,72 @@ describe('a spike runs every stage, opens a draft pull request and is never merg
     const task = { id: 'S-001', title: 'x', kind: 'spike' };
     assert.match(prBody({ task, plan: { summary: 's' }, verified: 3, builder: 'anthropic', reviewer: 'anthropic' }), /never merged/);
     assert.doesNotMatch(prBody({ task: { ...task, id: 'T0-001', kind: 'task' }, plan: { summary: 's' }, verified: 3, builder: 'anthropic', reviewer: 'anthropic' }), /never merged/);
+  });
+});
+
+describe('FD-003: the inner loop, the founder pause, costs and the benchmark', () => {
+  it('implement that leaves changes uncommitted goes back to implement, and a replay ends at verify', async () => {
+    const { ports, calls } = stubPorts({ implement: [{ outcome: 'fail', reason: 'uncommitted changes remain:\n M x' }] });
+    assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports })).status, 'end');
+    assert.deepEqual(calls.slice(0, 3), ['plan', 'implement', 'implement']);
+
+    const replay = stubPorts();
+    const result = await runTask({ blueprint: benchBlueprint(blueprint), task: { id: 'T0-000' }, ports: replay.ports });
+    assert.equal(result.status, 'end');
+    assert.deepEqual(replay.calls, ['plan', 'implement', 'verify'], 'a replay never publishes, reviews or merges');
+    assert.equal(blueprint.stages.verify.edges.find((e) => e.outcome === 'pass').to, 'publish', 'the real blueprint is unchanged');
+  });
+
+  it("a resumed session's launch costs what the session's total rose by, since Claude Code reports the total so far", () => {
+    const launch = (costUsd, sessionId) => ({ usage: { costUsd, ...(sessionId ? { sessionId } : {}) } });
+    // one builder session reports $2, $5 and $9; another session and a launch with no session are their own
+    assert.deepEqual(ownCosts([launch(2, 'A'), launch(5, 'A'), launch(1, 'B'), launch(9, 'A'), launch(0.5)]), [2, 3, 1, 4, 0.5]);
+    // the same launch recorded twice (a resumed run records its pending step again) adds nothing the second time
+    assert.deepEqual(ownCosts([launch(3, 'A'), launch(3, 'A')]), [3, 0]);
+    assert.deepEqual(ownCosts([{ stage: 'end' }, launch(1, 'A')]), [0, 1], 'a step with no usage costs nothing');
+    // a resumed session reports its total so far: $1.50 then $4 is $4, not $5.50
+    const resumed = pendingSummary('T0-005', { resume: { stage: 'implement' }, steps: [{ step: 1, stage: 'plan', usage: { costUsd: 1.5, sessionId: 'S' } }, { step: 2, stage: 'implement', usage: { costUsd: 4, sessionId: 'S' } }, { step: 'final', stage: 'implement', outcome: 'waiting', reason: 'waiting for the founder at founder_answer' }] });
+    assert.match(resumed.line, /cost \$4\.00/);
+  });
+
+  it("two launches' usage add up as one step's, and one session's cost is its latest total", () => {
+    const a = { costUsd: 2, turns: 3, durationMs: 100, sessionId: 'S', tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 } };
+    assert.deepEqual(addUsage(a, { costUsd: 5, turns: 1, durationMs: 50, sessionId: 'S' }), { costUsd: 5, turns: 4, durationMs: 150, sessionId: 'S', tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 } });
+    assert.equal(addUsage(a, { costUsd: 1, sessionId: 'T' }).costUsd, 3, 'two sessions add up');
+    assert.equal(addUsage(undefined, a), a);
+    assert.equal(addUsage(a, undefined), a);
+  });
+
+  it('the founder is told what implement was given when it commits nothing', () => {
+    assert.equal(noCommitQuestion({ history: [] }), 'implement made no commit. Its final message (implement.md) says why. Answer with what to change, or that nothing needs to change.');
+    assert.match(noCommitQuestion({ history: [{ stage: 'implement' }], lastFailure: { stage: 'review', reason: 'missing test' } }), /^implement made no new commit on a return\. The run came back from review: missing test\./);
+  });
+
+  it("verify reuses implement's checks only for the commit they ran on", () => {
+    const history = [{ stage: 'implement', checked: { sha: SHA, gates: ['G-005'] } }];
+    assert.deepEqual(checkedBefore(history, SHA), { outcome: 'pass', sha: SHA, gates: ['G-005'], reused: 'implement passed these checks on this commit' });
+    assert.equal(checkedBefore(history, OTHER), undefined, 'a later commit is checked again');
+    assert.equal(checkedBefore([...history, { stage: 'implement' }], SHA), undefined, 'only the latest attempt counts');
+    assert.equal(checkedBefore([], SHA), undefined);
+    assert.equal(checkedBefore(history, 'not-a-sha'), undefined);
+  });
+
+  it("a worktree's setup marker names the setup commands", () => {
+    assert.match(setupMarker(['pnpm install']), /^factory-setup-[0-9a-f]{12}$/);
+    assert.equal(setupMarker(['a', 'b']), setupMarker(['a', 'b']));
+    assert.notEqual(setupMarker(['pnpm install']), setupMarker(['pnpm install', 'uv venv']), 'a new setup command runs in old worktrees');
+  });
+
+  it("a replay takes the task row from its merge, works on its own branch and needs a variant name", () => {
+    const benchmark = 'tasks:\n  - id: T0-001\n    pr: 1\n    merged: m\n    base: b\n    why: w\n';
+    const backlog = 'tasks:\n  - id: T0-001\n    title: Thing\n    status: done\n';
+    const replay = benchRun(benchmark, backlog, 'T0-001', 'opus-implement');
+    assert.deepEqual([replay.task.status, replay.task.title, replay.branch, replay.dirName, replay.entry.base], ['planned', 'Thing', 'bench/t0-001-opus-implement', 'bench-t0-001-opus-implement', 'b']);
+    assert.throws(() => benchRun(benchmark, backlog, 'T0-001', 'Opus Implement'), /lowercase letters, digits and dashes/);
+    assert.throws(() => benchRun(benchmark, backlog, 'T0-001', undefined), /lowercase letters/);
+    assert.throws(() => benchRun(benchmark, backlog, 'T0-002', 'x'), /T0-002 is not in tools\/factory\/benchmark\.yaml/);
+    assert.deepEqual(benchFlag(['--bench', 'x', 'note']), { variant: 'x', rest: ['note'] });
+    assert.deepEqual(benchFlag(['a', 'b']), { variant: undefined, rest: ['a', 'b'] });
+    assert.throws(() => benchFlag(['--bench']), /needs a variant name/);
   });
 });

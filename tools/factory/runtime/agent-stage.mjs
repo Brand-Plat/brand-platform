@@ -25,6 +25,25 @@ const lines = (text) => String(text).split(/\r?\n/).map((l) => l.trimEnd()).filt
 
 const REVIEWS = new Set(['review']);
 
+/** What the founder is asked when implement made no commit: what it was given, and what the run needs decided. */
+export function noCommitQuestion(ctx) {
+  const why = ctx.lastFailure ? ` The run came back from ${ctx.lastFailure.stage}: ${ctx.lastFailure.reason ?? 'no reason recorded'}.` : '';
+  const what = ctx.history.some((h) => h.stage === 'implement') || ctx.lastFailure ? 'implement made no new commit on a return' : 'implement made no commit';
+  return `${what}.${why} Its final message (implement.md) says why. Answer with what to change, or that nothing needs to change.`;
+}
+
+/**
+ * Two launches' usage as one step's. Claude Code reports a resumed session's total cost so far, so the same session's
+ * later launch carries the cost of both; turns, time and tokens are each launch's own and add up.
+ */
+export function addUsage(a, b) {
+  if (!a || !b) return b ?? a;
+  const same = a.sessionId !== undefined && a.sessionId === b.sessionId;
+  const sum = (k) => Number(a[k] ?? 0) + Number(b[k] ?? 0);
+  const tokens = a.tokens || b.tokens ? Object.fromEntries(['input', 'output', 'cacheRead', 'cacheWrite'].map((k) => [k, Number(a.tokens?.[k] ?? 0) + Number(b.tokens?.[k] ?? 0)])) : undefined;
+  return { costUsd: same ? b.costUsd : sum('costUsd'), turns: sum('turns'), durationMs: sum('durationMs'), ...(b.sessionId ?? a.sessionId ? { sessionId: b.sessionId ?? a.sessionId } : {}), ...(tokens ? { tokens } : {}) };
+}
+
 // the founder's answers to an implementer's NEEDS FOUNDER (pnpm factory revise): [{ question, note, at, used }]
 const ANSWERS = 'founder-answers.json';
 // the head before an implement attempt, on disk while it runs: a run killed outright keeps the commits the attempt made
@@ -49,9 +68,13 @@ const CHECKLIST_INTRO = (stage) => `The questions of the review-enforced rules f
  * - instructions: { useMain() => why it could not | undefined, restore() }: puts main's skills in the worktree for a
  *   read-only stage and the branch's back after it (./instructions.mjs)
  * `models`: { tiers: { quick, final }, stages: { <stage>: 'quick' | 'final' } } from factory.yaml.
+ * - check(ctx) => verify's result for the head (optional): the checks verify runs, which implement must pass before it
+ *   hands off (FD-003)
  * `builderSession`: factory.yaml x-local.builderSession; 'resume' keeps the builder in one Claude Code session.
+ * `innerChecks`: factory.yaml x-local.innerChecks; how many times implement is sent back to fix verify's checks inside
+ * its own stage before the run moves on to verify. 0 or absent: implement hands off without them.
  */
-export function makeAgentStage({ task, workers, stageText, scorers, harnesses, builderType, register, models, builderSession, ports }) {
+export function makeAgentStage({ task, workers, stageText, scorers, harnesses, builderType, register, models, builderSession, innerChecks = 0, ports }) {
   const { git, launch, records } = ports;
   const verdicts = {};
   // the builder session the last builder launch ran in, recorded on its step for pnpm factory pending (T0-151)
@@ -189,7 +212,9 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       // a first attempt or a return that commits nothing changed nothing; running every check again is not progress
       const settled = answers();
       const ruled = settled.some((a) => !a.used) && (await git.changedFiles()).length > 0;
-      if (after === sha && !ruled) return { outcome: 'fail', reason: ctx.history.some((h) => h.stage === 'implement') ? 'implement made no new commit on a return' : 'implement made no commit', harness: type, usage };
+      // an implementer that changes nothing cannot or will not fix what it was given: the founder decides, the run
+      // waits (FD-003; runs T0-125 and T0-133 stopped here for want of a next step)
+      if (after === sha && !ruled) return { outcome: 'waiting', reason: `founder_answer: ${noCommitQuestion(ctx)}`, harness: type, usage, startSha: sha };
       if (dirty) return { outcome: 'fail', reason: `uncommitted changes remain:\n${dirty}`, harness: type, usage };
       if (settled.length) records.save(ANSWERS, `${JSON.stringify(settled.map((a) => ({ ...a, used: true })), null, 2)}\n`);
       return { outcome: 'pass', sha: after, ...(after === sha ? { reason: "nothing to change after the founder's answer" } : {}), harness: type, usage };
@@ -264,12 +289,50 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     if (unanswered) return { outcome: 'waiting', reason: `machine problem: ${stage} gave no answer: ${unanswered} (see ${stage}${fallback ? '-fallback' : ''}.log)`, harness: type, usage: out.usage, ...(stage === 'implement' ? { startSha: since } : {}), ...(fallback ? { fallback } : {}) };
     const text = stage === 'plan' ? normalizePlan(out.text) : out.text;
     records.save(`${stage}.md`, text.endsWith('\n') ? text : `${text}\n`);
-    const result = await outcomeOf(stage, ctx, { type, text, sha: since, usage: out.usage });
+    let result = await outcomeOf(stage, ctx, { type, text, sha: since, usage: out.usage });
+    if (stage === 'implement' && result.outcome === 'pass' && ports.check && innerChecks > 0) result = await checkInside({ worker, ctx, result, type, model });
     if (stage === 'implement' && result.outcome !== 'waiting') {
       delete ctx.startSha;
       records.save(IMPLEMENT_START, '');
     }
     return fallback ? { ...result, fallback } : result;
+  };
+
+  /**
+   * Runs verify's checks on implement's commit and, while they fail and rounds are left, sends the failure back to the
+   * same builder session to fix (FD-003): a failure costs a fix inside the stage, not a return through verify. A pass
+   * records the checked commit, so verify reuses the result for that commit. A check the machine could not finish
+   * leaves the commit to verify; an implementer that commits nothing, leaves changes uncommitted or asks the founder
+   * ends the stage with that outcome.
+   */
+  const checkInside = async ({ worker, ctx, result, type, model }) => {
+    let current = result;
+    const fixes = [];
+    const done = (r) => (fixes.length ? { ...r, innerFixes: fixes } : r);
+    for (let round = 1; ; round += 1) {
+      const checked = await ports.check(ctx);
+      if (checked.outcome === 'pass') return done({ ...current, checked: { sha: checked.sha, gates: checked.gates } });
+      if (checked.outcome !== 'fail' || round > innerChecks) return done(current);
+      fixes.push(checked.reason);
+      const failure = `verify's checks on your commit ${current.sha}, run before you hand off (round ${round} of ${innerChecks}): ${checked.reason}\n\n${checked.log ?? ''}`;
+      records.save(`implement-check-${round}.log`, `${failure}\n`);
+      const inputs = { ...(await inputsFor('implement', ctx)), 'Why the run came back': failure };
+      const prompt = stagePrompt({ workerText: worker.text, stageText: stageText.implement, task, stageFile: 'implement.md', headSha: current.sha, inputs });
+      const resume = sessionToResume('implement', type);
+      const out = await launch({ type, stage: 'implement', ...model, prompt, withIdentity: true, name: `implement-fix-${round}`, ...(resume ? { resume } : {}) });
+      if (builderSession === 'resume' && out.usage?.sessionId) {
+        records.save(SESSION, `${JSON.stringify({ sessionId: out.usage.sessionId, stage: 'implement' }, null, 2)}\n`);
+        lastSession = { id: out.usage.sessionId, resumed: Boolean(resume) };
+      }
+      records.save(`implement-fix-${round}.log`, logOf(out));
+      const usage = addUsage(current.usage, out.usage);
+      // a launch that gave no answer fixed nothing: verify runs the checks again and the run returns as before
+      if (out.code !== 0 || out.error) return done({ ...current, usage });
+      records.save('implement.md', out.text.endsWith('\n') ? out.text : `${out.text}\n`);
+      const next = await outcomeOf('implement', { ...ctx, history: [...ctx.history, { stage: 'implement' }] }, { type, text: out.text, sha: current.sha, usage });
+      if (next.outcome !== 'pass') return done({ ...next, usage });
+      current = { ...next, usage };
+    }
   };
 
   /** runTask's agent port. A stage that may not change the worktree has its result refused if it did, on every path. */

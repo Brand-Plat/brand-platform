@@ -7,10 +7,11 @@
 
 Rules (docs/process/ENGINEERING_WORKFLOW.md sections 1 to 3):
 1. the subject is `<type>(<scope>): <subject>`, at most 72 characters, lowercase first letter, no trailing period;
-2. a `Task:` trailer names one task that exists in the task files;
+2. a `Task:` trailer names one task that exists in the task files, or, for a change to the factory itself, a decision
+   heading `## FD-NNN:` in factory/DECISIONS.md; such a change touches no platform code (apps/, packages/);
 3. a `Req:` trailer is required when the change touches apps/server/src/modules/, and every id in it exists in a module SPEC.md;
-4. a branch is `<type>/<task-id>-<slug>` (or `deps/<slug>`), its task exists, and in a pull request its task id equals
-   the Task trailer.
+4. a branch is `<type>/<task-id>-<slug>` (or `deps/<slug>`), its task or factory decision exists, and in a pull request
+   its id equals the Task trailer.
 Exit status 0 only when every rule passes; messages start with ERROR.
 """
 import argparse
@@ -29,11 +30,20 @@ REQ_ID = re.compile(r"^[A-Z]{2,4}-\d{3}$")
 TRAILER = re.compile(r"^([A-Za-z][A-Za-z0-9-]*): (.+)$")
 BRANCH = re.compile(r"^(?P<type>" + "|".join(TYPES) + r")/(?P<task>[a-z0-9]{1,2}-\d{3})-[a-z0-9]+(?:-[a-z0-9]+)*$")
 MODULE_PATH = "apps/server/src/modules/"
+# the factory's own work is decided in factory/DECISIONS.md, not in the platform backlog (factory/DECISIONS.md, FD-003)
+DECISION_ID = re.compile(r"^FD-\d{3}$")
+DECISIONS = "factory/DECISIONS.md"
+PLATFORM_PATHS = ("apps/", "packages/")
 MAX_SUBJECT = 72
 
 
 def task_ids(root: Path) -> set[str]:
     return backlog.index_ids(root)
+
+
+def decision_ids(root: Path) -> set[str]:
+    path = root / DECISIONS
+    return set(re.findall(r"^## (FD-\d{3}):", path.read_text(encoding="utf-8"), re.M)) if path.is_file() else set()
 
 
 def requirement_ids(root: Path) -> set[str]:
@@ -63,8 +73,15 @@ def check_trailers(task: str | None, reqs: str | None, paths: list[str], root: P
     errors = []
     if task is None:
         errors.append("missing `Task: <id>` trailer (no ID, no change)")
+    elif DECISION_ID.match(task):
+        if task not in decision_ids(root):
+            errors.append(f"Task {task} is not a decision heading `## {task}:` in {DECISIONS}")
+        platform = [p for p in paths if p.startswith(PLATFORM_PATHS)]
+        if platform:
+            errors.append(f"Task {task} is a factory decision, but the change touches platform code ({platform[0]}); "
+                          "platform work names a task in docs/product/tasks.yaml")
     elif not TASK_ID.match(task):
-        errors.append(f"Task trailer {task!r} is not a task id such as T0-041")
+        errors.append(f"Task trailer {task!r} is not a task id such as T0-041 or a factory decision such as FD-003")
     elif task not in task_ids(root):
         errors.append(f"Task {task} is not a task in the task files")
     touches_modules = any(p.startswith(MODULE_PATH) for p in paths)
@@ -123,6 +140,8 @@ def check_branch(branch: str, root: Path) -> list[str]:
             "docs/process/ENGINEERING_WORKFLOW.md section 2); rename it with git branch -m <new-name>"
         ]
     task = match.group("task").upper()
+    if DECISION_ID.match(task):
+        return [] if task in decision_ids(root) else [f"branch names {task}, which is not a decision in {DECISIONS}"]
     if task not in task_ids(root):
         return [f"branch names {task}, which is not a task in the task files"]
     return []

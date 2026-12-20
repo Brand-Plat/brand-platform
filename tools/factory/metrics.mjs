@@ -4,7 +4,8 @@
 // Reads .factory/runs/<task>/run.json and .factory/runs/.archive/*/run.json, with scores.json beside each, and the
 // first-parent history of main. Prints one row per run, the totals, and the revert rate of main over the window.
 // Definitions:
-//   cost         USD of every agent launch in the run (each launch once) plus its graders in scores.json
+//   cost         USD of every agent launch in the run (each launch once) plus its graders in scores.json; a launch
+//                that resumed a session costs what the session's total rose by (ownCosts)
 //   agent steps  agent launches that reported usage; a resumed run records a launch again with the same usage,
 //                which counts once. A launch that reported none (a Codex run that crashed) is not counted
 //   returns      launches and checks whose outcome is revise or fail
@@ -20,6 +21,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ownCosts } from './runtime/harness.mjs';
 
 const usd = (n) => `$${n.toFixed(2)}`;
 const TOKENS = ['input', 'output', 'cacheRead', 'cacheWrite'];
@@ -48,6 +50,7 @@ export function runMetrics(record, scores = []) {
   let spike = false;
   let agentMs = 0;
   const tokens = noTokens();
+  const launches = [];
   for (const step of record.steps ?? []) {
     if (step.stage === 'end') merged = true;
     // a spike reaches the end without a merge (T0-162)
@@ -57,7 +60,7 @@ export function runMetrics(record, scores = []) {
       if (seen.has(key)) continue;
       seen.add(key);
       agentSteps += 1;
-      cost += Number(step.usage.costUsd ?? 0);
+      launches.push(step);
       agentMs += Number(step.usage.durationMs ?? 0);
       addTokens(tokens, step.usage.tokens);
     }
@@ -69,7 +72,8 @@ export function runMetrics(record, scores = []) {
     }
   }
   const graders = Array.isArray(scores) ? scores : [];
-  const graderCost = graders.reduce((sum, s) => sum + Number(s?.usage?.costUsd ?? 0), 0);
+  cost = ownCosts(launches).reduce((sum, c) => sum + c, 0);
+  const graderCost = ownCosts(graders).reduce((sum, c) => sum + c, 0);
   for (const g of graders) {
     agentMs += Number(g?.usage?.durationMs ?? 0);
     addTokens(tokens, g?.usage?.tokens);

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-`<BRAND>` (placeholder: docs/PLACEHOLDERS.md) is a first-party fashion and lifestyle shop for Addis Ababa, Ethiopia. Why it exists, who the customer is and what we will not do: [docs/product/COMPANY.md](docs/product/COMPANY.md). This repository holds documents, tools and conformance tests; Stage 0 tasks create the code.
+`<BRAND>` (placeholder: docs/PLACEHOLDERS.md) is a first-party fashion and lifestyle shop for Addis Ababa, Ethiopia. Why it exists, who the customer is and what we will not do: `docs/product/COMPANY.md`. This repository holds documents, tools and conformance tests; Stage 0 tasks create the code.
 
 ## Product facts (never contradict them)
 - One market (`ET-AA`) and one currency (ETB, integer santim). Keep `market_id` and `currency` columns. Never build multi-market or multi-currency features.
@@ -14,9 +14,9 @@
 The current stage is 0 (walking skeleton; docs/STAGES.md). Build only items tagged `[0]`. Read later stages only to keep interfaces compatible; never create code, tables, flags or UI for a later stage. Never remove or bypass a seam. Only a human changes the stage.
 
 ## How to work
-- Pick documents with [docs/process/context-routing-manifest.yaml](docs/process/context-routing-manifest.yaml) (read order and per-task bundles). Before module work, read the module's AGENTS.md, SPEC.md and TESTS.md.
-- A task goes through the stages in [factory/factory.yaml](factory/factory.yaml) (factory/DECISIONS.md); your role's instructions are in `factory/workers/` and your step's in `factory/stages/`.
-- Every change names a task from [docs/product/tasks.yaml](docs/product/tasks.yaml), the only backlog; `python3 -I tools/tasks/next.py` names the next one. Module code also names its requirement IDs.
+- Pick documents with `docs/process/context-routing-manifest.yaml` (read order and per-task bundles). Before module work, read the module's AGENTS.md, SPEC.md and TESTS.md.
+- A task goes through the stages in `factory/factory.yaml` (factory/DECISIONS.md); your role's instructions are in `factory/workers/` and your step's in `factory/stages/`.
+- Every change names a task from `docs/product/tasks.yaml`, the only backlog; `python3 -I tools/tasks/next.py` names the next one. Module code also names its requirement IDs. Factory work names a decision in factory/DECISIONS.md (`Task: FD-003`), never a tasks.yaml task.
 - Write the acceptance tests from the module's SPEC.md first. Then make the smallest change that passes them. No speculative abstractions.
 - If the spec is unclear or missing, add a row to docs/process/OPEN_QUESTIONS.md and stop the work it blocks. Never guess. Never invent an API, package, endpoint, legal rule or vendor behaviour. Cite the document you relied on.
 - Never change the meaning of a shipped error code, event name or API field; add a new one. A breaking change needs an ADR.
@@ -33,7 +33,7 @@ The current stage is 0 (walking skeleton; docs/STAGES.md). Build only items tagg
 - a fact you need is marked `[TO CONFIRM`.
 
 ## When documents disagree
-[docs/process/authority.md](docs/process/authority.md) decides. Fix the owning document first, then its consumers, in the same change.
+`docs/process/authority.md` decides. Fix the owning document first, then its consumers, in the same change.
 
 ## Checks
 Run the gates in docs/testing/quality-gates.yaml that apply to your change; at least `python3 -I tools/check_docs.py`. Fix a failing hook; never skip it.

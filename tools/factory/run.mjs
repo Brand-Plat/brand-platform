@@ -18,12 +18,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { compileBlueprint, INTERRUPTED, runTask, STOPPED } from './runtime/engine.mjs';
 import { makeAgentStage } from './runtime/agent-stage.mjs';
-import { agentEnv, chooseHarness, finalMessage, harnessArgs, hasApp, isDeep, readPlan, runProcess, saveStageFile, stageLimits, tokensOf, usageOf } from './runtime/harness.mjs';
+import { agentEnv, chooseHarness, finalMessage, harnessArgs, hasApp, isDeep, ownCosts, readPlan, runProcess, saveStageFile, stageLimits, tokensOf, usageOf } from './runtime/harness.mjs';
 import { judgeInstructions } from './runtime/instructions.mjs';
 import { askToStop, holdLock, readLock } from './runtime/lock.mjs';
 import { run, shell, sleep, stopRequested } from './runtime/processes.mjs';
 import { resolvePython } from './runtime/python.mjs';
-import { changedFiles, cleanUpAfterRun, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, reviewProviders, verify, waitForChecks, withReviewers } from './runtime/stages.mjs';
+import { changedFiles, checkedBefore, cleanUpAfterRun, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, reviewProviders, verify, waitForChecks, withReviewers } from './runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const REPO = 'Brand-Plat/brand-platform';
@@ -104,7 +104,28 @@ function mainCheckout() {
 }
 
 const runsDir = (factory) => path.join(mainCheckout(), factory['x-local'].runRecords);
-const recordsFor = (factory, taskId) => path.join(runsDir(factory), taskId);
+const recordsFor = (factory, taskId, variant) => path.join(runsDir(factory), ...(variant ? ['.bench', `${taskId}-${variant}`] : [taskId]));
+/** The lock a run holds: the task's own, or one per benchmark replay, so a replay never blocks a real run. */
+const lockKey = (taskId, variant) => (variant ? `${taskId}-bench-${variant}` : taskId);
+
+/**
+ * A benchmark replay of a task (tools/factory/benchmark.yaml, FD-003): the entry, the task row as `merged` has it with
+ * its status set back to planned, and where the replay works. `variant` names what is being compared; it becomes part
+ * of a branch and a directory name, so it is lowercase letters, digits and dashes.
+ */
+export function benchRun(benchmarkText, mergedBacklogText, taskId, variant) {
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(variant ?? '')) throw new Error(`a benchmark variant is lowercase letters, digits and dashes, such as opus-implement; got '${variant ?? ''}'`);
+  const entry = parse(benchmarkText).tasks.find((t) => t.id === taskId);
+  if (!entry) throw new Error(`${taskId} is not in tools/factory/benchmark.yaml`);
+  const task = { ...taskFromBacklog(mergedBacklogText, taskId), status: 'planned' };
+  return { entry, task, variant, branch: `bench/${taskId.toLowerCase()}-${variant}`, dirName: `bench-${taskId.toLowerCase()}-${variant}` };
+}
+
+/** The blueprint a replay walks: the same stages, but a pass at verify ends the run, so nothing is pushed or merged. */
+export function benchBlueprint(blueprint) {
+  const verify = blueprint.stages.verify;
+  return { ...blueprint, stages: { ...blueprint.stages, verify: { ...verify, edges: verify.edges.map((e) => (e.outcome === 'pass' ? { ...e, to: 'end' } : e)) } } };
+}
 
 /**
  * The real executable behind an npm .cmd shim on Windows: claude.exe, or node with codex.js. A shim for a JavaScript
@@ -218,6 +239,16 @@ export function runStart({ task, checkoutCurrent, priorRecord, worktreeExists, w
 }
 
 /** The task row from origin/main, after fetching it, whether this checkout contains origin/main, and its unfinished dependencies. */
+/** A replay's entry and task row: the row as the task's merge commit has it (tools/factory/benchmark.yaml). */
+async function loadBench(root, id, variant) {
+  const benchmark = readFileSync(path.join(root, 'tools/factory/benchmark.yaml'), 'utf8');
+  const entry = parse(benchmark).tasks.find((t) => t.id === id);
+  if (!entry) throw new Error(`${id} is not in tools/factory/benchmark.yaml`);
+  const backlog = await run('git', ['show', `${entry.merged}:docs/product/tasks.yaml`], { cwd: root });
+  if (backlog.code !== 0) throw new Error(`cannot read docs/product/tasks.yaml at ${entry.merged}: ${backlog.stderr.trim()}`);
+  return benchRun(benchmark, backlog.stdout, id, variant);
+}
+
 async function loadTask(root, id) {
   const fetched = await run('git', ['fetch', '--quiet', 'origin', 'main'], { cwd: root });
   // a run needs GitHub throughout (the task row, publish, the checks, the merge), so it does not start offline
@@ -266,13 +297,17 @@ const branchOf = async (dir, taskId) => worktreeBranch(await run('git', ['rev-pa
 /**
  * The task's worktree and its branch. `resumed` is the branch of a run that continues: its worktree, if gone, comes
  * back from that branch, never from main. It is locked in git, which then refuses to remove it under a live run. Its
- * setup runs until it has finished once: a directory that exists may hold only half an install.
+ * setup runs until it has finished once: a directory that exists may hold only half an install. The marker names the
+ * setup's hash, so a worktree made before the runner's setup changed runs the new setup (FD-003).
  */
-export async function prepareWorktree(root, runner, task, resumed) {
-  const dir = worktreeFor(root, runner, task);
-  const branch = existsSync(dir) ? await branchOf(dir, task.id) : await addWorktree(root, dir, task, resumed);
+/** The file in a worktree's git directory that says its setup finished: named by the hash of the setup commands. */
+export const setupMarker = (commands = []) => `factory-setup-${createHash('sha256').update(JSON.stringify(commands)).digest('hex').slice(0, 12)}`;
+
+export async function prepareWorktree(root, runner, task, resumed, bench) {
+  const dir = bench ? path.resolve(root, runner['x-local'].worktreeRoot, bench.dirName) : worktreeFor(root, runner, task);
+  const branch = existsSync(dir) ? (bench ? bench.branch : await branchOf(dir, task.id)) : await addWorktree(root, dir, task, resumed, bench);
   await run('git', ['worktree', 'lock', '--reason', `pnpm factory run ${task.id} is using it (process ${process.pid})`, dir], { cwd: root });
-  const done = path.join((await run('git', ['rev-parse', '--absolute-git-dir'], { cwd: dir })).stdout.trim(), 'factory-setup-done');
+  const done = path.join((await run('git', ['rev-parse', '--absolute-git-dir'], { cwd: dir })).stdout.trim(), setupMarker(runner.setupCommands));
   if (!existsSync(done)) {
     for (const line of runner.setupCommands ?? []) {
       const out = await sys.shell(line, { cwd: dir });
@@ -283,15 +318,16 @@ export async function prepareWorktree(root, runner, task, resumed) {
   return { dir, branch };
 }
 
-async function addWorktree(root, dir, task, resumed) {
-  const branch = resumed ?? branchFor(task);
+async function addWorktree(root, dir, task, resumed, bench) {
+  const branch = resumed ?? bench?.branch ?? branchFor(task);
   await run('git', ['fetch', 'origin', 'main'], { cwd: root });
   // a worktree deleted without git is still registered, which would refuse a new one on its branch
   if (resumed) {
     await run('git', ['worktree', 'unlock', dir], { cwd: root });
     await run('git', ['worktree', 'remove', dir], { cwd: root });
   }
-  const add = await run('git', ['worktree', 'add', ...(resumed ? [dir, branch] : ['-b', branch, dir, 'origin/main'])], { cwd: root });
+  // a benchmark replay starts from the commit before its task's merge (tools/factory/benchmark.yaml)
+  const add = await run('git', ['worktree', 'add', ...(resumed ? [dir, branch] : ['-b', branch, dir, bench?.entry.base ?? 'origin/main'])], { cwd: root });
   if (add.code !== 0) throw new Error(`git worktree add failed: ${add.stderr}`);
   return branch;
 }
@@ -347,18 +383,19 @@ export function progressLine(entry) {
 // synchronous, and not one of the run's own processes: it must still happen after a stop
 const unlockWorktree = (dir) => spawnSync('git', ['worktree', 'unlock', dir], { cwd: mainCheckout(), stdio: 'ignore', windowsHide: true });
 
-async function commandRun(taskId) {
+async function commandRun(taskId, variant) {
   const loaded = loadFactory(ROOT);
-  const prior = (name) => parseRecord(readIf(path.join(recordsFor(loaded.factory, taskId), name)));
+  const prior = (name) => parseRecord(readIf(path.join(recordsFor(loaded.factory, taskId, variant), name)));
   const unanswered = unansweredQuestion(prior('run.json'), prior('founder-answers.json'));
   if (unanswered) throw new Error(`${taskId} waits for the founder's answer: pnpm factory revise ${taskId} "<your decision>". It asks: ${unanswered}`);
+  if (variant) return holdLock(runsDir(loaded.factory), lockKey(taskId, variant), () => {}, () => runLocked(taskId, loaded, variant));
   return holdLock(runsDir(loaded.factory), taskId, () => unlockWorktree(worktreeFor(mainCheckout(), loaded.runner, { id: taskId })), () => runLocked(taskId, loaded));
 }
 
-async function commandStop(taskId) {
+async function commandStop(taskId, variant) {
   const { factory, runner } = loadFactory(ROOT);
-  const result = await askToStop(runsDir(factory), taskId);
-  if (result.stale) unlockWorktree(worktreeFor(mainCheckout(), runner, { id: taskId }));
+  const result = await askToStop(runsDir(factory), lockKey(taskId, variant));
+  if (result.stale && !variant) unlockWorktree(worktreeFor(mainCheckout(), runner, { id: taskId }));
   console.log(result.message);
   return result.stopped ? 0 : 1;
 }
@@ -379,6 +416,11 @@ export function openRecord(recordDir, taskId) {
       state.branch = branch;
       save();
     },
+    // a benchmark replay names its variant and commits, which pnpm factory:bench reads (FD-003)
+    setBench: (bench) => {
+      state.bench = bench;
+      save();
+    },
     record: async (entry) => {
       const at = new Date().toISOString();
       state.steps = [...(state.steps ?? []), { ...entry, at }];
@@ -394,22 +436,23 @@ export function openRecord(recordDir, taskId) {
   };
 }
 
-async function runLocked(taskId, { factory, workers, stageText, runner, scorers }) {
+async function runLocked(taskId, { factory, workers, stageText, runner, scorers }, variant) {
   const identity = runner['x-local'].gitIdentity;
   const founders = codeOwners(readFileSync(path.join(ROOT, '.github/CODEOWNERS'), 'utf8'));
   const { problems, ghEnv } = await preflight(identity, founders);
   problems.push(...(await harnessProblems(factory, workers)));
   if (problems.length) throw new Error(problems.join('\n'));
 
-  const { task, checkoutCurrent, unfinished } = await loadTask(ROOT, taskId);
-  const recordDir = recordsFor(factory, task.id);
+  const bench = variant ? await loadBench(ROOT, taskId, variant) : undefined;
+  const { task, checkoutCurrent, unfinished } = bench ? { task: bench.task, checkoutCurrent: true, unfinished: [] } : await loadTask(ROOT, taskId);
+  const recordDir = recordsFor(factory, task.id, variant);
   const priorRecord = readIf(path.join(recordDir, 'run.json'));
-  const worktreeDir = worktreeFor(mainCheckout(), runner, task);
+  const worktreeDir = bench ? path.resolve(mainCheckout(), runner['x-local'].worktreeRoot, bench.dirName) : worktreeFor(mainCheckout(), runner, task);
   const worktreeExists = existsSync(worktreeDir);
   // the branch the leftover worktree is really on, which differs from branchFor() if the task was renamed since
-  const leftoverBranch = worktreeExists ? await branchOf(worktreeDir, task.id).catch(() => branchFor(task)) : branchFor(task);
+  const leftoverBranch = bench ? bench.branch : worktreeExists ? await branchOf(worktreeDir, task.id).catch(() => branchFor(task)) : branchFor(task);
   // a spike's branch stays on GitHub after its run (FD-001 item 11): `git ls-remote --exit-code` exits 2 when it is gone
-  const remote = task.kind === 'spike' ? await run('git', ['ls-remote', '--exit-code', '--heads', 'origin', branchFor(task)], { cwd: mainCheckout() }) : { code: 2 };
+  const remote = task.kind === 'spike' && !bench ? await run('git', ['ls-remote', '--exit-code', '--heads', 'origin', branchFor(task)], { cwd: mainCheckout() }) : { code: 2 };
   const remoteBranch = remote.code === 0 ? 'present' : remote.code === 2 ? 'absent' : 'unknown';
   const start = runStart({ task, checkoutCurrent, priorRecord, worktreeExists, worktreeDir, branch: leftoverBranch, unfinished, remoteBranch });
   if (start.problems.length) throw new Error(start.problems.join('\n'));
@@ -424,7 +467,8 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
   // during its setup continues instead of finding a worktree nobody owns
   const saved = openRecord(recordDir, task.id);
   const { state } = saved;
-  const { dir: cwd, branch } = await prepareWorktree(mainCheckout(), runner, task, state.branch);
+  const { dir: cwd, branch } = await prepareWorktree(mainCheckout(), runner, task, state.branch, bench);
+  if (bench) saved.setBench({ variant, base: bench.entry.base, merged: bench.entry.merged });
   saved.setBranch(branch);
   const python = await resolvePython(run, [cwd, mainCheckout()]);
   // a spike runs every stage but is never merged (factory/DECISIONS.md, FD-001 item 11)
@@ -491,6 +535,7 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
     builderType,
     register,
     builderSession: factory['x-local'].builderSession,
+    innerChecks: factory['x-local'].innerChecks ?? 0,
     models: { tiers: factory['x-local'].models, stages: Object.fromEntries(Object.entries(factory.blueprint.stages).flatMap(([name, s]) => (s['x-local']?.model ? [[name, s['x-local'].model]] : []))) },
     ports: {
       git,
@@ -500,6 +545,8 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
       sensitiveModules: (files) => sensitiveModules(python, cwd, files),
       recorded: last,
       checkTitle: (title) => titleProblems(run, python, cwd, task.id, title),
+      // the checks verify runs, run inside implement before it hands off (FD-003)
+      check: (ctx) => verify(sys, { cwd, recordDir, python, pullRequest: (verified) => pullRequestFor(ctx, verified) }),
       now: () => new Date().toISOString(),
       instructions,
     },
@@ -510,7 +557,8 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
     stopRequested,
     deterministic: {
       // verify checks the title, body and branch publish will send, as CI's pull-request job does (T0-152)
-      verify: (ctx) => verify(sys, { cwd, recordDir, python, pullRequest: (verified) => pullRequestFor(ctx, verified) }),
+      // implement ran these checks on this very commit before it handed off: verify reuses the result (FD-003)
+      verify: async (ctx) => checkedBefore(ctx.history, (await run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim()) ?? verify(sys, { cwd, recordDir, python, pullRequest: (verified) => pullRequestFor(ctx, verified) }),
       publish: async (ctx) => {
         const verified = (ctx.history.findLast((h) => h.stage === 'verify') ?? last('verify'))?.gates;
         const { title, body } = await pullRequestFor(ctx, verified);
@@ -556,10 +604,13 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
     checkpoint: saved.checkpoint,
   };
 
-  const result = await runTask({ blueprint: compileBlueprint(factory), task, ports, resume: state.resume });
+  // a replay stops after verify and never pushes (FD-003)
+  const blueprint = bench ? benchBlueprint(compileBlueprint(factory)) : compileBlueprint(factory);
+  const result = await runTask({ blueprint, task, ports, resume: state.resume });
   if (result.status !== 'waiting') await grade('task-outcome', { 'The run record': JSON.stringify(state, null, 2), 'handoff.md': readIf(path.join(recordDir, 'handoff.md')) ?? '(none)' });
   // only a run that reached the end has merged; one that stops or waits keeps its worktree and branch (T0-145)
-  const cleaned = await cleanUpAfterRun(sys, result.status, { root: mainCheckout(), dir: cwd, branch, repo: REPO, ghEnv, keepRemote: spike });
+  // a replay keeps its worktree, which pnpm factory:bench score checks with the merge's own tests
+  const cleaned = bench ? undefined : await cleanUpAfterRun(sys, result.status, { root: mainCheckout(), dir: cwd, branch, repo: REPO, ghEnv, keepRemote: spike });
   if (cleaned) {
     writeFileSync(path.join(recordDir, 'cleanup.json'), `${JSON.stringify(cleaned, null, 2)}\n`);
     for (const line of cleaned.removed) console.log(`${task.id}: removed ${line}`);
@@ -631,9 +682,9 @@ export function unansweredQuestion(state, answers) {
   return asked && !(answers ?? []).some((a) => !a.used && a.question === asked) ? asked : undefined;
 }
 
-function commandAnswer(taskId, answer, note) {
+function commandAnswer(taskId, answer, note, variant) {
   const { factory } = loadFactory(ROOT);
-  const dir = recordsFor(factory, taskId);
+  const dir = recordsFor(factory, taskId, variant);
   const asked = askedOfFounder(parseRecord(readIf(path.join(dir, 'run.json'))));
   if (asked) {
     if (answer !== 'revise' || !note?.trim()) throw new Error(`${taskId} waits for an answer, not an approval; answer with: pnpm factory revise ${taskId} "<your decision>" (the reviewers read it too). It asks: ${asked}`);
@@ -662,6 +713,8 @@ async function commandDoctor() {
   } catch (e) {
     problems.push(e.message);
   }
+  // the runner's setup makes each worktree's Python with uv (FD-003)
+  if ((runner.setupCommands ?? []).some((c) => /^uv\s/.test(c)) && (await run('uv', ['--version'])).code !== 0) problems.push("uv: not found; the runner's setup creates each worktree's .venv with it (https://docs.astral.sh/uv/)");
   // an SSH key can push as its owner but cannot approve or merge: reported, not refused
   const ssh = await run('ssh', ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', 'git@github.com']);
   const sshLogin = /Hi ([\w-]+)!/.exec(`${ssh.stdout}${ssh.stderr}`)?.[1];
@@ -675,7 +728,8 @@ export function pendingSummary(taskId, state, scores = [], lock = undefined) {
   const steps = state.steps ?? [];
   // the latest step decides: a run started again after it stopped has newer steps than its old final one
   const latest = steps.at(-1);
-  const cost = [...steps, ...scores].reduce((sum, s) => sum + (s.usage?.costUsd ?? 0), 0);
+  // a resumed session reports its total so far, so each launch costs what that total rose by (ownCosts)
+  const cost = [...ownCosts(steps), ...ownCosts(scores)].reduce((sum, c) => sum + c, 0);
   const grades = scores.filter((s) => s.label).map((s) => `${s.scorer} ${s.label}`).join(', ');
   let status;
   let next = '';
@@ -726,14 +780,23 @@ export function pythonVersionProblem(versionOutput, pinned) {
 /** A task or spike id the factory runs, such as T0-027 or S-001; an external action (X-001) is not one (T0-162). */
 export const isTaskId = (id) => /^(T[0-9A-Z]+|S)-\d{3}$/.test(id ?? '');
 
-async function main([command, taskId, ...rest]) {
+/** `--bench <variant>` among a command's arguments, and the arguments left. */
+export function benchFlag(args) {
+  const at = args.indexOf('--bench');
+  if (at < 0) return { variant: undefined, rest: args };
+  if (!args[at + 1]) throw new Error('--bench needs a variant name, such as --bench opus-implement');
+  return { variant: args[at + 1], rest: [...args.slice(0, at), ...args.slice(at + 2)] };
+}
+
+async function main([command, taskId, ...args]) {
+  const { variant, rest } = benchFlag(args);
   if (command === 'doctor') return commandDoctor();
   if (command === 'pending') return commandPending();
-  if (!isTaskId(taskId)) throw new Error('usage: pnpm factory run|stop|approve|revise <task-id> [note], pnpm factory pending, or pnpm factory doctor');
-  if (command === 'run') return commandRun(taskId);
-  if (command === 'stop') return commandStop(taskId);
-  if (command === 'approve') return commandAnswer(taskId, 'approved');
-  if (command === 'revise') return commandAnswer(taskId, 'revise', rest.join(' '));
+  if (!isTaskId(taskId)) throw new Error('usage: pnpm factory run|stop|approve|revise <task-id> [note] [--bench <variant>], pnpm factory pending, or pnpm factory doctor');
+  if (command === 'run') return commandRun(taskId, variant);
+  if (command === 'stop') return commandStop(taskId, variant);
+  if (command === 'approve') return commandAnswer(taskId, 'approved', undefined, variant);
+  if (command === 'revise') return commandAnswer(taskId, 'revise', rest.join(' '), variant);
   throw new Error(`unknown command '${command}'`);
 }
 
