@@ -1,0 +1,508 @@
+{
+  "rate": 1093,
+  "order": [
+    "a1",
+    "b1",
+    "a2",
+    "b2",
+    "a3",
+    "b3",
+    "a4",
+    "b4",
+    "a5",
+    "b5"
+  ],
+  "runs": [
+    {
+      "runId": "a1",
+      "arm": "a",
+      "rate": 1093,
+      "p95Ms": 1.625061,
+      "p99Ms": 18.042007,
+      "measuredIterations": 327901,
+      "droppedIterations": 0,
+      "errors": 0,
+      "ordersCreated": 393482,
+      "expectedOrders": 393482,
+      "passed": true,
+      "cpuSeconds": 265.31,
+      "memoryPeakBytes": 287801344,
+      "memoryPeakSource": "cgroup memory.peak",
+      "armCpuShare": 0.368,
+      "armMemoryShare": 0.268,
+      "k6CpuShare": 0.207,
+      "limiter": "no limit reached at this rate",
+      "background": {
+        "startedAt": "2026-12-20T10:15:08.118Z",
+        "endedAt": "2026-12-20T10:15:18.123Z",
+        "seconds": 10,
+        "cpuBusyPercent": 6,
+        "logicalCpus": 16,
+        "freeMemoryBytes": {
+          "start": 7234469888,
+          "end": 8066514944
+        },
+        "totalMemoryBytes": 16866881536
+      }
+    },
+    {
+      "runId": "b1",
+      "arm": "b",
+      "rate": 1093,
+      "p95Ms": 1.092152,
+      "p99Ms": 3.327686,
+      "measuredIterations": 327901,
+      "droppedIterations": 0,
+      "errors": 0,
+      "ordersCreated": 393482,
+      "expectedOrders": 393482,
+      "passed": true,
+      "cpuSeconds": 227.08,
+      "memoryPeakBytes": 226029568,
+      "memoryPeakSource": "cgroup memory.peak",
+      "armCpuShare": 0.315,
+      "armMemoryShare": 0.211,
+      "k6CpuShare": 0.206,
+      "limiter": "no limit reached at this rate",
+      "background": {
+        "startedAt": "2026-12-20T10:21:32.253Z",
+        "endedAt": "2026-12-20T10:21:42.267Z",
+        "seconds": 10,
+        "cpuBusyPercent": 3.4,
+        "logicalCpus": 16,
+        "freeMemoryBytes": {
+          "start": 7007244288,
+          "end": 7724118016
+        },
+        "totalMemoryBytes": 16866881536
+      }
+    },
+    {
+      "runId": "a2",
+      "arm": "a",
+      "rate": 1093,
+      "p95Ms": 1.487474,
+      "p99Ms": 16.502241,
+      "measuredIterations": 327901,
+      "droppedIterations": 0,
+      "errors": 0,
+      "ordersCreated": 393483,
+      "expectedOrders": 393483,
+      "passed": true,
+      "cpuSeconds": 255.14,
+      "memoryPeakBytes": 266174464,
+      "memoryPeakSource": "cgroup memory.peak",
+      "armCpuShare": 0.354,
+      "armMemoryShare": 0.248,
+      "k6CpuShare": 0.201,
+      "limiter": "no limit reached at this rate",
+      "background": {
+        "startedAt": "2026-12-20T10:27:55.403Z",
+        "endedAt": "2026-12-20T10:28:05.417Z",
+        "seconds": 10,
+        "cpuBusyPercent": 3.9,
+        "logicalCpus": 16,
+        "freeMemoryBytes": {
+          "start": 7103062016,
+          "end": 7527403520
+        },
+        "totalMemoryBytes": 16866881536
+      }
+    },
+    {
+      "runId": "b2",
+      "arm": "b",
+      "rate": 1093,
+      "p95Ms": 1.037604,
+      "p99Ms": 3.280618,
+      "measuredIterations": 327901,
+      "droppedIterations": 0,
+      "errors": 0,
+      "ordersCreated": 393482,
+      "expectedOrders": 393482,
+      "passed": true,
+      "cpuSeconds": 215.11,
+      "memoryPeakBytes": 209973248,
+      "memoryPeakSource": "cgroup memory.peak",
+      "armCpuShare": 0.299,
+      "armMemoryShare": 0.196,
+      "k6CpuShare": 0.198,
+      "limiter": "no limit reached at this rate",
+      "background": {
+        "startedAt": "2026-12-20T10:34:20.184Z",
+        "endedAt": "2026-12-20T10:34:30.190Z",
+        "seconds": 10,
+        "cpuBusyPercent": 3.3,
+        "logicalCpus": 16,
+        "freeMemoryBytes": {
+          "start": 7348420608,
+          "end": 7871557632
+        },
+        "totalMemoryBytes": 16866881536
+      }
+    },
+    {
+      "runId": "a3",
+      "arm": "a",
+      "rate": 1093,
+      "p95Ms": 1.447067,
+      "p99Ms": 20.682189,
+      "measuredIterations": 327901,
+      "droppedIterations": 0,
+      "errors": 0,
+      "ordersCreated": 393482,
+      "expectedOrders": 393482,
+      "passed": true,
+      "cpuSeconds": 249.11,
+      "memoryPeakBytes": 263901184,
+      "memoryPeakSource": "cgroup memory.peak",
+      "armCpuShare": 0.346,
+      "armMemoryShare": 0.246,
+      "k6CpuShare": 0.198,
+      "limiter": "no limit reached at this rate",
+      "background": {
+        "startedAt": "2026-12-20T10:40:42.671Z",
+        "endedAt": "2026-12-20T10:40:52.683Z",
+        "seconds": 10,
+        "cpuBusyPercent": 2.9,
+        "logicalCpus": 16,
+        "freeMemoryBytes": {
+          "start": 7490637824,
+          "end": 7989186560
+        },
+        "totalMemoryBytes": 16866881536
+      }
+    },
+    {
+      "runId": "b3",
+      "arm": "b",
+      "rate": 1093,
+      "p95Ms": 1.0244429999999998,
+      "p99Ms": 2.296447060000012,
+      "measuredIterations": 327899,
+      "droppedIterations": 0,
+      "errors": 0,
+      "ordersCreated": 393480,
+      "expectedOrders": 393480,
+      "passed": true,
+      "cpuSeconds": 217.67,
+      "memoryPeakBytes": 229695488,
+      "memoryPeakSource": "cgroup memory.peak",
+      "armCpuShare": 0.302,
+      "armMemoryShare": 0.214,
+      "k6CpuShare": 0.199,
+      "limiter": "no limit reached at this rate",
+      "background": {
+        "startedAt": "2026-12-20T10:47:06.193Z",
+        "endedAt": "2026-12-20T10:47:16.204Z",
+        "seconds": 10,
+        "cpuBusyPercent": 3,
+        "logicalCpus": 16,
+        "freeMemoryBytes": {
+          "start": 7539539968,
+          "end": 8235790336
+        },
+        "totalMemoryBytes": 16866881536
+      }
+    },
+    {
+      "runId": "a4",
+      "arm": "a",
+      "rate": 1093,
+      "p95Ms": 1.354771,
+      "p99Ms": 13.442222,
+      "measuredIterations": 327901,
+      "droppedIterations": 0,
+      "errors": 0,
+      "ordersCreated": 393482,
+      "expectedOrders": 393482,
+      "passed": true,
+      "cpuSeconds": 247.63,
+      "memoryPeakBytes": 264228864,
+      "memoryPeakSource": "cgroup memory.peak",
+      "armCpuShare": 0.344,
+      "armMemoryShare": 0.246,
+      "k6CpuShare": 0.197,
+      "limiter": "no limit reached at this rate",
+      "background": {
+        "startedAt": "2026-12-20T10:53:29.588Z",
+        "endedAt": "2026-12-20T10:53:39.597Z",
+        "seconds": 10,
+        "cpuBusyPercent": 2.8,
+        "logicalCpus": 16,
+        "freeMemoryBytes": {
+          "start": 7506800640,
+          "end": 7737884672
+        },
+        "totalMemoryBytes": 16866881536
+      }
+    },
+    {
+      "runId": "b4",
+      "arm": "b",
+      "rate": 1093,
+      "p95Ms": 1.032161,
+      "p99Ms": 3.340899,
+      "measuredIterations": 327901,
+      "droppedIterations": 0,
+      "errors": 0,
+      "ordersCreated": 393482,
+      "expectedOrders": 393482,
+      "passed": true,
+      "cpuSeconds": 217.04,
+      "memoryPeakBytes": 230715392,
+      "memoryPeakSource": "cgroup memory.peak",
+      "armCpuShare": 0.301,
+      "armMemoryShare": 0.215,
+      "k6CpuShare": 0.198,
+      "limiter": "no limit reached at this rate",
+      "background": {
+        "startedAt": "2026-12-20T10:59:56.249Z",
+        "endedAt": "2026-12-20T11:00:06.253Z",
+        "seconds": 10,
+        "cpuBusyPercent": 3.1,
+        "logicalCpus": 16,
+        "freeMemoryBytes": {
+          "start": 7178625024,
+          "end": 7642791936
+        },
+        "totalMemoryBytes": 16866881536
+      }
+    },
+    {
+      "runId": "a5",
+      "arm": "a",
+      "rate": 1093,
+      "p95Ms": 1.4388753499999998,
+      "p99Ms": 14.02716516000006,
+      "measuredIterations": 327900,
+      "droppedIterations": 0,
+      "errors": 0,
+      "ordersCreated": 393480,
+      "expectedOrders": 393480,
+      "passed": true,
+      "cpuSeconds": 248.72,
+      "memoryPeakBytes": 268337152,
+      "memoryPeakSource": "cgroup memory.peak",
+      "armCpuShare": 0.345,
+      "armMemoryShare": 0.25,
+      "k6CpuShare": 0.198,
+      "limiter": "no limit reached at this rate",
+      "background": {
+        "startedAt": "2026-12-20T11:06:19.258Z",
+        "endedAt": "2026-12-20T11:06:29.265Z",
+        "seconds": 10,
+        "cpuBusyPercent": 3.3,
+        "logicalCpus": 16,
+        "freeMemoryBytes": {
+          "start": 7302320128,
+          "end": 7760322560
+        },
+        "totalMemoryBytes": 16866881536
+      }
+    },
+    {
+      "runId": "b5",
+      "arm": "b",
+      "rate": 1093,
+      "p95Ms": 1.023185,
+      "p99Ms": 3.397794,
+      "measuredIterations": 327901,
+      "droppedIterations": 0,
+      "errors": 0,
+      "ordersCreated": 393482,
+      "expectedOrders": 393482,
+      "passed": true,
+      "cpuSeconds": 211.69,
+      "memoryPeakBytes": 234184704,
+      "memoryPeakSource": "cgroup memory.peak",
+      "armCpuShare": 0.294,
+      "armMemoryShare": 0.218,
+      "k6CpuShare": 0.196,
+      "limiter": "no limit reached at this rate",
+      "background": {
+        "startedAt": "2026-12-20T11:12:43.139Z",
+        "endedAt": "2026-12-20T11:12:53.144Z",
+        "seconds": 10,
+        "cpuBusyPercent": 4.6,
+        "logicalCpus": 16,
+        "freeMemoryBytes": {
+          "start": 7295320064,
+          "end": 8031703040
+        },
+        "totalMemoryBytes": 16866881536
+      }
+    }
+  ],
+  "arms": {
+    "a": {
+      "runs": [
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5"
+      ],
+      "p95": {
+        "median": 1.447067,
+        "range": 0.27029000000000014,
+        "runs": [
+          1.625061,
+          1.487474,
+          1.447067,
+          1.354771,
+          1.4388753499999998
+        ]
+      },
+      "p99": {
+        "median": 16.502241,
+        "range": 7.239967000000002,
+        "runs": [
+          18.042007,
+          16.502241,
+          20.682189,
+          13.442222,
+          14.02716516000006
+        ]
+      },
+      "errors": 0,
+      "cpuSeconds": {
+        "total": 1265.91,
+        "runs": [
+          265.31,
+          255.14,
+          249.11,
+          247.63,
+          248.72
+        ]
+      },
+      "memoryPeakBytes": 287801344,
+      "limiter": "no limit reached at this rate",
+      "failedRuns": [],
+      "benchmarkPassed": true
+    },
+    "b": {
+      "runs": [
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5"
+      ],
+      "p95": {
+        "median": 1.032161,
+        "range": 0.068967,
+        "runs": [
+          1.092152,
+          1.037604,
+          1.0244429999999998,
+          1.032161,
+          1.023185
+        ]
+      },
+      "p99": {
+        "median": 3.327686,
+        "range": 1.101346939999988,
+        "runs": [
+          3.327686,
+          3.280618,
+          2.296447060000012,
+          3.340899,
+          3.397794
+        ]
+      },
+      "errors": 0,
+      "cpuSeconds": {
+        "total": 1088.59,
+        "runs": [
+          227.08,
+          215.11,
+          217.67,
+          217.04,
+          211.69
+        ]
+      },
+      "memoryPeakBytes": 234184704,
+      "limiter": "no limit reached at this rate",
+      "failedRuns": [],
+      "benchmarkPassed": true
+    }
+  },
+  "benchmark": {
+    "p95": "inconclusive",
+    "p99": "fail",
+    "result": "fail",
+    "reason": "rule (3), worst of p95 and p99"
+  },
+  "criteria": [
+    {
+      "id": "AC-5",
+      "text": "OpenAPI 3.1 generated without boot errors",
+      "evidence": [
+        "evidence/openapi-arm-a.json",
+        "evidence/openapi-arm-b.json"
+      ],
+      "a": "met",
+      "b": "met"
+    },
+    {
+      "id": "AC-6",
+      "text": "nested schemas as named components",
+      "evidence": [
+        "checks/openapi.test.mjs"
+      ],
+      "a": "met",
+      "b": "met"
+    },
+    {
+      "id": "AC-7",
+      "text": "clients type 201 and the 422/409 problem union",
+      "evidence": [
+        "../../packages/s001-clients/src/clients.test-d.ts"
+      ],
+      "a": "met",
+      "b": "met"
+    },
+    {
+      "id": "AC-8",
+      "text": "global handler emits problem+json with the trace id",
+      "evidence": [
+        "evidence/problem-422-arm-a.http",
+        "evidence/problem-422-arm-b.http"
+      ],
+      "a": "met",
+      "b": "met"
+    },
+    {
+      "id": "AC-9",
+      "text": "schema-breaking request gets 422 problem+json",
+      "evidence": [
+        "../../apps/server/src/orders.test.ts",
+        "../../apps/s001-arm-fastify/src/orders.test.ts"
+      ],
+      "a": "met",
+      "b": "met"
+    },
+    {
+      "id": "AC-10",
+      "text": "responses pass through the schema",
+      "evidence": [
+        "../../apps/server/src/orders.test.ts",
+        "../../apps/s001-arm-fastify/src/orders.test.ts"
+      ],
+      "a": "met",
+      "b": "met"
+    },
+    {
+      "id": "AC-11",
+      "text": "response validation ran in the measured build",
+      "evidence": [
+        "evidence/response-probe-arm-a.json",
+        "evidence/response-probe-arm-b.json"
+      ],
+      "a": "met",
+      "b": "met"
+    }
+  ],
+  "nestjsZod": "failed"
+}

@@ -52,7 +52,7 @@ This file decides which document wins when two documents disagree. It replaces t
 
 ## Path table
 
-Patterns are matched against repository-relative paths, top to bottom; the first match wins. `*` matches within one folder; `**` matches across folders.
+Patterns match repository-relative paths, top to bottom; the first match wins. `*` matches within one folder, `**` across folders.
 
 | Pattern | Class |
 |---|---|
@@ -79,6 +79,7 @@ Patterns are matched against repository-relative paths, top to bottom; the first
 | `tests/**` | canonical |
 | `tools/**` | canonical |
 | `factory/**` | canonical |
+| `spikes/**` | historical |
 | `.claude/agents/*.md` | navigation |
 | `pnpm-lock.yaml` | generated |
 | `pnpm-workspace.yaml` | canonical |
