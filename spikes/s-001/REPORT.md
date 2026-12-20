@@ -8,9 +8,9 @@ Spike date 2026-12-20. Branch `feat/s-001-server-stack-spike-nestjs-on-fastify-a
 
 Under rule (4), **ADR-0004 changes and ADR-0005 changes**:
 
-- **ADR-0004 (NestJS on Fastify):** arm A meets every functional pass criterion, but it **fails the relative benchmark
-  rule (3)**. Its median p99 is 16.50 ms against arm B's 3.33 ms, which is 4.96 times arm B's. That is 12.51 ms above
-  the 20% allowance, and the larger run-to-run range is 7.24 ms, so p99 fails. Its median p95 is inconclusive (below).
+- **ADR-0004 (NestJS on Fastify):** no functional pass criterion counts against arm A (AC-8 is inconclusive because
+  both arms fail it for an unknown route), but arm A **fails the relative benchmark rule (3)**. Its median p99 is
+  16.50 ms against arm B's 3.33 ms, which is 4.96 times arm B's. That is 12.51 ms above the 20% allowance, and the larger run-to-run range is 7.24 ms, so p99 fails. Its median p95 is inconclusive (below).
   The worse outcome wins, so arm A fails rule (3).
 - **ADR-0005 (the nestjs-zod bridge):** the nestjs-zod check failed. nestjs-zod 5.6.0 does not declare support for
   NestJS 12. ADR-0005 would change on that alone, and arm A also fails rule (3).
@@ -42,7 +42,7 @@ Each row has a per-arm result and its evidence. Paths are relative to `spikes/s-
 | OpenAPI 3.1 generated without boot errors (AC-5) | met | met | [evidence/openapi-arm-a.json](evidence/openapi-arm-a.json), [evidence/openapi-arm-b.json](evidence/openapi-arm-b.json), [checks/openapi.test.mjs](checks/openapi.test.mjs) |
 | Nested schemas as named components (AC-6) | met | met | [checks/openapi.test.mjs](checks/openapi.test.mjs) |
 | Clients type 201 and the 422/409 problem union (AC-7) | met | met | `packages/s001-clients/src/clients.test-d.ts` |
-| Global handler: problem+json with the trace id (AC-8) | met on every declared route; **not met for an unknown route** | met on every declared route; **not met for an unknown route** | [evidence/problem-422-arm-a.http](evidence/problem-422-arm-a.http), [evidence/problem-422-arm-b.http](evidence/problem-422-arm-b.http); the unknown-route gap is described below the table |
+| Global handler: problem+json with the trace id (AC-8) | **not met** for an unknown route (met on every declared route) | **not met** for an unknown route (met on every declared route) | [evidence/problem-422-arm-a.http](evidence/problem-422-arm-a.http), [evidence/problem-422-arm-b.http](evidence/problem-422-arm-b.http); both arms fail it, so it is inconclusive under rule (4) (below the table) |
 | Schema-breaking request gets 422 (AC-9) | met | met | `orders.test.ts` in each arm |
 | Responses pass through the schema (AC-10) | met | met | `orders.test.ts` in each arm |
 | Response validation ran in the measured build (AC-11) | met | met | [evidence/response-probe-arm-a.json](evidence/response-probe-arm-a.json), [evidence/response-probe-arm-b.json](evidence/response-probe-arm-b.json) |
@@ -50,17 +50,24 @@ Each row has a per-arm result and its evidence. Paths are relative to `spikes/s-
 | nestjs-zod check (1) | **failed** | not applicable | [evidence/versions.json](evidence/versions.json), [evidence/install.log](evidence/install.log) |
 | Relative benchmark rule (3) | **fails** (p95 inconclusive, p99 fails) | reference | "Benchmark results" below |
 
-`summarize.mjs` records rows AC-5 to AC-10 as met for both arms. **These values were entered by hand** from the tests
-and checks named in the table; no check result feeds them, so a failing check would not change `results.json` or the
-verdict. AC-11 is the only row read from evidence (the probe files).
+**Where rows AC-5 to AC-10 come from.** They are derived from check results, not entered by hand (your decision of
+2026-12-20). `node spikes/s-001/bench/criteria.mjs` runs the OpenAPI checks (`checks/openapi.test.mjs`), the client
+typecheck (`clients.test-d.ts`) and each arm's Vitest suite, and records every result per criterion and arm in
+[evidence/criteria-checks.json](evidence/criteria-checks.json). `summarize.mjs` turns those into the rows of
+`results.json`: a row is met when every check passes, not met when one fails, and inconclusive when it has no check.
+AC-11 is read from the probe files. `S-001 AC-22 a failing check in arm A changes the criterion and the verdict`
+(`bench/judge.test.mjs`) proves a failing check reaches the verdict, and `S-001 AC-22 the report's criteria rows match
+results.json` proves this table matches `results.json`.
 
-**AC-8 has a gap in both arms that the hand-entered "met" does not show.** A request to a route that does not exist
+**AC-8 is inconclusive: both arms fail it for an unknown route.** A request to a route that does not exist
 (`GET /api/nope`) gets the framework's default 404 body as `application/json`, not problem+json with a `traceId`:
 arm A sends Nest's `{"message":"Cannot GET /api/nope","error":"Not Found","statusCode":404}` and arm B sends
 Fastify's `{"message":"Route GET:/api/nope not found","error":"Not Found","statusCode":404}`. Both still set the
-`Trace-Id` header. The benchmark never sent such a request. Both arms fail this case in the same way, so under rule
-(4) it counts against neither arm and would make AC-8 inconclusive. `results.json` and the outcome below do not yet
-reflect it; you decide whether the 404 is fixed or accepted as an exception.
+`Trace-Id` header. The benchmark never sent such a request. Each arm's `orders.test.ts` pins this with a known-gap
+test (`S-001 AC-8 gap: an unknown route gets the framework default JSON 404, not problem+json (T0-030)`), and a
+passing gap test makes the row not met. Neither arm's code was changed for it (your decision of 2026-12-20). Both arms
+fail it in the same way, so under rule (4) it counts against neither arm and AC-8 is inconclusive. T0-030 builds the
+real not-found handler.
 
 ## The nestjs-zod check (1)
 
@@ -160,12 +167,13 @@ The worse outcome wins, so **arm A fails rule (3)**. `judge.mjs` applies the rul
 
 ## Outcome (4) (AC-25)
 
-- **ADR-0004 changes:** no functional criterion counts against arm A, and none is inconclusive, but the benchmark
-  criterion fails while arm B meets it.
+- **ADR-0004 changes:** no functional criterion counts against arm A. AC-8 is inconclusive because both arms fail it
+  (see "Pass criteria"). The benchmark criterion fails while arm B meets it, and a failure outweighs an inconclusive
+  row, so ADR-0004 changes.
 - **ADR-0005 changes:** the nestjs-zod check failed, and arm A also fails rule (3).
 
-`node spikes/s-001/bench/judge.mjs` prints `adr0004: changes, adr0005: changes`. The next step is in "Decision asked
-of the founder".
+`node spikes/s-001/bench/judge.mjs` prints `adr0004: changes`, `adr0005: changes`, no criterion against arm A, and
+`AC-8` inconclusive. The next step is in "Decision asked of the founder".
 
 ## Absolute budgets (AC-23)
 
@@ -239,18 +247,29 @@ to both arms: openapi-typescript chooses those names, not us.
   only the measured 300 s.
 - **Docker Desktop on Windows.** Arm and k6 ran in Docker Desktop's WSL 2 VM, not on bare Linux. Both arms shared the
   same conditions, which the relative rule allows. Background CPU before each run was 2.8–6.0%, shown per run above.
-- **The captured server logs are truncated and not yet committed.**
-  - `container.log` was meant to keep every line except the per-request lines, which are counted (your decision of
+- **Each captured server log keeps only about 53% of its request lines; the earliest were dropped.** You accepted
+  this on 2026-12-20, and no run is repeated.
+  - `container.log` keeps every line except the per-request lines, which become a count (your decision of
     2026-12-20).
   - Every run created about 393,480 orders, but each `container.log` counts only about 209,100 pairs of request
-    lines, about 53%. The startup "Server listening" line is missing, and only one status-200 line (the stats probe
-    at the end) remains. The start of each log was lost, so the AC-26 check covers only the last part of each run.
+    lines, about 53%. The earliest lines are the ones missing: the startup "Server listening" line is gone, and only
+    one status-200 line (the stats probe at the end) remains. The AC-26 check therefore covers only the last part of
+    each run.
   - `run.mjs` read the log once, with `docker logs`, after the run. The likely cause is Docker's log rotation for the
     container, but that is not confirmed, because agents may not run docker.
-  - The arms wrote every line during the run, so the cost of logging is in both arms' latencies. Only the record of it
-    is incomplete.
-  - `.gitignore` (`*.log`) kept all ten `container.log` files out of the raw-output commit, so the branch did not hold
-    them either. `S-001 AC-19` and `S-001 AC-26` now read what git tracks and fail until they are committed.
+  - The latency figures come from k6, not from these logs, so they are unaffected. The arms wrote every line during
+    the run, so the cost of logging is in both arms' latencies; only the record of it is incomplete.
+  - Built in process, both arms write the same two request lines per order (incoming request and request completed,
+    at `info`, no bodies), so arm A cannot log less than arm B (`S-001 AC-14 one order writes the same two pino
+    request lines`, in each arm's `orders.test.ts`).
+  - `.gitignore` (`*.log`) kept the ten `container.log` files out of the first raw-output commit. The orchestrating
+    session committed them in e403a3a ("test(spike): commit the s-001 container logs", not the builder's commit).
+    `S-001 AC-19` and `S-001 AC-26` read what git tracks (`git ls-files`), not the working tree.
+- **Shared code changed after the benchmark.** `packages/s001-sample/src/trace-id.ts` now rejects an all-zero
+  `traceparent` parent id, as W3C Trace Context requires, and generates a new trace id instead (commit 3543949, with
+  a test in `trace-id.test.ts`). The change came from the test audit, after the measured runs, so it is not in the
+  measured images. The measured path is otherwise unchanged: k6 sends no `traceparent`, so every measured request
+  took the generate branch, which this change does not touch.
 - **Structural OpenAPI check.** OpenAPI 3.1 conformance is a structural check: the version field, `$ref` resolution,
   no 3.0-only keywords, and the required responses. It is not an ajv validation against the official OAS 3.1 JSON
   Schema, because ajv is not an approved dependency and the schema could not be fetched. You accepted this on

@@ -242,4 +242,16 @@ describe('S-001 AC-18 the summary', () => {
     const report = readFileSync(REPORT, 'utf8');
     assert.ok(report.includes(reportTables(JSON.parse(readFileSync(RESULTS, 'utf8')))), 'REPORT.md tables differ from results.json');
   });
+
+  it("S-001 AC-22 the report's criteria rows match results.json", { skip: !existsSync(RESULTS) && 'S-001: no results.json until the benchmark has run' }, () => {
+    const report = readFileSync(REPORT, 'utf8');
+    const { criteria } = JSON.parse(readFileSync(RESULTS, 'utf8'));
+    // each arm cell of the "Pass criteria" row named (AC-n) starts with that arm's result, bold marks aside
+    const cells = (id) => {
+      const row = report.split('\n').find((line) => line.startsWith('|') && line.includes(`(${id})`));
+      return row ? row.split('|').slice(2, 4).map((cell) => cell.replaceAll('**', '').trim()) : [];
+    };
+    const found = criteria.map((c) => [c.id, cells(c.id).map((cell, i) => cell.startsWith([c.a, c.b][i]))]);
+    assert.deepEqual(found, criteria.map((c) => [c.id, [true, true]]));
+  });
 });
