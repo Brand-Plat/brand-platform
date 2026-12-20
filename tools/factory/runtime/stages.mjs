@@ -210,7 +210,10 @@ export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch,
   if (current !== sha) return record(recordDir, { outcome: 'fail', reason: `the head is ${current}, not the reviewed ${sha}` });
   if (spike) {
     const state = await prState(sys, { cwd, env: ghEnv, repo, pr });
+    // nothing checked is not a pass: an unreadable pull request pauses the run, as GitHub out of reach does elsewhere
+    if (!state.readable) return machineProblem(`spike pull request #${pr} could not be read from GitHub`, { sha, pr });
     if (state.mergeCommit) return record(recordDir, { outcome: 'waiting', reason: `spike pull request #${pr} was merged as ${state.mergeCommit}, but a spike must never be merged; the founder decides what to do with it` });
+    if (state.state !== 'OPEN') return record(recordDir, { outcome: 'waiting', reason: `spike pull request #${pr} is closed, so the founder has nothing to decide from; reopen it, or close the spike by hand` });
     return record(recordDir, { outcome: 'pass', sha, pr, spike: true });
   }
   if (founderApproved) {
@@ -317,7 +320,7 @@ function record(recordDir, result) {
 async function prState(sys, { cwd, env, repo, pr }) {
   const out = await sys.run('gh', ['pr', 'view', String(pr), '--repo', repo, '--json', 'state,mergeCommit,reviews,headRefOid'], { cwd, env });
   const data = out.code === 0 ? JSON.parse(out.stdout) : {};
-  return { state: data.state, mergeCommit: data.mergeCommit?.oid, reviews: data.reviews ?? [], head: data.headRefOid };
+  return { readable: out.code === 0, state: data.state, mergeCommit: data.mergeCommit?.oid, reviews: data.reviews ?? [], head: data.headRefOid };
 }
 
 async function waitForWorkflow(sys, { cwd, env, repo, since, pollMs = 10000, timeoutMs = 1800000 }) {

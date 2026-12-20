@@ -2188,6 +2188,31 @@ describe('a spike runs every stage, opens a draft pull request and is never merg
     assert.deepEqual([merged.outcome, /must never be merged/.test(merged.reason)], ['waiting', true]);
   });
 
+  it('T0-162: the merge stage of a spike waits on a closed pull request and pauses when GitHub cannot be read', async (t) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-spike-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const input = { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 7, sha: SHA, branch: 'feat/s-001-x', verdicts: {}, runId: 'r', spike: true };
+    const closed = await merge(ghStub(SHA, { state: 'CLOSED', reviews: [] }), input);
+    assert.deepEqual([closed.outcome, /is closed/.test(closed.reason)], ['waiting', true]);
+    const unreadable = ghStub(SHA, {});
+    const view = unreadable.run.bind(unreadable);
+    unreadable.run = async (cmd, args) => (cmd === 'gh' && args[1] === 'view' ? { code: 1, stdout: '', stderr: 'HTTP 502' } : view(cmd, args));
+    const offline = await merge(unreadable, input);
+    assert.deepEqual([offline.outcome, /^machine problem: /.test(offline.reason)], ['waiting', true]);
+  });
+
+  it('T0-162: a new run of a spike whose branch is still on GitHub is refused before any stage', () => {
+    const task = { id: 'S-001', status: 'planned', kind: 'spike' };
+    const start = (extra) => runStart({ task, checkoutCurrent: true, worktreeExists: false, worktreeDir: 'wt', branch: 'feat/s-001-x', ...extra });
+    const refused = start({ remoteBranch: 'present' });
+    assert.equal(refused.problems.length, 1);
+    assert.match(refused.problems[0], /feat\/s-001-x is still on GitHub.*close the draft.*git push origin --delete feat\/s-001-x/);
+    assert.match(start({ remoteBranch: 'unknown' }).problems[0], /could not check/);
+    assert.deepEqual(start({ remoteBranch: 'absent' }).problems, []);
+    const waiting = JSON.stringify({ runId: 'r', task: 'S-001', steps: [{ step: 'final', stage: 'plan', outcome: 'waiting' }], resume: { stage: 'plan', gate: 'founder_plan', step: 1, returns: 0 } });
+    assert.deepEqual(start({ remoteBranch: 'present', priorRecord: waiting }).problems, [], 'a run that waits resumes on its own branch');
+  });
+
   it('T0-162: the founder_merge gate never opens for a spike, which the founder does not merge', async () => {
     const s = ghStub(SHA, {});
     assert.deepEqual(await founderMergeGate(s, { cwd: '.', repo: 'o/r', ghEnv: {}, taskId: 'S-001', pr: 7, founders: ['f'], spike: true }), { opened: false });

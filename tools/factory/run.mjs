@@ -198,8 +198,10 @@ export function resumesAfterDone(runJsonText) {
  * its record, at the stage it had reached, so commits not yet pushed are kept. A finished earlier run of the same task is archived, so a
  * new run gets a new id and none of the old run's stage files; its leftover worktree must be removed first, so the new
  * run starts from origin/main. A new run also needs every task it depends on to be done or retired on origin/main.
+ * A new run of a spike also needs its branch gone from GitHub (`remoteBranch`: present, absent or unknown): an earlier
+ * run's branch holds the draft the founder decides from, and a new run's push onto it would be refused (T0-162).
  */
-export function runStart({ task, checkoutCurrent, priorRecord, worktreeExists, worktreeDir, branch, unfinished = [] }) {
+export function runStart({ task, checkoutCurrent, priorRecord, worktreeExists, worktreeDir, branch, unfinished = [], remoteBranch = 'absent' }) {
   const prior = parseRecord(priorRecord);
   const latest = prior?.steps?.at(-1);
   const finished = Boolean(prior) && !prior.resume && (latest?.step === 'final' || latest?.stage === 'end');
@@ -209,6 +211,8 @@ export function runStart({ task, checkoutCurrent, priorRecord, worktreeExists, w
   if (['done', 'retired'].includes(task.status) && !resumesAfterDone(priorRecord)) problems.push(`${task.id} is ${task.status} on origin/main; there is nothing to run`);
   // only a new run checks: a waiting or interrupted run started when its dependencies were finished
   if (!waiting && unfinished.length) problems.push(`${task.id} depends on unfinished tasks on origin/main: ${unfinished.join(', ')}; finish them first`);
+  if (!waiting && task.kind === 'spike' && remoteBranch === 'present') problems.push(`the branch ${branch} is still on GitHub from an earlier run of ${task.id}, with the draft pull request the founder decides from. To run the spike again, close the draft and delete the branch (git push origin --delete ${branch}) first`);
+  if (!waiting && task.kind === 'spike' && remoteBranch === 'unknown') problems.push(`could not check whether the branch ${branch} of ${task.id} is still on GitHub; try again when GitHub can be reached`);
   if (!waiting && worktreeExists) problems.push(`a worktree from an earlier run of ${task.id} is still at ${worktreeDir}; remove it and its branch first (git worktree remove ${worktreeDir} && git branch -D ${branch}), so the new run starts from origin/main`);
   return { problems, resuming: waiting, archivePrior: priorRecord !== undefined && !waiting };
 }
@@ -404,7 +408,10 @@ async function runLocked(taskId, { factory, workers, stageText, runner, scorers 
   const worktreeExists = existsSync(worktreeDir);
   // the branch the leftover worktree is really on, which differs from branchFor() if the task was renamed since
   const leftoverBranch = worktreeExists ? await branchOf(worktreeDir, task.id).catch(() => branchFor(task)) : branchFor(task);
-  const start = runStart({ task, checkoutCurrent, priorRecord, worktreeExists, worktreeDir, branch: leftoverBranch, unfinished });
+  // a spike's branch stays on GitHub after its run (FD-001 item 11): `git ls-remote --exit-code` exits 2 when it is gone
+  const remote = task.kind === 'spike' ? await run('git', ['ls-remote', '--exit-code', '--heads', 'origin', branchFor(task)], { cwd: mainCheckout() }) : { code: 2 };
+  const remoteBranch = remote.code === 0 ? 'present' : remote.code === 2 ? 'absent' : 'unknown';
+  const start = runStart({ task, checkoutCurrent, priorRecord, worktreeExists, worktreeDir, branch: leftoverBranch, unfinished, remoteBranch });
   if (start.problems.length) throw new Error(start.problems.join('\n'));
   // a finished earlier run keeps its record under .archive/<task>-<run id>, where pending does not list it; the new run
   // starts with an empty record
