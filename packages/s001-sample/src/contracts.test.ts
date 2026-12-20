@@ -15,7 +15,10 @@ describe('contracts', () => {
   it("S-001 AC-4 pin outside Ethiopia's box is rejected", () => {
     expect(DeliveryPin.safeParse({ lat: 2.9, lng: 38 }).success).toBe(false);
     expect(DeliveryPin.safeParse({ lat: 9, lng: 48.1 }).success).toBe(false);
+    expect(DeliveryPin.safeParse({ lat: 15.1, lng: 38 }).success).toBe(false);
+    expect(DeliveryPin.safeParse({ lat: 9, lng: 32.9 }).success).toBe(false);
     expect(DeliveryPin.safeParse({ lat: 15, lng: 33 }).success).toBe(true);
+    expect(DeliveryPin.safeParse({ lat: 3, lng: 48 }).success).toBe(true);
   });
 
   it('S-001 AC-4 money is an integer amount of santim in ETB', () => {

@@ -8,8 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { condenseLog, perSecond } from './run.mjs';
-import { search, withRate } from './max-search.mjs';
+import { condenseLog, k6Env, perSecond, runCounts } from './run.mjs';
+import { measuredRate, search, stepPassed, withRate } from './max-search.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(here, '../../..');
@@ -19,6 +19,13 @@ const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const protocol = readJson(path.join(here, 'protocol.json'));
 const handoff = readFileSync(path.join(here, 'HANDOFF.md'), 'utf8');
 const git = (...args) => spawnSync('git', args, { cwd: REPO, encoding: 'utf8' }).stdout.trim();
+/** The files git tracks in one run directory: the evidence is what is committed, not what is on this disk. */
+const trackedIn = (dir) =>
+  git('ls-files', path.relative(REPO, dir).replaceAll('\\', '/'))
+    .split('\n')
+    .filter(Boolean)
+    .map((f) => path.posix.basename(f))
+    .sort();
 
 const hasRaw = existsSync(RAW) && readdirSync(RAW).length > 0;
 const NO_RAW = !hasRaw && 'S-001: no raw output until the orchestrating session runs the benchmark';
@@ -51,8 +58,8 @@ describe('S-001 AC-21 the hand-off', () => {
     assert.deepEqual(dirs.filter((d) => !protocol.order.includes(d)), []);
   });
 
-  it('S-001 AC-21 every commit adding evidence/raw carries the not-the-builder line', () => {
-    const commits = git('log', '--format=%H', '--diff-filter=A', '--', 'spikes/s-001/evidence/raw').split('\n').filter(Boolean);
+  it('S-001 AC-21 every commit that adds or changes evidence/raw carries the not-the-builder line', () => {
+    const commits = git('log', '--format=%H', '--', 'spikes/s-001/evidence/raw').split('\n').filter(Boolean);
     const unlabelled = commits.filter((sha) => !git('show', '-s', '--format=%B', sha).includes("Not the builder's commit"));
     assert.deepEqual(unlabelled, []);
   });
@@ -119,6 +126,57 @@ describe('S-001 AC-16 the protocol', () => {
     assert.equal((await search(async () => false, { startRate: 250, precision: 0.05 })).maximum, null);
   });
 
+  it('S-001 AC-16 the measured rate is half the maximum, rounded down', () => {
+    assert.deepEqual([measuredRate(2187), measuredRate(2000), measuredRate(1), measuredRate(null)], [1093, 1000, 0, null]);
+  });
+
+  it('S-001 AC-16 a search step with a dropped iteration fails, in either scenario', () => {
+    const clean = { passed: true, droppedMeasured: 0, droppedWarmup: 0 };
+    assert.deepEqual(
+      [stepPassed(clean), stepPassed({ ...clean, droppedMeasured: 1 }), stepPassed({ ...clean, droppedWarmup: 1 }), stepPassed({ ...clean, passed: false })],
+      [true, false, false, false],
+    );
+  });
+
+  it('S-001 AC-16 the committed maximum is the highest passed step and the rate is half of it', { skip: NO_RAW }, () => {
+    const max = readJson(path.join(EVIDENCE, 'max-search.json'));
+    const passedRates = max.steps.filter((s) => s.passed).map((s) => s.rate);
+    const recomputed = max.steps.filter((s) => s.passed !== stepPassed(s)).map((s) => s.rate);
+    const failedAbove = max.steps.filter((s) => s.rate > max.maximum).every((s) => !s.passed);
+    assert.deepEqual(
+      [max.maximum, recomputed, failedAbove, max.rate, protocol.rate],
+      [Math.max(...passedRates), [], true, measuredRate(max.maximum), measuredRate(max.maximum)],
+    );
+  });
+
+  it('S-001 AC-16 the load script gets the payload rules of protocol.json and builds each order from them', () => {
+    const env = k6Env({ protocol, runId: 'a1', rate: 100, warmupSeconds: 60, durationSeconds: 300 });
+    const p = protocol.payload;
+    const offers = Array.from({ length: 50 }, (_, i) => ({ offerId: `offer-${i}`, unitPrice: { amountMinor: 1000 + i, currency: 'ETB' } }));
+    const source = readFileSync(path.join(here, 'load.k6.js'), 'utf8')
+      .replace(/^import .*$/gm, '')
+      .replace(/^export default function \(\)/m, 'function iteration()')
+      .replace(/^export (const|function) /gm, '$1 ');
+    const k6 = new Function('__ENV', 'open', 'Counter', `${source}\nreturn { orderFor, options };`)(
+      Object.fromEntries(Object.entries(env).map(([k, v]) => [k, String(v)])),
+      () => JSON.stringify({ offers }),
+      class {
+        add() {}
+      },
+    );
+    const orders = Array.from({ length: 200 }, (_, i) => k6.orderFor(i));
+    const shapes = new Set(orders.map((o) => o.lines.length));
+    const quantities = new Set(orders.flatMap((o) => o.lines.map((l) => l.quantity)));
+    const totalsMatch = orders.every(
+      (o) => o.expectedTotal.amountMinor === o.lines.reduce((s, l) => s + offers.find((x) => x.offerId === l.offerId).unitPrice.amountMinor * l.quantity, 0),
+    );
+    assert.deepEqual(
+      [[...shapes], [...quantities].sort(), orders[0].deliveryPin, totalsMatch, k6.orderFor(7), k6.options.scenarios.measured.rate],
+      [[p.linesPerOrder], Array.from({ length: p.quantityMax - p.quantityMin + 1 }, (_, i) => p.quantityMin + i), p.deliveryPin, true, k6.orderFor(7), 100],
+    );
+    assert.deepEqual([env.SEED, env.LINES, env.QTY_MIN, env.QTY_MAX, env.PIN_LAT, env.PIN_LNG], [p.seed, p.linesPerOrder, p.quantityMin, p.quantityMax, p.deliveryPin.lat, p.deliveryPin.lng]);
+  });
+
   it('S-001 AC-16 setting the rate changes only the rate field, and only once', () => {
     const text = readFileSync(path.join(here, 'protocol.json'), 'utf8');
     const withRateText = protocol.rate === null ? withRate(text, 640) : text;
@@ -151,6 +209,29 @@ describe('S-001 AC-15 and AC-17 limits and work done', () => {
     const facts = [m.host.cpuModel, m.host.logicalCpus, m.host.memoryBytes, m.host.os.version, m.containerRuntime.server];
     const limits = new Set(runs.map((r) => JSON.stringify(r.meta.limits)));
     assert.deepEqual([facts.every((f) => f !== null && f !== undefined), limits.size, runs[0].meta.limits.k6CpusetCpus], [true, 1, protocol.k6.cpusetCpus]);
+  });
+
+  it('S-001 AC-17 the run check fails on an unexpected status, a failed request, a k6 error or missing work', () => {
+    const summary = (over = {}) => ({
+      metrics: {
+        'iterations{scenario:measured}': { values: { count: 100 } },
+        'iterations{scenario:warmup}': { values: { count: 20 } },
+        'http_req_failed{scenario:measured}': { values: { passes: 0 } },
+        ...over,
+      },
+    });
+    const meta = (over = {}) => ({ k6ExitCode: 0, ordersCreated: 120, ...over });
+    const count = (c) => ({ values: { count: c } });
+    const cases = [
+      runCounts(summary(), meta()).passed,
+      runCounts(summary({ 'unexpected_responses{scenario:measured}': count(1) }), meta()).passed,
+      runCounts(summary({ 'unexpected_responses{scenario:warmup}': count(1) }), meta()).passed,
+      runCounts(summary({ 'http_req_failed{scenario:measured}': { values: { passes: 1 } } }), meta()).passed,
+      runCounts(summary(), meta({ k6ExitCode: 1 })).passed,
+      runCounts(summary(), meta({ ordersCreated: 119 })).passed,
+      runCounts(null, meta()).passed,
+    ];
+    assert.deepEqual(cases, [true, false, false, false, false, false, false]);
   });
 
   it('S-001 AC-17 created-order count equals measured iterations', { skip: NO_RAW }, () => {
@@ -188,9 +269,10 @@ describe('S-001 AC-19, AC-20 and AC-26 raw output', () => {
     assert.deepEqual(big, []);
   });
 
-  it('S-001 AC-19 each run directory holds exactly the allowed files', { skip: NO_RAW }, () => {
-    const extra = runs.map((r) => readdirSync(r.dir).sort()).filter((f) => JSON.stringify(f) !== JSON.stringify([...protocol.rawFiles].sort()));
-    assert.deepEqual(extra, []);
+  it('S-001 AC-19 each run directory commits exactly the allowed files', { skip: NO_RAW }, () => {
+    const allowed = [...protocol.rawFiles].sort();
+    const wrong = runs.map((r) => [r.id, trackedIn(r.dir)]).filter(([, files]) => JSON.stringify(files) !== JSON.stringify(allowed));
+    assert.deepEqual(wrong, []);
   });
 
   it("S-001 AC-20 every run's metadata holds a 10 s background CPU and free-memory sample taken before the run starts", { skip: NO_RAW }, () => {
@@ -217,6 +299,7 @@ describe('S-001 AC-19, AC-20 and AC-26 raw output', () => {
 
   it('S-001 AC-26 captured server logs contain no lat or lng field', { skip: NO_RAW }, () => {
     const leaky = runs.filter((r) => {
+      if (!trackedIn(r.dir).includes('container.log')) return true;
       const log = readFileSync(path.join(r.dir, 'container.log'), 'utf8');
       return /"(lat|lng)"\s*:/.test(log.split('\n').slice(0, -2).join('\n')) || JSON.parse(log.trim().split('\n').at(-1)).s001LogSummary.linesWithBodyFields !== 0;
     });

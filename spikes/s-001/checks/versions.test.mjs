@@ -39,7 +39,8 @@ describe('S-001 AC-12 the nestjs-zod check', () => {
     const cutoff = Date.parse(versions.releaseAgeCutoff);
     const rows = CHAIN.map((name) => {
       const p = versions.packages[name];
-      return [name, declared[name], Date.parse(p.newestAllowedPublished) <= cutoff, p.latest === p.newestAllowed || Date.parse(p.latestPublished ?? '9999') > cutoff];
+      // a newer latest needs its recorded publish time after the cutoff; a missing time fails (Date.parse gives NaN)
+      return [name, declared[name], Date.parse(p.newestAllowedPublished) <= cutoff, p.latest === p.newestAllowed || Date.parse(p.latestPublished) > cutoff];
     });
     assert.deepEqual(rows, CHAIN.map((name) => [name, versions.packages[name].newestAllowed, true, true]));
   });

@@ -13,7 +13,7 @@ const RESULTS = path.join(here, '../evidence/results.json');
 const REPORT = path.join(here, '../REPORT.md');
 
 /** A run as summarize.mjs reads it from raw/: k6 summary metrics, metadata and cgroup readings. */
-function rawRun({ runId, p95, p99, unexpected = 0, failed = 0, iterations = 1000, warmup = 200, created }) {
+function rawRun({ runId, p95, p99, unexpected = 0, failed = 0, iterations = 1000, warmup = 200, created, k6ExitCode = 0 }) {
   const count = (c) => ({ values: { count: c } });
   return {
     metadata: {
@@ -21,7 +21,7 @@ function rawRun({ runId, p95, p99, unexpected = 0, failed = 0, iterations = 1000
       arm: runId[0],
       kind: 'measured',
       rate: 100,
-      k6ExitCode: 0,
+      k6ExitCode,
       ordersCreated: created ?? iterations + warmup,
       background: { cpuBusyPercent: 3, freeMemoryBytes: { start: 8e9, end: 8e9 } },
       durationSeconds: 300,
@@ -70,6 +70,22 @@ describe('S-001 AC-22 the relative pass rule (3)', () => {
       ['inconclusive', 'fail', 'pass'],
     );
   });
+
+  it('S-001 AC-22 a failing p95 fails the benchmark when p99 passes', () => {
+    const verdict = judgeBenchmark({
+      a: { benchmarkPassed: true, p95: { median: 200, range: 1 }, p99: { median: 20, range: 1 } },
+      b: { benchmarkPassed: true, p95: { median: 100, range: 1 }, p99: { median: 20, range: 1 } },
+    });
+    assert.deepEqual([verdict.p95, verdict.p99, verdict.result], ['fail', 'pass', 'fail']);
+  });
+
+  it('S-001 AC-22 an inconclusive p99 makes the benchmark inconclusive when p95 passes', () => {
+    const verdict = judgeBenchmark({
+      a: { benchmarkPassed: true, p95: { median: 10, range: 1 }, p99: { median: 125, range: 8 } },
+      b: { benchmarkPassed: true, p95: { median: 10, range: 1 }, p99: { median: 100, range: 3 } },
+    });
+    assert.deepEqual([verdict.p95, verdict.p99, verdict.result], ['pass', 'inconclusive', 'inconclusive']);
+  });
 });
 
 describe('S-001 AC-22 the outcome rules (4)', () => {
@@ -99,6 +115,11 @@ describe('S-001 AC-22 the outcome rules (4)', () => {
     assert.deepEqual([result.adr0004, result.adr0005], ['stands', 'changes']);
   });
 
+  it('S-001 AC-22 a failing benchmark changes ADR-0005 too when the nestjs-zod check passes', () => {
+    const result = outcome({ criteria: met, nestjsZod: 'passed', benchmark: 'fail' });
+    assert.deepEqual([result.adr0004, result.adr0005], ['changes', 'changes']);
+  });
+
   it('S-001 AC-22 an inconclusive benchmark makes ADR-0004 inconclusive', () => {
     assert.equal(outcome({ criteria: met, nestjsZod: 'passed', benchmark: 'inconclusive' }).adr0004, 'inconclusive');
   });
@@ -114,6 +135,19 @@ describe('S-001 AC-17 failed runs', () => {
 
   it('S-001 AC-17 fewer created orders than iterations fails the run', () => {
     assert.equal(summarizeRun(rawRun({ runId: 'b1', p95: 10, p99: 20, created: 1199 })).passed, false);
+  });
+
+  it('S-001 AC-17 a failed HTTP request fails the run and counts as an error', () => {
+    const run = summarizeRun(rawRun({ runId: 'a1', p95: 10, p99: 20, failed: 2 }));
+    assert.deepEqual([run.passed, run.errors], [false, 2]);
+  });
+
+  it('S-001 AC-17 a k6 exit code other than 0 fails the run', () => {
+    assert.equal(summarizeRun(rawRun({ runId: 'a1', p95: 10, p99: 20, k6ExitCode: 99 })).passed, false);
+  });
+
+  it('S-001 AC-17 a clean run passes', () => {
+    assert.equal(summarizeRun(rawRun({ runId: 'a1', p95: 10, p99: 20 })).passed, true);
   });
 
   it('S-001 AC-17 a repeated run id is rejected', () => {

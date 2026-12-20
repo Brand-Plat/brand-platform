@@ -68,6 +68,14 @@ describe('arm A orders', () => {
     ]);
   });
 
+  it('S-001 AC-9 an invalid line element gets one whole field error with an indexed path', async () => {
+    const res = await post({ ...validBody(), lines: [{ offerId: first?.offerId, quantity: 0 }] });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().errors).toEqual([
+      { field: 'lines[0].quantity', code: 'TOO_SMALL', detail: 'Too small: expected number to be >=1' },
+    ]);
+  });
+
   it('S-001 AC-9 a body that is not JSON returns 422 VALIDATION_FAILED', async () => {
     const res = await app.inject({
       method: 'POST',

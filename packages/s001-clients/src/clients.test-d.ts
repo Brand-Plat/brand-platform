@@ -18,6 +18,9 @@ const headers = { 'Idempotency-Key': 'spike-type-test' };
 
 type ErrorOf<R> = R extends { error?: infer E } ? Exclude<E, undefined> : never;
 type DataOf<R> = R extends { data?: infer D } ? Exclude<D, undefined> : never;
+// one status's problem body, so a 409 declared with the 422 schema (or the reverse) is caught, not hidden in the union
+type OrderResponses<P> = P extends { '/api/orders': { post: { responses: infer R } } } ? R : never;
+type ProblemBody<R, S extends keyof R> = R[S] extends { content: { 'application/problem+json': infer B } } ? B : never;
 
 export async function armA(): Promise<void> {
   const result = await clientA.POST('/api/orders', { body: bodyA, headers });
@@ -31,6 +34,8 @@ export async function armA(): Promise<void> {
   expectTypeOf<Extract<ErrorOf<typeof result>, { errors: unknown }>>().toEqualTypeOf<
     SchemasA['ValidationProblem_Output']
   >();
+  expectTypeOf<ProblemBody<OrderResponses<pathsA>, 409>>().toEqualTypeOf<SchemasA['Problem_Output']>();
+  expectTypeOf<ProblemBody<OrderResponses<pathsA>, 422>>().toEqualTypeOf<SchemasA['ValidationProblem_Output']>();
 }
 
 export async function armB(): Promise<void> {
@@ -40,6 +45,8 @@ export async function armB(): Promise<void> {
   expectTypeOf<ErrorOf<typeof result>>().not.toBeUnknown();
   expectTypeOf<ErrorOf<typeof result>>().toEqualTypeOf<SchemasB['Problem'] | SchemasB['ValidationProblem']>();
   expectTypeOf<Extract<ErrorOf<typeof result>, { errors: unknown }>>().toEqualTypeOf<SchemasB['ValidationProblem']>();
+  expectTypeOf<ProblemBody<OrderResponses<pathsB>, 409>>().toEqualTypeOf<SchemasB['Problem']>();
+  expectTypeOf<ProblemBody<OrderResponses<pathsB>, 422>>().toEqualTypeOf<SchemasB['ValidationProblem']>();
 }
 
 // control: the same assertions reject an untyped error, so the checks above cannot pass vacuously

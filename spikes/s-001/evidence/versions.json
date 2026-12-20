@@ -44,7 +44,8 @@
         "reflect-metadata": "^0.1.12 || ^0.2.0",
         "class-validator": ">=0.13.2 (optional)",
         "class-transformer": ">=0.4.1 (optional)"
-      }
+      },
+      "latestPublished": "2026-12-18T08:16:50.885Z"
     },
     "@nestjs/platform-fastify": {
       "role": "arm A runtime",
@@ -64,7 +65,8 @@
         "@fastify/view": "^10.0.0 || ^11.0.0 || ^12.0.0 (optional)",
         "@fastify/static": "^10.1.10 (optional)",
         "@fastify/multipart": "^10.1.0 (optional)"
-      }
+      },
+      "latestPublished": "2026-12-18T08:17:20.240Z"
     },
     "@nestjs/swagger": {
       "role": "arm A runtime",

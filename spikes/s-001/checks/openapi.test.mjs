@@ -45,6 +45,23 @@ before(() => {
   }
 });
 
+describe('S-001 AC-7 the committed clients', () => {
+  it('S-001 AC-7 regenerating each client from its committed OpenAPI file gives the committed client byte for byte', () => {
+    const tmp = mkdtempSync(path.join(os.tmpdir(), 's001-clients-'));
+    const stale = ['a', 'b'].filter((arm) => {
+      const out = path.join(tmp, `arm-${arm}.d.ts`);
+      const r = spawnSync('pnpm', ['--filter', '@repo/s001-clients', 'exec', 'openapi-typescript', path.join(REPO, ARMS[arm].evidence), '-o', out], {
+        cwd: REPO,
+        encoding: 'utf8',
+        shell: process.platform === 'win32',
+      });
+      assert.equal(r.status, 0, r.stderr);
+      return readFileSync(out, 'utf8') !== readFileSync(path.join(REPO, `packages/s001-clients/src/arm-${arm}.d.ts`), 'utf8');
+    });
+    assert.deepEqual(stale, []);
+  });
+});
+
 describe('S-001 AC-5 OpenAPI 3.1', () => {
   for (const arm of ['a', 'b']) {
     it(`S-001 AC-5 arm ${arm.toUpperCase()} generates its document with exit 0, empty stderr, equal to the committed file`, () => {

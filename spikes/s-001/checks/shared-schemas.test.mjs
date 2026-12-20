@@ -36,6 +36,30 @@ describe('S-001 AC-4', () => {
     assert.deepEqual(missing, []);
   });
 
+  it('S-001 AC-4 the order route of both arms is wired to the shared schema objects, used as exported', () => {
+    // `CreateOrderRequest.loose()`, `z.object(...)` or a local schema in place of a shared one fails these patterns
+    const armB = readFileSync(path.join(REPO, 'apps/s001-arm-fastify/src/orders.routes.ts'), 'utf8');
+    const armA = readFileSync(path.join(REPO, 'apps/server/src/orders.controller.ts'), 'utf8');
+    const wiring = {
+      'arm B body': /\bbody: CreateOrderRequest,/,
+      'arm B 201': /\b201: Order,/,
+      'arm B 409': /\b409: problem\('[^']*', Problem\),/,
+      'arm B 422': /\b422: problem\('[^']*', ValidationProblem\),/,
+      'arm A request dto': /class CreateOrderDto extends createZodDto\(CreateOrderRequest\) \{\}/,
+      'arm A order dto': /class OrderDto extends createZodDto\(Order\) \{\}/,
+      'arm A problem dto': /class ProblemDto extends createZodDto\(Problem\) \{\}/,
+      'arm A validation dto': /class ValidationProblemDto extends createZodDto\(ValidationProblem\) \{\}/,
+      'arm A 409': /@problem\(409, '[^']*', ProblemDto\)/,
+      'arm A 422': /@problem\(422, '[^']*', ValidationProblemDto\)/,
+      'arm A body': /@Body\(\) body: CreateOrderDto,/,
+      'arm A 201': /@ZodResponse\(\{ status: 201, [^}]*type: OrderDto \}\)/,
+    };
+    const missing = Object.entries(wiring)
+      .filter(([name, pattern]) => !pattern.test(name.startsWith('arm B') ? armB : armA))
+      .map(([name]) => name);
+    assert.deepEqual(missing, []);
+  });
+
   it('S-001 AC-4 domain imports no framework', () => {
     const framework = /from\s+'(@nestjs\/[^']+|fastify[^']*|@fastify\/[^']+|kysely|pg|ioredis)'/;
     const hits = srcFiles('packages/s001-sample').filter(({ text }) => framework.test(text));

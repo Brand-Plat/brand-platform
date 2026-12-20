@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const DIRS = ['apps/server', 'apps/s001-arm-fastify', 'packages/s001-sample'];
-const EXPERIMENTAL = /--experimental|--harmony|\bunstable_|"experimental[A-Za-z]*"\s*:|\bexperimental[A-Z]\w*\s*:/;
+const EXPERIMENTAL = /--experimental|--harmony|\bunstable_|"experimental[A-Za-z]*"\s*:|\bexperimental\w*\s*:/;
 
 /** Every production file of a package: sources except tests, and its package.json, tsconfig and Dockerfile. */
 function productionFiles(dir) {
@@ -45,7 +45,14 @@ describe('S-001 AC-3', () => {
   });
 
   it('S-001 AC-3 the pattern catches each kind it forbids', () => {
-    const samples = ['node --experimental-strip-types dist/main.js', "import { unstable_cache } from 'x';", '"experimentalFeatures": true', 'experimentalHttp2: true'];
-    assert.deepEqual(samples.map((s) => EXPERIMENTAL.test(s)), [true, true, true, true]);
+    const samples = [
+      'node --experimental-strip-types dist/main.js',
+      "import { unstable_cache } from 'x';",
+      '"experimentalFeatures": true',
+      'experimentalHttp2: true',
+      'experimental: { typedRoutes: true },',
+      '"experimental": {',
+    ];
+    assert.deepEqual(samples.map((s) => EXPERIMENTAL.test(s)), samples.map(() => true));
   });
 });
