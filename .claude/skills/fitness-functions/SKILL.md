@@ -23,6 +23,8 @@ When a change introduces or relies on an architectural characteristic, make sure
 
 A gate entry has a tool, a command, `when`, `blocking`, an owner task, a status, and a **proof**: the fixture or acceptance check that shows the gate can fail. A gate that has never failed against its fixture proves nothing. (R-EVO-001)
 
+Once it exists, the entry also has a **fix**: what to change when the gate fails, aimed at the cause ("move the code to the module that owns it"), never at the gate. The agent that broke it reads this line next to the failure. (R-PROOF-004)
+
 ## Decisions say how they are checked
 
 An ADR names the gate or review checklist that enforces it, or says why it can't be automated. ADRs already end with a "Revisit trigger"; the check is how we know the decision still holds until then. (R-EVO-002)

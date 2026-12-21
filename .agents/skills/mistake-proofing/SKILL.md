@@ -27,7 +27,7 @@ Report which level you picked and why each higher level did not work.
 
 ## Prove the check on the real mistake
 
-The check's failing fixture is the actual past instance: the commit, the finding's code, the corrected line. It fails there, then passes on the fixed code. A fixture invented to match the check proves only that the check matches its own fixture. (R-PROOF-002) Suppressions already need a written reason (G-005, `tools/check-hygiene.mjs`); a check that needs many suppressions on day one is aimed at the wrong level.
+The check's failing fixture is the actual past instance: the commit, the finding's code, the corrected line. It fails there, then passes on the fixed code. A fixture invented to match the check proves only that the check matches its own fixture. (R-PROOF-002) The check's message, and its gate's `fix` (R-PROOF-004), name the change that removes the cause, so the agent that trips it fixes the code instead of working around the check. Suppressions already need a written reason (G-005, `tools/check-hygiene.mjs`); a check that needs many suppressions on day one is aimed at the wrong level.
 
 ## Prune the prose the check replaced
 

@@ -19,7 +19,7 @@ tasks:
 INFRA = "# Test infrastructure\n\n## 1. Command contracts\n| Command | Purpose |\n|---|---|\n| `pnpm test:arch` | Module rules |\n\n## 2. Next\n"
 GATE = {
     "id": "G-001", "gate": "Format", "tool": "Biome", "command": "pnpm exec biome ci", "when": ["pr"], "blocking": "yes",
-    "owner": "T0-010", "status": "planned", "proof": "fixture fails", "source": "docs/adr/0035.md",
+    "owner": "T0-010", "status": "planned", "proof": "fixture fails", "source": "docs/adr/0035.md", "fix": "Fix the code the message names.",
 }
 ARCH = {**GATE, "id": "G-002", "gate": "Boundaries", "tool": "dependency-cruiser", "command": "pnpm test:arch", "owner": "T0-012"}
 
@@ -52,6 +52,20 @@ class CheckGates(unittest.TestCase):
         found = self.errors(broken)
         self.assertTrue(any("missing proof" in e for e in found))
         self.assertTrue(any("unknown field surprise" in e for e in found))
+
+    def test_an_existing_gate_says_how_to_fix_its_cause(self):
+        real = {k: v for k, v in GATE.items() if k != "fix"} | {"status": "exists", "command": "python3 -I tools/real.py"}
+        self.assertTrue(any("needs fix" in e for e in self.errors(real)))
+        self.assertTrue(any("needs fix" in e for e in self.errors({**real, "fix": "  "})))
+        self.assertEqual(self.errors({**real, "fix": "Rename the file to the rule the message names."}), [])
+        self.assertEqual(self.errors({k: v for k, v in GATE.items() if k != "fix"}), [])
+
+    def test_a_fix_never_recommends_getting_past_the_gate(self):
+        real = {**GATE, "status": "exists", "command": "python3 -I tools/real.py"}
+        for advice in ("Skip it with --no-verify.", "Disable the rule for this file.", "Relax the threshold.", "Add a biome-ignore."):
+            found = self.errors({**real, "fix": advice})
+            self.assertTrue(any("fix recommends getting past the gate" in e for e in found), advice)
+        self.assertEqual(self.errors({**real, "fix": "Change the code the rule points at; never add a biome-ignore or skip the hook."}), [])
 
     def test_bad_id_and_duplicate_id(self):
         self.assertTrue(any("id must look like" in e for e in self.errors({**GATE, "id": "gate-1"})))
