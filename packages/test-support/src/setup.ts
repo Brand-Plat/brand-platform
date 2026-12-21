@@ -1,4 +1,3 @@
-// A Vitest setup file (`setupFiles: ['@repo/test-support/setup']`): applies the property run settings to fast-check.
 import fc from 'fast-check';
 import { defaultNumRuns, propertySettings } from './property.ts';
 

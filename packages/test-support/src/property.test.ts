@@ -9,7 +9,6 @@ const noSeed = (): number => {
 
 test('propertySettings: pull requests use the fast-check default number of runs', () => {
   expect(propertySettings({}, DEFAULT, noSeed)).toEqual({ parameters: {}, note: undefined });
-  // an unknown profile is not the nightly one, and a seed on a pull request is still passed on for replay
   expect(propertySettings({ FC_PROFILE: 'pr', FC_SEED: '7' }, DEFAULT, noSeed)).toEqual({
     parameters: { seed: 7 },
     note: undefined,

@@ -1200,6 +1200,9 @@ tasks:
   - T0-161
   - T0-162
   - T0-163
+  - T0-164
+  - T0-165
+  - T0-166
   - T0-080
   - T0-041
   - T0-042
@@ -3584,6 +3587,43 @@ tasks:
   verification: '`node --test tests/factory/` and `pnpm factory:validate` exit 0. Human: the founder approves any factory/DECISIONS.md change by merging the pull request'
   requirements:
   - factory/DECISIONS.md
+- id: T0-164
+  kind: task
+  stage: '0'
+  title: Ban React effects and raw timers in storefront product code
+  status: planned
+  depends:
+  - T0-017
+  description: 'Lauren Tan (@poteto) bans the APIs that need nuance to use right, because agents copy them wrongly: React `useEffect` outside the framework''s own APIs, and `setTimeout` or `setInterval` used as a quick fix for ordering ("All Code Is Slop (Except Mine)", https://www.youtube.com/watch?v=O_zcc6Xl12g). Once T0-017 imports the storefront, a lint rule fails `useEffect`, `useLayoutEffect`, `setTimeout` and `setInterval` in storefront product code, with a message naming what to use instead: server rendering, an event handler, or the framework''s data and routing APIs. One directory of shared hooks may use them, and the storefront''s AGENTS.md names it. Use Biome''s own rules if they can express the ban and its message; otherwise write a check under tools/ and run it in G-008.'
+  acceptance: 'A fixture that calls useEffect in a storefront component fails the lint with a message naming the replacement; the same call in the shared hooks directory passes; the storefront''s existing uses are moved there or removed'
+  verification: '`pnpm exec biome ci`, or the new check, exits 1 on the fixture and 0 on the repository. Human: the founder approves the shared hooks directory'
+  requirements:
+  - docs/testing/quality-gates.yaml
+- id: T0-165
+  kind: task
+  stage: '0'
+  title: Name where a storefront file runs, and check imports across it
+  status: planned
+  depends:
+  - T0-011
+  - T0-017
+  description: 'Lauren Tan''s team puts context in file names, such as a directory per Electron process and a `.hot` suffix for code on a hot path, and lint rules forbid imports across them, so an agent knows where code runs from its path alone ("All Code Is Slop (Except Mine)", https://www.youtube.com/watch?v=O_zcc6Xl12g). `pnpm test:arch` (G-015, T0-011) already stops an app importing a server-only package. Once T0-017 imports the storefront, a file that runs only on the server is named `*.server.ts`, and one that runs only in the browser `*.client.tsx`. test:arch fails a client file that imports a server file, with a message naming the fix: move the logic to the server file, or pass the data in as props.'
+  acceptance: 'pnpm test:arch fails a fixture where a *.client.tsx file imports a *.server.ts file, and passes the storefront once its files are named'
+  verification: '`pnpm test:arch` exits 1 on the fixture and 0 on the repository'
+  requirements:
+  - docs/testing/quality-gates.yaml
+- id: T0-166
+  kind: task
+  stage: '0'
+  title: Delete the comments in packages/ that cite no source
+  status: planned
+  depends:
+  - T0-027
+  description: 'FD-006 (factory/DECISIONS.md) requires every new comment to link a URL or cite one of our documents, and its cleanup deleted the old comments that cite nothing from the factory and tools. Factory work may not change platform code (FD-003 item 6), so the four files of packages/test-support were left out. Delete their comments that cite nothing, and keep doc comments on exports and tool directives.'
+  acceptance: 'No comment in packages/ fails the FD-006 check; the test harness behaves as before'
+  verification: '`node tools/check-hygiene.mjs` reports no comment-without-source in packages/ once FD-006 has merged, and `pnpm test` exits 0'
+  requirements:
+  - docs/testing/TEST_INFRASTRUCTURE.md
 - id: TA-034
   kind: task
   stage: 'A'
