@@ -1,6 +1,7 @@
 // What the watch page shows, worked out from the run records and the agents' session files (T0-155). Pure: the server
 // (tools/factory/watch.mjs) reads the files and asks GitHub; everything here takes text and objects and returns data.
 import path from 'node:path';
+import { ownCosts } from '../runtime/harness.mjs';
 
 /** How many feed entries a run's feed keeps: the newest. */
 export const FEED_LIMIT = 300;
@@ -58,7 +59,9 @@ export function feedEntries(jsonlText, { label = '', since = 0, root = '' } = {}
     if (e?.type !== 'assistant' || !Array.isArray(e.message?.content)) continue;
     const at = Date.parse(e.timestamp ?? '');
     if (!Number.isFinite(at) || at < since) continue;
-    const base = { at: e.timestamp, session: e.sessionId ?? '', label, sidechain: Boolean(e.isSidechain) };
+    // Claude Code writes one line per content block and repeats the message's usage on each, so an entry carries the
+    // message id with its output tokens, and a reader counts each message once, at its largest value.
+    const base = { at: e.timestamp, session: e.sessionId ?? '', label, sidechain: Boolean(e.isSidechain), message: String(e.message.id ?? ''), tokens: Number(e.message.usage?.output_tokens) || 0 };
     for (const part of e.message.content) {
       if (part?.type === 'text' && String(part.text ?? '').trim()) entries.push({ ...base, kind: 'message', text: clip(relativeTo(part.text, root), SUMMARY_MAX * 2) });
       else if (part?.type === 'tool_use') entries.push({ ...base, kind: 'tool', tool: String(part.name ?? 'tool'), text: toolSummary(part.name, part.input, root) || '(this folder)' });
@@ -100,28 +103,37 @@ export function sessionStages(record, sessionId) {
   return stages.join(', ');
 }
 
-const costOf = (s) => Number(s?.usage?.costUsd ?? 0);
 const msOf = (s) => Number(s?.usage?.durationMs ?? 0);
 
 /**
  * A run as the page shows it. `summary` is pendingSummary's (tools/factory/run.mjs): its phase, status and command.
  * Cost and time add every launch once, the graders in scores.json and a launch that waits at a gate (resume.pending),
- * which the steps do not hold yet.
+ * which the steps do not hold yet. A launch that resumed a session costs what the session's total rose by (ownCosts).
+ * Each step's own cost comes out of the same sum, so the steps, the waiting launch (`pending`) and the graders add up
+ * to the run's cost: a launch recorded twice costs nothing the second time.
  */
 export function runView({ record, scores = [], summary, stages = [], pr = null, startedAt = null, archived = false }) {
   const steps = record?.steps ?? [];
   const seen = new Set();
-  let costUsd = 0;
+  const counted = [];
   let agentMs = 0;
-  const launches = [...steps, record?.resume?.pending ? { stage: record.resume.stage, ...record.resume.pending } : null, ...(Array.isArray(scores) ? scores : [])].filter(Boolean);
-  for (const s of launches) {
-    if (!s.usage) continue;
+  const pendingLaunch = record?.resume?.pending ? { stage: record.resume.stage, ...record.resume.pending } : null;
+  const graders = Array.isArray(scores) ? scores : [];
+  const launches = [...steps, pendingLaunch, ...graders];
+  launches.forEach((s, i) => {
+    if (!s?.usage) return;
     const key = `${s.stage ?? s.scorer}|${JSON.stringify(s.usage)}`;
-    if (seen.has(key)) continue;
+    if (seen.has(key)) return;
     seen.add(key);
-    costUsd += costOf(s);
+    counted.push(i);
     agentMs += msOf(s);
-  }
+  });
+  const own = new Array(launches.length).fill(0);
+  ownCosts(counted.map((i) => launches[i])).forEach((c, k) => (own[counted[k]] = c));
+  const costUsd = own.reduce((sum, c) => sum + c, 0);
+  const stepCosts = own.slice(0, steps.length);
+  const pendingUsd = own[steps.length];
+  const graderUsd = own.slice(steps.length + 1).reduce((sum, c) => sum + c, 0);
   const latest = steps.at(-1);
   const phase = summary?.phase ?? (latest?.stage === 'end' ? 'done' : 'interrupted');
   const stage = record?.resume?.stage ?? (latest?.stage === 'end' ? 'end' : latest?.stage) ?? stages[0] ?? null;
@@ -137,6 +149,8 @@ export function runView({ record, scores = [], summary, stages = [], pr = null, 
     needsFounder,
     gate: needsFounder ? String(record?.resume?.gate ?? '') : '',
     costUsd,
+    pending: pendingLaunch ? { stage: pendingLaunch.stage, costUsd: pendingUsd } : null,
+    graderUsd,
     agentMs,
     returns: steps.filter((s) => s.step !== 'final' && (s.outcome === 'revise' || s.outcome === 'fail')).length,
     merged: steps.some((s) => s.stage === 'end'),
@@ -144,13 +158,27 @@ export function runView({ record, scores = [], summary, stages = [], pr = null, 
     startedAt,
     updatedAt: latest?.at ?? startedAt,
     stages: stageLine(stages, steps, stage, phase),
-    steps: steps.map((s) => ({ step: s.step, stage: s.stage, outcome: s.outcome, reason: clip(s.reason, SUMMARY_MAX * 2), at: s.at, costUsd: costOf(s) })),
+    steps: steps.map((s, i) => ({ step: s.step, stage: s.stage, outcome: s.outcome, reason: clip(s.reason, SUMMARY_MAX * 2), at: s.at, costUsd: stepCosts[i] })),
     grades: (Array.isArray(scores) ? scores : []).filter((s) => s.label).map((s) => ({ scorer: s.scorer, label: s.label })),
     pr,
   };
 }
 
 /** Each stage of the blueprint with what this run did there: passed, returned, current or not reached. */
+/**
+ * The factory's stage graph for the Runs canvas, read from the blueprint: each stage with its worker, description and
+ * founder gates, and where it can go next with the outcome that sends it there ("pass", "fail", "revise").
+ */
+export function flowOf(blueprint) {
+  return Object.entries(blueprint?.stages ?? {}).map(([name, s]) => ({
+    name,
+    worker: String(s?.worker ?? ''),
+    description: String(s?.description ?? ''),
+    gates: Object.keys(s?.gates ?? {}).filter((g) => g.startsWith('founder_')),
+    to: (typeof s?.to === 'string' ? [{ stage: s.to }] : Array.isArray(s?.to) ? s.to : []).map((t) => ({ stage: String(t.stage), outcome: String(t['x-local']?.outcome ?? ''), when: String(t.when ?? '') })),
+  }));
+}
+
 export function stageLine(stages, steps, current, phase) {
   return stages.map((name) => {
     const here = steps.filter((s) => s.stage === name && s.step !== 'final');

@@ -18,12 +18,29 @@ import { parse } from 'yaml';
 import { buildReport } from './metrics.mjs';
 import { loadFactory, pendingSummary, REPO } from './run.mjs';
 import { readLock } from './runtime/lock.mjs';
-import { feedEntries, founderAlerts, gateResults, hostAllowed, mergeFeeds, prState, projectDirFor, runView, sessionOrigin, sessionStages } from './watch/model.mjs';
+import { feedEntries, flowOf, founderAlerts, gateResults, hostAllowed, mergeFeeds, prState, projectDirFor, runView, sessionOrigin, sessionStages } from './watch/model.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
 const PAGE = path.join(HERE, 'watch');
-const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'] };
+const FILES = {
+  '/': ['index.html', 'text/html; charset=utf-8'],
+  '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/peak-chart.js': ['peak-chart.js', 'text/javascript; charset=utf-8'],
+  '/metric-tiles.js': ['metric-tiles.js', 'text/javascript; charset=utf-8'],
+  '/tool-group.js': ['tool-group.js', 'text/javascript; charset=utf-8'],
+  '/flow.js': ['flow.js', 'text/javascript; charset=utf-8'],
+  '/dot-flow.js': ['dot-flow.js', 'text/javascript; charset=utf-8'],
+  '/skyline.js': ['skyline.js', 'text/javascript; charset=utf-8'],
+  '/wheel.js': ['wheel.js', 'text/javascript; charset=utf-8'],
+  // Inter 4.001 (github.com/rsms/inter), SIL Open Font License 1.1: fonts/OFL.txt
+  '/fonts/inter-variable.woff2': ['fonts/inter-variable.woff2', 'font/woff2'],
+  '/fonts/OFL.txt': ['fonts/OFL.txt', 'text/plain; charset=utf-8'],
+};
+// the page's icons: one SVG per file in watch/icons, named in lowercase letters, digits and hyphens; any other
+// name is a 404, so a path can never leave that folder
+const ICON = /^\/icons\/([a-z0-9-]{1,40})\.svg$/;
 const GITHUB_EVERY_MS = 30 * 1000;
 const METRICS_EVERY_MS = 30 * 1000;
 const NOTIFY_EVERY_MS = 5 * 1000;
@@ -76,6 +93,7 @@ function notify({ title, body }) {
 export function createWatch({ home = mainCheckout(), configDir = process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude') } = {}) {
   const { factory, runner } = loadFactory(ROOT);
   const stages = Object.keys(factory.blueprint.stages);
+  const flow = flowOf(factory.blueprint);
   const runsDir = path.join(home, factory['x-local'].runRecords);
   const worktreeOf = (task) => path.resolve(home, runner['x-local'].worktreeRoot, task.toLowerCase());
   const github = { prs: new Map(), queue: new Map(), at: 0 };
@@ -153,7 +171,7 @@ export function createWatch({ home = mainCheckout(), configDir = process.env.CLA
     refreshGithub().catch(() => {});
     const views = runDirs().map(viewOf);
     const { totals, reverts, problems } = report();
-    return { now: new Date().toISOString(), repo: REPO, current: views.filter((v) => !v.archived), history: views.filter((v) => v.archived).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))), totals, reverts, problems };
+    return { now: new Date().toISOString(), repo: REPO, flow, current: views.filter((v) => !v.archived), history: views.filter((v) => v.archived).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))), totals, reverts, problems };
   }
 
   /** The feed of a task's current run: every session file in its worktree's folder written since the run started. */
@@ -207,6 +225,8 @@ export function handler(watch, portOf) {
       if (url.pathname === '/api/feed') return send(200, 'application/json', JSON.stringify(watch.feed(String(url.searchParams.get('task') ?? ''))));
       const file = FILES[url.pathname];
       if (file) return send(200, file[1], readFileSync(path.join(PAGE, file[0])));
+      const icon = ICON.exec(url.pathname)?.[1];
+      if (icon && existsSync(path.join(PAGE, 'icons', `${icon}.svg`))) return send(200, 'image/svg+xml', readFileSync(path.join(PAGE, 'icons', `${icon}.svg`)));
       return send(404, 'text/plain', 'not found');
     } catch (e) {
       return send(500, 'text/plain', `could not read the factory's records: ${e.message}`);

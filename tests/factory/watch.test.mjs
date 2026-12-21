@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, it } from 'node:test';
 import { pendingSummary } from '../../tools/factory/run.mjs';
-import { feedEntries, founderAlerts, gateResults, hostAllowed, mergeFeeds, prState, projectDirFor, relativeTo, runView, sessionOrigin, sessionStages, stageLine, toolSummary } from '../../tools/factory/watch/model.mjs';
+import { feedEntries, flowOf, founderAlerts, gateResults, hostAllowed, mergeFeeds, prState, projectDirFor, relativeTo, runView, sessionOrigin, sessionStages, stageLine, toolSummary } from '../../tools/factory/watch/model.mjs';
 import { handler, notifyCommand } from '../../tools/factory/watch.mjs';
 
 const STAGES = ['plan', 'implement', 'verify', 'publish'];
@@ -34,7 +35,12 @@ describe('a run as the page shows it', () => {
     assert.equal(v.needsFounder, true);
     assert.equal(v.gate, 'founder_plan');
     assert.equal(v.command, 'pnpm factory approve T0-027, or pnpm factory revise T0-027 "<what to change>"');
-    assert.equal(v.costUsd, 3.75);
+    // the resumed launch reports its session's total, $2, so it cost $0.50 over the first launch's $1.50
+    assert.equal(v.costUsd, 2.25);
+    // the steps, the launch waiting at the gate and the grader add up to the run's cost
+    const parts = v.steps.reduce((a, st) => a + st.costUsd, 0) + v.pending.costUsd + v.graderUsd;
+    assert.equal(parts, v.costUsd);
+    assert.deepEqual([v.pending.stage, v.pending.costUsd, v.graderUsd], ['plan', 0.5, 0.25]);
     assert.equal(v.agentMs, 4500);
     assert.equal(v.returns, 1);
     assert.deepEqual(v.grades, [{ scorer: 'plan-quality', label: 'testable' }]);
@@ -57,6 +63,7 @@ describe('a run as the page shows it', () => {
     assert.equal(v.phase, 'waiting');
     assert.equal(v.needsFounder, false);
     assert.equal(v.costUsd, 1);
+    assert.deepEqual(v.steps.map((s) => s.costUsd), [1, 0, 0], 'the second record of the launch costs nothing, so the steps add up to the run');
     assert.deepEqual(v.stages.map((s) => s.state), ['passed', 'waiting', 'todo', 'todo']);
   });
 
@@ -70,6 +77,20 @@ describe('a run as the page shows it', () => {
     const running = runView({ record: passed, summary: pendingSummary('T1', passed, [], { live: true }), stages: STAGES });
     assert.deepEqual(stageLine(STAGES, passed.steps, 'implement', 'running').map((s) => s.state), ['passed', 'active', 'todo', 'todo']);
     assert.equal(running.phase, 'running');
+  });
+});
+
+describe('the stage graph', () => {
+  it('lists each stage with its worker, founder gates and where each outcome sends it', () => {
+    const flow = flowOf({
+      stages: {
+        plan: { worker: 'planner', description: 'Plan it.', gates: { founder_plan: { when: 'x' } }, to: [{ stage: 'plan', when: 'revise', 'x-local': { outcome: 'revise' } }, { stage: 'implement', 'x-local': { outcome: 'pass' } }] },
+        implement: { worker: 'implementer', to: 'verify' },
+      },
+    });
+    assert.deepEqual(flow[0], { name: 'plan', worker: 'planner', description: 'Plan it.', gates: ['founder_plan'], to: [{ stage: 'plan', outcome: 'revise', when: 'revise' }, { stage: 'implement', outcome: 'pass', when: '' }] });
+    assert.deepEqual(flow[1].to, [{ stage: 'verify', outcome: '', when: '' }]);
+    assert.deepEqual(flowOf(null), []);
   });
 });
 
@@ -96,6 +117,14 @@ describe('the live feed', () => {
     assert.ok(!JSON.stringify(entries).includes('SECRET FILE CONTENTS'));
     assert.ok(!JSON.stringify(entries).includes('plan the task'));
     assert.equal(entries[0].label, 'plan');
+  });
+
+  it("carries each entry's message id and output tokens, so a message is counted once", () => {
+    const usage = assistant('2026-12-19T08:00:05.000Z', [{ type: 'tool_use', name: 'Grep', input: { pattern: 'x' } }]).replace('"message":{', '"message":{"id":"msg_1","usage":{"output_tokens":420},');
+    const [entry] = feedEntries(usage);
+    assert.equal(entry.message, 'msg_1');
+    assert.equal(entry.tokens, 420);
+    assert.equal(feedEntries(TEXT)[0].tokens, 0);
   });
 
   it('leaves out what was written before the run started', () => {
@@ -201,6 +230,15 @@ describe('the server', () => {
       assert.deepEqual(JSON.parse((await ask(port, { pathname: '/api/state', host: `localhost:${port}` })).body), { current: [] });
       assert.equal(JSON.parse((await ask(port, { pathname: '/api/feed?task=T0-027' })).body).task, 'T0-027');
       assert.equal((await ask(port, { pathname: '/../package.json' })).status, 404);
+      for (const pathname of ['/peak-chart.js', '/metric-tiles.js', '/tool-group.js', '/flow.js', '/dot-flow.js', '/skyline.js', '/wheel.js']) {
+        const script = await ask(port, { pathname });
+        assert.equal(script.status, 200, pathname);
+        assert.match(script.headers['content-type'], /^text\/javascript/);
+      }
+      const icon = await ask(port, { pathname: '/icons/bell.svg' });
+      assert.equal(icon.status, 200);
+      assert.equal(icon.headers['content-type'], 'image/svg+xml');
+      for (const pathname of ['/icons/missing.svg', '/icons/%2e%2e%2fapp.js', '/icons/Bell.svg', '/icons/bell.svg.bak']) assert.equal((await ask(port, { pathname })).status, 404, pathname);
     } finally {
       server.close();
     }
@@ -223,5 +261,94 @@ describe('the server', () => {
     assert.equal(hostAllowed('localhost:3747', 3747), true);
     assert.equal(hostAllowed('127.0.0.1.attacker.example:3747', 3747), false);
     assert.equal(hostAllowed(undefined, 3747), false);
+  });
+});
+
+// The page's own browser modules are classic scripts that set window.<Name>; their pure parts run here on a bare window.
+describe("the page's components", async () => {
+  globalThis.window = globalThis.window ?? {};
+  const dir = path.resolve(import.meta.dirname, '../../tools/factory/watch');
+  for (const file of ['tool-group.js', 'flow.js', 'peak-chart.js', 'metric-tiles.js', 'dot-flow.js', 'skyline.js', 'wheel.js']) await import(pathToFileURL(path.join(dir, file)).href);
+  const { ToolGroup, Flow, PeakChart, MetricTiles, DotFlow } = globalThis.window;
+
+  it("every activity frame lights only dots that exist on the 7 by 7 grid, and each pattern moves", () => {
+    for (const [name, frames] of Object.entries(DotFlow.patterns)) {
+      assert.ok(frames.length > 2, name);
+      for (const f of frames) assert.ok(f.every((i) => Number.isInteger(i) && i >= 0 && i < 49), `${name}: ${f}`);
+      assert.ok(new Set(frames.map((f) => [...f].sort((a, b) => a - b).join())).size > 2, `${name} changes from frame to frame`);
+    }
+  });
+
+  it('a tile counts numbers and h:mm times, and shows anything else as it is', () => {
+    const { parse, show } = MetricTiles;
+    assert.deepEqual(parse('94.30'), { kind: 'num', n: 94.3, dec: 2, text: '94.30' });
+    assert.equal(show(parse('94.30'), 47.15), '47.15');
+    assert.deepEqual(parse('1:05'), { kind: 'time', n: 65, text: '1:05' });
+    assert.equal(show(parse('1:05'), 32), '0:32');
+    assert.equal(parse('-').kind, 'text');
+    assert.equal(parse(23).n, 23);
+  });
+
+  it('a tool group says what it did in words, and leaves running commands out while it is pending', () => {
+    const t = (category) => ({ category });
+    assert.equal(ToolGroup.summary([t('file'), t('file'), t('search'), t('command')], false), '2 files, 1 search and 1 command');
+    assert.equal(ToolGroup.summary([t('file'), t('search'), t('search'), t('command')], true), '1 file and 2 searches');
+    assert.equal(ToolGroup.summary([t('generic')], false), '');
+  });
+
+  it("the agent time line passes through every run's value and never overshoots between them", () => {
+    const data = [3, 3, 12, 4, 40, 15];
+    const { ys, norm, peak } = PeakChart.resample(data);
+    assert.equal(peak, 4, 'the peak is the longest run');
+    const at = (i) => ys[Math.round((i / (data.length - 1)) * (ys.length - 1))];
+    for (let i = 0; i < data.length - 1; i++) {
+      // the samples between two runs stay between their two heights (a monotone curve)
+      // the samples that fall inside this stretch (a run's own position is usually between two samples)
+      const a = Math.ceil((i / (data.length - 1)) * (ys.length - 1));
+      const b = Math.floor(((i + 1) / (data.length - 1)) * (ys.length - 1));
+      const lo = Math.min(norm[i], norm[i + 1]) - 1e-6;
+      const hi = Math.max(norm[i], norm[i + 1]) + 1e-6;
+      for (let j = a; j <= b; j++) assert.ok(ys[j] >= lo && ys[j] <= hi, `sample ${j} between runs ${i} and ${i + 1}`);
+      assert.ok(Math.abs(at(i) - norm[i]) < 0.02, `the line passes through run ${i}`);
+    }
+    assert.deepEqual([...PeakChart.resample([5, 5, 5]).ys].every((y) => y === 0.5), true, 'equal runs draw a level line');
+  });
+
+  it('an edge leaves the side facing its target and arrives square-on at the facing side', () => {
+    const a = { x: 0, y: 0, w: 200, h: 100 };
+    const right = Flow.route(a, { x: 500, y: 20, w: 200, h: 100 });
+    assert.deepEqual([right.p0, right.tip, right.into], [{ x: 200, y: 50 }, { x: 500, y: 70 }, [1, -0]]);
+    const below = Flow.route(a, { x: 40, y: 400, w: 200, h: 100 });
+    assert.deepEqual([below.p0, below.tip, below.into], [{ x: 100, y: 100 }, { x: 140, y: 400 }, [-0, 1]]);
+  });
+  it('draws each stage wedge with the same nine commands and fills it by its share of the busiest stage', () => {
+    const { sectorPath, fillRadius } = window.Wheel;
+    const commands = (d) => d.match(/[MALZ]/g).join('');
+    const small = sectorPath(22, 30, 0, 40, 1.1, 7, 12);
+    const big = sectorPath(22, 148, 0, 40, 1.1, 7, 12);
+    assert.equal(commands(small), 'MAAALAAAZ');
+    assert.equal(commands(big), commands(small), 'every size has the same commands, so a wedge can be redrawn as it grows');
+    assert.ok(!/NaN|Infinity/.test(small + big));
+    assert.equal(fillRadius(0, 10), 22, 'an empty stage stays at the hub');
+    assert.equal(fillRadius(10, 10), 148, 'the busiest stage fills its wedge');
+    assert.equal(fillRadius(5, 10), 85);
+    assert.equal(fillRadius(3, 0), 22, 'no steps at all leaves every wedge empty');
+  });
+  it('lays a year of steps out as week columns by the day, with levels and streaks', () => {
+    const { layout, riseOf } = window.Skyline;
+    const now = new Date(2026, 11, 21, 15, 30);
+    const at = (m, d, h) => new Date(2026, m, d, h, 10).toISOString();
+    const times = [at(11, 21, 14), at(11, 21, 9), at(11, 20, 9), at(11, 19, 23), at(0, 5, 8), '2024-01-01T00:00:00Z'];
+    const year = layout(times, 'Yearly', now);
+    assert.equal(year.rows, 7);
+    assert.equal(new Date(year.cells[0].start).getDay(), 0, 'the first column starts on a Sunday');
+    assert.equal(new Date(year.cells.at(-1).start).getDate(), 21, 'the last cell is today');
+    assert.equal(year.total, 5, 'steps older than a year are left out');
+    assert.equal(year.top.count, 2);
+    assert.deepEqual([year.longest.days, year.current.days], [3, 3]);
+    assert.ok(year.cells.every((c) => (c.count === 0) === (c.level === 0) && c.level <= 4));
+    assert.equal(riseOf(0, 0), 0, 'every bar starts flat');
+    assert.equal(riseOf(1, 1), 1, 'and is fully up at the end of the morph');
+    assert.ok(riseOf(0.4, 0) > riseOf(0.4, 1), 'the wave starts at the oldest week');
   });
 });
