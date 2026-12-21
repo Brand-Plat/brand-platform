@@ -1044,6 +1044,9 @@ describe('stage results', () => {
     assert.equal(waiting.done, false);
     assert.match(waiting.line, /^T0-001: waiting at plan: waiting for the founder at founder_plan \(answer: pnpm factory approve T0-001/);
     assert.match(waiting.line, /cost \$1\.75; grades: plan-quality gaps$/);
+    // a launch the gate stopped before it became a step is paid for all the same (FD-003)
+    const paid = pendingSummary('T0-001', { resume: { stage: 'plan', pending: { usage: { costUsd: 1.27 } } }, steps: [{ step: 1, stage: 'plan', usage: { costUsd: 1.5 } }, { step: 'final', stage: 'plan', outcome: 'waiting', reason: 'waiting for the founder at founder_plan' }] });
+    assert.match(paid.line, /cost \$2\.77/);
     const stopped = pendingSummary('T0-002', { steps: [{ step: 'final', stage: 'verify', outcome: 'stopped', reason: 'verify failed the same way twice' }] });
     assert.match(stopped.line, /stopped at verify: verify failed the same way twice/);
     assert.equal(pendingSummary('T0-003', { steps: [{ step: 11, stage: 'end', outcome: 'pass' }] }).done, true);

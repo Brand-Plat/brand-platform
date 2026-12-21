@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { compileBlueprint, INTERRUPTED, runTask, STOPPED } from './runtime/engine.mjs';
 import { makeAgentStage } from './runtime/agent-stage.mjs';
-import { agentEnv, chooseHarness, finalMessage, harnessArgs, hasApp, isDeep, ownCosts, readPlan, runProcess, saveStageFile, stageLimits, tokensOf, usageOf } from './runtime/harness.mjs';
+import { agentEnv, chooseHarness, finalMessage, harnessArgs, hasApp, isDeep, ownCosts, pendingLaunch, readPlan, runProcess, saveStageFile, stageLimits, tokensOf, usageOf } from './runtime/harness.mjs';
 import { judgeInstructions } from './runtime/instructions.mjs';
 import { hideTracked } from './runtime/hide.mjs';
 import { applyVariant, variantOf } from './variants.mjs';
@@ -743,8 +743,11 @@ export function pendingSummary(taskId, state, scores = [], lock = undefined) {
   const steps = state.steps ?? [];
   // the latest step decides: a run started again after it stopped has newer steps than its old final one
   const latest = steps.at(-1);
-  // a resumed session reports its total so far, so each launch costs what that total rose by (ownCosts)
-  const cost = [...ownCosts(steps), ...ownCosts(scores)].reduce((sum, c) => sum + c, 0);
+  // a resumed session reports its total so far, so each launch costs what that total rose by (ownCosts); a launch
+  // waiting at a gate is paid for too, unless the resumed run already recorded it as a step
+  const waiting = pendingLaunch(state);
+  const recorded = waiting && steps.some((s) => s.stage === waiting.stage && JSON.stringify(s.usage) === JSON.stringify(waiting.usage));
+  const cost = [...ownCosts([...steps, ...(waiting && !recorded ? [waiting] : [])]), ...ownCosts(scores)].reduce((sum, c) => sum + c, 0);
   const grades = scores.filter((s) => s.label).map((s) => `${s.scorer} ${s.label}`).join(', ');
   let status;
   let next = '';

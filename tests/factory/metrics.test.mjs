@@ -104,6 +104,34 @@ describe('a spike is not a merged pull request (T0-162)', () => {
   });
 });
 
+describe('a launch waiting at a gate (FD-003)', () => {
+  // The agent ran and was paid for, then a gate stopped the run before it recorded a numbered step: the launch is
+  // in resume.pending only (.factory/runs/.archive/T0-027-d56da379, waiting at founder_plan with $1.27 spent).
+  const waiting = {
+    task: 'T0-027',
+    runId: 'r',
+    steps: [
+      { step: 1, stage: 'plan', outcome: 'pass', usage: { ...use(2, 100), sessionId: 'a' } },
+      { step: 'final', stage: 'plan', outcome: 'waiting', reason: 'waiting for the founder at founder_plan' },
+    ],
+    resume: { stage: 'plan', gate: 'founder_plan', pending: { usage: { ...use(1.27, 40), sessionId: 'b', tokens: { input: 7, output: 3, cacheRead: 0, cacheWrite: 0 } } } },
+  };
+
+  it('counts the waiting launch in cost, launches, agent time and tokens', () => {
+    const m = runMetrics(waiting);
+    assert.equal(m.costUsd, 3.27);
+    assert.equal(m.agentSteps, 2);
+    assert.equal(m.agentMs, 140);
+    assert.deepEqual(m.tokens, { input: 7, output: 3, cacheRead: 0, cacheWrite: 0 });
+  });
+
+  it('counts it once when the resumed run records the same launch as a numbered step', () => {
+    const resumed = { ...waiting, steps: [...waiting.steps, { step: 2, stage: 'plan', outcome: 'pass', usage: waiting.resume.pending.usage }] };
+    assert.equal(runMetrics(resumed).costUsd, 3.27);
+    assert.equal(runMetrics(resumed).agentSteps, 2);
+  });
+});
+
 describe('revert rate', () => {
   it('counts a revert subject and a body that says it reverts, over all commits', () => {
     const commits = [{ subject: 'Revert "feat(x): y"', body: '' }, { subject: 'fix(x): undo z', body: 'This reverts commit abc.' }, { subject: 'feat(x): y', body: 'a revert is planned' }, { subject: 'docs(x): z', body: '' }];
