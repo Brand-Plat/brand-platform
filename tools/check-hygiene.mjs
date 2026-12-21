@@ -34,10 +34,11 @@ const SYNTAX = {
   js: { line: '//', block: ['/*', '*/'], quotes: ['"', "'", '`'] },
   css: { line: null, block: ['/*', '*/'], quotes: ['"', "'"] },
   hash: { line: '#', block: null, quotes: ['"', "'"] },
+  py: { line: '#', block: null, quotes: ['"', "'"], triple: true },
   sql: { line: '--', block: ['/*', '*/'], quotes: ["'"] },
 };
 const EXT_SYNTAX = {
-  '.css': 'css', '.py': 'hash', '.sh': 'hash', '.yml': 'hash', '.yaml': 'hash', '.sql': 'sql',
+  '.css': 'css', '.py': 'py', '.sh': 'hash', '.yml': 'hash', '.yaml': 'hash', '.sql': 'sql',
 };
 for (const ext of JS_EXT) EXT_SYNTAX[ext] = 'js';
 const SCAN_DIRS = ['apps', 'packages', 'infra', 'tools', 'tests', 'src', '.github', '.githooks'];
@@ -53,33 +54,73 @@ const DIRECTIVE = /^(?:@ts-|eslint-|biome-|prettier-|istanbul|c8\b|jscpd|region|
 const PRODUCTION_FILE = /\/src\//;
 const TEST_OR_CONFIG = /(?:\.(?:test|spec|int\.test)\.[cm]?[jt]sx?$|\/tests?\/|\/e2e\/|\.config\.[cm]?[jt]s$|\/vitest\.|\/stories\/)/;
 
+const REGEX_AFTER = new Set(['', '(', ',', '=', ':', '[', '!', '&', '|', '?', '{', ';', '+', '-', '*', '%', '~', '^', '<', '>']);
+const REGEX_AFTER_WORD = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
+
+function skipRegex(text, start) {
+  let inClass = false;
+  for (let j = start + 1; j < text.length; j += 1) {
+    const c = text[j];
+    if (c === '\\') { j += 1; continue; }
+    if (c === '\n') return j;
+    if (c === '[') inClass = true;
+    else if (c === ']') inClass = false;
+    else if (c === '/' && !inClass) {
+      let k = j + 1;
+      while (k < text.length && /[a-z]/i.test(text[k])) k += 1;
+      return k;
+    }
+  }
+  return text.length;
+}
+
 export function extractComments(text, syntaxName) {
   const syntax = SYNTAX[syntaxName];
   const comments = [];
   let i = 0;
   let line = 1;
   const n = text.length;
+  let prev = '';
+  let word = '';
+  let gap = false;
   while (i < n) {
     const ch = text[i];
-    if (ch === '\n') { line += 1; i += 1; continue; }
+    if (ch === '\n') { line += 1; i += 1; gap = true; continue; }
     if (syntax.block && text.startsWith(syntax.block[0], i)) {
       const end = text.indexOf(syntax.block[1], i + 2);
       const stop = end === -1 ? n : end;
       const body = text.slice(i + 2, stop);
       const parts = body.split('\n');
-      comments.push({ kind: 'block', startLine: line, lines: parts.map((t, k) => ({ line: line + k, text: t })) });
+      comments.push({ kind: 'block', startLine: line, start: i, end: end === -1 ? n : end + 2, lines: parts.map((t, k) => ({ line: line + k, text: t })) });
       line += parts.length - 1;
       i = end === -1 ? n : end + 2;
       continue;
     }
-    if (syntax.line && text.startsWith(syntax.line, i) && !(syntaxName === 'hash' && i === 0 && text.startsWith('#!'))) {
+    if (syntax.line && text.startsWith(syntax.line, i) && !(syntax.line === '#' && i === 0 && text.startsWith('#!'))) {
       let end = text.indexOf('\n', i);
       if (end === -1) end = n;
-      comments.push({ kind: 'line', startLine: line, lines: [{ line, text: text.slice(i + syntax.line.length, end) }] });
+      comments.push({ kind: 'line', startLine: line, start: i, end, lines: [{ line, text: text.slice(i + syntax.line.length, end) }] });
       i = end;
       continue;
     }
+    if (syntaxName === 'js' && ch === '/' && (REGEX_AFTER.has(prev) || REGEX_AFTER_WORD.has(word))) {
+      i = skipRegex(text, i);
+      prev = 'a';
+      word = '';
+      gap = false;
+      continue;
+    }
+    if (syntax.triple && syntax.quotes.includes(ch) && text.startsWith(ch.repeat(3), i)) {
+      const close = text.indexOf(ch.repeat(3), i + 3);
+      const stop = close === -1 ? n : close + 3;
+      for (let k = i; k < stop; k += 1) if (text[k] === '\n') line += 1;
+      i = stop;
+      continue;
+    }
     if (syntax.quotes.includes(ch)) {
+      prev = ch;
+      word = '';
+      gap = false;
       const multiline = ch === '`';
       i += 1;
       while (i < n) {
@@ -90,6 +131,12 @@ export function extractComments(text, syntaxName) {
         i += 1;
       }
       continue;
+    }
+    if (/\s/.test(ch)) gap = true;
+    else {
+      word = /[\w$]/.test(ch) ? (!gap && /[\w$]/.test(prev) ? word + ch : ch) : '';
+      prev = ch;
+      gap = false;
     }
     i += 1;
   }

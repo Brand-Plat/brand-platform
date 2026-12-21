@@ -1,4 +1,3 @@
-// Tests for tools/check-hygiene.mjs. Run: node --test tests/hygiene/check-hygiene.test.mjs
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -301,4 +300,19 @@ test('only the comments a change adds are checked, staged or since a ref (FD-006
     assert.deepEqual(sources({ staged: false, since: 'main', files: [] }), ['tools/a.mjs:3']);
     assert.throws(() => run(root, { staged: false, since: 'no-such-ref', files: [] }), /--since no-such-ref: no such commit/);
   } finally { rmSync(root, { recursive: true }); }
+});
+
+test('a regex literal is code, not a comment, even with slashes or quotes in it (FD-006)', () => {
+  const lines = (source) => extractComments(source, 'js').map((c) => c.startLine);
+  assert.deepEqual(lines("const url = /https?:\\/\\//;\nconst q = /['\"]/g;\nconst a = 1;\n"), []);
+  assert.deepEqual(lines("function f(s) {\n  return /\\/\\/ x/.test(s) && s.split(/[/']/);\n}\n// a real one\n"), [4]);
+  assert.deepEqual(lines('const half = total / 2; // FD-006\nconst ratio = a / b / c;\n'), [1]);
+  assert.deepEqual(lines("if (ok) x = [/'/, /\"/];\n/* block */\n"), [2]);
+});
+
+test('a Python docstring is a string, not code or a comment (FD-006)', () => {
+  const lines = (source) => extractComments(source, 'py').map((c) => c.startLine);
+  assert.deepEqual(lines('"""Usage.\n\nFields: a, b # not a comment\n"""\nx = 1  # FD-006\n'), [5]);
+  assert.deepEqual(lines("s = '''it's # here'''\n# real\n"), [2]);
+  assert.deepEqual(lines('s = "a # b"\n'), []);
 });
