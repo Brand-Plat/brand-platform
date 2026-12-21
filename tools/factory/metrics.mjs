@@ -21,7 +21,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ownCosts } from './runtime/harness.mjs';
+import { ownCosts, pendingLaunch } from './runtime/harness.mjs';
 
 const usd = (n) => `$${n.toFixed(2)}`;
 const TOKENS = ['input', 'output', 'cacheRead', 'cacheWrite'];
@@ -51,7 +51,9 @@ export function runMetrics(record, scores = []) {
   let agentMs = 0;
   const tokens = noTokens();
   const launches = [];
-  for (const step of record.steps ?? []) {
+  // a launch waiting at a gate is paid for too; when the run resumes it is recorded again and counted once
+  const waiting = pendingLaunch(record);
+  for (const step of [...(record.steps ?? []), ...(waiting ? [waiting] : [])]) {
     if (step.stage === 'end') merged = true;
     // a spike reaches the end without a merge (T0-162)
     if (step.stage === 'merge' && step.spike) spike = true;

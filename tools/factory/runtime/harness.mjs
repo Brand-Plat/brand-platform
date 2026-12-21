@@ -170,6 +170,15 @@ export function stageLimits(xLocal, stage) {
  * session's total so far, not the launch's own cost, so a launch that names a session costs what the session's total
  * rose by since its last launch. A launch without a session costs what it reports.
  */
+/**
+ * The launch a run waits with at a gate, as a step-shaped object with its stage, or null. The agent ran and was paid
+ * for, but the gate stopped the run before it recorded a numbered step, so the launch lives in resume.pending only.
+ */
+export function pendingLaunch(record) {
+  const pending = record?.resume?.pending;
+  return pending?.usage ? { stage: record.resume.stage, ...pending } : null;
+}
+
 export function ownCosts(launches) {
   const totals = new Map();
   return launches.map((launch) => {
