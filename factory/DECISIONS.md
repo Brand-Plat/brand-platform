@@ -290,13 +290,14 @@ A trigger case is not deterministic. On 2026-12-21 one case picked no skill in o
 ### Decision
 1. **Which skill a prompt loads depends only on the descriptions.** So a change to any description reruns every case, since a description can take a prompt from another skill. A change to a case reruns that case. A change to a skill's body needs no trigger eval.
 2. **Each case runs three times and passes on a majority.** `node tools/run-skill-triggers.mjs --record --for-change <base>` runs what the change needs and records each case's runs, and a hash of what it ran against, in `tests/skill-triggers/results.json`.
-3. **G-078 (`tools/skill-evals.mjs`) checks the record on every pull request**, without running a model. It fails when the record is missing or stale, or when a case that passed in the base's record now fails. A case that already failed does not block, so the gate holds the line instead of demanding a perfect suite.
-4. **Gardening records its own eval.** When its session changes a description or a case, `pnpm factory:garden run` runs the eval and commits the record before it pushes.
-5. **R-SKILL-003** records the rule with `enforcement: gate G-078`.
+3. **A run that did not run is never a verdict.** The first full run, on 2026-12-21, was made while the account hit its usage limit; the runner counted each error as "picked no skill", so 51 cases failed and the negative cases would have passed for nothing. Now a run that errors, hits a usage limit, times out or crashes is retried three times, then left out. A case short of three real runs keeps its old entry, and the runner exits 2.
+4. **G-078 (`tools/skill-evals.mjs`) checks the record on every pull request**, without running a model. It fails when the record is missing or stale, or when a case that passed in the base's record now fails. A case that already failed does not block, so the gate holds the line instead of demanding a perfect suite.
+5. **Gardening records its own eval.** When its session changes a description or a case, `pnpm factory:garden run` runs the eval and commits the record before it pushes.
+6. **R-SKILL-003** records the rule with `enforcement: gate G-078`.
 
 ### Consequences
 - A full eval is 318 short read-only model runs, about an hour at three at a time, on the account that runs it. A body-only change costs nothing.
-- The first record was made on 2026-12-21; its failing cases are the baseline later changes are held to.
+- The first complete record was made on 2026-12-22; its failing cases are the baseline later changes are held to.
 - Whether a skill's body overfits is still measured by the benchmark (FD-003), one variant at a time, not by this gate.
 
 ### Revisit trigger

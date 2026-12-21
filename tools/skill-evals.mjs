@@ -26,6 +26,27 @@ export const caseHash = (c) => sha(JSON.stringify({ prompt: c.prompt, expect: c.
 /** A case passes when most of its repeated runs picked a skill it accepts. */
 export const passes = (r) => Boolean(r) && r.passes * 2 > r.runs;
 
+/**
+ * What one `claude -p --output-format stream-json` event says about a trigger run: the skill it loaded, that it ended
+ * without one, that it failed to run (an error, a usage limit, an overloaded API), or nothing yet (null).
+ */
+export function judge(event) {
+  if (event.type === 'assistant') {
+    const call = (event.message?.content ?? []).find((b) => b.type === 'tool_use' && b.name === 'Skill');
+    return call ? { invoked: String(call.input?.skill ?? '').replace(/^.*:/, ''), note: 'skill' } : null;
+  }
+  if (event.type !== 'result') return null;
+  const outage = /^API Error|usage limit|rate limit|overloaded/i.test(String(event.result ?? ''));
+  if (outage || (event.is_error && event.subtype !== 'error_max_turns')) return { invoked: null, note: 'error' };
+  return { invoked: 'none', note: 'result' };
+}
+
+/** A case's runs as the record keeps them: only runs that ran count, and errors, timeouts and crashes are counted apart. */
+export function tally(runs, expect) {
+  const real = runs.filter((r) => r.note === 'skill' || r.note === 'result');
+  return { runs: real.length, passes: real.filter((r) => expect.includes(r.invoked)).length, errors: runs.length - real.length, got: [...new Set(real.map((r) => r.invoked))] };
+}
+
 /** The files of one version of the repository: the working tree (ref null) or a commit. */
 export function tree(root, ref) {
   if (!ref) {

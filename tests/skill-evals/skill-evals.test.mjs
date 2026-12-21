@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { caseHash, checkEvals, descriptionsHash, evalsNeeded } from '../../tools/skill-evals.mjs';
+import { caseHash, checkEvals, descriptionsHash, evalsNeeded, judge, tally } from '../../tools/skill-evals.mjs';
 
 const skill = (description) => `---\nname: x\ndescription: ${description}\n---\n\nBody.\n`;
 const CASES = [
@@ -58,4 +58,23 @@ test('a changed case needs a record of three runs of it as it is now (FD-008)', 
   once.cases['mg-1'].runs = 3;
   once.cases['mg-1'].passes = 2;
   assert.deepEqual(checkEvals(before, repositoryVersion({ cases, record: once })), []);
+});
+
+test('a run that failed to run is not a verdict, so an outage never passes or fails a case (FD-008)', () => {
+  const skillCall = { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Grep', input: {} }, { type: 'tool_use', name: 'Skill', input: { skill: 'plugin:unit-test-design' } }] } };
+  assert.deepEqual(judge(skillCall), { invoked: 'unit-test-design', note: 'skill' });
+  assert.equal(judge({ type: 'assistant', message: { content: [{ type: 'text', text: 'hi' }] } }), null);
+  assert.deepEqual(judge({ type: 'result', subtype: 'success', is_error: false, result: 'No, keep the id.' }), { invoked: 'none', note: 'result' });
+  assert.deepEqual(judge({ type: 'result', subtype: 'error_max_turns', is_error: true }), { invoked: 'none', note: 'result' }, 'it kept searching instead of loading a skill');
+  for (const outage of [
+    { type: 'result', subtype: 'success', is_error: true, result: 'Claude AI usage limit reached' },
+    { type: 'result', subtype: 'error_during_execution', is_error: true },
+    { type: 'result', subtype: 'success', is_error: false, result: 'API Error: 529 overloaded' },
+  ])
+    assert.equal(judge(outage).note, 'error', JSON.stringify(outage));
+
+  const expect = ['none'];
+  const runs = [{ invoked: 'none', note: 'result' }, { invoked: null, note: 'error' }, { invoked: null, note: 'timeout' }, { invoked: 'none', note: 'result' }];
+  assert.deepEqual(tally(runs, expect), { runs: 2, passes: 2, errors: 2, got: ['none'] });
+  assert.deepEqual(tally([{ invoked: 'x', note: 'skill' }, { invoked: null, note: 'closed' }], ['x']), { runs: 1, passes: 1, errors: 1, got: ['x'] });
 });
