@@ -84,7 +84,7 @@ export function harnessArgs(type, { cwd, stage, model, lastMessage, limits, effo
     return ['-p', ...(resume ? ['--resume', resume] : []), '--output-format', 'json', '--permission-mode', readOnly ? 'dontAsk' : 'acceptEdits', '--allowedTools', stageTools(stage).join(','), ...caps, ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])];
   }
   if (type === 'codex') {
-    return ['exec', '--sandbox', readOnly ? 'read-only' : 'workspace-write', '-C', cwd, '--output-last-message', lastMessage, ...(model ? ['-m', model] : []), '-'];
+    return ['exec', '--sandbox', readOnly ? 'read-only' : 'workspace-write', '-C', cwd, '--output-last-message', lastMessage, ...(model ? ['-m', model] : []), ...(effort ? ['-c', `model_reasoning_effort=${effort}`] : []), '-'];
   }
   throw new Error(`harness '${type}' has no headless mode this runtime can drive`);
 }

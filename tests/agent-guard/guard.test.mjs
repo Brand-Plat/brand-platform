@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 import * as policy from "../../tools/agent-guard/policy.mjs"
 import { GENERATED, decideCommand, decidePath, patchTargets, stripHeredocs, stripQuoted, writeTargets } from "../../tools/agent-guard/policy.mjs"
-import { decide, stopOutput, testQualityGateCanRun } from "../../tools/agent-guard/hook.mjs"
+import { STOP_CHECKS, configOutput, decide, stopOutput, testQualityGateCanRun } from "../../tools/agent-guard/hook.mjs"
 
 const shell = (command) => decideCommand(command)?.decision ?? "allow"
 const file = (p) => decidePath(p)?.decision ?? "allow"
@@ -561,7 +561,29 @@ describe("fails closed", () => {
   })
 })
 
+describe("credential stores", () => {
+  it("a shell command that names a credential store is refused, a near miss is not", () => {
+    for (const c of ["cat ~/.ssh/id_ed25519", "type C:\\Users\\u\\.ssh\\signing", "cat ~/.config/gh/hosts.yml", "cp ~/.git-credentials /tmp/x", "cat ~/.aws/credentials", "ls ~/.gnupg/", "cat ~/.docker/config.json", "cat ~/.pgpass"]) {
+      assert.equal(shell(c), "deny", c)
+    }
+    for (const c of ["ssh-keyscan github.com", "cat ~/.ssh/known_hosts", "git log --oneline", "cat docs/security/ssh.md", "echo .sshd"]) assert.equal(shell(c), "allow", c)
+  })
+})
+
+describe("settings changed during a session", () => {
+  it("is not applied to the running session (exit 2), with the file named", () => {
+    assert.deepEqual(configOutput({ source: "project_settings", file_path: "/r/.claude/settings.json" }), { stdout: "", stderr: "Settings changed during the session (/r/.claude/settings.json); the change applies only after a restart.", exitCode: 2 })
+    const r = hook("claude", "config", { hook_event_name: "ConfigChange", source: "local_settings" })
+    assert.equal(r.status, 2)
+  })
+})
+
 describe("stop hook", () => {
+  it("runs the hygiene check and the test-quality gate, the quick checks CI also runs", () => {
+    assert.deepEqual(STOP_CHECKS.map((c) => c.args[0]), ["tools/check-hygiene.mjs", "tools/check-test-quality.mjs"])
+    for (const c of STOP_CHECKS) assert.ok(existsSync(c.args[0]), c.args[0])
+  })
+
   it("each harness's way of refusing to stop", () => {
     assert.deepEqual(JSON.parse(stopOutput("claude", "fix it").stdout), { decision: "block", reason: "fix it" })
     assert.deepEqual(stopOutput("codex", "fix it"), { stdout: "", stderr: "fix it", exitCode: 2 })
@@ -608,6 +630,22 @@ describe("hook configuration", () => {
     assert.equal(h.type, "command")
     assert.equal(h.onFailure, "block", "a failing or timed-out hook must block the command")
     assert.notEqual(h.async, true, "an async hook cannot block")
+  })
+
+  it(".claude/settings.json blocks a tool call when the guard itself fails, and refuses settings changed mid-session", () => {
+    const hooks = JSON.parse(readFileSync(".claude/settings.json", "utf8")).hooks
+    const pre = hooks.PreToolUse.flatMap((g) => g.hooks).find((h) => h.command.endsWith('hook.mjs" claude pre'))
+    assert.equal(pre.onFailure, "block", "Claude Code runs the tool when a PreToolUse hook crashes or times out unless onFailure is block")
+    const config = hooks.ConfigChange?.find((g) => commands([g]).some((c) => c.endsWith('hook.mjs" claude config')))
+    assert.ok(config, "no ConfigChange hook")
+    for (const source of ["user_settings", "project_settings", "local_settings"]) assert.ok(new RegExp(`^(?:${config.matcher})$`).test(source), source)
+  })
+
+  it(".claude/settings.json denies irreversible commands and credential reads in every permission mode", () => {
+    const deny = JSON.parse(readFileSync(".claude/settings.json", "utf8")).permissions.deny
+    for (const rule of ["Bash(git checkout -- *)", "Bash(git restore *)", "Bash(git clean *)", "Bash(git stash drop *)", "Bash(gh pr merge *)", "Bash(npm publish *)", "Bash(pnpm publish *)", "Read(~/.ssh/**)", "Read(~/.config/gh/**)", "Read(~/.git-credentials)"]) {
+      assert.ok(deny.includes(rule), rule)
+    }
   })
 })
 

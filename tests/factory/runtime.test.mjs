@@ -962,6 +962,7 @@ describe('stage results', () => {
     }
     assert.deepEqual(stageLimits({ stageLimits: { maxTurns: 10, maxBudgetUsd: 1, stages: { implement: { maxBudgetUsd: 5 } } } }, 'implement'), { maxTurns: 10, maxBudgetUsd: 5 });
     assert.ok(!harnessArgs('codex', { cwd: '.', stage: 'review', lastMessage: 'm', limits: { maxTurns: 1 } }).includes('--max-turns'));
+    assert.deepEqual(harnessArgs('codex', { cwd: '.', stage: 'review', lastMessage: 'm', model: 'gpt-6.3-astra', effort: 'high' }).slice(-5), ['-m', 'gpt-6.3-astra', '-c', 'model_reasoning_effort=high', '-']);
   });
 
   it('a builder launch resumes its session only when given one, and still gets its own tools and permission mode (T0-151)', () => {
@@ -1207,7 +1208,7 @@ describe('agent stages', () => {
    * world.head or world.status, as an agent that commits or edits would.
    */
   const models = { tiers: factory['x-local'].models, stages: Object.fromEntries(Object.entries(factory.blueprint.stages).flatMap(([n, s]) => (s['x-local']?.model ? [[n, s['x-local'].model]] : []))) };
-  function world(answer, { app = true, files = {}, sensitive = ['payments'], changed = ['x'], reviewerOn, swap, builderSession, check, innerChecks } = {}) {
+  function world(answer, { app = true, files = {}, sensitive = ['payments'], changed = ['x'], reviewerOn, swap, builderSession, check, innerChecks, panels } = {}) {
     const w = { head: SHA, status: '', digest: '', launches: [], files: { ...files }, swaps: [] };
     const stage = makeAgentStage({
       task,
@@ -1220,6 +1221,7 @@ describe('agent stages', () => {
       register,
       builderSession,
       innerChecks,
+      panels,
       ports: {
         ...(check ? { check: async (c) => ((w.checks = [...(w.checks ?? []), w.head]), check(c, w)) } : {}),
         git: { head: async () => w.head, status: async () => w.status, digest: async () => w.digest, diff: async () => 'diff --git a/x b/x\n+changed', changedFiles: async () => changed },
@@ -1643,6 +1645,46 @@ describe('agent stages', () => {
     const plan = world(() => ({ text: PLAN }));
     await plan.agent('plan', 'planner', ctx());
     assert.deepEqual([at(plan, 'plan').model, at(plan, 'plan').effort], [workers.planner.harness.model, undefined]);
+  });
+
+  // FD-004: a deep change is reviewed by a panel of models from different providers
+  const PANEL = { review: [{ harness: 'claude-code', model: 'final', effort: 'high' }, { harness: 'claude-code', model: 'claude-fable-5-2' }, { harness: 'codex', model: 'gpt-6.3-astra', effort: 'high' }] };
+  it('a panel reviews a deep change at once, each member fresh and given the same prompt; all approving passes', async () => {
+    const w = world(() => ({ text: approve() }), { panels: PANEL });
+    const result = await w.agent('review', 'reviewer', ctx());
+    const reviews = w.launches.filter((l) => l.stage === 'review').sort((a, b) => a.name.localeCompare(b.name));
+    assert.deepEqual(reviews.map((l) => [l.name, l.type, l.model, l.effort]), [['review-1', 'claude-code', 'claude-opus-5-5', 'high'], ['review-2', 'claude-code', 'claude-fable-5-2', undefined], ['review-3', 'codex', 'gpt-6.3-astra', 'high']], "a member's effort wins over its tier's; a raw model id has no tier, so the harness picks");
+    assert.ok(reviews.every((l) => l.prompt === reviews[0].prompt && l.withIdentity === false && !l.resume), 'same prompt, no identity, no resumed session');
+    assert.deepEqual([result.outcome, result.verdict, result.usage.costUsd], ['pass', 'APPROVE', 1.5]);
+    assert.equal(result.harness, 'codex', 'the pull request names a reviewer from another provider than the builder');
+    assert.match(w.files['review.md'], new RegExp(`## reviewer 2 \\(claude-code, claude-fable-5-2\\): APPROVE[\\s\\S]*\nVERDICT: APPROVE ${SHA}\n$`));
+    assert.ok(w.files['review-3.md'] && w.files['review-3.log'], 'each member keeps its own review and log');
+  });
+
+  it('one member asking for changes fails the panel, and its findings go back to the implementer', async () => {
+    const w = world((call) => (call.type === 'codex' ? { text: `null deref in x.ts:3\n\nVERDICT: CHANGES REQUESTED ${SHA}` } : { text: approve() }), { panels: PANEL });
+    const result = await w.agent('review', 'reviewer', ctx());
+    assert.deepEqual([result.outcome, result.verdict], ['fail', 'CHANGES REQUESTED']);
+    assert.match(result.log, /^reviewer 3 \(codex, gpt-6\.3-astra\):\nnull deref in x\.ts:3/);
+    assert.match(w.files['review.md'], new RegExp(`\nVERDICT: CHANGES REQUESTED ${SHA}\n$`));
+  });
+
+  it('a member that cannot answer is left out and named; with no answer at all the run waits', async () => {
+    const down = world((call) => (call.type === 'codex' ? { code: 1, stderr: 'codex: not logged in' } : { text: approve() }), { panels: PANEL });
+    const r1 = await down.agent('review', 'reviewer', ctx());
+    assert.deepEqual([r1.outcome, r1.verdict], ['pass', 'APPROVE']);
+    assert.match(down.files['review.md'], /## Not answered\n\n- reviewer 3 \(codex, gpt-6\.3-astra\): codex exited 1/);
+    assert.deepEqual(r1.panel.map((m) => m.verdict), ['APPROVE', 'APPROVE', null]);
+    const none = world(() => ({ code: 1, stderr: 'boom' }), { panels: PANEL });
+    const r2 = await none.agent('review', 'reviewer', ctx());
+    assert.equal(r2.outcome, 'waiting');
+    assert.match(r2.reason, /^machine problem: no review panel member gave a verdict: reviewer 1 \(claude-code, claude-opus-5-5\): claude-code exited 1/);
+  });
+
+  it('a change that is not deep is still not reviewed by a panel', async () => {
+    const w = world(() => ({ text: approve() }), { panels: PANEL, sensitive: [], changed: ['a'] });
+    const result = await w.agent('review', 'reviewer', ctx());
+    assert.deepEqual([result.verdict, w.launches.length], ['SHALLOW', 0]);
   });
 
   it('the plan stage passes a fenced plan and saves it with its front matter first', async () => {

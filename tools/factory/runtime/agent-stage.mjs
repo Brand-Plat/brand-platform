@@ -74,7 +74,7 @@ const CHECKLIST_INTRO = (stage) => `The questions of the review-enforced rules f
  * `innerChecks`: factory.yaml x-local.innerChecks; how many times implement is sent back to fix verify's checks inside
  * its own stage before the run moves on to verify. 0 or absent: implement hands off without them.
  */
-export function makeAgentStage({ task, workers, stageText, scorers, harnesses, builderType, register, models, builderSession, innerChecks = 0, ports }) {
+export function makeAgentStage({ task, workers, stageText, scorers, harnesses, builderType, register, models, builderSession, innerChecks = 0, panels = {}, ports }) {
   const { git, launch, records } = ports;
   const verdicts = {};
   // the builder session the last builder launch ran in, recorded on its step for pnpm factory pending (T0-151)
@@ -227,6 +227,44 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     return { ...v, ...(v.outcome === 'fail' ? { log: text.slice(-8000) } : {}), harness: type, usage, toGrade };
   };
 
+  /**
+   * A review by a panel (FD-004): each member is a fresh session on its own harness and model, given the same prompt and
+   * never another member's review, all at once. Any CHANGES REQUESTED fails the review; it passes when every member that
+   * answered approved. A member that could not answer (outage, crash, missing program) is recorded and left out; with no
+   * answer at all the run waits. review.md holds every member's review and the panel's VERDICT line.
+   */
+  const runPanel = async (stage, worker, ctx, sha, panel) => {
+    const prompt = stagePrompt({ workerText: worker.text, stageText: stageText[stage], task, stageFile: `${stage}.md`, headSha: sha, inputs: await inputsFor(stage, ctx) });
+    const members = await Promise.all(panel.map(async (member, i) => {
+      const n = i + 1;
+      const type = member.harness;
+      if (!harnesses[type]) return { n, type, problem: `no harness ${type} in x-local.harnesses` };
+      const tier = member.model && !['quick', 'final'].includes(member.model) ? { model: member.model } : await modelFor(stage, worker, type, member.model ?? 'final');
+      // a member's own effort wins over its tier's
+      const model = member.effort ? { ...tier, effort: member.effort } : tier;
+      const out = await launch({ type, stage, ...model, prompt, withIdentity: false, name: `${stage}-${n}` });
+      records.save(`${stage}-${n}.log`, logOf(out));
+      const problem = providerOutage(type, out) ?? (out.code !== 0 ? `${type} exited ${out.code}` : out.error);
+      if (problem) return { n, type, model: model.model, problem, usage: out.usage };
+      records.save(`${stage}-${n}.md`, out.text.endsWith('\n') ? out.text : `${out.text}\n`);
+      return { n, type, model: model.model, text: out.text, usage: out.usage, ...readVerdict(out.text, sha, stage) };
+    }));
+    const usage = members.reduce((u, m) => addUsage(u, m.usage), undefined);
+    const answered = members.filter((m) => m.verdict);
+    const label = (m) => `reviewer ${m.n} (${m.type}${m.model ? `, ${m.model}` : ''})`;
+    const missing = members.filter((m) => !m.verdict).map((m) => `${label(m)}: ${m.problem ?? m.reason}`);
+    if (!answered.length) return { outcome: 'waiting', reason: `machine problem: no ${stage} panel member gave a verdict: ${missing.join('; ')}`, harness: members[0]?.type, usage };
+    const failed = answered.filter((m) => m.outcome === 'fail');
+    const verdict = failed.length ? 'CHANGES REQUESTED' : 'APPROVE';
+    const text = [...answered.map((m) => `## ${label(m)}: ${m.verdict}\n\n${m.text.trim()}`), ...(missing.length ? [`## Not answered\n\n${missing.map((x) => `- ${x}`).join('\n')}`] : []), `VERDICT: ${verdict} ${sha}`].join('\n\n');
+    records.save(`${stage}.md`, `${text}\n`);
+    // the provider the pull request names as its reviewer: one that is not the builder's, when a member gave one
+    const builderProvider = harnesses[builderType]?.provider;
+    const named = answered.find((m) => harnesses[m.type]?.provider !== builderProvider) ?? answered[0];
+    const toGrade = ['review-quality', { 'The review': text, 'The diff against main': diffInput(await git.diff()) }];
+    return { outcome: failed.length ? 'fail' : 'pass', verdict, harness: named.type, usage, toGrade, panel: members.map((m) => ({ n: m.n, harness: m.type, model: m.model, verdict: m.verdict ?? null, ...(m.verdict ? {} : { problem: m.problem ?? m.reason }) })), ...(failed.length ? { log: failed.map((m) => `${label(m)}:\n${m.text.slice(-6000)}`).join('\n\n') } : {}) };
+  };
+
   const runStage = async (stage, worker, ctx, sha) => {
     // whether an app exists is a fact the runtime reads, not an agent's verdict (factory/stages/e2e.md)
     if (stage === 'e2e' && !ports.hasApp()) {
@@ -241,6 +279,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
         records.save('review.md', `The change touches no money, sign-in, privacy or migration path and fewer than ${DEEP_FILES} files outside docs/, so it is not deep and no agent reviewed it; it merges on the gates, the test audit and its evidence (factory/DECISIONS.md item 8).\n\nVERDICT: SHALLOW ${sha}\n`);
         return { outcome: 'pass', verdict: 'SHALLOW', reason: 'not a deep change: no review' };
       }
+      if (panels.review?.length) return runPanel(stage, worker, ctx, sha, panels.review);
     }
     // an implement attempt that is interrupted at any point resumes measured from the head before it, keeping its commits
     if (stage === 'implement') {

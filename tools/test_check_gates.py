@@ -72,6 +72,12 @@ class CheckGates(unittest.TestCase):
         self.assertTrue(any("not a task id" in e for e in self.errors({**GATE, "owner": "Alice"})))
         self.assertTrue(any("not a task in docs/product/tasks.yaml" in e for e in self.errors({**GATE, "owner": "T0-999"})))
 
+    def test_a_factory_gate_may_be_owned_by_a_decision_that_exists(self):
+        (self.root / "factory").mkdir(exist_ok=True)
+        (self.root / "factory/DECISIONS.md").write_text("# Decisions\n\n## FD-004: Checks, not prose\n", encoding="utf-8")
+        self.assertFalse(any("owner" in e for e in self.errors({**GATE, "owner": "FD-004"})))
+        self.assertTrue(any("not a decision in factory/DECISIONS.md" in e for e in self.errors({**GATE, "owner": "FD-009"})))
+
     def test_existing_gate_must_name_a_real_file(self):
         good = {**GATE, "status": "exists", "command": "python3 -I tools/real.py"}
         self.assertEqual(self.errors(good), [])

@@ -157,3 +157,63 @@ All three agree on two points:
 
 ### Revisit trigger
 When the benchmark shows that a variant without the inner loop costs less per correct replay, or when five tasks have merged through the factory end to end, review the benchmark set and the `innerChecks` limit.
+
+## FD-004: Rules become checks, a panel reviews deep changes, CI runs locally first, and prose is gardened weekly
+
+Status: Accepted (founder, 2026-12-20)
+Stage: 0
+Owner: Repository owner
+Tasks: none; factory work names this decision (FD-003 item 6). The platform checks it builds came with T0-011 and T0-018.
+
+### Context
+After FD-003, the founder asked for the rest of the 2026-12-20 audit to be applied. The audit drew on Lauren Tan's (@poteto) posts on X and her pstack skills (MIT; ideas taken, nothing vendored), Addy Osmani's posts, and Anthropic's articles on Claude Code best practices, AI-native delivery and securing coding agents. Five findings:
+- **Prose carried rules a check could enforce.** AGENTS.md listed "never edit an applied migration", "no personal data in logs", the module and VAT boundaries and "a fix comes with a test" as rules. It also listed four product features as if they were rules.
+- **One reviewer.** A deep change got one review, from one model.
+- **CI ran only on GitHub.** A push that CI refused cost a round trip, which the factory paid on every return.
+- **Agent-facing text kept growing.** It was 329 KB in 71 files. In the five factory sessions of the last 60 days (spike S-001), agents loaded 1 of 52 skills.
+- **Security gaps.** No hook ran when settings changed during a session. The guard hook did not fail closed. Credential stores were readable. Destructive git and publish commands were not denied. Native Windows has no Claude Code sandbox.
+
+### Decision
+1. **Checks, not prose.**
+   - The four feature bullets leave AGENTS.md.
+   - T0-011 (`pnpm test:arch`) and T0-018 (G-001's fix-needs-a-test rule, G-074 applied migrations, G-075 log fields) make the four rules checks, and the AGENTS.md lines they replace go.
+   - A rule stays prose only while no script can check it.
+2. **Review panel.** `review` may name `x-local.panel`, two or more harnesses and models. Each member reviews the same commit in a fresh session, on the same prompt, with no git identity, at the same time. Any `CHANGES REQUESTED` fails the stage. A member that cannot answer is named in `review.md` and left out. When no member answers, the run waits. The pull request names a reviewer from another provider than the builder when one approved. The panel is Claude Opus 5.5 and Codex `gpt-6.3-astra`, both at high effort (founder, 2026-12-20).
+3. **CI on this machine first.**
+   - `pnpm ci:local` runs every job of `.github/workflows/ci.yml` in an Ubuntu 24.04 container with CI's pinned Node and pnpm, on the pull request's merge with `main` cloned to each checkout's `fetch-depth`, with its services. The image is pinned by digest.
+   - A step, key, action or expression it cannot run as GitHub does is refused, not skipped. G-076 plans the real workflow on every pull request, so the mirror cannot drift.
+   - The pre-push hook runs it when Docker is up and records a pass per commit.
+   - WSL Ubuntu was the first choice, but it lacks sudo-free packages and Docker integration, so the container is the runner and WSL is optional.
+4. **Security** (Anthropic's guide to securing coding agents):
+   - the guard hook fails closed (`onFailure: block`);
+   - a `ConfigChange` hook refuses settings changed mid-session;
+   - the Stop hook also runs the test-quality check;
+   - reads of SSH, cloud, GPG, gh, Docker and git credential stores are denied, in settings and in the guard;
+   - destructive git commands, force pushes, merges, releases and publishes are denied;
+   - `REVIEW.md` says what a reviewer reports and what it leaves to CI.
+   - Native Windows has no Claude Code sandbox, so `tools/sandbox/` holds the settings and setup for running Claude Code sandboxed in WSL2, which needs bubblewrap and socat.
+5. **Gardening.**
+   - `pnpm factory:garden report` reads the factory's own Claude Code transcripts and lists the agent-facing files by size, how often agents used each, the skills no agent loaded, and the review findings that cite code.
+   - `pnpm factory:garden run` gives that report to one Claude Code session. The session turns checkable rules and repeated findings into checks, deletes the prose they replace and cuts what nothing uses. It keeps a security, privacy, money or migration rule until a check enforces it.
+   - The result is a draft pull request under `Task: FD-004`, and the founder decides. It runs weekly from the founder's machine.
+6. **Leaner prompts are tested, not assumed.** `tools/factory/bench-variants.yaml` defines variants that each change one thing:
+   - lean worker prompts (`tools/factory/variants/lean`, 2.9 KB instead of 8.1 KB, without the skill lists);
+   - no skills;
+   - no reading-route manifest;
+   - implement at 150 or 400 turns.
+
+   Hidden files are marked skip-worktree while an agent runs, so a replay cannot commit their removal. A variant that wins on cost per correct replay with no loss in correctness replaces the factory's own text or caps.
+7. **The engine is model-checked (spike).**
+   - `tools/factory/models/engine.tla.ts` models the engine's walk, and G-077 keeps its edges equal to the blueprint's.
+   - `pnpm factory:model` checks it with TLA-ts 0.0.21 in a Linux container with no network. The model has 627 states, and every run ends (`@eventually`), returns stay within `loopLimit`, and a merge is only of a head every check passed on.
+   - Three of four engine bugs put into the model were found; the fourth was equivalent.
+   - TLA-ts stays out of the repository's dependencies: it has one maintainer, is weeks old and overflows its stack on native Windows even on its README example.
+
+### Consequences
+- AGENTS.md shrinks, and a rule that moved to a check fails CI instead of relying on an agent having read it.
+- A deep change costs two reviews instead of one. The panel is measured with the benchmark like any variant.
+- A push takes as long as the full CI run, about 15 minutes, unless that commit already passed. The factory's pushes pay that once instead of a return each time.
+- Gardening opens one draft pull request a week at most, and nothing merges without the founder.
+
+### Revisit trigger
+When the benchmark has compared every variant in `bench-variants.yaml`, or when TLA-ts has a release that runs on Windows and a second maintainer. Then decide whether the lean prompts replace the workers' and whether the model check becomes a CI gate.

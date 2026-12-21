@@ -126,22 +126,11 @@ for f in tracked("*.md"):
 
 # 0c. forbidden capability terms in active docs (salvaged from the DA-023 validator)
 FORBIDDEN = {
-    "marketplace seller": r"\bmarketplace\s+sellers?\b",
-    "third-party seller": r"\bthird-party\s+sellers?\b",
-    "seller portal": r"\bseller\s+portals?\b",
-    "vendor portal": r"\bvendor\s+portals?\b",
-    "supplier API": r"\bsupplier\s+apis?\b",
-    "competing offers": r"\bcompeting\s+offers?\b",
-    "marketplace payouts": r"\bmarketplace\s+payouts?\b",
-    "marketplace commissions": r"\bmarketplace\s+commissions?\b",
     "creator-submitted content": r"\bcreator-submitted\s+content\b",
     "body-image AI": r"\bbody-image\s+ai\b",
-    "cash on delivery": r"\bcash\s+on\s+delivery\b",
-    "pay-later": r"\b(?:pay[- ]later|buy\s+now\s+pay\s+later|bnpl)\b",
-    "multi-market": r"\bmulti-market\b",
 }
 NEGATIONS = (
-    "no ", "not ", "never ", "without ", "skip", "forbidden", "prohibited", "prepaid only",
+    "no ", "not ", "never ", "without ", "skip", "forbidden", "prohibited",
     "not offered", "does not apply", "do not offer", "excluding", "unlike",
 )
 for f in ["AGENTS.md"] + tracked("docs/*.md"):

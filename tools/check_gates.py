@@ -7,7 +7,8 @@
 
 Checks on docs/testing/quality-gates.yaml:
 1. every gate has the required fields with valid values; ids match G-NNN and are unique;
-2. every owner is a task in docs/product/tasks.yaml;
+2. every owner is a task in docs/product/tasks.yaml, or for a factory gate a decision in factory/DECISIONS.md
+   (factory work is not in the platform's backlog, FD-003 item 6);
 3. a gate whose status is "exists" names a file that exists in the repository, or runs `pnpm <script>` for a script
    of the root package.json or `pnpm exec <tool>` for one of its dev dependencies;
 4. a gate that blocks has a non-empty proof, and replacedBy names a gate that exists;
@@ -45,8 +46,16 @@ TASK_ID = backlog.ID_RE
 PATH_TOKEN = re.compile(r"^(?:tools|tests|\.githooks|\.github|docs)/[\w./-]+$")
 
 
+DECISION_ID = re.compile(r"^FD-\d{3}$")
+
+
 def task_ids(root: Path) -> set[str]:
     return backlog.task_ids(root) if (root / backlog.BACKLOG).is_file() else set()
+
+
+def decision_ids(root: Path) -> set[str]:
+    path = root / "factory/DECISIONS.md"
+    return set(re.findall(r"^## (FD-\d{3}):", path.read_text(encoding="utf-8"), re.M)) if path.is_file() else set()
 
 
 def load(root: Path) -> list[dict]:
@@ -59,6 +68,7 @@ def load(root: Path) -> list[dict]:
 def check_gates(gates: list[dict], root: Path, require_installed: bool = False) -> list[str]:
     errors: list[str] = []
     tasks = task_ids(root)
+    decisions = decision_ids(root)
     seen: set[str] = set()
     ids = {g.get("id") for g in gates if isinstance(g, dict)}
     for index, gate in enumerate(gates):
@@ -91,8 +101,11 @@ def check_gates(gates: list[dict], root: Path, require_installed: bool = False) 
         if gate.get("blocking") == "no" and not gate.get("note"):
             errors.append(f"{label}: a gate that does not block needs a note saying why")
         owner = str(gate.get("owner", ""))
-        if not TASK_ID.match(owner):
-            errors.append(f"{label}: owner {owner!r} is not a task id")
+        if DECISION_ID.match(owner):
+            if owner not in decisions:
+                errors.append(f"{label}: owner {owner} is not a decision in factory/DECISIONS.md")
+        elif not TASK_ID.match(owner):
+            errors.append(f"{label}: owner {owner!r} is not a task id or a factory decision")
         elif owner not in tasks:
             errors.append(f"{label}: owner {owner} is not a task in docs/product/tasks.yaml")
         if gate.get("status") == "exists":

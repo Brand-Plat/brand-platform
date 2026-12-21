@@ -59,6 +59,7 @@ Patterns are matched against repository-relative paths, top to bottom; the first
 | `AGENTS.md` | canonical |
 | `CLAUDE.md` | navigation |
 | `README.md` | navigation |
+| `REVIEW.md` | navigation |
 | `**/README.md` | navigation |
 | `docs/process/authority.md` | canonical |
 | `docs/process/current-status.md` | generated |
