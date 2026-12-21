@@ -45,6 +45,7 @@ jobs:
           node tools/lint-names.mjs
           node tools/sync-agent-skills.mjs --check
           node tools/skill-evals.mjs --since HEAD^1
+          node tools/factory/statechart.mjs
 
       - name: Agent guard, git hooks, money formulas and tool tests
         run: >-
@@ -59,6 +60,7 @@ jobs:
           tests/agent-skills/sync.test.mjs
           tests/tsconfig/check-tsconfig.test.mjs
           tests/skill-evals/skill-evals.test.mjs
+          tests/factory/statechart.test.mjs
 
   workspace-gate:
     name: Workspace format, lint, types and quality gates

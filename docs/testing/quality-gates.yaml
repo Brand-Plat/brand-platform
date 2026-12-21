@@ -848,4 +848,14 @@ gates:
     status: exists
     ci_job: tools-gate
     proof: tests/skill-evals/skill-evals.test.mjs (a changed description with no record, a stale record and a newly failing case; a changed case run once); tests/factory/garden.test.mjs (a gardening change to a description records and commits its eval)
+  - id: G-079
+    gate: Factory state chart - docs/process/factory-statechart.md is the state diagram generated from factory/factory.yaml's stages, edges and founder gates, so a change to the flow is reviewed as a picture (FD-009)
+    tool: tools/factory/statechart.mjs
+    command: node tools/factory/statechart.mjs
+    when: [pr]
+    blocking: "yes"
+    owner: FD-009
+    status: exists
+    ci_job: tools-gate
+    proof: tests/factory/statechart.test.mjs (every stage, edge, outcome and founder gate drawn; an edited edge makes the committed chart stale)
     source: factory/DECISIONS.md

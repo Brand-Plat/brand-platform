@@ -1423,6 +1423,12 @@ rules:
     enforcement: {kind: review, checklist: "Does the new trigger or automation answer the five design questions and start throttled with human review?"}
     stage: "0"
     skills: [factory-loops]
+  - id: R-LOOP-004
+    rule: "The factory's stages and transitions are drawn as a state chart generated from factory/factory.yaml, kept current by a check, so a change to the flow is reviewed from the chart's diff."
+    source: "factory/DECISIONS.md FD-009"
+    enforcement: {kind: gate, gate: G-079}
+    stage: "0"
+    skills: [factory-loops]
   - id: R-DONE-001
     rule: "A claim that work is done, fixed or passing is made only with the output of the command that proves it, run in this session at the current commit: tests with their counts, the gate's exit status, the original symptom now passing, the diff showing the change; a previous run, a subagent's report or 'should pass' does not count."
     source: "superpowers: verification-before-completion; caveman: verify-and-stop"

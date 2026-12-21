@@ -33,6 +33,8 @@ Start it throttled (one task at a time, a clock once a day) with founder review 
 
 Send it back if any answer is yes: the exit condition is a judgement word; the stage that builds also judges; the only boundary is "tests pass"; it relies on asking a question mid-run; or the documents it reads (AGENTS.md, skills, worker files) are stale.
 
+A change to the blueprint's edges is reviewed as a picture. Run `node tools/factory/statechart.mjs --write` and read the diff of [the state chart](../../../docs/process/factory-statechart.md): every return path, the stage each edge leaves from, and where the founder gates sit. G-079 fails while the chart is out of date (R-LOOP-004).
+
 ## By stage
 
 Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGES.md. Apply every row up to it. A later row only tells you what to keep compatible; build nothing from it.
