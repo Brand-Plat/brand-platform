@@ -177,6 +177,8 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     if (READ_ONLY.has(stage)) inputs['The skills in the worktree'] = MAIN_SKILLS;
     if (stage === 'review') {
       inputs['audit-tests.md'] = records.read('audit-tests.md') ?? '';
+      // e2e runs before review (FD-005), so the reviewers read how the change behaved in the running app
+      inputs['e2e.md'] = records.read('e2e.md') ?? '';
       inputs['Review checklist'] = `${CHECKLIST_INTRO(taskStage(task))}\n\n${reviewChecklist(register, taskStage(task))}`;
     }
     return inputs;

@@ -9,17 +9,18 @@ type Status = "running" | "end" | "stopped" | "waiting";
 
 const LOOP_LIMIT = 3;
 const DETERMINISTIC: Stage[] = ["verify", "publish", "merge", "handoff"];
-// every stage after implement checks the head commit; implement makes a new one
-const CHECKS: Stage[] = ["verify", "publish", "audit-tests", "review", "e2e"];
+// every stage after implement checks the head commit, in the order a passing task meets them (FD-005); implement
+// makes a new one
+const CHECKS: Stage[] = ["verify", "audit-tests", "e2e", "review", "publish"];
 
 const EDGES: Record<string, Partial<Record<Outcome, Stage>>> = {
   plan: { revise: "plan", pass: "implement" },
   implement: { pass: "verify", fail: "implement" },
-  verify: { fail: "implement", pass: "publish" },
-  publish: { fail: "implement", pass: "audit-tests" },
-  "audit-tests": { fail: "implement", pass: "review" },
-  review: { fail: "implement", pass: "e2e" },
-  e2e: { fail: "implement", pass: "merge" },
+  verify: { fail: "implement", pass: "audit-tests" },
+  "audit-tests": { fail: "implement", pass: "e2e" },
+  e2e: { fail: "implement", pass: "review" },
+  review: { fail: "implement", pass: "publish" },
+  publish: { fail: "implement", pass: "merge" },
   merge: { revise: "implement", fail: "implement", pass: "handoff" },
   handoff: { pass: "end" },
 };

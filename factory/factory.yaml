@@ -111,24 +111,8 @@ blueprint:
         - stage: implement
           when: Any gate failed.
           x-local: { outcome: fail }
-        - stage: publish
-          when: Every gate passed.
-          x-local: { outcome: pass }
-    publish:
-      worker: foreman
-      description: The runtime pushes the branch, opens or updates the pull request from the agent account, and waits for CI on the head commit.
-      inputs: The verified head commit and the plan.
-      outputs: The pull request number and every required check's result for the head commit.
-      prompt:
-        file: stages/publish.md
-      x-local:
-        deterministic: true
-      to:
-        - stage: implement
-          when: The push was refused or a required check failed on the head commit.
-          x-local: { outcome: fail }
         - stage: audit-tests
-          when: Every required check passed on the head commit.
+          when: Every gate passed.
           x-local: { outcome: pass }
     audit-tests:
       worker: test-auditor
@@ -143,13 +127,29 @@ blueprint:
         - stage: implement
           when: A test is missing, weak or does not prove its criterion.
           x-local: { outcome: fail }
-        - stage: review
+        - stage: e2e
           when: The tests prove every acceptance criterion.
+          x-local: { outcome: pass }
+    e2e:
+      worker: e2e-explorer
+      description: Re-run the scripted user flows against the built app, then try to break the change.
+      inputs: The verified head commit, the diff and the e2e suite.
+      outputs: The suite's results and each way the change broke, with steps to reproduce.
+      prompt:
+        file: stages/e2e.md
+      x-local:
+        requiresApp: true
+      to:
+        - stage: implement
+          when: A user flow failed or exploration broke the change.
+          x-local: { outcome: fail }
+        - stage: review
+          when: Every flow passed and exploration found nothing, or no runnable app exists under apps/ yet.
           x-local: { outcome: pass }
     review:
       worker: reviewer
       description: On a deep change only, one fresh session reviews the diff against the task, the spec and the Definition of Done, for one exact commit. On any other change the runtime records that no review was needed (factory/DECISIONS.md, FD-001 item 8).
-      inputs: The task, the plan, the diff, the verify results and the test audit's findings, but not the builder's reasoning.
+      inputs: The task, the plan, the diff, the verify results, the test audit's findings and e2e's results, but not the builder's reasoning.
       outputs: 'VERDICT: APPROVE or VERDICT: CHANGES REQUESTED for one commit SHA, with findings by severity; VERDICT: SHALLOW, written by the runtime, on a change that is not deep.'
       prompt:
         file: stages/review.md
@@ -164,24 +164,24 @@ blueprint:
         - stage: implement
           when: The verdict is CHANGES REQUESTED.
           x-local: { outcome: fail }
-        - stage: e2e
+        - stage: publish
           when: The verdict is APPROVE or SHALLOW for the head commit.
           x-local: { outcome: pass }
-    e2e:
-      worker: e2e-explorer
-      description: Re-run the scripted user flows against the built app, then try to break the change.
-      inputs: The approved commit, the diff and the e2e suite.
-      outputs: The suite's results and each way the change broke, with steps to reproduce.
+    publish:
+      worker: foreman
+      description: The runtime pushes the branch, opens or updates the pull request from the agent account, and waits for CI on the head commit. It comes after every local check and judgement, so GitHub's CI runs once, on a commit they all passed (factory/DECISIONS.md, FD-005).
+      inputs: The reviewed head commit and the plan.
+      outputs: The pull request number and every required check's result for the head commit.
       prompt:
-        file: stages/e2e.md
+        file: stages/publish.md
       x-local:
-        requiresApp: true
+        deterministic: true
       to:
         - stage: implement
-          when: A user flow failed or exploration broke the change.
+          when: The push was refused or a required check failed on the head commit.
           x-local: { outcome: fail }
         - stage: merge
-          when: Every flow passed and exploration found nothing, or no runnable app exists under apps/ yet.
+          when: Every required check passed on the head commit.
           x-local: { outcome: pass }
     merge:
       worker: foreman

@@ -34,10 +34,10 @@ const PIPELINE = [
   { name: 'plan', role: 'spec' },
   { name: 'implement', role: 'implement' },
   { name: 'verify', deterministic: true },
-  { name: 'publish', deterministic: true },
   { name: 'audit-tests', role: 'verify' },
-  { name: 'review', role: 'review' },
   { name: 'e2e', role: 'verify' },
+  { name: 'review', role: 'review' },
+  { name: 'publish', deterministic: true },
   { name: 'merge', deterministic: true },
   { name: 'handoff', deterministic: true },
 ];
