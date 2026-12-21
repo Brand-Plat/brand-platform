@@ -263,6 +263,12 @@ rules:
     enforcement: {kind: review, checklist: "Does the review record which red flags it checked, and name the symptom and flag for each design finding?"}
     stage: "0"
     skills: [design-review]
+  - id: R-DESIGN-017
+    rule: "A code comment links a URL or cites the document that decides it (a task, requirement, rule, gate, decision or ADR id, or a docs/ path); a doc comment on an export and a tool directive are the exceptions. Fix a workaround's cause instead of explaining it, and make a rule a check instead of a comment."
+    source: "factory/DECISIONS.md FD-006"
+    enforcement: {kind: gate, gate: G-005}
+    stage: "0"
+    skills: [interface-comments]
   # ---- Data systems (Kleppmann, Designing Data-Intensive Applications, 1st edition)
   - id: R-DATA-001
     rule: "An invariant that depends on a read (stock available, one open intent, a balanced entry, a unique number) is enforced by a database constraint, a conditional write in the same statement, or a lock on the rows read; never by reading, deciding in code and writing later."

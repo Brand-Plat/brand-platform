@@ -29,6 +29,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          # the merge commit and its first parent, the base: the hygiene check reads the comments the change adds (factory/DECISIONS.md FD-006)
+          fetch-depth: 2
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -37,7 +40,7 @@ jobs:
 
       - name: Hygiene, tsconfig, naming and skill-mirror checks
         run: |
-          node tools/check-hygiene.mjs
+          node tools/check-hygiene.mjs --since HEAD^1
           node tools/check-tsconfig.mjs
           node tools/lint-names.mjs
           node tools/sync-agent-skills.mjs --check

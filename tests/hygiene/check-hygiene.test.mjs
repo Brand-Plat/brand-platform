@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { checkChanceAbsence, checkComments, extractComments, run } from '../../tools/check-hygiene.mjs';
+import { spawnSync } from 'node:child_process';
+import { checkChanceAbsence, checkCommentSources, checkComments, extractComments, run } from '../../tools/check-hygiene.mjs';
 
 const TASKS = '| ID | Task |\n|---|---|\n| T0-041 | Inventory |\n| T0-019 | Supply |\n';
 const REGISTER_HEAD = '# Register\n<!-- register:start -->\n| Package | Tier | Licence | Maintainers | Why | Task | Status |\n|---|---|---|---|---|---|---|\n';
@@ -234,4 +235,70 @@ test('a test that asserts a 1-3 letter pattern is absent fails, since a random t
   assert.deepEqual(flagged('assert.match(out, /wt/);'), [], 'a pattern that must be present fails loudly, not by chance');
   assert.deepEqual(flagged(`assert.doesNotMatch(out, ${re('wt')});`, 'tools/x.mjs'), [], 'only test files');
   assert.equal(checkChanceAbsence('tests/x/a.test.mjs', `assert.doesNotMatch(o, ${re('wt')});`)[0].rule, 'chance-absence');
+});
+
+function sourceRules(source, file = 'x.ts', syntax = 'js') {
+  const all = new Set(source.split('\n').map((_, i) => i + 1));
+  return checkCommentSources(file, extractComments(source, syntax), source, new Map([[file, all]])).map((p) => `${p.rule}:${p.line}`);
+}
+
+test('a new comment must link a URL or cite one of our documents (FD-006)', () => {
+  assert.deepEqual(sourceRules('const a = 1; // keep it small for now\n'), ['comment-without-source:1']);
+  assert.deepEqual(sourceRules('// the timer patches the render loop\n// until we fix it properly\nrun();\n'), ['comment-without-source:1']);
+  assert.deepEqual(sourceRules('/* why: the queue drops jobs */\n'), ['comment-without-source:1']);
+  assert.deepEqual(sourceRules('# retry twice\n', 'x.py', 'hash'), ['comment-without-source:1']);
+  assert.deepEqual(sourceRules('/* tile spacing */\n', 'x.css', 'css'), ['comment-without-source:1']);
+  assert.deepEqual(sourceRules('// hash the body with SHA-256 first\n'), ['comment-without-source:1'], 'a standard name is not a document id');
+  for (const ok of [
+    '// works around https://github.com/nodejs/node/issues/1\n',
+    '// the order is fixed by FD-005\n',
+    '// see docs/adr/0033-code-quality-gates-for-agent-written-code.md\n',
+    '// ADR-0033 and R-DESIGN-012\n',
+    '// BR-PRC-004: totals round half up\n',
+    '// TODO(T0-041): handle expiry\n',
+    '// G-005 runs this\n',
+    '// merges carts by summing quantities (CHK-001)\n',
+    '// first line of a group\n// cites factory/DECISIONS.md on its second line\n',
+  ]) assert.deepEqual(sourceRules(ok), [], ok);
+});
+
+test('doc comments on exports and tool directives need no source (FD-006)', () => {
+  assert.deepEqual(sourceRules('/** Reserves stock for a cart line. */\nexport function reserve() {}\n'), []);
+  assert.deepEqual(sourceRules('/**\n * The cart total in cents.\n */\n\nexport const total = 1;\n'), []);
+  assert.deepEqual(sourceRules('/** Not exported, so it is a plain comment. */\nfunction local() {}\n'), ['comment-without-source:1']);
+  for (const ok of [
+    '// @ts-expect-error the library types lag the runtime\n',
+    '// eslint-disable-next-line no-console -- the CLI prints its report\n',
+    '/// <reference types="node" />\n',
+    '// @vitest-environment jsdom\n',
+  ]) assert.deepEqual(sourceRules(ok), [], ok);
+  assert.deepEqual(sourceRules('# shellcheck disable=SC2086\n', 'x.sh', 'hash'), []);
+  assert.deepEqual(sourceRules('# keep the cache warm\n', 'ci.yml', 'hash'), [], 'YAML comments are configuration notes');
+});
+
+function gitRepo(files) {
+  const root = repo(files);
+  const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 'test@example.test');
+  git('config', 'user.name', 'Test');
+  git('config', 'commit.gpgsign', 'false');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'base');
+  return { root, git };
+}
+
+test('only the comments a change adds are checked, staged or since a ref (FD-006)', () => {
+  const { root, git } = gitRepo({ 'tools/a.mjs': '// an old note nobody sourced\nexport const a = 1;\n' });
+  try {
+    const sources = (options) => run(root, options).problems.filter((p) => p.rule === 'comment-without-source').map((p) => `${p.file}:${p.line}`);
+    assert.deepEqual(sources({ staged: false, files: [] }), [], 'a full scan leaves existing comments alone');
+    writeFileSync(path.join(root, 'tools/a.mjs'), '// an old note nobody sourced\nexport const a = 1;\n// a new excuse\nexport const b = 2;\n');
+    git('add', '-A');
+    assert.deepEqual(sources({ staged: true, files: [] }), ['tools/a.mjs:3']);
+    git('checkout', '-q', '-b', 'feature');
+    git('commit', '-q', '-m', 'add b');
+    assert.deepEqual(sources({ staged: false, since: 'main', files: [] }), ['tools/a.mjs:3']);
+    assert.throws(() => run(root, { staged: false, since: 'no-such-ref', files: [] }), /--since no-such-ref: no such commit/);
+  } finally { rmSync(root, { recursive: true }); }
 });

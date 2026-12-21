@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // Repository hygiene gate (ADR-0033, docs/process/ENGINEERING_WORKFLOW.md). No dependencies.
 //
-//   node tools/check-hygiene.mjs [--root DIR] [--staged] [--files a.ts b.ts]
+//   node tools/check-hygiene.mjs [--root DIR] [--staged | --since REF] [--files a.ts b.ts]
 //
 // Rules, each reported as `path:line: rule: message`; exit status 1 when any rule fails.
 //   todo-without-task      an unfinished-work marker must carry a task id in brackets and the task must exist
 //   commented-out-code     a comment line that parses as a statement (heuristic)
+//   comment-without-source a comment the change adds (--staged, or --since REF) links no URL and cites no document id
+//                          of ours; doc comments on exports and tool directives are exempt (factory/DECISIONS.md FD-006)
 //   suppression            blanket type-check and lint suppressions are banned; the others need a written reason
 //                          of at least ten characters
 //   undeclared-import      a package imported from apps/ or packages/ source is not declared by the nearest package.json
@@ -40,6 +42,13 @@ const EXT_SYNTAX = {
 for (const ext of JS_EXT) EXT_SYNTAX[ext] = 'js';
 const SCAN_DIRS = ['apps', 'packages', 'infra', 'tools', 'tests', 'src', '.github', '.githooks'];
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', 'fixtures', '__pycache__', 'graphify-out']);
+const SOURCE = new RegExp([
+  String.raw`https?://`,
+  String.raw`\b(?!(?:SHA|UTF|AES|ISO)-)[A-Z][A-Z0-9]{0,5}(?:-[A-Z]{2,8})?-\d{3}\b`,
+  String.raw`\bADR-\d{4}\b`,
+  String.raw`(?:^|[\s(\[\`'"])(?:docs|factory)/[\w./-]+`,
+].join('|'));
+const TOOL_DIRECTIVE = /^(?:\/ ?<reference\b|@ts-check\b|@vitest-environment\b|@jsx|global\s|eslint-env\b|shellcheck\b|noqa\b|type:|pragma\b|-\*-)/;
 const DIRECTIVE = /^(?:@ts-|eslint-|biome-|prettier-|istanbul|c8\b|jscpd|region|endregion|#region|#endregion|vitest-)/;
 const PRODUCTION_FILE = /\/src\//;
 const TEST_OR_CONFIG = /(?:\.(?:test|spec|int\.test)\.[cm]?[jt]sx?$|\/tests?\/|\/e2e\/|\.config\.[cm]?[jt]s$|\/vitest\.|\/stories\/)/;
@@ -134,6 +143,84 @@ export function checkComments(file, comments, taskIds) {
     }
   }
   return problems;
+}
+
+function isDirective(text) {
+  const t = text.replace(/^\s*\*?\s?/, '').trim();
+  return DIRECTIVE.test(t) || TOOL_DIRECTIVE.test(t);
+}
+
+function exportedDoc(comment, sourceLines) {
+  if (comment.kind !== 'block' || !comment.lines[0].text.startsWith('*')) return false;
+  for (let i = comment.lines.at(-1).line; i < sourceLines.length; i += 1) {
+    if (sourceLines[i].trim()) return /^\s*export\b/.test(sourceLines[i]);
+  }
+  return false;
+}
+
+export function checkCommentSources(file, comments, text, added) {
+  if (!added || /\.ya?ml$/.test(file)) return [];
+  const lines = added.get(file);
+  if (!lines || lines.size === 0) return [];
+  const sourceLines = text.split('\n');
+  const groups = [];
+  for (const comment of comments) {
+    const last = groups.at(-1);
+    if (comment.kind === 'line' && last?.kind === 'line' && comment.startLine === last.lines.at(-1).line + 1) {
+      last.lines.push(...comment.lines);
+      last.comments.push(comment);
+    } else {
+      groups.push({ kind: comment.kind, comments: [comment], lines: [...comment.lines] });
+    }
+  }
+  const problems = [];
+  for (const group of groups) {
+    if (!group.lines.some((l) => lines.has(l.line))) continue;
+    const words = group.lines.map((l) => l.text).filter((t) => t.replace(/[\s*]/g, ''));
+    if (words.length === 0 || words.every(isDirective) || words.some((t) => SOURCE.test(t))) continue;
+    if (group.comments.some((c) => exportedDoc(c, sourceLines))) continue;
+    problems.push({
+      file,
+      line: group.lines[0].line,
+      rule: 'comment-without-source',
+      message: 'a comment must link a URL or cite one of our documents (a task, requirement, rule, gate, FD- or ADR- id, or a docs/ path);'
+        + ' if it explains a workaround, fix the cause instead; if it states a rule, make the rule a check (FD-006)',
+    });
+  }
+  return problems;
+}
+
+function gitLines(root, args) {
+  return execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+function sinceBase(root, ref) {
+  try { return gitLines(root, ['merge-base', ref, 'HEAD']).trim(); } catch { /* falls through to the plain ref (FD-006) */ }
+  try { return gitLines(root, ['rev-parse', '--verify', `${ref}^{commit}`]).trim(); } catch {
+    throw new Error(`--since ${ref}: no such commit; fetch it first (CI checks out with fetch-depth 2, FD-006)`);
+  }
+}
+
+export function addedLines(root, options) {
+  let range;
+  if (options.staged) range = ['--cached'];
+  else if (options.since) range = [sinceBase(root, options.since)];
+  else return null;
+  const out = gitLines(root, ['diff', ...range, '-U0', '--no-color', '--no-ext-diff', '--diff-filter=ACMR']);
+  const added = new Map();
+  let file = null;
+  for (const line of out.split('\n')) {
+    if (line.startsWith('+++ ')) {
+      file = line.startsWith('+++ b/') ? line.slice(6) : null;
+      if (file && !added.has(file)) added.set(file, new Set());
+      continue;
+    }
+    const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (!hunk || !file) continue;
+    const count = hunk[2] === undefined ? 1 : Number(hunk[2]);
+    for (let k = 0; k < count; k += 1) added.get(file).add(Number(hunk[1]) + k);
+  }
+  return added;
 }
 
 function readJson(file) {
@@ -395,6 +482,7 @@ export function run(root, options = { staged: false, files: [] }) {
   const problems = [];
   const taskIds = loadTaskIds(root);
   const files = listFiles(root, options);
+  const added = addedLines(root, options);
   let scanned = 0;
   for (const rel of files) {
     const ext = path.extname(rel);
@@ -403,7 +491,9 @@ export function run(root, options = { staged: false, files: [] }) {
     if (!syntax || !existsSync(full) || rel.split('/').some((p) => SKIP_DIRS.has(p))) continue;
     const text = readFileSync(full, 'utf8');
     scanned += 1;
-    problems.push(...checkComments(rel, extractComments(text, syntax), taskIds));
+    const comments = extractComments(text, syntax);
+    problems.push(...checkComments(rel, comments, taskIds));
+    problems.push(...checkCommentSources(rel, comments, text, added));
     checkImports(root, rel, text, problems);
     problems.push(...checkChanceAbsence(rel, text));
   }
@@ -413,15 +503,19 @@ export function run(root, options = { staged: false, files: [] }) {
 }
 
 function main(argv) {
-  const options = { staged: false, files: [] };
+  const options = { staged: false, since: null, files: [] };
   let root = path.resolve(HERE, '..');
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--staged') options.staged = true;
+    else if (argv[i] === '--since') { options.since = argv[i + 1]; i += 1; }
+    else if (argv[i].startsWith('--since=')) options.since = argv[i].slice('--since='.length);
     else if (argv[i] === '--root') { root = path.resolve(argv[i + 1]); i += 1; }
     else if (argv[i] === '--files') { options.files = argv.slice(i + 1); break; }
     else { console.error(`unknown argument ${argv[i]}`); return 2; }
   }
-  const { problems, scanned } = run(root, options);
+  let result;
+  try { result = run(root, options); } catch (error) { console.error(error.message); return 2; }
+  const { problems, scanned } = result;
   for (const p of problems) console.log(`${p.file}:${p.line}: ${p.rule}: ${p.message}`);
   if (problems.length > 0) { console.log(`${problems.length} hygiene problem(s) in ${scanned} file(s)`); return 1; }
   console.log(`hygiene OK (${scanned} files)`);

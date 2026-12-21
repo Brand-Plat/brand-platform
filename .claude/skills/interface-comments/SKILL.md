@@ -35,16 +35,13 @@ The example shows the shape only; the module's SPEC.md decides the real behaviou
 
 ## Comments inside the code
 
-Add a comment only when it says something the code cannot. (R-DESIGN-012)
+A comment inside the code links a URL or cites the document that decides it: a task, requirement, rule, gate, decision or ADR id, or a `docs/` path. G-005 fails any other comment a change adds. (R-DESIGN-017)
 
-| Keep | Delete |
-|---|---|
-| Why this approach, and what was rejected | A restatement of the next line |
-| Units, boundaries, invariants a reader would get wrong | A comment that repeats the name (`// get the order`) |
-| The non-obvious reason for an order of steps or a magic value | Commented-out code |
-| A link to the requirement ID or document that decides a rule | History ("changed for T0-012"); that belongs in the commit |
+- About to explain why a workaround is fine? Fix the cause instead.
+- About to tell the next agent never to do something? Make it a check: a lint rule, a type or a test (`mistake-proofing`).
+- A bug in a dependency that you work around links its upstream issue.
 
-Higher-level comments last longer than line-by-line ones, so write those. For example: "on login the anonymous cart merges into the customer's cart, summing quantities up to the maximum (CHK-001)".
+A sourced comment still has to say something the code cannot (R-DESIGN-012): why this approach, a unit or invariant a reader would get wrong, the reason for an order of steps. Delete a comment that repeats the code, commented-out code and history ("changed for T0-012"), which belongs in the commit. For example: "on login the anonymous cart merges into the customer's cart, summing quantities up to the maximum (CHK-001)".
 
 ## Keep them true
 
@@ -54,7 +51,7 @@ Higher-level comments last longer than line-by-line ones, so write those. For ex
 
 ## Red flags
 
-Comment repeats code · Implementation detail in an interface comment · Hard to describe · An export with no interface comment.
+Comment repeats code · A comment that cites nothing · A comment justifying a shortcut · Implementation detail in an interface comment · Hard to describe · An export with no interface comment.
 
 ## By stage
 
@@ -62,7 +59,7 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 | Stage | What applies |
 |---|---|
-| [0] | Interface comments on every facade and seam export. |
+| [0] | Interface comments on every facade and seam export; every other comment cites its source (R-DESIGN-017). |
 | [A] | An adapter documents its vendor's quirks inside the adapter, never on the seam interface. |
 | [D] | When a module is extracted, its interface comments become the service's API documentation; keep them complete before then. |
 

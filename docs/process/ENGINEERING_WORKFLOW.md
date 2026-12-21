@@ -27,6 +27,7 @@ Every change names a task ID from `docs/product/tasks.yaml` (AGENTS.md, "How wor
 | `pre-push` git hook | Branch name; the task it names exists | `tools/check_commit.py --branch` |
 | Pull request (CI) | PR title format; `Task:` and `Req:` trailers in the PR body; branch name; every task ID exists in the task files | `tools/check_commit.py --pr-title --pr-body --branch` |
 | Source (CI and `pre-commit`) | A `TODO`, `FIXME`, `HACK` or `XXX` comment carries a task ID that exists | `tools/check-hygiene.mjs` |
+| Source (CI, `pre-commit` and `pre-push`) | A comment the change adds links a URL or cites a task, requirement, rule, gate, decision or ADR id or a `docs/` path; doc comments on exports and tool directives are exempt (FD-006) | `tools/check-hygiene.mjs --staged`, `--since` |
 
 A task ID is valid when it is an `id` in `docs/product/tasks.yaml` (pattern and schema: `tools/tasks/load.py`). Factory work names a decision in `factory/DECISIONS.md` instead (FD-003). Standing tasks cover recurring work: dependency updates belong to T0-019, repository tooling and CI upkeep to T0-018 and T0-012, a documentation fix to the task of the document it fixes.
 
