@@ -133,6 +133,8 @@ jobs:
         run: node --test tests/factory/metrics.test.mjs tests/factory/bench.test.mjs
       - name: The merged-work sample picks pull requests from main's history and prints the checklist (G-072)
         run: node --test tests/factory/sample.test.mjs
+      - name: The factory watch page is local, read-only and shows no tool result (G-073)
+        run: node --test tests/factory/watch.test.mjs
       - name: The local CI mirror plans every job of this workflow (G-076)
         run: node --test tests/ci-local/plan.test.mjs tests/ci-local/run.test.mjs
       - name: Factory gardening, benchmark variants and the engine model (G-077)

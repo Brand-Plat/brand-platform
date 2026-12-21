@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory watch</title>
+<link rel="preload" href="/fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script src="/peak-chart.js" defer></script>
+<script src="/metric-tiles.js" defer></script>
+<script src="/dot-flow.js" defer></script>
+<script src="/skyline.js" defer></script>
+  <script src="/wheel.js" defer></script>
+<script src="/tool-group.js" defer></script>
+  <script src="/flow.js" defer></script>
+<script src="/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="frame">
+  <header class="top">
+    <a class="logo" href="/" aria-label="Factory watch, overview"><img class="logo__mark" src="/icons/factory-icon.svg" alt="" width="30" height="30">factory</a>
+    <nav aria-label="Views">
+      <ul class="tabs">
+        <li><a class="tab" href="?view=overview" data-view="overview" aria-current="page">Overview</a></li>
+        <li><a class="tab" href="?view=runs" data-view="runs">Runs</a></li>
+        <li><a class="tab" href="?view=metrics" data-view="metrics">Metrics</a></li>
+        <li><a class="tab" href="?view=history" data-view="history">History</a></li>
+      </ul>
+    </nav>
+    <div class="top__end">
+      <div class="asks" id="asks" hidden>
+        <button class="asks__btn" id="asks-btn" type="button" aria-expanded="false" aria-controls="asks-panel"><span class="asks__dot" aria-hidden="true"></span><span id="asks-text"></span></button>
+        <div class="asks__panel" id="asks-panel" role="dialog" aria-labelledby="asks-text" hidden></div>
+      </div>
+    </div>
+  </header>
+
+  <div class="titlebar">
+    <h1 class="title" id="view-title">Overview</h1>
+    <div class="titlebar__end">
+      <p class="since" id="since" hidden></p>
+      <div class="period" id="period" role="radiogroup" aria-label="Period the Overview shows"></div>
+    </div>
+  </div>
+
+  <main id="main">
+
+    <!-- Overview -->
+    <div class="view" data-view="overview">
+      <div class="bento">
+        <section class="card card--pipeline span-8" aria-labelledby="pipeline-title">
+          <header class="card__head">
+            <div><h2 class="card__title" id="pipeline-title">Pipeline</h2></div>
+          </header>
+          <div class="funnel" id="funnel"></div>
+        </section>
+
+        <div class="stack stack--cost span-4">
+          <section class="card" aria-labelledby="cost-title">
+            <header class="card__head">
+              <h2 class="card__title" id="cost-title">Total cost</h2>
+            </header>
+            <p class="hero"><span class="hero__value" id="cost-total">—</span><span class="pill" id="cost-pill" hidden></span></p>
+            <p class="card__sub" id="cost-note"></p>
+          </section>
+          <section class="card card--split" aria-labelledby="step-title">
+            <header class="card__head"><h2 class="card__title" id="step-title">Cost per run</h2><p class="card__aside" id="step-aside"></p></header>
+            <div class="chart chart--short" id="chart-step"></div>
+          </section>
+        </div>
+
+        <section class="card card--peak span-4" aria-label="Agent time per run"><div class="peak-host" id="peak-time"></div></section>
+
+        <div class="stack span-4">
+          <section class="card card--dots" aria-labelledby="launch-title">
+            <header class="card__head"><h2 class="card__title" id="launch-title">Steps</h2><p class="card__aside"></p></header>
+            <div class="dots-row" id="dots-steps"></div>
+          </section>
+          <section class="card card--dots" aria-labelledby="returns-title">
+            <header class="card__head"><h2 class="card__title" id="returns-title">Returns</h2><p class="card__aside"></p></header>
+            <div class="dots-row" id="dots-returns"></div>
+          </section>
+        </div>
+
+        <section class="card card--glowwrap span-4" aria-labelledby="glow-title"><div class="glow" id="glow"></div></section>
+
+        <section class="sky-host span-4" id="skyline" aria-labelledby="sky-title"></section>
+
+        <section class="card card--wheel span-4" aria-labelledby="wheel-title">
+          <header class="card__head"><div><h2 class="card__title" id="wheel-title">Cost by stage</h2></div></header>
+          <div class="wheel-host" id="wheel"></div>
+          <div class="wheel-corner wheel-corner--top" id="wheel-top"></div>
+          <div class="wheel-corner wheel-corner--foot" id="wheel-foot"></div>
+        </section>
+
+        <section class="card card--activity span-4" aria-labelledby="activity-title">
+          <header class="card__head"><div><h2 class="card__title" id="activity-title">Live activity</h2></div><div class="card__aside" id="activity-aside"></div></header>
+          <div class="tg-feed" id="activity"></div>
+        </section>
+      </div>
+    </div>
+
+    <!-- Runs -->
+    <div class="view" data-view="runs" hidden>
+      <div class="bento">
+        <section class="card span-12 flow-card" aria-label="Factory flow">
+          <div class="flow-host" id="flow"></div>
+        </section>
+      </div>
+    </div>
+
+    <!-- Metrics -->
+    <div class="view" data-view="metrics" hidden>
+      <div class="kpis" id="tiles"></div>
+      <div class="bento">
+        <section class="card span-6" aria-labelledby="m-cost-title">
+          <header class="card__head"><div><h2 class="card__title" id="m-cost-title">Cost per run</h2><p class="card__sub" id="m-cost-sub">US dollars, oldest first; the dashed line is the median</p></div></header>
+          <div class="chart" id="chart-cost-m"></div>
+        </section>
+        <section class="card span-6" aria-labelledby="m-returns-title">
+          <header class="card__head"><div><h2 class="card__title" id="m-returns-title">Returns per run</h2><p class="card__sub" id="m-returns-sub">Launches and checks sent back; the dashed line is the median</p></div></header>
+          <div class="chart" id="chart-returns"></div>
+        </section>
+      </div>
+    </div>
+
+    <!-- History -->
+    <div class="view" data-view="history" hidden>
+      <section class="card" aria-labelledby="history-title">
+        <header class="card__head"><div><h2 class="card__title" id="history-title">Earlier runs</h2><p class="card__sub" id="history-count"></p></div></header>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th scope="col">Task</th><th scope="col">Run</th><th scope="col">Ended</th><th scope="col">Last step</th><th scope="col" class="num">Returns</th><th scope="col" class="num">Agent time</th><th scope="col" class="num">Cost</th><th scope="col">Merged</th></tr></thead>
+            <tbody id="history-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+<aside class="dock" id="dock" aria-label="What waits for you" aria-live="polite"><div class="dock__inner" id="strip"></div></aside>
+<div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+</body>
+</html>
