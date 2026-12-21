@@ -43,7 +43,6 @@ def render_index(tasks):
 
 def render_status(tasks, stage):
     counts = collections.Counter(t["status"] for t in tasks if str(t["stage"]) == stage)
-    # ids only, so the file every route loads stays small however many tasks wait for review; titles are in TASKS.md
     busy = {s: [t["id"] for t in tasks if t["status"] == s] for s in ("claimed", "in_review")}
     in_progress = "; ".join(f"{s.replace('_', ' ')} {', '.join(ids)}" for s, ids in busy.items() if ids)
     nxt = next_task.pick(tasks, stage)

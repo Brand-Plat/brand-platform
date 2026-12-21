@@ -8,17 +8,12 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import path from 'node:path';
 import { parse } from 'yaml';
 
-// Claude Code loads skills from .claude/skills and Codex from .agents/skills, at the root or below any folder.
-// Folder names match in any case, because on Windows .CLAUDE and .claude are one folder.
 export const isInstruction = (file) => /(?:^|\/)\.(?:claude|agents)\/skills(?=\/)/i.test(file);
 const REGISTER = 'docs/process/rule-register.yaml';
 const MARKER = 'factory-main-instructions.json';
 
-// the skill folders as git pathspecs, for git status to list only them
 const SKILL_PATHSPECS = [':(icase,glob)**/.claude/skills/**', ':(icase,glob)**/.agents/skills/**'];
 
-// literal: the paths are file names, never patterns. A large output is read whole, never cut short, and a git that
-// failed or was cut short is never read as an empty list
 const git = (cwd, args, { input, literal = false } = {}) => spawnSync('git', args, { cwd, input, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 28, env: { ...process.env, GIT_LITERAL_PATHSPECS: literal ? '1' : '0' } });
 const ok = (out) => out.status === 0 && !out.error;
 const nul = (out) => (ok(out) ? out.stdout.split('\0').filter(Boolean) : undefined);
@@ -29,10 +24,8 @@ function marker(cwd) {
   return ok(dir) ? path.join(dir.stdout.trim(), MARKER) : undefined;
 }
 
-/** The instruction files the index has, the branch's own, or undefined when git cannot list them. */
 const indexed = (cwd) => nul(git(cwd, ['ls-files', '-z']))?.filter(isInstruction);
 
-/** Writes `files` from `source` (a commit, or the index when undefined) into the worktree only. */
 function restoreFiles(cwd, files, source) {
   if (!files.length) return { status: 0 };
   return git(cwd, ['restore', ...(source ? [`--source=${source}`] : []), '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'], { input: files.join('\0'), literal: true });
@@ -59,12 +52,9 @@ export function useMainInstructions(cwd, ref = 'origin/main') {
   const main = nul(listed).filter(isInstruction);
   const inMain = new Set(main);
   const inBranch = new Set(branch);
-  // the files only main has: the restore deletes exactly these, since the index does not know them
   const tmp = `${file}.tmp`;
   writeFileSync(tmp, `${JSON.stringify({ sha, added: main.filter((f) => !inBranch.has(f)) })}\n`);
   renameSync(tmp, file);
-  // first the branch's own skills go, then main's are written: a file both have under names differing only in case
-  // is one file on Windows, and ends as main's
   for (const f of branch.filter((f) => !inMain.has(f))) rmSync(path.join(cwd, f), { force: true });
   const out = restoreFiles(cwd, main, sha);
   if (!ok(out)) {

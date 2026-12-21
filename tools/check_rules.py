@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Rule-register and agent-skill checker and generator. Run from the repository root:
 
     python3 -I tools/check_rules.py            # verify
@@ -82,7 +81,7 @@ def tracked_files(root: Path) -> list[str] | None:
     except (OSError, subprocess.CalledProcessError):
         return None
     if subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip() != root.resolve().as_posix():
-        return None  # root is a folder inside some other repository (a test fixture): walk it instead
+        return None
     return sorted(p for p in out.stdout.decode("utf-8").split("\0") if p)
 
 
@@ -95,7 +94,6 @@ def skill_dirs(root: Path) -> list[Path]:
         prefix = Path(SKILLS).as_posix().rstrip("/") + "/"
         names = {f[len(prefix):].split("/")[0] for f in files if f.startswith(prefix) and f.count("/") > prefix.count("/")}
         return sorted(base / n for n in names if not n.startswith("_") and not _is_link(base / n))
-    # Linked (symlink or Windows junction) entries are third-party skills owned elsewhere (see tools/sync-agent-skills.mjs).
     return sorted(
         p
         for p in base.iterdir()

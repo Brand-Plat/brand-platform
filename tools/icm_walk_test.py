@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """ICM (Interpretable Context Methodology) walk-test, token-budget, and step-gate tool.
 
 Implements two lightweight ICM invariants for AI-agent workflows:
@@ -134,7 +133,6 @@ def run_walk_test(
         if not isinstance(spec, dict):
             continue
         modules = spec.get("modules") or ["checkout"]
-        # measure every module of the type and report the largest bundle, not only the first module
         measured = []
         for mod in modules:
             docs = [d.replace("<module>", mod) for d in (spec.get("minimal_documents") or [])]

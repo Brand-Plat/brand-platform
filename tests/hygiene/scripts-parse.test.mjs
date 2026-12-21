@@ -1,6 +1,3 @@
-// Every tracked JavaScript module parses. A tool that cannot parse fails only when someone runs it, and a gate
-// marked planned is not run, so a syntax error can sit unnoticed (tools/check-test-quality.mjs did, 2026-12).
-// Run: node --test tests/hygiene/scripts-parse.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';

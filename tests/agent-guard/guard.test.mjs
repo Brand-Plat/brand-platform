@@ -65,7 +65,6 @@ describe("command guard", () => {
     ["gh auth login --with-token", "deny"],
     ["gh auth refresh -s admin:org", "deny"],
     ["bash -c 'gh auth token'", "deny"],
-    // found by the third review: the token through status or the credential helper, and an approval read from a file
     ["gh auth status -t", "deny"],
     ["gh auth status --show-token", "deny"],
     ["gh auth git-credential get", "deny"],
@@ -75,14 +74,12 @@ describe("command guard", () => {
     ["gh api repos/o/r/pulls/18/reviews -F event=@ev.txt", "deny"],
     ["gh api repos/o/r/pulls/18/reviews -f body=ok", "deny"],
     ["curl -X POST -d @body.json https://api.github.com/repos/o/r/pulls/3/reviews", "deny"],
-    // found by the fourth review: global options before credential, aliases, the credential manager, gh config
     ["git -C /tmp credential fill", "deny"],
     ["git --git-dir .git credential fill", "deny"],
     ["git credential-manager get", "deny"],
     ["git-credential-manager get", "deny"],
     ["gh alias set tk 'auth token'", "deny"],
     ["gh config get oauth_token -h github.com", "deny"],
-    // found by the fifth review: the last method wins, and a literal APPROVE is refused whatever the method
     ["gh api -X GET -X POST repos/o/r/pulls/18/reviews -f event=APPROVE", "deny"],
     ["gh api --method GET --method POST repos/o/r/pulls/18/reviews -f event=APPROVE", "deny"],
     ["curl -X GET -X POST -d '{\"event\":\"APPROVE\"}' https://api.github.com/repos/o/r/pulls/3/reviews", "deny"],
@@ -129,7 +126,6 @@ describe("command guard", () => {
     ["gh api repos/o/r/pulls/3/reviews", "allow"],
     ["gh auth status", "allow"],
     ["git -c credential.helper='!gh auth git-credential' fetch", "allow"],
-    // found by the second review: separators, subshells, wrappers and shells
     ["sleep 1 & gh pr merge 3", "deny"],
     ["( gh pr merge 3 )", "deny"],
     ["echo $(gh pr merge 3)", "deny"],
@@ -147,13 +143,11 @@ describe("command guard", () => {
     ["gh api graphql -F query=@m.graphql", "deny"],
     ["{ gh pr merge 3; }", "deny"],
     ["if true; then gh pr merge 3; fi", "deny"],
-    // review of the follow-up
     ["git commit -F - <<EOF\n`gh pr merge 3`\nEOF", "deny"],
     ["cat <<EOF\n$(gh pr merge 3)\nEOF", "deny"],
     ["cat <<EOF | bash\ngh pr merge 3\nEOF", "deny"],
     ["git commit -F - <<'EOF'\nfix: `gh pr merge 3` is refused\nEOF", "allow"],
     ["git commit -F - <<EOF\nfix: gh pr merge 3 is refused\nEOF", "allow"],
-    // fourth review round
     ["sudo -E gh pr merge 3", "deny"],
     ["sudo -S gh pr merge 3", "deny"],
     ["xargs -r gh pr merge", "deny"],
@@ -161,7 +155,6 @@ describe("command guard", () => {
     ["sudo -u me -E gh pr merge 3", "deny"],
     ["git branch --merged | xargs -r git branch -d", "allow"],
     ["gh pr create --title x --body \"$(cat <<'EOF'\n## Summary\n\n```\ngh pr merge 3\n```\nEOF\n)\"", "allow"],
-    // third review round
     ["gh api -X=PUT repos/o/r/pulls/3/merge", "deny"],
     ["P=repos/o/r/pulls/3/merge; gh api -X PUT $P", "deny"],
     ["M=PUT; gh api -X $M repos/o/r/pulls/3/merge", "deny"],
@@ -202,7 +195,6 @@ describe("command guard", () => {
     ["Remove-Item -Recurse -Force .git", "deny"],
     ["Remove-Item -Recurse -Force C:\\", "deny"],
     ["Remove-Item -Recurse -Force $HOME", "deny"],
-    // writing a protected file through the shell is the same as editing it
     ["echo x > docs/product/TASKS.md", "deny"],
     ["echo x >> docs/process/current-status.md", "deny"],
     ["sed -i 's/a/b/' docs/testing/QUALITY_GATES.md", "deny"],
@@ -211,23 +203,19 @@ describe("command guard", () => {
     ["echo '[core]' >> .git/config", "deny"],
     ["tee .claude/settings.local.json < x.json", "deny"],
     ["echo x > AGENTS.md", "ask"],
-    // git can write a file with --output; the factory's judges run git diff, show and log
     ["git diff --output=../run/plan.md origin/main...HEAD", "deny"],
     ["git show --output x.patch HEAD", "deny"],
     ["git log -p --output=log.txt", "deny"],
-    // the shell removes quotes and backslashes, so these are --output too
     ['git diff "--output=x.txt" HEAD~1', "deny"],
     ["git diff '--output' x.txt", "deny"],
     ["git diff --out\\put=x", "deny"],
     ["git log -1 --format='format:{}' \"--output=../.factory/runs/T0-1/founder-plan.json\"", "deny"],
     ["git -C ../wt -c core.pager=cat show '--output=x' HEAD", "deny"],
     ["cd a && env git diff \"--output\"=y", "deny"],
-    // the shell expands these before git runs, and each can become --output
     ["git diff $(echo --output=x)", "deny"],
     ["git diff `echo --output=x`", "deny"],
     ["git diff ${X:---output=x}", "deny"],
     ["X=--output=x; git diff $X", "deny"],
-    // a redirect writes the output just as --output does
     ["git diff HEAD > ../.factory/runs/T0-1/founder-plan.json", "deny"],
     ["git log -1 >> notes.md", "deny"],
     ["git show HEAD 2>&1 | head -50", "allow"],
@@ -236,7 +224,6 @@ describe("command guard", () => {
     ["(git diff $(echo --output=x))", "deny"],
     ["echo \"$(git diff $X)\"", "deny"],
     ["git diff `printf -- --output`=x", "deny"],
-    // an expansion elsewhere in the line, inside a substitution's own git command, or after -- writes nothing
     ["files=$(git diff --name-only origin/main...HEAD)", "allow"],
     ["for f in a b; do git diff -- \"$f\"; done", "allow"],
     ["git log --oneline -5 && echo $HOME", "allow"],
@@ -246,7 +233,6 @@ describe("command guard", () => {
     ["git diff --stat origin/main...HEAD", "allow"],
     ["git log --oneline -5", "allow"],
     ["git commit -m 'docs: explain git diff --output'", "allow"],
-    // near misses that must stay allowed
     ["git commit -m 'fix: handle --no-verify in the docs'", "allow"],
     ['git commit -m "refactor: rename -n flag"', "allow"],
     ['git commit -m "docs: a -> b"', "allow"],
@@ -275,7 +261,6 @@ describe("command guard", () => {
     ["sed -n 1,5p docs/product/TASKS.md", "allow"],
     ["python3 -I tools/tasks/render.py 2>&1 | tee render.log", "allow"],
     ["pnpm test", "allow"],
-    // file content written through a heredoc is not a command
     ["cat > notes.md <<'EOF'\ngit commit --no-verify\ngit push --force\nEOF", "allow"],
     ["cat > notes.md <<EOF\ngit config core.hooksPath x\nEOF\ngit commit --no-verify", "deny"],
   ]
@@ -326,7 +311,6 @@ describe("protected path guard", () => {
     [".github/workflows/ci.yml", "ask"],
     [".github/rulesets/main.json", "ask"],
     [".github/CODEOWNERS", "ask"],
-    // near misses that must stay allowed
     ["docs/product/tasks.yaml", "allow"],
     [".env.example", "allow"],
     [".agents/skills/unit-test-design/SKILL.md", "allow"],
@@ -415,7 +399,6 @@ describe("protected path guard", () => {
   })
 })
 
-// The real command line, as each harness calls it.
 const hook = (harness, kind, input) => {
   const r = spawnSync(process.execPath, ["tools/agent-guard/hook.mjs", harness, kind], {
     input: typeof input === "string" ? input : JSON.stringify(input),
@@ -539,8 +522,6 @@ describe("Antigravity adapter", () => {
 })
 
 describe("fails closed", () => {
-  // Codex and Antigravity run the tool when a hook crashes or prints bad JSON; Claude Code does for any
-  // exit code but 2. A broken event must therefore come back as a well-formed denial.
   for (const harness of ["claude", "codex", "antigravity"]) {
     it(`${harness}: unreadable input is denied with exit code 0`, () => {
       const r = hook(harness, "pre", "not json")

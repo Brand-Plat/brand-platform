@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Commit and pull-request format gate ("no ID, no change"). Run from the repository root:
 
     python3 -I tools/check_commit.py --message FILE [--staged-paths]

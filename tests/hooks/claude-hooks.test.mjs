@@ -1,5 +1,3 @@
-// Tests for the Claude Code hooks in tools/hooks/ (.claude/settings.json): the session starts with the project
-// status, and a file Claude writes is checked by Biome at once, silently when it is clean.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -10,7 +8,6 @@ import { sessionContext } from '../../tools/hooks/session-start.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-/** Whether a `Read(<glob>)` deny rule matches a repository path: `**\/` is any folder or none, `*` any name part. */
 function deniedToRead(rules, file) {
   return rules.some((rule) => {
     const glob = /^Read\((.*)\)$/.exec(rule)?.[1];
@@ -42,7 +39,6 @@ test('a clean file is silent; a problem goes back to the agent with exit 2, and 
   assert.equal(bad.exitCode, 2);
   assert.match(bad.stderr, /Biome reports problems in a\.ts/);
   assert.match(bad.stderr, /noExcessiveLinesPerFunction/);
-  // Biome missing or failing to start is not the agent's problem: pre-commit and CI run the same check
   assert.deepEqual(afterEditOutput('a.ts', { error: new Error('spawn failed') }), { stderr: '', exitCode: 0 });
 });
 

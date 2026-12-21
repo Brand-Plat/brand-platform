@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Usage: tests/sql/run.sh <psql connection args>   e.g.  -h /tmp/pg -p 5433 -U postgres
-# Builds a scratch database from DATA_SCHEMA.md DDL + integrity layer, then runs the tests.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PSQL=(psql "$@" -v ON_ERROR_STOP=1 -q)

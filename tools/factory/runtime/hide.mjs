@@ -6,7 +6,6 @@ import { spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import path from 'node:path';
 
-// literal: the paths written back are file names, never patterns
 const git = (cwd, args, input, literal = false) => spawnSync('git', args, { cwd, input, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 28, env: { ...process.env, GIT_LITERAL_PATHSPECS: literal ? '1' : '0' } });
 const must = (out, what) => {
   if (out.status !== 0 || out.error) throw new Error(`${what}: ${String(out.stderr || out.error?.message).trim()}`);

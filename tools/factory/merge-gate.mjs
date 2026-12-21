@@ -18,10 +18,7 @@ import { founderFiles, ownedPatterns } from './runtime/codeowners.mjs';
 
 const GREEN = new Set(['success', 'skipped', 'neutral']);
 const REQUIRED_CHECK = 'gates';
-// GitHub lists at most this many files of a pull request
 const FILE_LIMIT = 3000;
-// a change with this many files outside docs/ is deep and must have been reviewed: harness.mjs DEEP_FILES, copied
-// because this job imports no runtime module; tests/factory/runtime.test.mjs holds the two equal
 export const DEEP_FILES = 5;
 
 /** The lines the runtime posts in its verdict comment, one per judgement stage. */
@@ -71,7 +68,6 @@ export function decide({ sha, pr, files, codeowners, tasksBase, tasksHead, taskI
 
   const needFounder = founderFiles({ changed: files.names, codeowners, taskId, tasksBase, tasksHead });
   if (needFounder.length) reasons.founder.push(`the founder approves changes to ${needFounder.slice(0, 5).join(', ')}${needFounder.length > 5 ? ` and ${needFounder.length - 5} more` : ''}`);
-  // the first kind with a reason decides who acts; every reason is reported
   const kind = ['setup', 'founder', 'commit'].find((k) => reasons[k].length);
   const all = Object.values(reasons).flat();
   return kind ? { ok: false, kind, reasons: all } : { ok: true, reasons: [] };
@@ -108,7 +104,6 @@ async function all(token, url, key) {
   }
 }
 
-/** A file at a ref, or undefined when it does not exist there (404). Any other failure throws. */
 async function fileAt(token, repo, file, ref) {
   try {
     const data = await api(token, `/repos/${repo}/contents/${file}?ref=${ref}`);
@@ -124,7 +119,6 @@ export async function gather(token, repo, prNumber, sha) {
   const pr = await api(token, `/repos/${repo}/pulls/${prNumber}`);
   const listed = await all(token, `/repos/${repo}/pulls/${prNumber}/files`);
   const files = { count: listed.length, names: listed.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean)) };
-  // the rules come from main, never from the change under review
   const codeowners = await fileAt(token, repo, '.github/CODEOWNERS', pr.base.sha);
   const tasks = 'docs/product/tasks.yaml';
   const [tasksBase, tasksHead] = files.names.includes(tasks) ? [await fileAt(token, repo, tasks, pr.base.sha), await fileAt(token, repo, tasks, sha)] : [];
@@ -134,7 +128,6 @@ export async function gather(token, repo, prNumber, sha) {
 }
 
 function report(result, detail) {
-  // the local runtime reads this line from the run log (tools/factory/runtime/stages.mjs)
   const line = `FACTORY-MERGE-RESULT: ${result} ${detail}`;
   console.log(line);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);

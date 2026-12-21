@@ -397,7 +397,6 @@ function parseRegister(root) {
 const EXACT = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const EXOTIC = /^(?:git(?:\+\w+)?:|github:|gitlab:|bitbucket:|https?:|file:|link:)|^[\w.-]+\/[\w.-]+(?:#.*)?$/;
 
-// A package's own node_modules/.bin comes before the root's, so a TypeScript there would replace the pinned tsc.
 const TYPESCRIPT_PACKAGES = new Set(['typescript', '@typescript/native', '@typescript/typescript6', '@typescript/native-preview']);
 
 function checkManifests(root, problems) {

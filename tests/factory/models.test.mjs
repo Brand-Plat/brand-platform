@@ -12,7 +12,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const model = readFileSync(path.join(ROOT, 'tools/factory/models/engine.tla.ts'), 'utf8');
 const blueprint = compileBlueprint(parse(readFileSync(path.join(ROOT, 'factory/factory.yaml'), 'utf8')));
 const literal = (name) => new RegExp(`const ${name}[^=]*= (\\{[\\s\\S]*?\\n\\}|\\[[^\\]]*\\]|\\d+);`).exec(model)?.[1];
-// the literals are plain data: quoted keys and strings, commas and braces
 const data = (text) => JSON.parse(text.replace(/([{,]\s*)([a-z][\w-]*)\s*:/g, '$1"$2":').replace(/,(\s*[}\]])/g, '$1'));
 
 describe('engine model', () => {

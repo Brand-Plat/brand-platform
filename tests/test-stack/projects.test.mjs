@@ -14,7 +14,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
 const posix = (p) => p.replaceAll('\\', '/');
 const NOT_SOURCE = ['**/node_modules/**', '.claude/**', '.agents/**', '.codex/**'];
-// The configs that may read the floor file: the root Vitest config, and the Stryker config of the fixture proof.
 const FLOOR_READERS = ['vitest.config.mjs', 'stryker.fixture.config.mjs'];
 
 test('G-030: every workspace package with tests is a Vitest project and only the root and Stryker fixture configs set coverage', async () => {
@@ -46,7 +45,6 @@ test('G-030: the nightly workflow runs pnpm test with the nightly property profi
   assert.ok(property, 'a step runs pnpm test');
   assert.equal(property.env?.FC_PROFILE, 'nightly');
   assert.match(String(property.env?.FC_SEED ?? ''), /\S/, 'the step passes a seed, which the run prints');
-  // the variables the workflow sets are the ones the test-support settings read
   const settings = read('packages/test-support/src/property.ts');
   for (const name of ['FC_PROFILE', 'FC_SEED']) assert.ok(settings.includes(`'${name}'`), `property.ts reads ${name}`);
 });

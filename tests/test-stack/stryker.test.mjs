@@ -14,7 +14,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const COPIED = ['stryker.fixture.config.mjs', 'vitest.config.mjs', 'tools/test/coverage-thresholds.mjs', 'tools/lint/eslint.strict.mjs'];
 const version = (name) => JSON.parse(readFileSync(join(ROOT, 'node_modules', name, 'package.json'), 'utf8')).version;
 
-// One free item from eleven on: the weak test below never reaches the bulk branch, so mutants there survive.
 const LINE_TOTAL = `export function lineTotal(unitPrice: number, quantity: number): number {
   if (quantity > 10) {
     return unitPrice * (quantity - 1);
@@ -64,7 +63,7 @@ test('ADR-0032: Stryker with the Vitest runner reports a surviving mutant for th
         `${mutants.length} mutants, ${killed.length} killed, ${survived.length} survived`,
     );
   } finally {
-    unlinkSync(link); // remove the link itself first, so the cleanup never reaches the real folder
+    unlinkSync(link);
     rmSync(dir, { recursive: true, force: true });
   }
 });

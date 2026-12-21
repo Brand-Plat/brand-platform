@@ -52,7 +52,6 @@ def pick(tasks, stage):
 
 
 def main(root="."):
-    # Task titles use characters such as "→"; a Windows console's default code page cannot encode them.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     tasks = load.load(root)
     errs = load.validate(tasks)

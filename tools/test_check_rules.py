@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for tools/check_rules.py. Run: python3 -I tools/test_check_rules.py"""
 import importlib.util
 import tempfile

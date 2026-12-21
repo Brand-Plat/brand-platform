@@ -75,7 +75,6 @@ function matching(s, open) {
 
 const programName = (w) => w.replace(/^.*[\\/]/, "").replace(/\.exe$/i, "").toLowerCase();
 
-/** PowerShell accepts any unambiguous prefix of a parameter name, and -Name:value. */
 function psMethodIsPut(words) {
   for (let k = 0; k < words.length; k++) {
     const m = /^-me(?:t(?:h(?:o(?:d)?)?)?)?(?::(.*))?$/i.exec(words[k]);
@@ -84,8 +83,6 @@ function psMethodIsPut(words) {
   return false;
 }
 
-// The wrapper flags that take a value as the next word (sudo -u me, nice -n 10, xargs -n 1). Any other
-// flag is skipped alone, so `sudo -E gh ...` and `xargs -r gh ...` still reach gh.
 const WRAPPER_VALUE_FLAGS = {
   sudo: /^-(u|g|h|p|C|D|r|t|U|T)$/, doas: /^-(u|C)$/, nice: /^-n$/, env: /^-(u|C|S)$/,
   xargs: /^-(n|L|P|I|s|d|E|a)$/, ionice: /^-(c|n|p)$/, chrt: /^-p$/,
@@ -97,8 +94,6 @@ const STDIN_TOO_DEEP = ["__too_deep__"];
 const isPut = (args) => args.some((a, k) =>
   (/^(-X|--method|--request)$/i.test(a) && /^put$/i.test(args[k + 1] ?? "")) || /^(-XPUT|-X=PUT|--method=PUT|--request=PUT)$/i.test(a));
 
-// A review call that writes: a method other than GET, a field, a data flag or a body read from a file.
-// gh and curl use the last method given, so only that one decides whether the call is a GET
 const lastMethod = (args) => {
   let method = "";
   args.forEach((a, k) => {
@@ -110,11 +105,9 @@ const lastMethod = (args) => {
 const writes = (args) => !/^get$/i.test(lastMethod(args)) && args.some((a, k) =>
   (/^(-X|--method|--request)$/i.test(a) && !/^get$/i.test(args[k + 1] ?? "")) || /^(-X|--method=|--request=)(?!GET$)\w+$/i.test(a) ||
   /^(-f|-F|--field|--raw-field|--input|-d|--data|--data-raw|--data-binary|--json|-Body)$/i.test(a) || /^(-f|-F|--field|--raw-field|-d|--data)=?.+/.test(a) || /=@/.test(a));
-// It approves unless its event is given literally as a comment or a change request, and nothing in it says approve.
 const approvingReview = (args, text) =>
   /\/pulls\/[^/\s]+\/reviews\b/.test(text) && (/event["']?\s*[=:]\s*["']?approve/i.test(text) || writes(args)) && (/event["']?\s*[=:]\s*["']?approve|\$|=@|--input/i.test(text) || !/\bevent["']?\s*[=:]\s*["']?(COMMENT|REQUEST_CHANGES)\b/.test(text));
 
-/** The payload a shell runs from its arguments: "inspect" (text), "encoded", "stdin" or null (a script file). */
 function shellPayload(program, args) {
   for (let k = 0; k < args.length; k++) {
     const a = args[k];
@@ -124,19 +117,19 @@ function shellPayload(program, args) {
       if (/^-(e|ec|en|enc|enco|encod|encode|encoded|encodedc\w*)$/i.test(a)) return { kind: "encoded" };
       if (/^-(c|co|com|comm|comma|comman|command)$/i.test(a)) return { kind: "inspect", text: args.slice(k + 1).join(" ") };
     }
-    if (/^\d*[<>]+&?$/.test(a)) { k++; continue; } // a redirection whose target is the next word (<<< "text", < file)
-    if (/^\d*[<>]/.test(a)) continue; // redirections, including here-strings and heredoc markers
-    if (!/^-/.test(a)) return null; // a script file
+    if (/^\d*[<>]+&?$/.test(a)) { k++; continue; }
+    if (/^\d*[<>]/.test(a)) continue;
+    if (!/^-/.test(a)) return null;
   }
   return { kind: "stdin" };
 }
 
 function mergesIn(words, depth, ctx) {
-  if (words === STDIN_TOO_DEEP) return true; // nested too deep to inspect: refuse
+  if (words === STDIN_TOO_DEEP) return true;
   for (;;) {
     while (words.length && (/^\w+=/.test(words[0]) || /^\d*[<>]/.test(words[0]))) words = words.slice(1);
     const name = words.length ? programName(words[0]) : "";
-    if (name === "timeout") { // timeout [flags] DURATION command
+    if (name === "timeout") {
       words = words.slice(1);
       while (words.length && /^-/.test(words[0])) words = words.slice(/^-(s|k)$/.test(words[0]) ? 2 : 1);
       words = words.slice(1);
@@ -159,14 +152,13 @@ function mergesIn(words, depth, ctx) {
   if (SHELLS.has(program)) {
     const payload = shellPayload(program, args);
     if (!payload) return false;
-    if (payload.kind === "encoded") return true; // an encoded payload cannot be inspected
+    if (payload.kind === "encoded") return true;
     if (payload.kind === "inspect") return nested(payload.text);
-    ctx.stdinShell = true; // reads commands from a pipe, heredoc or here-string: checked by the caller
+    ctx.stdinShell = true;
     return false;
   }
   const text = args.join(" ");
   const mergePath = /\/pulls\/[^/\s]+\/merge\/?(?:[?#\s]|$)/.test(text);
-  // an approving review through the REST API (event=APPROVE) or GraphQL
   const approves = approvingReview(args, text) || /addPullRequestReview|submitPullRequestReview/.test(text);
   // dispatching a workflow starts the factory's merge (factory/DECISIONS.md); answering founder_plan is the founder's
   if (/\/actions\/workflows\/[^/\s]+\/dispatches\b/.test(text) && (program !== "gh" || writes(args))) return true;
@@ -177,7 +169,6 @@ function mergesIn(words, depth, ctx) {
     if (f !== -1 && FACTORY_ACTIONS.includes(args[f + 1])) return true;
     if (/(^|[\s\\/])run\.mjs\s+(run|approve|revise)\b/.test(text)) return true;
   }
-  // any script named run.mjs, wherever it is run from and whatever node flags come first
   if (program === "node" && args.some((a, i) => /(^|[\\/])run\.mjs$/.test(a) && FACTORY_ACTIONS.includes(args[i + 1]))) return true;
   if (program === "gh") {
     if (args.includes("workflow") && args[args.indexOf("workflow") + 1] === "run") return true;
@@ -187,33 +178,28 @@ function mergesIn(words, depth, ctx) {
       let k = p + 1;
       while (k < args.length && /^-/.test(args[k])) k += /^(-R|--repo)$/.test(args[k]) ? 2 : 1;
       if (args[k] === "merge") return true;
-      // gh pr review --approve, -a, or a flag held in a variable
       if (args[k] === "review" && args.slice(k + 1).some((a) => /^--approve(=|$)/.test(a) || /^-[a-zA-Z]*a[a-zA-Z]*$/.test(a) || /\$/.test(a))) return true;
     }
     const a = args.indexOf("auth");
     if (a !== -1) {
       let k = a + 1;
       while (k < args.length && /^-/.test(args[k])) k += /^(-h|--hostname|-u|--user)$/.test(args[k]) ? 2 : 1;
-      // printing a token, or changing which account gh acts as; plain status stays allowed
       if (["token", "switch", "login", "refresh", "git-credential"].includes(args[k]) || /\$/.test(args[k] ?? "")) return true;
       if (args[k] === "status" && args.slice(k + 1).some((x) => /^(-t|--show-token)(=|$)/.test(x) || /^-[a-zA-Z]*t[a-zA-Z]*$/.test(x))) return true;
     }
     if (args.includes("api") && approves) return true;
-    // an alias can hide any command, so an agent sets none; reading the stored token through gh config is refused
     if (args[0] === "alias" && (args[1] === "set" || args[1] === "import" || /\bmerge\b/.test(text))) return true;
     if (args[0] === "config" && args[1] === "get" && /token/i.test(args.slice(2).join(" "))) return true;
     if (args.includes("api")) {
-      const put = isPut(args) || args.some((a, k) => /^(-X|--method)$/i.test(a) && /\$/.test(args[k + 1] ?? "")); // a method in a variable
-      if (put && (mergePath || args.some((a) => a.includes("$")))) return true; // a path in a variable may be the merge path
+      const put = isPut(args) || args.some((a, k) => /^(-X|--method)$/i.test(a) && /\$/.test(args[k + 1] ?? ""));
+      if (put && (mergePath || args.some((a) => a.includes("$")))) return true;
       if (/mergePullRequest|enablePullRequestAutoMerge/.test(text)) return true;
-      if (args.includes("graphql") && args.some((a, k) => /^query=@/.test(a) || a === "--input" || /^query=\$/.test(a))) return true; // a query read from a file or a variable
+      if (args.includes("graphql") && args.some((a, k) => /^query=@/.test(a) || a === "--input" || /^query=\$/.test(a))) return true;
     }
     return false;
   }
   if (HTTP.has(program) && approves) return true;
-  // git's credential helper prints the stored token; git -c credential.helper=... fetch uses it without printing it
   if (program === "git") {
-    // git [any global options] credential fill|approve, or the credential manager asked for a secret
     const c = args.findIndex((x, i) => (x === "credential" || x === "credential-manager") && ["fill", "approve", "get", "store"].includes(args[i + 1]));
     if (c !== -1) return true;
   }
@@ -224,7 +210,6 @@ function mergesIn(words, depth, ctx) {
 
 const HEREDOC = /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n([\s\S]*?)\n\s*\2(?=\n|$)/g;
 
-/** The $( ) and backtick substitutions in text, which bash runs inside an unquoted heredoc body. */
 function substitutions(text) {
   const found = [];
   for (let i = 0; i < text.length; i++) {
@@ -241,10 +226,8 @@ function substitutions(text) {
  * PowerShell treats a backtick as an escape, so the command is also read that way.
  */
 export function mergesPullRequest(command, depth = 0) {
-  // Heredoc bodies come out first, so a backtick inside one (a code fence) cannot move its terminator.
   const heredocs = [...command.matchAll(HEREDOC)];
   const bodies = heredocs.map((m) => m[4]);
-  // An unquoted delimiter means bash runs the body's substitutions, whatever program reads the body.
   if (depth < 4 && heredocs.some((m) => !m[1] && substitutions(m[4]).some((t) => mergesPullRequest(t, depth + 1)))) return true;
   const stripped = command.replace(HEREDOC, "<<$2$3");
   const variants = [stripped];

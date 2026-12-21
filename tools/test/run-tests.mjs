@@ -35,7 +35,6 @@ const CONFIG_PAIR = /^GIT_CONFIG_(KEY|VALUE)_\d+$/;
 export const withoutHookVariables = (env) =>
   Object.fromEntries(Object.entries(env).filter(([key]) => !HOOK_VARIABLES.has(key) && !CONFIG_PAIR.test(key)));
 
-// node runs the steps directly, not through a shell, so the glob reaches node --test unexpanded
 const executable = ({ command, args }) =>
   command === 'vitest' ? [path.join(ROOT, 'node_modules/vitest/vitest.mjs'), ...args] : args;
 

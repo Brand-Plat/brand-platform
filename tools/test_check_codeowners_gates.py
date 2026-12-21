@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for tools/check_codeowners_gates.py: each rule has a case that fails and a near miss that passes."""
 import pathlib
 import sys

@@ -34,7 +34,6 @@ export const pastCiLimit = (job, seconds) =>
   seconds > job.timeout * 60 ? `; it ran past CI's ${job.timeout}-minute limit, which GitHub's faster runner may still meet` : '';
 const docker = (args, opts = {}) => spawnSync('docker', args, { encoding: 'utf8', ...opts });
 
-/** The image for these pins, built once: its tag hashes the Dockerfile and the versions. */
 function ensureImage(pkg) {
   const node = pkg.devEngines.runtime.version;
   const pnpm = pkg.devEngines.packageManager.version;
@@ -47,7 +46,6 @@ function ensureImage(pkg) {
   return tag;
 }
 
-/** Title and body of the branch's open pull request, else its head commit's subject and message. */
 function pullRequestText(branch) {
   const gh = spawnSync('gh', ['pr', 'view', branch, '--json', 'title,body,state'], { cwd: ROOT, encoding: 'utf8' });
   if (gh.status === 0) {
@@ -76,7 +74,6 @@ function runJob({ image, job, script, dir, gitDir, timeout }) {
     const sname = `${name}-${s.name}`;
     docker(['rm', '-f', sname]);
     const env = Object.entries(s.env).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
-    // pulled first and on its own, so a registry or network failure is reported as one, not as the job's
     if (docker(['image', 'inspect', s.image]).status !== 0) {
       const pull = docker(['pull', '-q', s.image]);
       if (pull.status !== 0) return Promise.resolve({ status: 1, note: `service ${s.name}: cannot pull ${s.image} (network or registry): ${pull.stderr.trim().split('\n').pop()}` });

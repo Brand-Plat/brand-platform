@@ -17,22 +17,15 @@ window.DotFlow = (() => {
   const there = (frames) => [...frames, ...frames.slice(1, -1).reverse()];
 
   const patterns = {
-    // resting: a square ring breathing out from the centre and back
     breathe: there([0, 1, 2, 3].map(ring)),
-    // planning: a 2 by 2 block circling the grid, looking around
     orbit: [[1, 1], [1, 3], [1, 4], [3, 4], [4, 4], [4, 3], [4, 1], [3, 1]].map(([r, c]) => where((y, x) => y >= r && y < r + 2 && x >= c && x < c + 2)),
-    // implementing: a diagonal band sweeping from the top left corner to the bottom right
     sweep: Array.from({ length: 2 * N }, (_, k) => where((r, c) => r + c === k || r + c === k - 1)),
-    // verifying and testing: rows filling from the bottom, then clearing
     fill: [...Array.from({ length: N + 1 }, (_, k) => where((r) => r >= N - k)), []],
-    // reviewing and auditing: a column reading across and back
     scan: there(Array.from({ length: N }, (_, k) => where((r, c) => c === k))),
-    // publishing and merging: an arrow climbing out of the top
     rise: Array.from({ length: N + 3 }, (_, k) => {
       const tip = N - 1 - k + 2;
       return where((r, c) => (c === MID && r >= tip && r <= tip + 3) || (r === tip + 1 && Math.abs(c - MID) === 1) || (r === tip + 2 && Math.abs(c - MID) === 2));
     }),
-    // waiting for the founder: a beat from the centre, twice, then a rest
     pulse: [[], ring(0), [...ring(0), ...ring(1)], [...ring(1), ...ring(2)], ring(2), [], ring(0), [...ring(0), ...ring(1)], ring(1), [], [], []],
   };
 
@@ -63,14 +56,12 @@ window.DotFlow = (() => {
       dots.forEach((d, i) => d.classList.toggle('is-on', on.has(i)));
       grid.classList.toggle('is-ask', tone === 'ask');
     }
-    // the box eases from its width now to the new word's; before the light is on the page it simply fits its word
     function fitBox() {
       requestAnimationFrame(() => {
         const w = word.offsetWidth;
         box.style.width = w ? `${w + 1}px` : '';
       });
     }
-    // the word leaves downward with a blur and the next arrives from above
     async function swapWord(title) {
       if (word.textContent === title) return;
       if (reduced() || !word.textContent) {
@@ -114,7 +105,6 @@ window.DotFlow = (() => {
         played = 0;
         swapWord(items[0]?.title ?? '');
         if (reduced()) {
-          // a still picture: the first item's fullest frame
           const f = items[0]?.frames ?? [];
           light(f.reduce((a, b) => (b.length > a.length ? b : a), []), items[0]?.tone);
           return;

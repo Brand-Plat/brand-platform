@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-// Claude Code PostToolUse hook for Edit and Write (.claude/settings.json): checks the file just written with Biome,
-// so a format or lint problem reaches the agent while the change is in front of it, not at commit. It only
-// reports: rewriting the file would make the agent's view of it stale and would reformat an edit a human approved.
-// Silent when the file is clean or Biome does not cover it (biome.json `files.includes`). On a problem it exits 2
-// with Biome's report on stderr, which Claude Code shows the agent. It never blocks for its own failure: the
-// pre-commit hook and CI run the same check.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -53,7 +47,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     stdin = readFileSync(0, 'utf8');
   } catch {
-    // no event: nothing was edited
   }
   const out = run(stdin);
   if (out.stderr) process.stderr.write(`${out.stderr}\n`);

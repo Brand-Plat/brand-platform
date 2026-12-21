@@ -13,23 +13,16 @@ import { parseDocument } from 'yaml';
 
 const SPEC = 'factory/schemas/0.2.0';
 const BASE = 'https://factory.invalid/0.2.0/';
-// every file the factory may hold (SPEC.md section 2, less what this runtime does not run)
-// DECISIONS.md is this repository's record of the factory's decisions, kept beside the factory, not a spec file
 const ALLOWED = [/^factory\.yaml$/, /^README\.md$/, /^DECISIONS\.md$/, /^stages\/[^/]+\.md$/, /^workers\/[^/]+\/worker\.md$/, /^automations\/[^/]+\/automation\.md$/, /^runners\/[^/]+\.yaml$/, /^scorers\/[^/]+\/scorer\.md$/, /^schemas\/0\.2\.0\/[^/]+$/, /^schemas\/x-local\.schema\.json$/];
-// spec features this runtime cannot run; SPEC.md section 3 requires a runtime to reject what it cannot enforce
 const UNSUPPORTED = [
   [/^webhooks\//, 'webhooks'],
   [/^benchmarks\//, 'benchmarks'],
   [/^skills\//, 'factory-level skills (skills live in x-local.skills)'],
   [/^workers\/[^/]+\/skills\//, 'worker-scoped skills'],
-  // shared Factory components (spec commit 131a6e0): SPEC.md requires a runtime that cannot resolve a reference to say so
   [/^imports\//, 'shared Factory component imports'],
   [/(^|\/)@[^/]+\//, 'shared Factory component overrides'],
 ];
-// hook formats this runtime supports: each harness's own hook file, all calling tools/agent-guard
 const HOOK_FORMATS = { 'claude-code': '.claude/settings.json', codex: '.codex/hooks.json', antigravity: '.agents/hooks.json' };
-// The pipeline the founder requires: the order a passing task takes, which stages the runtime's code runs, and
-// which agent role does each judgement stage. Every failure returns to implement.
 const PIPELINE = [
   { name: 'plan', role: 'spec' },
   { name: 'implement', role: 'implement' },
@@ -42,7 +35,6 @@ const PIPELINE = [
   { name: 'handoff', deterministic: true },
 ];
 const RETURNS_TO_IMPLEMENT = ['verify', 'publish', 'audit-tests', 'review', 'e2e', 'merge'];
-// a command that needs a pull request, staged files or a placeholder cannot run in verify
 const PLACEHOLDER = /\b(FILE|TITLE|NAME)\b|--staged|^\.github\//;
 
 function readJson(file) {
@@ -50,12 +42,7 @@ function readJson(file) {
 }
 
 function compile(root) {
-  // strictTypes is off because the spec's schemas put `required` in oneOf branches without a type, which is valid JSON
-  // Schema; unknown keywords and formats stay errors
   const ajv = new Ajv2020({ allErrors: true, strict: true, strictTypes: false, strictRequired: false, allowUnionTypes: true });
-  // the schemas have no $id and refer to each other by file name, so each is registered under a base URI in one
-  // directory and the relative references resolve there; nothing is fetched. Every vendored schema is registered, since
-  // the spec's schemas refer to one another (common to import, since commit 131a6e0)
   for (const file of readdirSync(path.join(root, SPEC)).filter((n) => n.endsWith('.schema.json')).sort()) ajv.addSchema(readJson(path.join(root, SPEC, file)), `${BASE}${file}`);
   ajv.addSchema(readJson(path.join(root, 'factory/schemas/x-local.schema.json')), `${BASE}x-local.schema.json`);
   return ajv;
@@ -68,7 +55,6 @@ function checkSchema(ajv, id, value, file, problems) {
   }
 }
 
-// One YAML mapping; duplicate keys are an error (SPEC.md section 2). CRLF and CR become LF first.
 function parseYaml(text, file, problems) {
   const doc = parseDocument(text.replace(/\r\n?/g, '\n'), { uniqueKeys: true, prettyErrors: false });
   for (const error of doc.errors) problems.push(`${file}: ${error.message.split('\n')[0]}`);
@@ -81,7 +67,6 @@ function parseYaml(text, file, problems) {
   return value;
 }
 
-// Front matter between two lines that are exactly ---, then the Markdown body; the file must start with ---.
 function parseFrontMatter(text, file, problems) {
   const normal = text.replace(/\r\n?/g, '\n');
   const match = /^---\n(?:([\s\S]*?)\n)?---(?:\n([\s\S]*))?$/.exec(normal);
@@ -93,7 +78,6 @@ function parseFrontMatter(text, file, problems) {
   return data === null ? null : { data, body: match[2] ?? '' };
 }
 
-// The vendored spec files must match the SHA-256 table in their SOURCE.md, file for file.
 function checkVendored(root, problems) {
   const source = path.join(root, SPEC, 'SOURCE.md');
   if (!existsSync(source)) {
@@ -110,7 +94,6 @@ function checkVendored(root, problems) {
   for (const name of recorded.keys()) if (!present.includes(name)) problems.push(`${SPEC}/${name}: listed in SOURCE.md but missing`);
 }
 
-// Every file under factory/ must have a place in the layout; links are not followed (SPEC.md section 2).
 function checkLayout(root, problems) {
   const walk = (dir, prefix) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -161,7 +144,6 @@ function loadRunners(root, ajv, problems) {
   return out;
 }
 
-// Every x- key, wherever it is: only x-local, only where x-local.schema.json defines it, and valid there.
 function checkExtensions(ajv, value, file, kindAt, problems) {
   const walk = (node, pointer) => {
     if (Array.isArray(node)) node.forEach((item, index) => walk(item, `${pointer}/${index}`));
@@ -193,7 +175,6 @@ function edgeTargets(to) {
   return Array.isArray(to) ? to : [];
 }
 
-// SPEC.md section 5.3, plus: every stage reachable, every list edge a distinct outcome, every gate an x-local trigger.
 function checkBlueprint(ctx) {
   const { factory, workers, root, problems } = ctx;
   const blueprint = factory.blueprint;
@@ -207,7 +188,6 @@ function checkBlueprint(ctx) {
   }
   const foreman = [...workers].find(([, w]) => w.data.workerRole === 'foreman')?.[0];
   if (blueprint.worker !== foreman) problems.push(`${file}: /blueprint/worker must be the foreman (${foreman ?? 'none'}), not ${blueprint.worker}`);
-  // chain: the workers of the scopes above, root first; containment must be acyclic (SPEC.md section 5.3)
   const walk = (scope, where, chain) => {
     const own = scope.stages ?? {};
     const siblings = new Set(Object.keys(own));
@@ -269,7 +249,6 @@ function checkBlueprint(ctx) {
   return { stages, used };
 }
 
-// The founder's pipeline: passing order, deterministic stages, failures back to implement, the founder's gates.
 function checkPipeline(ctx, stages) {
   const { factory, workers, problems } = ctx;
   const file = 'factory/factory.yaml';
@@ -304,8 +283,6 @@ function checkPipeline(ctx, stages) {
     }
   }
   if (!local('verify').gates) problems.push(`${file}: /blueprint/stages/verify: x-local.gates must select the gates it runs`);
-  // the review tiers (founder decision, 2026-12-17): a quick test audit and the final model for the review, which
-  // runs only on a deep change (founder decision, 2026-12-18)
   for (const [stage, tier] of [['audit-tests', 'quick'], ['review', 'final']]) {
     if (local(stage).model !== tier) problems.push(`${file}: /blueprint/stages/${stage}: x-local.model must be ${tier}`);
     const worker = top[stage]?.worker;
@@ -322,7 +299,6 @@ function checkPipeline(ctx, stages) {
   gate('merge', 'founder_merge', ['codeowners'], 'changed');
 }
 
-// verify runs real commands: the selection is not empty and needs no pull request, staged files or placeholder.
 function checkVerifyGates(ctx) {
   const { factory, root, problems } = ctx;
   const select = factory.blueprint?.stages?.verify?.['x-local']?.gates;

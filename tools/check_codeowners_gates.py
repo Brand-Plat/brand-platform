@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Every file that defines a check is code-owned, so the factory's merge stage can never land a change that
 weakens a check without the founder (factory/DECISIONS.md).
 
@@ -27,7 +26,6 @@ import sys
 import yaml
 
 CONFIG = ["docs/testing/quality-gates.yaml", "docs/testing/DEFINITION_OF_DONE.md", "docs/testing/test-quality-rules.md", "tools/requirements.txt"]
-# root files that define no check and give no agent instructions
 ROOT_ALLOWED = {"README.md", ".gitmessage"}
 CHECK_ROOTS = ("tools/", "tests/", ".github/", ".githooks/", "packages/config-ts/", "factory/")
 INSTRUCTION_DIRS = ("docs/process/", "factory/", ".claude/", ".codex/", ".agents/")
@@ -36,9 +34,6 @@ INSTRUCTION_DIRS = ("docs/process/", "factory/", ".claude/", ".codex/", ".agents
 # no hooks, pre-approved tools, model or subagent settings
 SKILL_DIRS = (".claude/skills/", ".agents/skills/")
 SKILL_KEYS = {"name", "description"}
-# Claude Code runs a skill's shell commands when the skill loads: an inline !`command`, or a fenced block opened
-# with ```! (tildes too, in case a harness accepts them). The agent guard checks them in Claude Code; this check
-# keeps them out of skills the founder does not review, for every harness.
 SKILL_SHELL = re.compile(r"!`|^[ \t]*(?:`{3,}|~{3,})[ \t]*!", re.M)
 LICENCE_NAMES = {"license", "license.md", "license.txt", "licence", "licence.md", "licence.txt", "copying"}
 
@@ -83,7 +78,6 @@ def pattern_regex(pattern: str) -> re.Pattern:
             out.append(re.escape(body[i]))
             i += 1
     prefix = "" if anchored or body.startswith("**/") else "(?:.*/)?"
-    # a pattern matches the path itself and, when the path is a directory, everything under it
     return re.compile(f"^{prefix}{''.join(out)}(?:/.*)?$")
 
 

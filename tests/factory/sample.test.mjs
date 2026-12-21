@@ -11,7 +11,6 @@ import { CHECKLIST, formatSample, mergedPullRequests, pick } from '../../tools/f
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../tools/factory/sample.mjs');
 const DAY = 24 * 60 * 60 * 1000;
 
-// A repository whose main has five squash merges in the last days, one older merge and one commit with no number.
 const root = mkdtempSync(path.join(os.tmpdir(), 'factory-sample-'));
 const git = (args, env = {}) => execFileSync('git', args, { cwd: root, encoding: 'utf8', env: { ...process.env, ...env } });
 git(['init', '-q', '-b', 'main']);

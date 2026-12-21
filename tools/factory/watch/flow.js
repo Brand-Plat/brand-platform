@@ -15,9 +15,9 @@ window.Flow = (() => {
   const NS = 'http://www.w3.org/2000/svg';
   const MIN_ZOOM = 0.2;
   const MAX_ZOOM = 2;
-  const GRID = 22; // px between background dots at zoom 1
-  const ARROW = 9; // arrowhead length
-  const KEY_STEP = 40; // px a key press pans or moves
+  const GRID = 22;
+  const ARROW = 9;
+  const KEY_STEP = 40;
 
   let uid = 0;
   const svgEl = (tag, attrs = {}) => {
@@ -32,7 +32,6 @@ window.Flow = (() => {
   };
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-  // control-button glyphs, 24 x 24, stroked
   const CONTROL_GLYPH = {
     in: 'M12 6v12M6 12h12',
     out: 'M6 12h12',
@@ -46,13 +45,10 @@ window.Flow = (() => {
     return s;
   }
 
-  /* Edge geometry. An edge leaves the side of its card that faces the other card and arrives square-on at the facing
-     side of the target, as a cubic curve whose handles reach out along each side's normal. */
   const NORMAL = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
   function facingSides(a, b) {
     const dx = b.x + b.w / 2 - (a.x + a.w / 2);
     const dy = b.y + b.h / 2 - (a.y + a.h / 2);
-    // compare in units of the cards' own size, so wide cards prefer to connect sideways only when truly side by side
     const horizontal = Math.abs(dx) / ((a.w + b.w) / 2) > Math.abs(dy) / ((a.h + b.h) / 2);
     if (horizontal) return dx > 0 ? ['right', 'left'] : ['left', 'right'];
     return dy > 0 ? ['bottom', 'top'] : ['top', 'bottom'];
@@ -87,7 +83,7 @@ window.Flow = (() => {
     let locked = false;
     let fitted = false;
     let edges = [];
-    const nodes = new Map(); // id -> { el, spec, x, y }
+    const nodes = new Map();
 
     const root = div('flow');
     root.tabIndex = 0;
@@ -151,7 +147,6 @@ window.Flow = (() => {
       const px = at ? at.x - r.left : r.width / 2;
       const py = at ? at.y - r.top : r.height / 2;
       const k = clamp(view.k * factor, MIN_ZOOM, MAX_ZOOM);
-      // keep the graph point under the pointer where it is
       view.x = px - ((px - view.x) * k) / view.k;
       view.y = py - ((py - view.y) * k) / view.k;
       view.k = k;
@@ -190,7 +185,6 @@ window.Flow = (() => {
         const r = route(box(a), box(b));
         const width = e.width ?? 1.5;
         const head = e.arrow ? Math.max(ARROW, width * 3) : 0;
-        // the line stops at the arrowhead's base, so its round cap does not poke through the point
         const end = { x: r.tip.x - r.into[0] * head * 0.8, y: r.tip.y - r.into[1] * head * 0.8 };
         const g = svgEl('g', { class: `flow__edge flow__edge--${e.color ?? 'muted'}${e.animated ? ' is-animated' : ''}` });
         if (e.title) {
@@ -211,14 +205,12 @@ window.Flow = (() => {
           }),
         );
         if (head) {
-          // a filled triangle pointing along the edge's arrival direction
           const [dx, dy] = r.into;
           const bx = r.tip.x - dx * head;
           const by = r.tip.y - dy * head;
           const half = head * 0.55;
           g.append(svgEl('path', { d: `M${r.tip.x},${r.tip.y} L${bx - dy * half},${by + dx * half} L${bx + dy * half},${by - dx * half}Z`, fill: 'currentColor' }));
         }
-        // a wider invisible stroke, so the edge's tooltip is easy to hover
         g.append(svgEl('path', { d: `M${r.p0.x},${r.p0.y} C${r.c1.x},${r.c1.y} ${r.c2.x},${r.c2.y} ${r.tip.x},${r.tip.y}`, fill: 'none', stroke: 'transparent', 'stroke-width': 12 }));
         edgeSvg.append(g);
         if (e.label) {
@@ -262,7 +254,6 @@ window.Flow = (() => {
         n.el.setAttribute('aria-selected', String(!!spec.selected));
         if (spec.title) n.el.title = spec.title;
         else n.el.removeAttribute('title');
-        // a position the reader did not set follows the page; one they dragged stays where they left it
         if (!n.moved) {
           n.x = spec.position.x;
           n.y = spec.position.y;
@@ -281,7 +272,6 @@ window.Flow = (() => {
       redrawSoon();
     }
 
-    // pointer: a press on a card drags it, anywhere else pans; the pointer is captured so a drag can leave the canvas
     let drag = null;
     root.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || locked || ev.target.closest('.flow__overlay > *')) return;
@@ -326,7 +316,6 @@ window.Flow = (() => {
       (ev) => {
         if (locked) return;
         ev.preventDefault();
-        // a trackpad pinch arrives as a wheel event with ctrlKey set
         if (ev.ctrlKey || ev.metaKey) zoomAround(Math.exp(-ev.deltaY * 0.0025), { x: ev.clientX, y: ev.clientY });
         else {
           view.x -= ev.deltaX;
@@ -363,7 +352,6 @@ window.Flow = (() => {
       ev.preventDefault();
     });
 
-    // the first fit waits for the canvas to have a size; after that a resize keeps the view where it is
     const resize = new ResizeObserver(() => {
       if (!fitted && nodes.size && root.clientWidth) {
         fitted = true;

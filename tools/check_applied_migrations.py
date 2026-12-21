@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Applied migrations are never edited (docs/architecture/MIGRATIONS.md rule 1, G-074). Standard library only.
 
     python3 -I tools/check_applied_migrations.py --base origin/main

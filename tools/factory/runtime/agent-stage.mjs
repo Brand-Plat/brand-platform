@@ -18,7 +18,6 @@ export function worktreeChange({ before, after, statusBefore = '', statusAfter =
   return null;
 }
 
-/** What a stage's log keeps of a launch: its exit code and errors and, when it failed, the end of its output. */
 const logOf = (out) => `exit ${out.code}\n${out.stderr ?? ''}${out.stdout ? `\n${out.stdout}` : ''}`;
 
 const lines = (text) => String(text).split(/\r?\n/).map((l) => l.trimEnd()).filter(Boolean);
@@ -44,9 +43,7 @@ export function addUsage(a, b) {
   return { costUsd: same ? b.costUsd : sum('costUsd'), turns: sum('turns'), durationMs: sum('durationMs'), ...(b.sessionId ?? a.sessionId ? { sessionId: b.sessionId ?? a.sessionId } : {}), ...(tokens ? { tokens } : {}) };
 }
 
-// the founder's answers to an implementer's NEEDS FOUNDER (pnpm factory revise): [{ question, note, at, used }]
 const ANSWERS = 'founder-answers.json';
-// the head before an implement attempt, on disk while it runs: a run killed outright keeps the commits the attempt made
 const IMPLEMENT_START = 'implement-start.txt';
 // the builder's Claude Code session, which plan and implement continue when x-local.builderSession is resume (T0-151)
 const SESSION = 'builder-session.json';
@@ -85,8 +82,6 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
 
   const tiers = models?.tiers ?? {};
 
-  // a read-only stage, and the grade that follows it, work by main's skills, never the ones the branch changed. A
-  // stage and its grade nest; two stages or grades never run at once, which the depth count relies on
   let onMainDepth = 0;
   const onMain = async (work, refused) => {
     if (onMainDepth) return work();
@@ -101,11 +96,6 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     }
   };
 
-  /**
-   * Grades a stage or the whole run with a scorer, a quick-tier Claude Code session where one is configured.
-   * Advisory: a grade never changes an outcome; it is the factory's eval record in scores.json. A grader that
-   * changes the worktree is recorded as such.
-   */
   const grade = async (scorerName, material) => {
     const scorer = scorers[scorerName];
     if (!scorer) return undefined;
@@ -130,7 +120,6 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       entry.error = e.message;
     }
     const after = await snapshot();
-    // a worktree that is gone was not changed by the grader; the next stage pauses the run
     const touched = isSha(after.head) ? changeSince(before, after) : undefined;
     if (touched) entry.error = entry.changedWorktree = `the grader changed the worktree: ${touched}`;
     return saveGrade(entry);
@@ -149,7 +138,6 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
 
   const answers = () => JSON.parse(records.read(ANSWERS) ?? '[]');
 
-  /** The builder session a plan or implement launch continues, or undefined: a judge or grader never gets one. */
   const sessionToResume = (stage, type) => {
     if (builderSession !== 'resume' || !BUILDERS.has(stage) || type !== 'claude-code') return undefined;
     try {
@@ -163,13 +151,11 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     const inputs = {};
     if (stage !== 'plan') inputs['The approved plan'] = records.read('plan.md') ?? '';
     if (ctx.lastFailure && ['plan', 'implement'].includes(stage)) inputs['Why the run came back'] = `${ctx.lastFailure.stage}: ${ctx.lastFailure.reason ?? ''}\n\n${ctx.lastFailure.log ?? ''}`;
-    // the builder and the planner see what earlier attempts did; the judges do not, so they stay independent
     const progress = records.read('progress.md');
     if (['plan', 'implement'].includes(stage) && progress) inputs['The run so far'] = progress;
     const answered = answers();
     if (stage === 'implement' && answered.length) inputs["The founder's answers"] = answered.map((a) => `- You asked: ${a.question}\n  The founder: ${a.note}`).join('\n');
     if (CHECK_STAGES.has(stage)) {
-      // the founder's own words only: the question is the builder's reasoning, which no judge is given
       if (answered.length) inputs["The founder's decisions on this change"] = answered.map((a) => `- ${a.note}`).join('\n');
       inputs['verify.json'] = records.read('verify.json') ?? '';
       inputs['The diff against main'] = diffInput(await git.diff());
@@ -184,7 +170,6 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     return inputs;
   };
 
-  /** The model and effort for a stage on a harness: a tier applies to Claude Code only; any other harness runs its worker's model. */
   const modelFor = async (stage, worker, type, fallbackTier) => {
     const workerModel = type === worker.harness.type ? worker.harness.model : undefined;
     const tier = type === 'claude-code' ? (models?.stages?.[stage] ?? fallbackTier) : undefined;
@@ -193,7 +178,6 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     return stageModel({ tier, tiers, deep: isDeep({ sensitive: await ports.sensitiveModules(files), files }), workerModel });
   };
 
-  /** What the stage's final message means for the run. */
   const outcomeOf = async (stage, ctx, { type, text, sha, usage }) => {
     if (stage === 'plan') {
       const { plan, problems } = readPlan(text, task.id);
@@ -206,12 +190,10 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     }
     if (stage === 'implement') {
       const question = founderQuestion(text);
-      // what it committed before asking still counts when the run resumes
       if (question) return { outcome: 'waiting', reason: `founder_answer: ${question}`, harness: type, usage, startSha: sha };
       const after = await git.head();
       if (!isSha(after)) return worktreeGone({ harness: type, usage, startSha: sha });
-      const dirty = (await git.status()).trimEnd(); // trimEnd: porcelain's leading space is part of the status
-      // a first attempt or a return that commits nothing changed nothing; running every check again is not progress
+      const dirty = (await git.status()).trimEnd();
       const settled = answers();
       const ruled = settled.some((a) => !a.used) && (await git.changedFiles()).length > 0;
       // an implementer that changes nothing cannot or will not fix what it was given: the founder decides, the run
@@ -222,10 +204,8 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       return { outcome: 'pass', sha: after, ...(after === sha ? { reason: "nothing to change after the founder's answer" } : {}), harness: type, usage };
     }
     const v = readVerdict(text, sha, stage);
-    // an answer with no verdict for this commit judged nothing, so there is nothing for the implementer to fix
     if (!v.verdict) return { outcome: 'waiting', reason: `machine problem: ${stage} gave no verdict: ${v.reason}`, harness: type, usage };
     const toGrade = stage === 'review' ? ['review-quality', { 'The review': text, 'The diff against main': diffInput(await git.diff()) }] : undefined;
-    // a failed judgement's findings are what the implementer must fix
     return { ...v, ...(v.outcome === 'fail' ? { log: text.slice(-8000) } : {}), harness: type, usage, toGrade };
   };
 
@@ -242,7 +222,6 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       const type = member.harness;
       if (!harnesses[type]) return { n, type, problem: `no harness ${type} in x-local.harnesses` };
       const tier = member.model && !['quick', 'final'].includes(member.model) ? { model: member.model } : await modelFor(stage, worker, type, member.model ?? 'final');
-      // a member's own effort wins over its tier's
       const model = member.effort ? { ...tier, effort: member.effort } : tier;
       const out = await launch({ type, stage, ...model, prompt, withIdentity: false, name: `${stage}-${n}` });
       records.save(`${stage}-${n}.log`, logOf(out));
@@ -260,7 +239,6 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     const verdict = failed.length ? 'CHANGES REQUESTED' : 'APPROVE';
     const text = [...answered.map((m) => `## ${label(m)}: ${m.verdict}\n\n${m.text.trim()}`), ...(missing.length ? [`## Not answered\n\n${missing.map((x) => `- ${x}`).join('\n')}`] : []), `VERDICT: ${verdict} ${sha}`].join('\n\n');
     records.save(`${stage}.md`, `${text}\n`);
-    // the provider the pull request names as its reviewer: one that is not the builder's, when a member gave one
     const builderProvider = harnesses[builderType]?.provider;
     const named = answered.find((m) => harnesses[m.type]?.provider !== builderProvider) ?? answered[0];
     const toGrade = ['review-quality', { 'The review': text, 'The diff against main': diffInput(await git.diff()) }];
@@ -283,7 +261,6 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       }
       if (panels.review?.length) return runPanel(stage, worker, ctx, sha, panels.review);
     }
-    // an implement attempt that is interrupted at any point resumes measured from the head before it, keeping its commits
     if (stage === 'implement') {
       const saved = String(records.read(IMPLEMENT_START) ?? '').trim();
       ctx.startSha ??= isSha(saved) ? saved : sha;
@@ -296,8 +273,6 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     const resume = sessionToResume(stage, type);
     let out = await launch({ type, stage, ...model, prompt, withIdentity: !READ_ONLY.has(stage), name: stage, ...(resume ? { resume } : {}) });
     let resumeFailed = false;
-    // a resume that failed without reporting the session it was asked for ran no session (one that is gone, say): the
-    // stage starts a fresh one. A resumed session that ran and failed (a cap, a crash) is not launched again
     if (resume && out.code !== 0 && out.usage?.sessionId !== resume && !providerOutage(type, out)) {
       records.save(`${stage}-resume.log`, logOf(out));
       resumeFailed = true;
@@ -308,14 +283,10 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       lastSession = { id: out.usage.sessionId, resumed: Boolean(resume) && !resumeFailed, ...(resumeFailed ? { resumeFailed } : {}) };
     }
     records.save(`${stage}.log`, logOf(out));
-    // a provider that cannot serve the run is an outage, not a judgement: a review goes on in a fresh Claude Code
-    // session, given the same prompt and never the other review; anything else pauses until the provider is back
     let fallback;
     const outage = providerOutage(type, out);
     if (outage) {
-      // an implementer that committed before the outage keeps that commit: the resumed attempt is measured from here
       if (!REVIEWS.has(stage) || type === FALLBACK_REVIEWER || !harnesses[FALLBACK_REVIEWER]) return { outcome: 'waiting', reason: `provider outage: ${type}: ${outage}`, harness: type, usage: out.usage, ...(stage === 'implement' ? { startSha: since } : {}) };
-      // the stage's own tier, or the final model, so money code is not reviewed on a weaker default
       const tuned = await modelFor(stage, worker, FALLBACK_REVIEWER, 'final');
       fallback = { from: type, outage, effort: tuned.effort };
       type = FALLBACK_REVIEWER;
@@ -324,8 +295,6 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       const again = providerOutage(type, out);
       if (again) return { outcome: 'waiting', reason: `provider outage: ${fallback.from}: ${outage}; ${type}: ${again}`, harness: type, usage: out.usage, fallback };
     }
-    // an agent that ended without an answer (it crashed, never started, or hit a cap) judged and built nothing: that
-    // is not the change's failure, and the implementer cannot fix it
     const unanswered = out.code !== 0 ? `${type} exited ${out.code}${out.code === -1 && out.stderr ? `: ${out.stderr.trim().slice(-300)}` : ''}` : out.error;
     if (unanswered) return { outcome: 'waiting', reason: `machine problem: ${stage} gave no answer: ${unanswered} (see ${stage}${fallback ? '-fallback' : ''}.log)`, harness: type, usage: out.usage, ...(stage === 'implement' ? { startSha: since } : {}), ...(fallback ? { fallback } : {}) };
     const text = stage === 'plan' ? normalizePlan(out.text) : out.text;
@@ -367,7 +336,6 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       }
       records.save(`implement-fix-${round}.log`, logOf(out));
       const usage = addUsage(current.usage, out.usage);
-      // a launch that gave no answer fixed nothing: verify runs the checks again and the run returns as before
       if (out.code !== 0 || out.error) return done({ ...current, usage });
       records.save('implement.md', out.text.endsWith('\n') ? out.text : `${out.text}\n`);
       const next = await outcomeOf('implement', { ...ctx, history: [...ctx.history, { stage: 'implement' }] }, { type, text: out.text, sha: current.sha, usage });
@@ -376,11 +344,8 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     }
   };
 
-  /** runTask's agent port. A stage that may not change the worktree has its result refused if it did, on every path. */
   const agent = async (stage, workerName, ctx) => {
-    // after GitHub merged main into the branch there is nothing to implement; the new head goes through verify
     if (stage === 'implement' && ctx.lastFailure?.kind === 'behind') return { outcome: 'pass', reason: 'the branch was updated from main' };
-    // the implementer edits the branch, so it works in the branch as it is
     if (!READ_ONLY.has(stage)) return attempt(stage, workerName, ctx);
     return onMain(() => attempt(stage, workerName, ctx), machineProblem);
   };
@@ -399,8 +364,6 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       if (touched) return { outcome: 'error', reason: `${stage}: ${touched}`, harness: result.harness, usage: result.usage };
     }
     if (result.verdict) verdicts[stage] = result.verdict;
-    // graded after the stage's own check, so a grader's edit is blamed on the grader, not the stage. The grade never
-    // changes the outcome, but a changed worktree stops the run, as it does after a judge
     const graded = toGrade ? await grade(toGrade[0], toGrade[1]) : undefined;
     if (graded?.changedWorktree) return { outcome: 'error', reason: `the ${toGrade[0]} grader after ${stage}: ${graded.changedWorktree}`, harness: result.harness, usage: result.usage };
     return result;

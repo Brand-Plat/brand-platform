@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// Claude Code SessionStart hook (.claude/settings.json): prints the generated project status, so each session
-// starts knowing the stage, what is in progress and the next ready task instead of rediscovering them. Claude
-// Code adds a SessionStart hook's standard output to the session's context. It prints nothing, and never fails
-// the session, when the status file is missing.
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

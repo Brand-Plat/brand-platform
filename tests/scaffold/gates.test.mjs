@@ -22,7 +22,6 @@ const BIN = {
 
 const SCRIPTS = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts;
 
-// The arguments of each `tool ...` command in a root script, in order. A script that no longer runs the tool fails.
 function fromScript(name, tool) {
   const parts = (SCRIPTS[name] ?? '').split('&&').map((part) => part.trim().split(/\s+/));
   const found = parts.filter((words) => words[0] === tool).map((words) => words.slice(1));
@@ -56,12 +55,11 @@ function withWorkspace(files, copied, body, { modules = false } = {}) {
   try {
     body(dir);
   } finally {
-    if (modules) unlinkSync(link); // remove the link itself first, so the cleanup never reaches the real folder
+    if (modules) unlinkSync(link);
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-// Brace expansion for the zone globs: 'a/{b,c}/d' -> ['a/b/d', 'a/c/d'], nested groups included.
 function expand(glob) {
   const open = glob.indexOf('{');
   if (open === -1) return [glob];
@@ -85,7 +83,6 @@ const strip = (globs, suffix) => new Set(globs.flatMap(expand).map((g) => {
 }));
 const { strictZone } = await import(pathToFileURL(join(ROOT, 'tools/lint/eslint.strict.mjs')).href);
 const ZONE = strip(strictZone, '/**/*.ts');
-// One file per strict-zone path, and paths next to the zone that must stay outside it.
 const ZONE_FILES = [...ZONE].map((dir) => `${dir.replaceAll('**', 'x')}/pay.ts`);
 const OUTSIDE_FILES = ['packages/cart/pay.ts', 'apps/server/src/modules/catalogue/pay.ts', 'apps/server/src/health/pay.ts'];
 const pathPattern = (rel) => rel.split('/').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]');
@@ -150,7 +147,6 @@ test('G-007/G-008: a snake_case property fails', () => {
   });
 });
 
-// A function with cognitive complexity 13: under the general limit of 15, over the strict-zone limit of 10.
 const complexity13 = `export function grade(a: number, b: number, c: number, d: number): number {
   let score = 0;
   if (a > 0) {
@@ -184,7 +180,6 @@ test('G-008: complexity 13 passes outside the strict zone and fails in every str
   });
 });
 
-// One point of cognitive complexity per line, so the limits can be tested on both sides.
 const flat = (n) => `export function grade(a: number): number {\n  let s = 0;\n${Array.from({ length: n }, (_, i) => `  s += a > ${i} ? ${i} : 0;`).join('\n')}\n  return s;\n}\n`;
 
 test('G-008: the complexity limit is 15 outside the strict zone and 10 inside it', () => {
@@ -211,14 +206,12 @@ test('G-008: a function over 50 lines fails', () => {
   });
 });
 
-// Workspace packages are ES modules, so module "nodenext" treats their .ts files as ESM.
 const pkgJson = (name) => ({ [`packages/${name}/package.json`]: JSON.stringify({ name, private: true, type: 'module' }) });
 // ESLint fixtures have no node_modules, so they drop the base's Node.js types; the G-009 fixture keeps them.
 const TSCONFIG = JSON.stringify({ extends: '../config-ts/base.json', compilerOptions: { types: [] }, include: ['src'] });
 
 test('G-009: tsc is TypeScript 7, and the typescript package left for lint tools is the TypeScript 6 API (ADR-0045)', () => {
   assert.match(run('tsc', ['--version'], ROOT).out, /^Version 7\./);
-  // the command packages run is the root .bin shim; run it, because pnpm writes it differently on each platform
   const windows = process.platform === 'win32';
   const shim = spawnSync(join(ROOT, 'node_modules/.bin', windows ? 'tsc.cmd' : 'tsc'), ['--version'], { encoding: 'utf8', shell: windows });
   assert.match(shim.stdout, /^Version 7\./, `${shim.stdout}${shim.stderr}`);
@@ -231,7 +224,6 @@ test('G-009: the strict flag set accepts clean code and rejects an implicit any 
   const tsconfig = JSON.stringify({ extends: '../config-ts/base.json', include: ['src'] });
   const files = (code) => ({ ...pkgJson('cart'), 'packages/cart/tsconfig.json': tsconfig, 'packages/cart/src/index.ts': code });
   const copied = ['packages/config-ts/base.json'];
-  // process.env is typed only when the base's `types: ["node"]` resolves @types/node.
   const clean = `${fine}export const home = process.env.HOME;\n`;
   withWorkspace(files(clean), copied, (dir) => {
     const r = run('tsc', ['-p', 'packages/cart'], dir);
@@ -243,8 +235,6 @@ test('G-009: the strict flag set accepts clean code and rejects an implicit any 
     assert.notEqual(r.code, 0);
     assert.match(r.out, /TS7006/, 'implicit any');
     assert.match(r.out, /TS2322/, 'unchecked index access gives number | undefined');
-    // the strict-zone lint builds types with the TypeScript 6.0 API, so its errors must match TypeScript 7's here;
-    // the stableTypeOrdering flag that makes the two order types alike is required by tools/check-tsconfig.mjs
     const codes = (out) => [...out.matchAll(/error (TS\d+)/g)].map((m) => m[1]).sort();
     assert.deepEqual(codes(run('tsc6', ['-p', 'packages/cart'], dir).out), codes(r.out));
   }, { modules: true });
@@ -254,14 +244,11 @@ const ESLINT_CONFIG = `import { strict } from ${JSON.stringify(pathToFileURL(joi
 export default strict(import.meta.dirname);
 `;
 const eslint = (dir) => run('eslint', [...fromScript('lint:strict', 'eslint')[0], '--format', 'json'], dir);
-// rule ids reported as errors (not warnings) per file, keyed by the repository-relative path; an unused
-// disable directive has no rule id, so it appears as null
 function eslintRules(dir, out) {
   const results = JSON.parse(out.slice(out.indexOf('[')));
   const errors = (r) => r.messages.filter((m) => m.severity === 2).map((m) => m.ruleId);
   return new Map(results.map((r) => [r.filePath.slice(dir.length + 1).replaceAll('\\', '/'), new Set(errors(r))]));
 }
-// A package.json and a tsconfig at each package root of the zone, so the type-aware rules can run there.
 const roots = (rels) => [...new Set(rels.map((rel) => rel.split('/').slice(0, 2).join('/')))];
 function zonePackages(rels) {
   return Object.fromEntries(roots(rels).flatMap((root) => {
@@ -310,7 +297,6 @@ test('G-010: each non-negotiable rule fails its own fixture in the zone', () => 
   });
 });
 
-// The fixture is a pnpm workspace with one package, read through the repository's own knip.jsonc.
 const KNIP = ['knip.jsonc'];
 const knipFiles = (index, extra = {}) => ({
   'package.json': JSON.stringify({ name: 'root', private: true, type: 'module' }),
@@ -363,8 +349,6 @@ test('G-014: distinct files pass and a copied block over the minimum size fails'
   });
 });
 
-// Duplicated lines as a share of all lines: 4.1 and 2.1 per cent straddle the repository threshold of 3,
-// 1.3 and 0.8 per cent straddle the strict-zone threshold of 1 (measured with jscpd 5.4.3).
 const filler = (n) => Array.from({ length: n }, (_, i) => `export const k${i} = ${i} * 7 + ${i};`).join('\n');
 const shared = (n) => ({ 'packages/domain-et/src/a.ts': `${copy('first')}${filler(n)}\n`, 'packages/domain-et/src/b.ts': copy('second') });
 

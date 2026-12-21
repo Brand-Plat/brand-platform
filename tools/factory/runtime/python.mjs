@@ -1,5 +1,3 @@
-// The Python that runs the repository's tools: a virtual environment that has their dependencies, in the first of `dirs`
-// that holds one (a task's worktree has none, so the main checkout's serves it), else one on the PATH that has them.
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 

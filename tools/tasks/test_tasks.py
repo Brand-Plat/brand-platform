@@ -105,7 +105,7 @@ class Readiness(unittest.TestCase):
         self.assertEqual(check.readiness([scaffold, stack, uses], "0"),
                          ["T0-041: its verification needs the pnpm workspace, so it must depend on T0-010",
                           "T0-041: its verification needs the test stack, so it must depend on T0-027"])
-        uses["depends"] = ["T0-027"]  # the scaffold comes through the test stack
+        uses["depends"] = ["T0-027"]
         self.assertEqual(check.readiness([scaffold, stack, uses], "0"), [])
 
     def test_the_harness_rule_reads_every_command_and_pnpm_flags(self):

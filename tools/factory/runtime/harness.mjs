@@ -8,26 +8,17 @@ import path from 'node:path';
 import { parse } from 'yaml';
 import { killTree, startProcess, whenDone } from './processes.mjs';
 
-// stages whose worker edits nothing and gets no git identity; implement is the only stage that edits
 export const READ_ONLY = new Set(['plan', 'audit-tests', 'review', 'e2e']);
 // the builder's stages: with x-local.builderSession resume they continue one Claude Code session (T0-151); the judges
 // and graders always start fresh, so they stay independent of the build
 export const BUILDERS = new Set(['plan', 'implement']);
-// stages that judge a commit: they may run the repository's own scripts and read git history to prove a finding,
-// and the runtime fails them if they moved HEAD or changed a file (agent-stage.mjs worktreeChange)
 export const CHECK_STAGES = new Set(['audit-tests', 'review', 'e2e']);
-// the commands an editing agent may run; everything else is refused by the harness, and the agent guard still applies
 const EDIT_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Skill', 'Bash(pnpm *)', 'Bash(node *)', 'Bash(python *)', 'Bash(python3 *)', 'Bash(git status*)', 'Bash(git diff*)', 'Bash(git log*)', 'Bash(git show*)', 'Bash(git add *)', 'Bash(git commit *)', 'Bash(git rev-parse*)'];
-// every agent reads files and loads skills; a planner also reads vendor and package documentation on the web
 export const READ_TOOLS = ['Read', 'Grep', 'Glob', 'Skill', 'Bash(git status)', 'Bash(git rev-parse HEAD)'];
 const PLAN_TOOLS = [...READ_TOOLS, 'WebFetch', 'WebSearch'];
-// a judging agent also reads history and runs the repository's own test and package scripts, never an interpreter
-// or a package manager command that installs; the agent guard refuses git's --output, which writes a file
 const CHECK_TOOLS = [...READ_TOOLS, 'Bash(git diff *)', 'Bash(git show *)', 'Bash(git log *)', 'Bash(pnpm test*)', 'Bash(pnpm run *)'];
-// the e2e explorer also drives the built app in a browser; never `playwright install`, which downloads browsers
 const E2E_TOOLS = [...CHECK_TOOLS, 'Bash(pnpm exec playwright test*)', 'Bash(pnpm exec playwright show-report*)'];
 
-// the pseudo-stage a scorer's grader runs as: it reads, and changes nothing
 export const SCORE = 'score';
 const readOnlyStage = (stage) => READ_ONLY.has(stage) || stage === SCORE;
 
@@ -41,7 +32,6 @@ export function stageTools(stage) {
   return EDIT_TOOLS;
 }
 
-// names that can carry a credential; none of them reaches an agent
 const SECRET_NAME = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|^GH_|^GITHUB_|^GIT_ASKPASS$|^SSH_ASKPASS$|^SSH_AUTH_SOCK$|^GCM_/i;
 
 /**
@@ -89,8 +79,6 @@ export function harnessArgs(type, { cwd, stage, model, lastMessage, limits, effo
   throw new Error(`harness '${type}' has no headless mode this runtime can drive`);
 }
 
-// What a provider says when it cannot serve the run right now (usage or rate limit, quota, overload), as opposed to
-// an agent that ran and failed.
 const LIMIT = /usage limit|rate[ -]?limit|\bquota\b|too many requests|\boverloaded\b|service unavailable|insufficient_quota|hit your (usage |session |weekly )?limit|limit reached|try again (at|later|in)\b/i;
 const OUTAGE_STATUS = new Set([429, 503, 529]);
 
@@ -104,7 +92,6 @@ const OUTAGE_STATUS = new Set([429, 503, 529]);
 export function providerOutage(type, { code, stderr = '', stdout = '' }) {
   if (code === 0) return null;
   if (type === 'codex') {
-    // the last error codex reports is the one that ended the run; an earlier retry notice does not speak for it
     const last = String(stderr).split(/\r?\n/).slice(-40).map((l) => l.trim()).findLast((l) => l.startsWith('ERROR:'));
     return last && (LIMIT.test(last) || /\b(429|503|529)\b/.test(last)) ? last.slice(0, 300) : null;
   }
@@ -115,7 +102,6 @@ export function providerOutage(type, { code, stderr = '', stdout = '' }) {
     } catch {
       result = null;
     }
-    // a result line too long to keep whole still names its API error status
     const status = !result && String(stdout).match(/"api_error_status":\s*(\d{3})/);
     if (status && OUTAGE_STATUS.has(Number(status[1]))) return `API error ${status[1]}`;
     if (result && typeof result === 'object') {
@@ -133,9 +119,6 @@ export function providerOutage(type, { code, stderr = '', stdout = '' }) {
 /** The reviewer a review falls back to when its provider is out: a fresh Claude Code session, never handed the other review. */
 export const FALLBACK_REVIEWER = 'claude-code';
 
-// a change is deep when a weak review costs most: money, sign-in, privacy or a migration (the areas of
-// tools/check_pr_scope.py), or this many changed files outside docs/, such as a multi-file refactor. merge-gate.mjs
-// keeps its own copy, since it imports no runtime module; a test holds the two equal.
 export const DEEP_FILES = 5;
 
 /** Whether a change is reviewed at all: only a deep one is, by the final model at extra-high effort (founder decision, 2026-12-18). */
@@ -164,11 +147,6 @@ export function stageLimits(xLocal, stage) {
 /**
  * What a stage cost, from Claude Code's JSON result: dollars, turns, time and the session it ran in (to resume it,
  * T0-151); Codex reports none.
- */
-/**
- * What each launch cost by itself, in the order given. Claude Code's total_cost_usd for a resumed session is that
- * session's total so far, not the launch's own cost, so a launch that names a session costs what the session's total
- * rose by since its last launch. A launch without a session costs what it reports.
  */
 /**
  * The launch a run waits with at a gate, as a step-shaped object with its stage, or null. The agent ran and was paid
@@ -219,7 +197,7 @@ export async function runProcess({ command, args, cwd, env, input, timeoutMs }) 
   const timer = setTimeout(() => killTree(child), timeoutMs);
   child.stdout.on('data', (d) => (stdout += d));
   child.stderr.on('data', (d) => (stderr += d));
-  child.stdin.on('error', () => {}); // it ended before reading its prompt; its exit code says so
+  child.stdin.on('error', () => {});
   child.stdin.end(input);
   const { code, signal, error } = await whenDone(child);
   clearTimeout(timer);

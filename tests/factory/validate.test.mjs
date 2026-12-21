@@ -10,7 +10,6 @@ import { fileURLToPath } from 'node:url';
 import { validate } from '../../tools/factory/validate.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
-// files outside factory/ that the factory refers to: copied when their content is read, otherwise only created
 const COPIED = ['docs/testing/quality-gates.yaml'];
 const CREATED = ['.claude/settings.json', '.codex/hooks.json', '.agents/hooks.json', 'docs/product/tasks.yaml', '.github/CODEOWNERS'];
 const FACTORY = 'factory/factory.yaml';
@@ -112,7 +111,6 @@ test('the factory directory holds only the layout this runtime runs, and no link
 
 test('front matter opens the file and closes on a line of its own', () => {
   expect(withFactory((d) => edit(d, 'factory/workers/planner/worker.md', '---\nworkerRole', 'Planner\n---\nworkerRole')), /planner\/worker\.md: must start with a --- line/);
-  // a value that ends in --- does not close the front matter
   expect(withFactory((d) => put(d, 'factory/workers/planner/worker.md', '---\nworkerRole: spec\ndescription: plan---\nPlan the task.\n')), /planner\/worker\.md: must start with a --- line and close its front matter/);
   expect(withFactory((d) => put(d, 'factory/workers/planner/worker.md', worker('workerRole: spec', ''))), /planner\/worker\.md: the body must not be empty/);
   expect(withFactory((d) => put(d, 'factory/scorers/plan-quality/scorer.md', readFileSync(join(ROOT, 'factory/scorers/plan-quality/scorer.md'), 'utf8').replace(/\n---\n[^]*$/, '\n---\n'))), /plan-quality\/scorer\.md: the body must not be empty/);
@@ -161,14 +159,12 @@ test('the blueprint belongs to the foreman and its stages name real workers, sib
 });
 
 test('nested scopes keep names unique and never staff the foreman', () => {
-  // turn handoff into a nested scope staffed by scopeWorker, holding one stage named inner
   const nested = (scopeWorker, inner) => (d) => {
     edit(d, FACTORY, '      prompt:\n        file: stages/handoff.md\n', `      start: { to: ${inner} }\n      stages:\n        ${inner}:\n          worker: implementer\n          prompt: Wrap up.\n          to: end\n`);
     edit(d, FACTORY, '      worker: foreman\n      description: The runtime checks the Definition of Done', `      worker: ${scopeWorker}\n      description: The runtime checks the Definition of Done`);
   };
   expect(withFactory(nested('foreman', 'wrapup')), /\/blueprint\/stages\/handoff: the foreman cannot staff a nested scope/);
   expect(withFactory(nested('implementer', 'plan')), /\/blueprint\/stages\/handoff\/stages\/plan: stage names must be unique across the blueprint/);
-  // the foreman as a leaf inside a nested scope, and a worker inside a scope it already staffs
   const inner = (worker) => (d) => {
     nested('implementer', 'wrapup')(d);
     edit(d, FACTORY, '        wrapup:\n          worker: implementer', `        wrapup:\n          worker: ${worker}\n          start: { to: deep }\n          stages:\n            deep:\n              worker: test-auditor\n              prompt: Check.\n              to: end`);
@@ -227,9 +223,7 @@ test('every failure returns to the coding agent, and the founder gates stay', ()
   expect(withFactory((d) => edit(d, FACTORY, '        - stage: implement\n          when: A test is missing', '        - stage: audit-tests\n          when: A test is missing')), /\/stages\/audit-tests: a failure must return to implement/, /\/stages\/audit-tests: a fail edge must go to implement, not audit-tests/);
   expect(withFactory((d) => edit(d, FACTORY, "        - stage: implement\n          when: The founder answered 'revise'.", "        - stage: review\n          when: The founder answered 'revise'.")), /\/stages\/merge: a revise edge must go to implement, not review/);
   expect(withFactory((d) => edit(d, FACTORY, "        - stage: implement\n          when: The founder answered 'revise'.", "        - stage: merge\n          when: The founder answered 'revise'.")), /\/stages\/merge: a revise edge must go to implement, not merge/);
-  // a stage without a founder gate cannot loop on revise, so an agent cannot retry itself until it approves
   expect(withFactory((d) => edit(d, FACTORY, '        - stage: publish\n          when: The verdict is APPROVE', "        - stage: review\n          when: Try again.\n          x-local: { outcome: revise }\n        - stage: publish\n          when: The verdict is APPROVE")), /\/stages\/review: only a stage with a founder gate may have a revise edge/);
-  // a gate that does not open on code-owned paths is not a founder gate
   expect(
     withFactory((d) => {
       edit(d, FACTORY, '        - stage: publish\n          when: The verdict is APPROVE', "        - stage: implement\n          when: Rework.\n          x-local: { outcome: revise }\n        - stage: publish\n          when: The verdict is APPROVE");
@@ -238,9 +232,7 @@ test('every failure returns to the coding agent, and the founder gates stay', ()
     /\/stages\/review: only a stage with a founder gate may have a revise edge/,
   );
   expect(withFactory((d) => edit(d, FACTORY, '        gates: { when: pr, status: exists, ciJobs: [tools-gate, docs-gate, workspace-gate] }\n', '')), /\/stages\/verify: x-local\.gates must select the gates it runs/);
-  // the review tiers (founder decision, 2026-12-17)
   expect(withFactory((d) => edit(d, FACTORY, '        model: final\n', '        model: quick\n')), /\/stages\/review: x-local\.model must be final/);
-  // only a deep change is reviewed (founder decision, 2026-12-18)
   expect(withFactory((d) => edit(d, FACTORY, '        onlyWhenDeep: true\n', '')), /\/stages\/review: x-local\.onlyWhenDeep must be true/);
   expect(withFactory((d) => edit(d, FACTORY, '      x-local:\n        model: quick\n', '')), /\/stages\/audit-tests: x-local\.model must be quick/);
   expect(withFactory((d) => edit(d, FACTORY, '    quick: claude-sonnet-5-5\n', '')), /x-local.*must have required property 'quick'/);

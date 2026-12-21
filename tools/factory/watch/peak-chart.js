@@ -17,10 +17,10 @@
 
    A new series morphs the line, a new value counts to it, and reduced motion shows the end state at once. */
 window.PeakChart = (() => {
-  const BASE_TOP = [3, 7, 18]; // the field's navy, top and bottom
+  const BASE_TOP = [3, 7, 18];
   const BASE_BOTTOM = [6, 14, 36];
-  const GLOW = [34, 96, 255]; // the glow, the rim and the line are this blue, lighter or softer
-  const SAMPLES = 160; // points the line is resampled to, so two series of different lengths can morph
+  const GLOW = [34, 96, 255];
+  const SAMPLES = 160;
   const DRAW_MS = 1400;
   const MORPH_MS = 700;
   const COUNT_MS = 1100;
@@ -47,9 +47,6 @@ window.PeakChart = (() => {
     ctx.roundRect(0, 0, w, h, Math.min(r, w / 2, h / 2));
   }
 
-  /* The background, glow at the bottom (before any flip): navy, an elliptical blue glow rising from the bottom edge,
-     a softer haze to one side, a bright thin rim hugging the bottom edge, and a fine grain so the gradient does not
-     band. Drawn at device pixels. */
   function paintField({ width, height, radius = 22, flip = false, wash }) {
     const dpr = dprOf();
     const w = Math.round(width * dpr);
@@ -66,7 +63,6 @@ window.PeakChart = (() => {
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, w, h);
 
-    // the main glow: an ellipse wider than the card, centred just below its bottom edge
     ctx.save();
     ctx.translate(w * 0.5, h * 1.02);
     ctx.scale(1, 0.42);
@@ -79,14 +75,12 @@ window.PeakChart = (() => {
     ctx.fillRect(-w, -h * 3, w * 2, h * 6);
     ctx.restore();
 
-    // a softer haze to the right, so the light is not perfectly symmetrical
     const haze = ctx.createRadialGradient(w * 0.82, h * 0.78, 0, w * 0.82, h * 0.78, w * 0.5);
     haze.addColorStop(0, rgba([70, 130, 255], 0.22));
     haze.addColorStop(1, rgba([70, 130, 255], 0));
     ctx.fillStyle = haze;
     ctx.fillRect(0, 0, w, h);
 
-    // the rim: a thin band of pale light along the bottom edge, brightest in the middle, fading up and to the sides
     const rimH = Math.max(6 * dpr, h * 0.05);
     const rim = canvasOf(w, rimH);
     const rc = rim.getContext('2d');
@@ -105,7 +99,6 @@ window.PeakChart = (() => {
     rc.fillRect(0, 0, w, rimH);
     ctx.drawImage(rim, 0, h - rimH);
 
-    // grain: a few per cent of light and dark specks, from a fixed seed so the card looks the same on every paint
     const img = ctx.getImageData(0, 0, w, h);
     let seed = 0x2f6bff;
     const rand = () => {
@@ -130,7 +123,6 @@ window.PeakChart = (() => {
     }
     if (wash) {
       const c = canvas.getContext('2d');
-      // a flipped canvas's context still holds the flip; the wash always runs from the top
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.save();
       roundRect(c, w, h, r);
@@ -144,11 +136,9 @@ window.PeakChart = (() => {
       c.fillRect(0, 0, w, h);
       c.restore();
     }
-    // the canvas is in device pixels; whoever places it sizes it (the page's .glow__field fills its card)
     return { canvas };
   }
 
-  /** The colour of the painted field at a point (in css px), averaged over a small square, as an rgb() string. */
   function fieldColour(canvas, x, y) {
     const dpr = dprOf();
     const size = 6;
@@ -161,8 +151,6 @@ window.PeakChart = (() => {
     return `rgb(${sum.map((s) => Math.round(s / n)).join(',')})`;
   }
 
-  /* A monotone cubic through the points (Fritsch and Carlson), resampled to SAMPLES heights in 0..1, where 1 is the
-     top of the plot. A monotone curve never overshoots its points, so a quiet run never dips below zero. */
   function resample(data) {
     const ys = data.length ? data.map(Number) : [0];
     if (ys.length === 1) ys.push(ys[0]);
@@ -218,14 +206,12 @@ window.PeakChart = (() => {
     const height = Math.round(props.height ?? width * 1.2);
     const radius = props.radius ?? 22;
     const pad = Math.round(clamp(width * 0.075, 18, 40));
-    // the plot: the full width of the card, in the upper half
     const plot = { x0: 0, x1: width, y0: height * 0.16, y1: height * 0.5 };
 
     const root = el('div', 'pk');
     root.style.width = `${width}px`;
     root.style.height = `${height}px`;
     root.style.borderRadius = `${radius}px`;
-    // the page's own font unless the caller names another
     if (props.font) root.style.fontFamily = `${props.font}, var(--font)`;
 
     const { canvas: field } = paintField({ width, height, radius, flip: props.flip, wash: props.wash });
@@ -299,7 +285,6 @@ window.PeakChart = (() => {
     root.append(field, grid, line, dot, guide, hit, read, updated, pill, menu, block);
     host.replaceChildren(root);
 
-    // the number's text runs from its top colour to the field's own colour at its foot
     if (props.valueGradient) {
       const [top, bottom] = props.valueGradient;
       const size = props.valueSize ?? 96;
@@ -310,7 +295,7 @@ window.PeakChart = (() => {
     }
 
     let curve = resample(props.data ?? []);
-    let from = null; // the curve being morphed away from
+    let from = null;
     let drawn = reduced() ? 1 : 0;
     let morph = 1;
     let shownValue = reduced() ? props.value : 0;
@@ -319,7 +304,6 @@ window.PeakChart = (() => {
     let raf = 0;
     let last = performance.now();
     let open = false;
-    // the dot rests on the peak; while the pointer is over the plot it glides along the line to the pointer
     let dotX = null;
     let dotTarget = null;
     let glide = 0;
@@ -379,7 +363,6 @@ window.PeakChart = (() => {
       ctx.clip();
       const path = new Path2D();
       for (let j = 0; j < SAMPLES; j++) (j ? path.lineTo.bind(path) : path.moveTo.bind(path))(xAt(j), yAt(ys[j]));
-      // a soft fill under the line
       const area = new Path2D(path);
       area.lineTo(plot.x1, plot.y1 + (height - plot.y1) * 0.35);
       area.lineTo(plot.x0, plot.y1 + (height - plot.y1) * 0.35);
@@ -389,7 +372,6 @@ window.PeakChart = (() => {
       fill.addColorStop(1, 'rgba(110,160,255,0)');
       ctx.fillStyle = fill;
       ctx.fill(area);
-      // the line, lighter towards the newest run, with a glow under it
       const stroke = ctx.createLinearGradient(plot.x0, 0, plot.x1, 0);
       stroke.addColorStop(0, 'rgba(140,180,255,0.35)');
       stroke.addColorStop(0.6, 'rgba(150,190,255,0.8)');
@@ -403,14 +385,11 @@ window.PeakChart = (() => {
       ctx.stroke(path);
       ctx.restore();
 
-      // the peak's dot appears once the line has reached it
       if (dotTarget == null) dotX = restX();
       placeDot(ys);
       dot.classList.toggle('is-shown', dotTarget != null || reach >= dotX - 1);
     }
-    /** Where the dot rests: the peak, a little inside either end of the card so the whole dot shows. */
     const restX = () => clamp(pointOf(curve.peak).x, INSET, width - INSET);
-    /** The dot on the line at dotX, between samples. */
     function placeDot(ys = heights()) {
       const f = clamp((dotX - plot.x0) / (plot.x1 - plot.x0), 0, 1) * (SAMPLES - 1);
       const j = Math.min(SAMPLES - 2, Math.floor(f));
@@ -418,7 +397,6 @@ window.PeakChart = (() => {
       dot.style.transform = `translate(${dotX}px, ${y}px)`;
       return y;
     }
-    // eases dotX to its target, so the dot slides along the curve instead of jumping
     function glideTo(target) {
       dotTarget = target;
       if (reduced()) {
@@ -513,8 +491,6 @@ window.PeakChart = (() => {
       root.setAttribute('aria-label', `${props.title ?? ''}: ${format(props.value ?? 0)}. ${props.caption ?? ''}`);
     }
 
-    // hover: the dot slides along the line under the pointer, with a guide line through it and the nearest run's
-    // value and label beside it
     function hover(ev) {
       if (!curve.count) return;
       const r = hit.getBoundingClientRect();

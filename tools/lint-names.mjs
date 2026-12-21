@@ -10,9 +10,7 @@ export const ROOTS = ['apps', 'packages', 'services', 'infra'];
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', '.next', '.turbo', '.expo', 'coverage', 'generated', '.git']);
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MIGRATION = /^\d{14}_[a-z][a-z0-9]*(_[a-z0-9]+)*\.sql$/;
-// Folders that frameworks require inside route trees (Next.js app router, Expo Router).
 const ROUTE_DIR = /^(\[{1,2}\.{0,3}[a-zA-Z][a-zA-Z0-9]*\]{1,2}|\([a-z0-9-]+\)|_[a-z0-9-]+|@[a-z0-9-]+)$/;
-// Files that frameworks require inside route trees.
 const ROUTE_FILE = /^(\[{1,2}\.{0,3}[a-zA-Z][a-zA-Z0-9]*\]{1,2}|_[a-z0-9-]+|\+[a-z0-9-]+)$/;
 const TEST_DIRS = new Set(['__tests__', '__mocks__', '__fixtures__']);
 const FIXED_FILES = new Set(['README.md', 'LICENSE', 'CHANGELOG.md', 'Dockerfile', 'Makefile', 'CODEOWNERS']);
@@ -64,7 +62,7 @@ export function lint(rootDir) {
     try {
       files = walk(rootDir, join(rootDir, top));
     } catch {
-      continue; // root not created yet
+      continue;
     }
     for (const f of files) errors.push(...checkPath(f));
   }

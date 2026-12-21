@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Greenfield readiness gate (GF-READY): may this tree become the public repository?
 
     python -I tools/gf_ready.py                 local checks, run before the first push
@@ -31,7 +30,6 @@ FORBIDDEN = {
     "archived docs/context": re.compile(r"docs/context"),
     "real retailer name": re.compile(r"zalando", re.I),
 }
-# path prefix -> the kinds it may contain, and why
 ALLOWED = {
     "docs/adr/": ({"prototype folder path", "old governance id", "real retailer name"},
                   "accepted ADRs are immutable history (G-063)"),
@@ -50,9 +48,7 @@ ALLOWED = {
     "docs/product/TASKS.md": ({"prototype folder path"}, "generated from tasks.yaml"),
 }
 ALLOWED_BINARY = {".agents/skills/modern-web-guidance/LICENSE"}
-GITHUB_COMMITTER = "noreply" + "@" + "github.com"  # built at runtime so this file does not contain an address
-# Squash merges of 2026-12-14 authored with the agent account's own e-mail before it was made private.
-# The founder chose to keep history rather than force-push main; the address is already public.
+GITHUB_COMMITTER = "noreply" + "@" + "github.com"
 KEPT_HISTORY = {
     "013d95aba0f97e89e93ca7a7673ad33a72916e6a",
     "745e079846278db268bc50147d6490c9c04f1a63",
@@ -79,7 +75,7 @@ def run(cmd, root=ROOT):
     try:
         r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
     except FileNotFoundError:
-        return 127, f"{cmd[0]} is not installed"  # a missing tool fails the check; it never passes silently
+        return 127, f"{cmd[0]} is not installed"
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
@@ -137,7 +133,6 @@ def content(root):
         sha, author, committer = line.split()
         if sha in KEPT_HISTORY:
             continue
-        # GitHub commits squash merges made in its web interface or API with its own no-reply address.
         for e in [author] + ([] if committer == GITHUB_COMMITTER else [committer]):
             if not NOREPLY.match(e):
                 errs.append(f"commit {sha[:7]}: identity {e} is not a no-reply address")
@@ -158,7 +153,6 @@ def content(root):
 
 def harness_parity(root):
     errs = []
-    # git ignores a hook without the executable bit, so on Linux and macOS every hook would be skipped silently
     for line in git(root, "ls-files", "-s", "--", ".githooks").splitlines():
         mode, _, _, path = line.split(maxsplit=3)
         if mode != "100755":

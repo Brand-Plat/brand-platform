@@ -26,7 +26,6 @@ def gate_owners(root):
 
 
 MAX_REQUIREMENTS = 6
-# A verification command needs the task that creates it: run nothing before it exists.
 PNPM_FLAGS = r"(?:(?:-r|--recursive|-w|--workspace-root|(?:--filter|-F|-C|--dir)[ =]\S+)\s+)*"
 HARNESS = (
     (re.compile(r"(?:^|[\s;&|(])pnpm\s"), "T0-010", "the pnpm workspace"),
@@ -147,7 +146,6 @@ def readiness(tasks, stage, owners=frozenset()):
             if t["id"] != provider and provider in index and any(pattern.search(c) for c in commands) \
                     and provider not in before and t["id"] not in ancestors(index, provider):
                 errs.append(f"{t['id']}: its verification needs {what}, so it must depend on {provider}")
-        # size rule: one reviewable pull request; more requirements need a split or a recorded reason
         n = len(load.expand_requirements(t.get("requirements")))
         if n > MAX_REQUIREMENTS and not t.get("size_note"):
             errs.append(f"{t['id']}: {n} requirements is over {MAX_REQUIREMENTS}; split it or record a size_note")
@@ -190,7 +188,6 @@ def main(root=".", argv=()):
     errs = load.validate(tasks) + load.doc_ref_errors(root, tasks) + note_errors(tasks)
     if not errs:
         errs = render.stale(root, tasks)
-    # the Definition of Ready holds for the current stage on every run, so CI enforces it
     stage = argv[argv.index("--stage") + 1] if "--stage" in argv else current_stage(root)
     if not errs and stage is not None:
         errs = stage_errors(tasks, stage, root)

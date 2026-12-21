@@ -59,7 +59,6 @@ async function api(token, method, url, body) {
 }
 
 function report(result, detail) {
-  // the local runtime reads this line from the run log (tools/factory/runtime/stages.mjs)
   const line = `FACTORY-MERGE-RESULT: ${result} ${detail}`;
   console.log(line);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);

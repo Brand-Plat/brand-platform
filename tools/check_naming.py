@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Naming gates for the documentation set (ADR-0030). Run from the repository root:
 
     python3 -I tools/check_naming.py
@@ -22,12 +21,11 @@ from pathlib import Path
 CAMEL = re.compile(r"^[a-z][a-z0-9]*([A-Z][a-z0-9]+)*$")
 SNAKE_TOKEN = re.compile(r"(?<![\w.])([a-z][a-z0-9]*(?:_[a-z0-9]+)+)(?![\w(]|\.[a-z0-9])")
 KEBAB = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-KEBAB_DOC = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*-?$")  # ADR file names were truncated at 64 characters
+KEBAB_DOC = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*-?$")
 UPPER_SNAKE_MD = re.compile(r"^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$")
 SNAKE_FILE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$")
 
-# Documents about storage, where snake_case column and table names are correct.
 STORAGE_DOCS = (
     "docs/architecture/DATA_SCHEMA.md",
     "docs/architecture/DATA_SCHEMA_STAGE_A.md",
@@ -89,7 +87,7 @@ def tracked_files(root: Path) -> list[str] | None:
     except (OSError, subprocess.CalledProcessError):
         return None
     if subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip() != root.resolve().as_posix():
-        return None  # root is a folder inside some other repository (a test fixture): walk it instead
+        return None
     return sorted(p for p in out.stdout.decode("utf-8").split("\0") if p)
 
 

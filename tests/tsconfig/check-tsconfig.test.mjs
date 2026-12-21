@@ -1,4 +1,3 @@
-// Tests for tools/check-tsconfig.mjs. Run: node --test tests/tsconfig/check-tsconfig.test.mjs
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';

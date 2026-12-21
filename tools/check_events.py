@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Checks that event names agree across EVENTS.md, EVENT_SCHEMAS.md and the module specs.
 
 Rules:
@@ -16,7 +15,7 @@ root = Path(__file__).resolve().parent.parent
 errs = []
 schemas = (root / "docs/architecture/EVENT_SCHEMAS.md").read_text(encoding="utf-8")
 catalogue = (root / "docs/architecture/EVENTS.md").read_text(encoding="utf-8")
-defined = set(re.findall(r"^\| ([a-z_]+\.[a-z_]+) \|", schemas, re.M))  # event types are lowercase dotted values
+defined = set(re.findall(r"^\| ([a-z_]+\.[a-z_]+) \|", schemas, re.M))
 cat_names = set(re.findall(r"\b([a-z_]+\.[a-z_]+)\b", catalogue))
 
 published, consumed = {}, {}
