@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { evalsNeeded, RECORD, tree } from '../skill-evals.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const DAY = 86_400_000;
@@ -155,6 +156,15 @@ function collect(root, days) {
   return gardenReport({ prose: proseFiles(root), usage, findings: findings(path.join(root, '.factory/runs'), since), sessions: list.length, days });
 }
 
+/** Runs the trigger eval a gardening change needs and commits its record, so tools/skill-evals.mjs can judge the change (FD-008). */
+export function recordSkillEvals(dir, base, git, exec = execFileSync) {
+  if (!evalsNeeded(tree(dir, base), tree(dir, null)).cases.length) return false;
+  exec('node', ['tools/run-skill-triggers.mjs', '--record', '--for-change', base], { cwd: dir, stdio: 'inherit' });
+  git(dir, 'add', RECORD);
+  git(dir, 'commit', '-q', '-m', 'chore(factory): record the trigger eval for this gardening change', '-m', 'Task: FD-008\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>');
+  return true;
+}
+
 async function main() {
   const { command, days, json } = args(process.argv.slice(2));
   if (!['report', 'run'].includes(command) || !(days > 0)) throw new Error('usage: pnpm factory:garden report|run [--days 30] [--json]');
@@ -182,6 +192,7 @@ async function main() {
   });
   writeFileSync(path.join(scratch, `${date}-summary.md`), out);
   if (git(dir, 'rev-parse', 'HEAD') === base) return void console.log(`garden: no change; summary in ${path.join(scratch, `${date}-summary.md`)}`);
+  recordSkillEvals(dir, base, git);
   git(dir, 'push', '-q', '-u', 'origin', branch);
   const title = 'chore(factory): weekly gardening of agent-facing instructions';
   const body = path.join(scratch, `${date}-pr-body.md`);

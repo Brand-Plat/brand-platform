@@ -38,12 +38,13 @@ jobs:
         with:
           node-version-file: package.json
 
-      - name: Hygiene, tsconfig, naming and skill-mirror checks
+      - name: Hygiene, tsconfig, naming, skill-mirror and skill-eval checks
         run: |
           node tools/check-hygiene.mjs --since HEAD^1
           node tools/check-tsconfig.mjs
           node tools/lint-names.mjs
           node tools/sync-agent-skills.mjs --check
+          node tools/skill-evals.mjs --since HEAD^1
 
       - name: Agent guard, git hooks, money formulas and tool tests
         run: >-
@@ -57,6 +58,7 @@ jobs:
           tests/naming/lint-names.test.mjs
           tests/agent-skills/sync.test.mjs
           tests/tsconfig/check-tsconfig.test.mjs
+          tests/skill-evals/skill-evals.test.mjs
 
   workspace-gate:
     name: Workspace format, lint, types and quality gates

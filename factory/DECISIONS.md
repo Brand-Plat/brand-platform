@@ -274,3 +274,30 @@ Here the rule was prose only. R-DESIGN-012 asked the reviewer to keep comments t
 
 ### Revisit trigger
 When the cleanup has removed the existing comments. Then decide whether the full scan also fails unsourced comments, so the rule covers every comment and not only new ones.
+
+## FD-008: A change to a skill description or trigger case is evaluated before it merges
+
+Status: Accepted (founder, 2026-12-21)
+Stage: 0
+Owner: Repository owner
+Tasks: none; factory work names this decision (FD-003 item 6).
+
+### Context
+Lauren Tan (@poteto) keeps evals for her rules and skills, so a rule written after one bug is caught when it makes the agent worse elsewhere ("All Code Is Slop (Except Mine)", https://www.youtube.com/watch?v=O_zcc6Xl12g). Our trigger cases (`tests/skill-triggers/cases.json`, 106 cases) say which skill each prompt should load, but nothing ran them: the skill-authoring skill asked the founder to run them by hand, and the weekly gardening run (FD-004) could reword descriptions without running any.
+
+A trigger case is not deterministic. On 2026-12-21 one case picked no skill in one run, then its skill in three runs out of three.
+
+### Decision
+1. **Which skill a prompt loads depends only on the descriptions.** So a change to any description reruns every case, since a description can take a prompt from another skill. A change to a case reruns that case. A change to a skill's body needs no trigger eval.
+2. **Each case runs three times and passes on a majority.** `node tools/run-skill-triggers.mjs --record --for-change <base>` runs what the change needs and records each case's runs, and a hash of what it ran against, in `tests/skill-triggers/results.json`.
+3. **G-078 (`tools/skill-evals.mjs`) checks the record on every pull request**, without running a model. It fails when the record is missing or stale, or when a case that passed in the base's record now fails. A case that already failed does not block, so the gate holds the line instead of demanding a perfect suite.
+4. **Gardening records its own eval.** When its session changes a description or a case, `pnpm factory:garden run` runs the eval and commits the record before it pushes.
+5. **R-SKILL-003** records the rule with `enforcement: gate G-078`.
+
+### Consequences
+- A full eval is 318 short read-only model runs, about an hour at three at a time, on the account that runs it. A body-only change costs nothing.
+- The first record was made on 2026-12-21; its failing cases are the baseline later changes are held to.
+- Whether a skill's body overfits is still measured by the benchmark (FD-003), one variant at a time, not by this gate.
+
+### Revisit trigger
+When the record's failing cases grow, or a case flips between records with no change to its skill. Then raise the runs per case, or fix the description the case depends on.
