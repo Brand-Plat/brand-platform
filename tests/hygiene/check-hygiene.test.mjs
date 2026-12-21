@@ -316,3 +316,9 @@ test('a Python docstring is a string, not code or a comment (FD-006)', () => {
   assert.deepEqual(lines("s = '''it's # here'''\n# real\n"), [2]);
   assert.deepEqual(lines('s = "a # b"\n'), []);
 });
+
+test('in shell and YAML a # starts a comment only at the start of a word (FD-006)', () => {
+  const lines = (source) => extractComments(source, 'hash').map((c) => c.startLine);
+  assert.deepEqual(lines('if [ ${#need[@]} -gt 0 ]; then\n  echo "a#b" x#y\nfi # FD-006\n# real\n'), [3, 4]);
+  assert.deepEqual(lines('url: https://example.com/#anchor\nkey: value # note\n'), [2]);
+});

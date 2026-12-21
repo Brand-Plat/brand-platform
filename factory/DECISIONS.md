@@ -274,4 +274,3 @@ Here the rule was prose only. R-DESIGN-012 asked the reviewer to keep comments t
 
 ### Revisit trigger
 When the cleanup has removed the existing comments. Then decide whether the full scan also fails unsourced comments, so the rule covers every comment and not only new ones.
-

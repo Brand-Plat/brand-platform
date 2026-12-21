@@ -33,7 +33,7 @@ const JS_EXT = new Set(['.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.tsx', '.
 const SYNTAX = {
   js: { line: '//', block: ['/*', '*/'], quotes: ['"', "'", '`'] },
   css: { line: null, block: ['/*', '*/'], quotes: ['"', "'"] },
-  hash: { line: '#', block: null, quotes: ['"', "'"] },
+  hash: { line: '#', block: null, quotes: ['"', "'"], wordStart: true },
   py: { line: '#', block: null, quotes: ['"', "'"], triple: true },
   sql: { line: '--', block: ['/*', '*/'], quotes: ["'"] },
 };
@@ -96,7 +96,7 @@ export function extractComments(text, syntaxName) {
       i = end === -1 ? n : end + 2;
       continue;
     }
-    if (syntax.line && text.startsWith(syntax.line, i) && !(syntax.line === '#' && i === 0 && text.startsWith('#!'))) {
+    if (syntax.line && text.startsWith(syntax.line, i) && !(syntax.line === '#' && i === 0 && text.startsWith('#!')) && !(syntax.wordStart && i > 0 && !/\s/.test(text[i - 1]))) {
       let end = text.indexOf('\n', i);
       if (end === -1) end = n;
       comments.push({ kind: 'line', startLine: line, start: i, end, lines: [{ line, text: text.slice(i + syntax.line.length, end) }] });
