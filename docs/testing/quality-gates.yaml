@@ -12,6 +12,7 @@
 #   proof     the failing fixture or acceptance check that shows the gate can fail
 #   source    the document that requires the gate
 #   replacedBy (optional) the gate that replaces this one when its task lands
+#   fix       (required when status is exists) how to fix the cause when the gate fails; a bypass appears only after "never" (FD-007)
 gates:
   # ---- commit and pull-request hygiene
   - id: G-001
@@ -24,6 +25,7 @@ gates:
     status: exists
     ci_job: pr-checks
     proof: tools/test_check_commit.py (bad subject, missing Task, unknown Task, missing Req for module code, a fix commit and a fix pull request that change code and no test)
+    fix: "Rewrite the commit message to the format the error names. If a fix changes code and no test, add the test that fails without the fix; never drop the word fix to pass."
     source: docs/process/ENGINEERING_WORKFLOW.md
   - id: G-002
     gate: Pull request title, body trailers and branch name
@@ -35,6 +37,7 @@ gates:
     status: exists
     ci_job: pr-checks
     proof: tools/test_check_commit.py (bad title, trailer missing from body, branch not matching the task)
+    fix: "Rename the branch, or edit the title and body, to match the task the change does; never change the task to fit the branch."
     source: docs/process/ENGINEERING_WORKFLOW.md
   - id: G-003
     gate: Independent agent review recorded as a status check
@@ -66,6 +69,7 @@ gates:
     status: exists
     ci_job: tools-gate
     proof: tests/hygiene/check-hygiene.test.mjs
+    fix: "Do what the printed line says. Delete commented-out code, name a task in each TODO, remove a lint or type override and fix what it hid, declare the import, and give each new comment its source or delete it."
     source: docs/adr/0033-code-quality-gates-for-agent-written-code.md
   - id: G-006
     gate: TypeScript flag set cannot be weakened
@@ -77,6 +81,7 @@ gates:
     status: exists
     ci_job: tools-gate
     proof: tests/tsconfig/check-tsconfig.test.mjs
+    fix: "Make the code satisfy the strict flag; never turn a tsconfig flag off or override it."
     source: docs/adr/0033-code-quality-gates-for-agent-written-code.md
   # ---- format, lint, types
   - id: G-007
@@ -89,6 +94,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: fixtures with a PascalCase file name, a userID identifier and a snake_case property each fail (tests/scaffold/gates.test.mjs)
+    fix: "Run pnpm exec biome check --write for format and import order. For a lint finding, change the code the rule points at; never add a biome-ignore."
     source: docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
     note: covers apps/, packages/ and the root configuration files until T0-093 widens it to every file
   - id: G-008
@@ -101,6 +107,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: fixtures above, a function over the cognitive-complexity limit in every strict-zone path, and a function over 50 lines (tests/scaffold/gates.test.mjs)
+    fix: "Run pnpm exec biome check --write for format. For a lint, naming or complexity finding, change the code (rename it, split the long function); never add a biome-ignore or raise a limit."
     source: docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
     note: covers apps/, packages/ and the root configuration files until T0-093 widens it to every file
   - id: G-009
@@ -113,6 +120,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: a fixture with an implicit any and an unchecked index access fails under TypeScript 7, and TypeScript 6.0 reports the same errors (tests/scaffold/gates.test.mjs)
+    fix: "Fix the type error at its source by narrowing the value or correcting the type or its caller; never quiet it with any, a cast or a ts-ignore."
     source: docs/adr/0045-node-js-26-pnpm-12-and-typescript-7-pinned-in-package-json-devengines.md
   - id: G-010
     gate: Type-aware rules on money and state code (floating and misused promises, unnecessary conditions, unsafe any)
@@ -124,6 +132,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: fixtures with a floating promise, a misused promise and an any cast inside the zone fail; the same code outside the zone is not linted
+    fix: "Await or handle the promise, delete the condition the types prove constant, and give an unsafe any a real type where it enters."
     source: docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
   - id: G-011
     gate: Identifier and file-name rules on JavaScript sources
@@ -135,6 +144,7 @@ gates:
     status: exists
     ci_job: tools-gate
     proof: tests/naming/lint-names.test.mjs
+    fix: "Rename the identifier or file to the rule the message names, and update every import of it."
     source: docs/architecture/NAMING_CONVENTIONS.md
   - id: G-012
     gate: Naming in contracts, events, documents and environment files
@@ -146,6 +156,7 @@ gates:
     status: exists
     ci_job: docs-gate
     proof: tools/test_naming.py
+    fix: "Rename to the convention the message names. A shipped name keeps its meaning; add the new name beside it (AGENTS.md)."
     source: docs/adr/0030-naming-conventions-camelcase-json-snake-case-database.md
   - id: G-013
     gate: Unused files, exports and dependencies; unlisted dependencies
@@ -157,6 +168,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: fixtures with an unused export, an unused file and an unlisted import fail
+    fix: "Delete the unused file, export or dependency, or add the missing dependency to the package that imports it; never add an ignore entry."
     source: docs/adr/0033-code-quality-gates-for-agent-written-code.md
   - id: G-014
     gate: Duplicated code over the repository threshold
@@ -168,6 +180,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: a fixture with a copied block over the minimum size fails
+    fix: "Move the duplicated code into one function or module that both callers use."
     source: docs/adr/0033-code-quality-gates-for-agent-written-code.md
   # ---- architecture, contracts, data
   - id: G-015
@@ -180,6 +193,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: tests/fixtures/arch/violations (one fixture per rule; tests/arch/test-arch.test.mjs checks each fails with its rule and tests/fixtures/arch/ok passes)
+    fix: "Move the code to the module or layer that owns it, or call the other module through its facade; never import across the boundary."
     source: docs/testing/TEST_INFRASTRUCTURE.md
   - id: G-016
     gate: Stage tags present and not later than the current stage
@@ -251,6 +265,7 @@ gates:
     status: exists
     ci_job: docs-gate
     proof: runs against docs/api/contracts; fails on a renamed field
+    fix: "Fix the contract entry the message names in the owning document first, then its consumers (docs/process/authority.md)."
     source: docs/testing/TEST_INFRASTRUCTURE.md
     replacedBy: G-021
   - id: G-023
@@ -263,6 +278,7 @@ gates:
     status: exists
     ci_job: docs-gate
     proof: runs against docs/architecture/EVENTS.md and EVENT_SCHEMAS.md
+    fix: "Fix the event entry the message names in the owning document first, then its consumers (docs/process/authority.md)."
     source: docs/testing/TEST_INFRASTRUCTURE.md
   - id: G-024
     gate: Roles and permissions are consistent
@@ -274,6 +290,7 @@ gates:
     status: exists
     ci_job: docs-gate
     proof: runs against docs/architecture/ROLE_PERMISSION_MATRIX.md
+    fix: "Fix the role or permission entry the message names in the owning document first, then its consumers (docs/process/authority.md)."
     source: docs/architecture/ROLE_PERMISSION_MATRIX.md
   - id: G-025
     gate: Documentation consistency (links, IDs, ADR index, counts)
@@ -285,6 +302,7 @@ gates:
     status: exists
     ci_job: docs-gate
     proof: tools/test_check_docs.py
+    fix: "Fix the link, id or count in the document the message names. When two documents disagree, fix the owning one first (docs/process/authority.md)."
     source: docs/testing/TEST_INFRASTRUCTURE.md
   - id: G-026
     gate: Gate catalogue is consistent with the task files and the test-infrastructure commands
@@ -296,6 +314,7 @@ gates:
     status: exists
     ci_job: docs-gate
     proof: tools/test_check_gates.py
+    fix: "Make the gate entry match what exists by correcting its command, owner, job or proof, or by adding the proof test it names."
     source: docs/testing/QUALITY_GATES.md
   - id: G-027
     gate: Migrations apply to an empty database; unsafe operations and naming
@@ -327,6 +346,7 @@ gates:
     status: exists
     ci_job: sql-gate
     proof: tests/sql/stage0_integrity.test.sql
+    fix: "Fix the migration or SQL so the invariant holds; never loosen the integrity test."
     source: docs/architecture/MIGRATIONS.md
   # ---- tests
   - id: G-030
@@ -339,6 +359,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: a deliberately wrong money allocation fails a property test
+    fix: "Fix the code the failing test names. Change a test only when the spec it cites changed."
     source: docs/adr/0032-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
   - id: G-031
     gate: Money known-answer vectors
@@ -350,6 +371,7 @@ gates:
     status: exists
     ci_job: tools-gate
     proof: tests/money/money.test.mjs
+    fix: "Fix the money arithmetic. The vectors are the spec's known answers and never change to fit the code."
     source: docs/testing/TESTING_GUIDE.md
   - id: G-032
     gate: Integration tests against real PostgreSQL and Redis
@@ -381,6 +403,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: removing a test from the strict zone drops coverage below the floor and fails
+    fix: "Add tests for the behaviour the report shows uncovered; never lower a floor."
     source: docs/adr/0032-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
   - id: G-035
     gate: Mutation score on domain packages (weekly, advisory)
@@ -617,6 +640,7 @@ gates:
     status: exists
     ci_job: gates
     proof: a deliberately bad pull request is blocked by each gate that runs on pr (T0-012 acceptance)
+    fix: "Fix the job it lists as failed; this gate only collects the others."
     source: docs/testing/TEST_INFRASTRUCTURE.md
   # ---- test quality and agent rules
   - id: G-058
@@ -639,6 +663,7 @@ gates:
     status: exists
     ci_job: docs-gate
     proof: tools/test_check_rules.py (unknown gate, unknown test-quality check, missing skill, rule with no enforcement, skill without a project binding)
+    fix: "Give the rule its source and its enforcing gate or review check, or fix the skill the message names."
     source: docs/process/rule-register.md
   - id: G-060
     gate: Agent skill mirror - .agents/skills matches .claude/skills for every project skill, so agents that read either location get the same rules
@@ -650,6 +675,7 @@ gates:
     status: exists
     ci_job: tools-gate
     proof: tests/agent-skills/sync.test.mjs (missing, changed, stale and line-ending cases, and symlinked third-party skills left alone)
+    fix: "Edit skills only under .claude/skills, then run node tools/sync-agent-skills.mjs to copy them to .agents/skills."
     source: docs/process/rule-register.md
   - id: G-061
     gate: Agent guard - for Claude Code, Codex and Antigravity alike, commands that bypass the gates and edits or shell writes to generated or protected files are refused (in Claude Code, also when a skill runs the command as it loads), a hook that cannot read its event refuses instead of letting the action through, and a failing test-quality gate stops the agent finishing
@@ -661,6 +687,7 @@ gates:
     status: exists
     ci_job: tools-gate
     proof: tests/agent-guard/guard.test.mjs (one trigger and one near-miss per rule; each harness's event shape and output through the real command line, including Claude Code's skill commands; unreadable and incomplete events are denied)
+    fix: "Fix the guard so the command or edit the failing test names is refused again."
     source: docs/process/AGENT_OPERATING_MANUAL.md
   - id: G-062
     gate: Read order and routing bundles - every path in context-routing-manifest.yaml exists, no bundle loads an absent folder, and every read-whole bundle (each module measured) fits the 8000-token context budget
@@ -672,6 +699,7 @@ gates:
     status: exists
     ci_job: docs-gate
     proof: tools/test_icm_walk_test.py (a missing path, a missing lookup document and an over-budget module that is not the first of its type all fail; the live repository passes strictly)
+    fix: "Fix the path or bundle the message names in docs/process/context-routing-manifest.yaml, or trim the bundle back under its budget."
     source: docs/process/context-routing-manifest.yaml
   - id: G-063
     gate: Accepted ADRs are immutable - the Context, Decision and Consequences sections of an accepted ADR never change; a change of mind is a superseding ADR; the one-time founder reset of 2026-12-15 was the only exception. Historical records are append-only
@@ -683,6 +711,7 @@ gates:
     status: exists
     ci_job: pr-checks
     proof: tools/test_check_adr_immutable.py (a changed Decision fails; a header-only change and a Proposed ADR pass; a deleted accepted ADR fails; an edited or deleted historical record fails and an appended entry passes)
+    fix: "Leave the accepted ADR as it is and write a new ADR that supersedes it."
     source: docs/guides/updating-an-adr.md
   - id: G-064
     gate: Backlog - docs/product/tasks.yaml matches its schema, ids are unique, dependencies exist and form no cycle, no task is done while a dependency is not, every open task of the current stage meets the Definition of Ready (owner, approver, acceptance, runnable verification, requirements, a dependency on the task that creates its verification command, back-office screens owned by their register stage), and the generated task index and current status are fresh
@@ -694,6 +723,7 @@ gates:
     status: exists
     ci_job: docs-gate
     proof: tools/tasks/test_tasks.py (one failing case per rule, including readiness, the harness dependency and screen ownership; stale index reported; the selector's tie-break)
+    fix: "Fix the task entry the message names in docs/product/tasks.yaml, then regenerate the files made from it (tools/tasks/render.py)."
     source: docs/product/tasks.yaml
   - id: G-065
     gate: Money, authentication and security pull requests - the tests and spec merge before the code that they check, and a different provider, or a fresh agent session with no context, reviews the change
@@ -705,6 +735,7 @@ gates:
     status: exists
     ci_job: pr-checks
     proof: tools/test_check_pr_scope.py (code with its own tests or spec fails; missing, unknown and same-provider declarations fail unless the reviewer declares no context; CODEOWNERS covers every sensitive path)
+    fix: "Split the change, with the tests and spec in one pull request and the module code in the next, and record Built-by and Reviewed-by in the body."
     source: docs/process/AGENT_OPERATING_MANUAL.md
   - id: G-066
     gate: Public-repository references - no tracked prototype folder, and no tracked file names a prototype path, an old governance id, the archived context folder or the real retailer's name outside the reasons listed in the tool
@@ -716,6 +747,7 @@ gates:
     status: exists
     ci_job: docs-gate
     proof: tools/test_gf_ready.py (each kind fails outside its allowance; an allowance covers only its own kind; the live tree passes)
+    fix: "Remove the prototype path or old name from the tracked file, or stop tracking the prototype folder."
     source: docs/process/authority.md
   - id: G-067
     gate: Software factory definition - every file under factory/ matches the Open Factory Spec 0.2.0 schemas, the spec's semantic rules and the local-runtime rules in factory/schemas/x-local.schema.json
@@ -727,6 +759,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: tests/factory/validate.test.mjs (each test breaks rules on a copy of the real factory and expects their problems; the real factory passes); G-068 proves every rule has a failing test
+    fix: "Fix the factory file to match the schema the message names. A schema changes only with a factory decision."
     source: factory/DECISIONS.md
   - id: G-068
     gate: Factory validator mutation check - deleting any single rule's report (problems.push) from tools/factory/validate.mjs makes a tests/factory/validate.test.mjs assertion fail; weakened conditions are not tried. On a pull request into main CI runs it only when a file it reads changed since the base (--since, tools/factory/mutate-inputs.mjs); a push to main, any other pull request and a local run check everything
@@ -738,6 +771,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: the unchanged validator passes the tests first; each mutant runs in its own copy of the files, so the working tree is never changed; tests/factory/mutate.test.mjs proves the skip runs on every input and when git cannot answer
+    fix: "Add or fix the validator test that must fail when the named rule's report is deleted."
     source: factory/DECISIONS.md
   - id: G-069
     gate: Check code is code-owned - every file under tools/, tests/, .github/, .githooks/, packages/config-ts/ and factory/, every root configuration file, the gate catalogue, the Definition of Done and every agent instruction file match a pattern in .github/CODEOWNERS, so the merge stage cannot land a weakened check without the founder
@@ -749,6 +783,7 @@ gates:
     status: exists
     ci_job: docs-gate
     proof: tools/test_check_codeowners_gates.py (a gate command, a CI step script, an instruction file, the factory, a configuration file and anything the harnesses load from .claude/ or .agents/ other than a skill's SKILL.md, reference pages and licence each fail when unowned; a plain skill is not required, but an unowned SKILL.md (any case) whose front matter is not a mapping of only name and description fails, and so does an unowned skill file holding a !`command` or a fenced block opened with ```! or ~~~!; the agent folders are matched in any case; the data a check runs against is not required)
+    fix: "Add a CODEOWNERS entry, owned by the code owner, for the path the message names."
     source: factory/DECISIONS.md
   - id: G-070
     gate: Factory runtime - the engine reaches end on a passing fixture, returns every failure and plan revision to implement and stops after loopLimit, opens founder_plan and founder_merge, lands only the reviewed green commit through factory-merge (one fail-closed job that installs nothing and runs only built-in-only scripts), runs the test audit on the quick model and reviews only a deep change, on the final model, recording SHALLOW without an agent otherwise (founder decisions, 2026-12-17 and 2026-12-18), and the merge gate accepts SHALLOW only for fewer than five files outside docs/, gives read-only stages no interpreter, starts agents with no GitHub credential, pauses without counting a return on a machine problem, a question for the founder or a stop, with one run per task, and runs every read-only stage and grader on main's skills and review checklist; a deep change's review panel runs its members at once, fresh and on one prompt, fails when any member asks for changes, leaves out a member that cannot answer and waits when none answers (FD-004)
@@ -760,6 +795,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: tests/factory/runtime.test.mjs (each T0-095 acceptance case with stub harnesses, decide() and landProblem() on GitHub's records, the workflow file's structure, and a program started in the agent environment that finds no token; tests/factory/instructions.test.mjs swaps the skills in real git repositories)
+    fix: "Fix the runtime behaviour the failing test names. A test changes only with the factory decision that changed the behaviour."
     source: factory/DECISIONS.md
   - id: G-071
     gate: Factory metrics - the report counts each agent launch of a run once, a resumed session by what its total rose by, its returns, founder and machine stops and graders, reads live and archived run records, reports an unreadable one, and gives the revert rate of main; the benchmark's entries are the merges they name and replays compare by variant (FD-003)
@@ -771,6 +807,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: tests/factory/metrics.test.mjs (a record that repeats a launch on resume, a resumed session's growing total, an unreadable record, and a git history with one revert in three commits); tests/factory/bench.test.mjs (a wrong benchmark entry, replays of two variants, and a replay scored with its merge's tests)
+    fix: "Fix the metrics behaviour the failing test names. A test changes only with the factory decision that changed the behaviour."
     source: factory/DECISIONS.md
   - id: G-072
     gate: Merged-work sample - pnpm factory:sample picks at most --count pull requests merged into main within --days from its first-parent history, the same ones for a --seed, prints each with its number, title and files and the environment checklist, and says so when nothing merged
@@ -782,6 +819,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: tests/factory/sample.test.mjs (a real git repository with squash merges inside and outside the window and a commit with no pull request number)
+    fix: "Fix the sampling behaviour the failing test names. A test changes only with the factory decision that changed the behaviour."
     source: factory/DECISIONS.md
   - id: G-073
     gate: Factory watch page - pnpm factory:watch listens on 127.0.0.1, answers GET only and refuses any other Host; a run's view gives its state, stage, steps, cost with a launch waiting at a gate, and whether the founder is needed with the command; the feed lists tool calls and messages, never tool results; a founder wait notifies once
@@ -793,6 +831,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: tests/factory/watch.test.mjs (run records shaped like .factory/runs/T0-027, a session file with a tool result that must not appear, and a real server asked with a foreign Host and with POST, PUT and DELETE)
+    fix: "Fix the watch page behaviour the failing test names. A test changes only with the factory decision that changed the behaviour."
     source: factory/DECISIONS.md
   - id: G-074
     gate: Applied migrations are never edited - a pull request that edits, deletes or renames a migration file already on main fails; a new migration passes
@@ -804,6 +843,7 @@ gates:
     status: exists
     ci_job: pr-checks
     proof: tools/test_check_applied_migrations.py (a real git repository where an edit and a rename fail, and a new migration and a non-migration file pass)
+    fix: "Leave the applied migration as it is and write a new migration that makes the change (docs/architecture/MIGRATIONS.md)."
     source: docs/architecture/MIGRATIONS.md
   - id: G-075
     gate: Personal data never in logs or errors - a log call or a new error under apps/ or packages/ that carries a value named for personal data or a secret, a whole request, body, row or user, or a spread fails
@@ -815,6 +855,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: tests/log-fields/log-fields.test.mjs (each leak shape fails, named safe fields and string literals pass, tests and fixtures are skipped)
+    fix: "Log or throw an id or a code instead of the personal value; never add the field to an allowlist."
     source: docs/security/SECURITY_COMPLIANCE.md
   - id: G-076
     gate: Local CI mirror - pnpm ci:local plans every job of .github/workflows/ci.yml as a pull request would run it, refuses a job key, step condition, shell or action it cannot run the way GitHub does, and evaluates the workflow's expressions as GitHub does (FD-004)
@@ -826,6 +867,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: tests/ci-local/plan.test.mjs (the real ci.yml plans with no unknown key, action or expression; an unknown action, step if and shell each fail; expressions are evaluated on a pull request context); tests/ci-local/run.test.mjs (a job's local limit is three times CI's, a job past CI's own limit is reported, and pnpm's store is inside the cache volume)
+    fix: "Fix the planner or runner behaviour the failing test names, so ci:local plans each job as .github/workflows/ci.yml runs it."
     source: factory/DECISIONS.md
   - id: G-077
     gate: Factory gardening, benchmark variants and engine model - the gardening report counts the skills and files agents really used from their transcripts and lists unused skills; a benchmark variant changes only prompts, hidden files or stage caps and hidden files can never be committed as deleted; the engine model's edges, start, loop limit and deterministic stages are factory.yaml's (FD-004)
@@ -837,6 +879,7 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: tests/factory/garden.test.mjs (transcript lines from two worktrees sharing a prefix); tests/factory/variants.test.mjs (every variant applied to the real factory, and a real git repository whose hidden skill survives commit -a); tests/factory/models.test.mjs (fails when an edge in the model differs from the blueprint)
+    fix: "Fix the gardening, variant or model behaviour the failing test names. A test changes only with the factory decision that changed the behaviour."
     source: factory/DECISIONS.md
   - id: G-078
     gate: Skill trigger evals - a change to a skill description or a trigger case comes with tests/skill-triggers/results.json recording three runs of every case it affects (every case when a description changed), and no case that passed before now fails (FD-008)
@@ -848,6 +891,7 @@ gates:
     status: exists
     ci_job: tools-gate
     proof: tests/skill-evals/skill-evals.test.mjs (a changed description with no record, a stale record and a newly failing case; a changed case run once); tests/factory/garden.test.mjs (a gardening change to a description records and commits its eval)
+    fix: record the eval the change needs (node tools/run-skill-triggers.mjs --record --for-change origin/main) and commit tests/skill-triggers/results.json; when a case that passed now fails, change the description that took its prompt, never the case's expect
     source: factory/DECISIONS.md
   - id: G-079
     gate: Factory state chart - docs/process/factory-statechart.md is the state diagram generated from factory/factory.yaml's stages, edges and founder gates, so a change to the flow is reviewed as a picture (FD-009)
@@ -859,4 +903,5 @@ gates:
     status: exists
     ci_job: workspace-gate
     proof: tests/factory/statechart.test.mjs (every stage, edge, outcome and founder gate drawn; an edited edge makes the committed chart stale)
+    fix: run node tools/factory/statechart.mjs --write, read the diagram's diff to confirm the flow changed as intended, and commit the chart with the factory.yaml change; never edit the chart by hand
     source: factory/DECISIONS.md

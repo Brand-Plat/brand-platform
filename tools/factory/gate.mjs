@@ -38,6 +38,7 @@ async function main(ids) {
     const out = await shell(withPython(g.command, python), { cwd: ROOT });
     console.log(`${out.stdout}${out.stderr}`.trimEnd());
     console.log(`${g.id} (${g.command}) exited ${out.code}`);
+    if (out.code !== 0 && g.fix) console.log(`fix: ${g.fix}`);
     if (out.code !== 0) failed += 1;
   }
   return failed ? 1 : 0;

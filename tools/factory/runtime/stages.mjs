@@ -17,6 +17,9 @@ export function verifyGates(gatesYaml) {
 
 const NEEDS_MORE = /\b(FILE|TITLE|NAME)\b|--staged|^\.github\//;
 
+/** How a failed gate reads to the implementer: what failed, how to fix its cause (factory/DECISIONS.md FD-007), its output. */
+export const failureText = (r) => `${r.id} (${r.command}) exited ${r.code}\n${r.fix ? `fix: ${r.fix}\n` : ''}${r.log}`;
+
 /** The gates anyone can run on a checkout (tools/factory/gate.mjs): verify's, and the pull-request job's that need no pull request. */
 export function localGates(gatesYaml) {
   const jobs = [...VERIFY_JOBS, 'pr-checks'];
@@ -121,7 +124,7 @@ export async function verify(sys, { cwd, recordDir, python, pullRequest }) {
     const command = withPython(g.command, python);
     const out = await sys.shell(command, { cwd });
     const why = out.code === 0 ? null : cannotStart(out);
-    results.push({ id: g.id, command, code: out.code, log: `${out.stdout}${out.stderr}`.slice(-4000), ...(why ? { cannotStart: why } : {}) });
+    results.push({ id: g.id, command, code: out.code, log: `${out.stdout}${out.stderr}`.slice(-4000), ...(g.fix ? { fix: g.fix } : {}), ...(why ? { cannotStart: why } : {}) });
   }
   if (pullRequest) results.push(...(await pullRequestChecks(sys, { cwd, recordDir, python, pullRequest: await pullRequest(gates.length + PULL_REQUEST_CHECKS.length) })));
   writeFileSync(path.join(recordDir, 'verify.json'), `${JSON.stringify({ sha, results }, null, 2)}\n`);
@@ -136,7 +139,7 @@ export async function verify(sys, { cwd, recordDir, python, pullRequest }) {
     if (broken) return machineProblem(`gate ${broken.id} could not start (${broken.command}): ${broken.cannotStart}`);
   }
   return failed.length
-    ? { outcome: 'fail', sha, reason: `gates failed: ${failed.map((r) => r.id).join(', ')}`, log: failed.map((r) => `${r.id} (${r.command}) exited ${r.code}\n${r.log}`).join('\n\n') }
+    ? { outcome: 'fail', sha, reason: `gates failed: ${failed.map((r) => r.id).join(', ')}`, log: failed.map(failureText).join('\n\n') }
     : { outcome: 'pass', sha, gates: results.length };
 }
 

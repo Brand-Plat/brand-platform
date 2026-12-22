@@ -1256,6 +1256,12 @@ rules:
     enforcement: {kind: review, checklist: "Does the change add or keep agent-facing prose that only restates something a check already enforces?"}
     stage: "0"
     skills: [mistake-proofing]
+  - id: R-PROOF-004
+    rule: "A gate that exists says in its catalogue entry how to fix the cause when it fails, and the verify stage and pnpm run gate print that fix beside the failure; the fix never recommends getting past the gate."
+    source: "factory/DECISIONS.md FD-007"
+    enforcement: {kind: gate, gate: G-026}
+    stage: "0"
+    skills: [fitness-functions, mistake-proofing]
   - id: R-BLAST-001
     rule: "Before a change to money, stock, identity, a contract, a migration or a shared module is approved, its author names the one fact it is safe because of and proves it by running real code (a test or script), and reports how far the proof got: claimed, cited at file and line, walked through, run, or reproduced in the running app."
     source: "pstack: blast-radius"

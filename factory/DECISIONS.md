@@ -324,3 +324,26 @@ Lauren Tan (@poteto) reviews proof instead of diffs: videos, screenshots, and di
 
 ### Revisit trigger
 When the platform has its first state machine (an order, payment or return lifecycle). Then decide whether its SPEC.md gets a generated chart the same way.
+
+## FD-007: A failing gate tells the agent how to fix the cause
+
+Status: Accepted (founder, 2026-12-21)
+Stage: 0
+Owner: Repository owner
+Tasks: none; factory work names this decision (FD-003 item 6). The check extends G-026 (T0-018).
+
+### Context
+In her talk "All Code Is Slop (Except Mine)" (https://www.youtube.com/watch?v=O_zcc6Xl12g), Lauren Tan (@poteto) says her lint errors are written for the agent: each one tells it to fix the root cause, because an agent that only learns what is wrong reaches for the quickest way past the check. Our gates said what failed. How to fix it was in skills and documents that the implementer might not load, so a failing gate invited a suppression, a cast or a relaxed threshold.
+
+### Decision
+1. **Every gate that exists has a `fix`** in `docs/testing/quality-gates.yaml`: what to change when it fails, aimed at the cause ("move the code to the module that owns it"). G-026 (`tools/check_gates.py`) fails an existing gate without one, and `docs/testing/QUALITY_GATES.md` shows it in its own column.
+2. **A fix never recommends getting past its gate.** G-026 fails a fix that advises skipping, disabling, ignoring, relaxing, suppressing or exempting, or names `--no-verify`, `biome-ignore` or `ts-ignore`, unless the words come after "never".
+3. **The implementer reads the fix beside the failure.** The verify stage's log puts `fix:` after each failed gate's exit line, and `pnpm run gate` prints it after a failure.
+4. **R-PROOF-004** records the rule with `enforcement: gate G-026`. The fitness-functions and mistake-proofing skills teach it for new gates and checks.
+
+### Consequences
+- A new gate cannot go live without a fix written for it.
+- The fix is one sentence for the whole gate. A check that finds several kinds of problem still needs its own message for each, naming the change it wants.
+
+### Revisit trigger
+When run records show an implementer repeating a gate failure after reading its fix. Then that gate's fix, or its check's messages, need rewording.

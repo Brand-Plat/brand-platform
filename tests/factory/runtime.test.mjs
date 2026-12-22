@@ -1777,6 +1777,21 @@ describe('machine problems, the run lock and stopping', () => {
     await paused({ gates: { ...red, two: { code: 1, stderr: `'"python"' is not recognized as an internal or external command,\r\noperable program or batch file.` } } }, /gate G-2 could not start \(two\): '"python"' is not recognized/);
   });
 
+  it('a failed gate tells the implementer how to fix its cause (FD-007)', async (t) => {
+    const dir = temp(t);
+    mkdirSync(path.join(dir, 'record'));
+    mkdirSync(path.join(dir, 'docs/testing'), { recursive: true });
+    const sys = {
+      run: async () => ({ code: 0, stdout: `${SHA}\n`, stderr: '' }),
+      shell: async (line) => (line === 'one' ? { code: 1, stdout: 'ERROR: a broken link', stderr: '' } : { code: 0, stdout: '', stderr: '' }),
+    };
+    writeFileSync(path.join(dir, 'docs/testing/quality-gates.yaml'), `${CATALOGUE}`.replace('command: one}', 'command: one, fix: Fix the link in the document the message names.}'));
+    const failed = await verify(sys, { cwd: dir, recordDir: path.join(dir, 'record'), python: 'python' });
+    assert.match(failed.log, /^G-1 \(one\) exited 1\nfix: Fix the link in the document the message names\.\nERROR: a broken link/);
+    writeFileSync(path.join(dir, 'docs/testing/quality-gates.yaml'), CATALOGUE);
+    assert.doesNotMatch((await verify(sys, { cwd: dir, recordDir: path.join(dir, 'record'), python: 'python' })).log, /fix:/, 'a gate with no fix adds no empty line');
+  });
+
   // T0-152: verify runs CI's pull-request job too, on the body publish will send, before anything is pushed
   async function verifyPullRequest(dir, { fail = {}, notStarted } = {}) {
     mkdirSync(path.join(dir, 'docs/testing'), { recursive: true });

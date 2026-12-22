@@ -14,7 +14,9 @@ Checks on docs/testing/quality-gates.yaml:
 5. every `pnpm` command in the command table of docs/testing/TEST_INFRASTRUCTURE.md section 1 is in the catalogue;
 6. docs/testing/QUALITY_GATES.md equals the table generated from the catalogue;
 7. a gate that exists and runs on pull requests names its job in .github/workflows/ci.yml (ci_job), that job
-   runs the gate's command and the aggregate `gates` job needs it; a planned gate names no job.
+   runs the gate's command and the aggregate `gates` job needs it; a planned gate names no job;
+8. a gate that exists says in `fix` how to fix the cause when it fails, and the fix never recommends getting past the
+   gate (skipping, disabling, ignoring or relaxing it) except to forbid it after "never" (factory/DECISIONS.md FD-007).
 """
 import json
 import re
@@ -31,7 +33,7 @@ OUTPUT = Path("docs/testing/QUALITY_GATES.md")
 INFRA = Path("docs/testing/TEST_INFRASTRUCTURE.md")
 
 REQUIRED = ("id", "gate", "tool", "command", "when", "blocking", "owner", "status", "proof", "source")
-OPTIONAL = ("replacedBy", "note", "ci_job")
+OPTIONAL = ("replacedBy", "note", "ci_job", "fix")
 WORKFLOW = Path(".github/workflows/ci.yml")
 WHEN = ("hook", "pr", "merge", "nightly", "weekly", "monthly", "release", "deploy", "stageGate")
 WHEN_LABEL = {
@@ -46,6 +48,17 @@ PATH_TOKEN = re.compile(r"^(?:tools|tests|\.githooks|\.github|docs)/[\w./-]+$")
 
 
 DECISION_ID = re.compile(r"^FD-\d{3}$")
+BYPASS = re.compile(r"\b(?:skip|disable|ignore|relax|suppress|bypass|exempt|allowlist)|--no-verify|biome-ignore|ts-ignore", re.I)
+NEVER = re.compile(r"\bnever\b[^.;]*", re.I)
+
+
+def fix_errors(fix) -> list[str]:
+    """What is wrong with an existing gate's fix: missing, or advice that gets past the gate instead of fixing the cause."""
+    if not isinstance(fix, str) or not fix.strip():
+        return ["needs fix: how to fix the cause when the gate fails (FD-007)"]
+    if BYPASS.search(NEVER.sub("", fix)):
+        return ["fix recommends getting past the gate; say how to fix the cause, and forbid a bypass only after never (FD-007)"]
+    return []
 
 
 def task_ids(root: Path) -> set[str]:
@@ -108,6 +121,7 @@ def check_gates(gates: list[dict], root: Path, require_installed: bool = False) 
         elif owner not in tasks:
             errors.append(f"{label}: owner {owner} is not a task in docs/product/tasks.yaml")
         if gate.get("status") == "exists":
+            errors += [f"{label}: {e}" for e in fix_errors(gate.get("fix"))]
             command = str(gate.get("command", ""))
             paths = [t for t in command.split() if PATH_TOKEN.match(t)]
             pnpm = pnpm_heads(command)
@@ -266,14 +280,14 @@ def render(gates: list[dict]) -> str:
         "When a gate runs: **hook** (local git hook), **pull request** (required status check), **nightly** and **weekly** (scheduled), "
         "**monthly** (drill), **release** (release job), **deploy** (deploy agent), **stage gate** (before a stage is declared done).",
         "",
-        "| ID | Gate | Tool | Command | Runs | Blocks | Owner | Status | Proof |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| ID | Gate | Tool | Command | Runs | Blocks | Owner | Status | Proof | Fix |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for gate in gates:
         runs = ", ".join(WHEN_LABEL[w] for w in gate["when"])
         blocks = "yes" if gate["blocking"] == "yes" else "no (" + str(gate["note"]) + ")"
         gate_text = gate["gate"] + (f" (replaced by {gate['replacedBy']})" if gate.get("replacedBy") else "")
-        cells = [gate["id"], gate_text, gate["tool"], f"`{gate['command']}`", runs, blocks, gate["owner"], gate["status"], gate["proof"]]
+        cells = [gate["id"], gate_text, gate["tool"], f"`{gate['command']}`", runs, blocks, gate["owner"], gate["status"], gate["proof"], gate.get("fix", "")]
         lines.append("| " + " | ".join(str(c).replace("|", "\\|") for c in cells) + " |")
     total = len(gates)
     exists = sum(1 for g in gates if g["status"] == "exists")
