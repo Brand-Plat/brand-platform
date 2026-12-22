@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { checkComments, extractComments, run } from '../../tools/check-hygiene.mjs';
+import { checkChanceAbsence, checkComments, extractComments, run } from '../../tools/check-hygiene.mjs';
 
 const TASKS = '| ID | Task |\n|---|---|\n| T0-041 | Inventory |\n| T0-019 | Supply |\n';
 const REGISTER_HEAD = '# Register\n<!-- register:start -->\n| Package | Tier | Licence | Maintainers | Why | Task | Status |\n|---|---|---|---|---|---|---|\n';
@@ -221,4 +221,17 @@ test('runtime pins must agree', () => {
     assert.match(problems[0].message, /22 in \.mise\.toml/);
     assert.match(problems[0].message, /26 in infra\/Dockerfile/);
   } finally { rmSync(ok, { recursive: true }); rmSync(drift, { recursive: true }); }
+});
+
+test('a test that asserts a 1-3 letter pattern is absent fails, since a random temp name can contain it (FD-005)', () => {
+  const flagged = (text, file = 'tests/x/a.test.mjs') => checkChanceAbsence(file, text).map((p) => p.line);
+  const re = (body) => `/${body}/`;
+  assert.deepEqual(flagged(`assert.doesNotMatch(git('worktree', 'list'), ${re('wt')});`), [1], 'the #86 flake: /tmp/factory-clean-45Wkwt matched it');
+  assert.deepEqual(flagged(`x\nexpect(out).not.toMatch(${re('ab1')}i);`), [2]);
+  assert.deepEqual(flagged('assert.doesNotMatch(out, /\\bwt\\b/);'), [], 'a word boundary cannot fall inside a random name');
+  assert.deepEqual(flagged('assert.doesNotMatch(head, /```/);'), [], 'a temp name is letters and digits only');
+  assert.deepEqual(flagged('assert.doesNotMatch(out, /worktree/);'), [], 'four or more letters almost never appear by chance');
+  assert.deepEqual(flagged('assert.match(out, /wt/);'), [], 'a pattern that must be present fails loudly, not by chance');
+  assert.deepEqual(flagged(`assert.doesNotMatch(out, ${re('wt')});`, 'tools/x.mjs'), [], 'only test files');
+  assert.equal(checkChanceAbsence('tests/x/a.test.mjs', `assert.doesNotMatch(o, ${re('wt')});`)[0].rule, 'chance-absence');
 });

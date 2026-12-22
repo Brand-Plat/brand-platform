@@ -17,7 +17,7 @@ The factory follows the Open Factory Spec v0.2.0 (MIT, Warp, commit `131a6e0`, w
 ### Decision
 1. The factory is the directory `factory/`, laid out as the spec's section 2 requires. `factory/schemas/0.2.0/` holds the spec's schemas unchanged, with its licence and source commit.
 2. The repository is its own runtime. Settings the spec does not cover go under `x-local` keys, which the spec allows for extensions, and `factory/schemas/x-local.schema.json` defines them. The supported hook formats are `claude-code` (`.claude/settings.json`), `codex` (`.codex/hooks.json`) and `antigravity` (`.agents/hooks.json`); all three call the existing agent guard.
-3. The blueprint is the only pipeline: `plan → implement → verify → publish → audit-tests → review → e2e → merge → handoff`. The validator requires this order, so it cannot drift. There is no second review (founder decision, 2026-12-18): agreement between two agents is not proof, so the tokens go to verification instead.
+3. The blueprint is the only pipeline: `plan → implement → verify → audit-tests → e2e → review → publish → merge → handoff` (order changed by FD-005). The validator requires this order, so it cannot drift. There is no second review (founder decision, 2026-12-18): agreement between two agents is not proof, so the tokens go to verification instead.
 4. `verify`, `publish`, `merge` and `handoff` are deterministic: code runs them and records their outcome, and no agent decides it. Each is one leaf stage of the foreman; `x-local.deterministic` means the runtime's code runs it, which replaces the spec's model of running a foreman stage inside the foreman's session.
    - `verify` runs, on the head commit and before any agent sees the diff, every gate in `docs/testing/quality-gates.yaml` with `when: pr`, `status: exists` and a CI job in `tools-gate`, `docs-gate` or `workspace-gate`.
    - `verify` then runs CI's pull-request job (G-002, G-001, G-065, G-063) on the title, body and branch `publish` will send, so a pull request CI would refuse is not pushed (T0-152; run T0-070 `2e436a34` failed CI on a 90-character title after every local gate passed). The plan's title becomes the pull request title and only the planner can change it, so the `plan` stage checks it with `tools/check_commit.py` and sends a failing one back to the planner.
@@ -217,3 +217,29 @@ After FD-003, the founder asked for the rest of the 2026-12-20 audit to be appli
 
 ### Revisit trigger
 When the benchmark has compared every variant in `bench-variants.yaml`, or when TLA-ts has a release that runs on Windows and a second maintainer. Then decide whether the lean prompts replace the workers' and whether the model check becomes a CI gate.
+
+## FD-005: Every check and judgement runs before publish, cheapest first, so GitHub's CI runs once
+
+Status: Accepted (founder, 2026-12-21)
+Stage: 0
+Owner: Repository owner
+Tasks: none; factory work names this decision (FD-003 item 6).
+
+### Context
+FD-001 item 3 put `publish` straight after `verify`, so `audit-tests`, `review` and `e2e` judged a commit GitHub's CI had already passed. Every return from any of them sent the change back through `implement → verify → publish`: a new push and a full CI run before the next judgement. In the eight runs to 2026-12-21, `publish` was the second commonest place work came back from (5 returns), and returns after it used up the three `loopLimit` allows. Since FD-004 item 3, `verify` and the pre-push hook run CI's jobs on this machine first, so a commit that reaches the judgement stages has already passed what GitHub would run.
+
+### Decision
+1. A passing task goes `plan → implement → verify → audit-tests → e2e → review → publish → merge → handoff`. The validator, the engine model (G-077) and the runtime's tests require this order.
+2. The order is cheapest and most certain first. `verify` costs no tokens. `audit-tests` runs on the quick model and catches missing tests, the commonest cheap fix. `e2e` shows how the change behaves in the running app. `review`, a panel of two models on a deep change, is the costliest, so it goes last and reads `e2e.md` as well as `audit-tests.md`. A return from an earlier stage makes a new commit, which voids every verdict after it, so the costly verdicts are paid once.
+3. The judgement stages judge the verified head commit on the task branch, before it is pushed. All are read-only, so the commit `publish` pushes is the one they judged.
+4. Nothing else changes. Every failure still returns to `implement` and counts against `loopLimit`. `merge` still lands only the head every check passed on and every verdict names; a head that moved goes back through every check.
+
+### Consequences
+- A return from the test audit, e2e or the review costs a local `verify`, not a push and a GitHub CI run.
+- The pull request opens later, once every judgement has passed, so a task that never passes them never opens one.
+- `publish` can still fail on something only GitHub runs. That return goes to `implement`, and the change passes every check and judgement again.
+- A return from `review` reruns `e2e` on the new commit, which costs time while an app exists; until then `e2e` records that there is no app and costs nothing.
+- `publish` is now the first place GitHub runs anything, so a check that passes or fails by chance shows there and sends the run back. On 2026-12-22 a runtime test failed on GitHub after passing local CI on the same commit: it asserted that `git worktree list` did not match `/wt/`, and the random temporary directory was named `factory-clean-45Wkwt`. Local CI cannot catch what depends on a random draw, so the hygiene check's `chance-absence` rule rejects a test that asserts a 1-3 letter pattern is absent, which is the shape of that flake.
+
+### Revisit trigger
+When five tasks have run in this order, compare returns, cost and time per run with the runs before it, and keep or revert the order.

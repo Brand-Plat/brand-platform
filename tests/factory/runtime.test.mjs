@@ -26,7 +26,7 @@ const SHA = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);
 const { factory, workers, scorers } = loadFactory(ROOT);
 const blueprint = compileBlueprint(factory);
-const PASSING = ['plan', 'implement', 'verify', 'publish', 'audit-tests', 'review', 'e2e', 'merge', 'handoff', 'end'];
+const PASSING = ['plan', 'implement', 'verify', 'audit-tests', 'e2e', 'review', 'publish', 'merge', 'handoff', 'end'];
 
 /** Ports whose stages pass unless `script[stage]` lists outcomes to return first, in order. */
 function stubPorts(script = {}, gate = () => ({ opened: false })) {
@@ -107,7 +107,7 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
       };
       const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
       // a review that had finished keeps its result; one that was cut short runs again
-      assert.deepEqual([result.status, result.resume.stage, result.resume.gate, result.returns], ['waiting', during === 'between' ? 'e2e' : 'review', STOPPED, 0], during);
+      assert.deepEqual([result.status, result.resume.stage, result.resume.gate, result.returns], ['waiting', during === 'between' ? 'publish' : 'review', STOPPED, 0], during);
     }
   });
 
@@ -1616,10 +1616,12 @@ describe('agent stages', () => {
     assert.equal(w.files['scores.json'], undefined);
   });
 
-  it('the reviews get the test audit; every stage\'s answer and log are saved; the worker\'s model is used on its own harness', async () => {
-    const w = world((call) => ({ text: approve(), stderr: `stderr of ${call.stage}` }), { files: { 'audit-tests.md': 'AC-1 is proved by tests/a.test.mjs' } });
+  it('the reviews get the test audit and e2e\'s results; every stage\'s answer and log are saved; the worker\'s model is used on its own harness', async () => {
+    const w = world((call) => ({ text: approve(), stderr: `stderr of ${call.stage}` }), { files: { 'audit-tests.md': 'AC-1 is proved by tests/a.test.mjs', 'e2e.md': 'checkout flow passed' } });
     await w.agent('review', 'reviewer', ctx());
     assert.match(prompts(w, 'review')[0], /## audit-tests\.md\n\nAC-1 is proved by tests\/a\.test\.mjs/);
+    // e2e runs before review (FD-005), so the panel reads how the change behaved in the running app
+    assert.match(prompts(w, 'review')[0], /## e2e\.md\n\ncheckout flow passed/);
     assert.equal(w.files['review.md'], `${approve()}\n`);
     assert.equal(w.files['review.log'], 'exit 0\nstderr of review');
     assert.deepEqual([w.launches[0].type, w.launches[0].model, w.launches[0].effort], ['claude-code', 'claude-opus-5-5', 'xhigh']);
@@ -2199,7 +2201,7 @@ describe('after a merged run the runtime removes its worktree and branches (T0-1
       const result = await cleanUpAfterRun(t.sys(), 'end', t.where);
       assert.deepEqual(result, { removed: [`worktree ${t.dir}`, 'local branch feat/t0-001-x', 'remote branch feat/t0-001-x'], problems: [] });
       assert.equal(existsSync(t.dir), false);
-      assert.doesNotMatch(t.git('worktree', 'list'), /wt/);
+      assert.equal(t.git('worktree', 'list', '--porcelain').split('\n').filter((l) => l.startsWith('worktree ')).length, 1, 'only the main checkout is left');
       assert.equal(t.git('branch', '--list', 'feat/t0-001-x'), '');
       assert.deepEqual(t.gh, [{ args: ['api', '-X', 'DELETE', 'repos/o/r/git/refs/heads/feat/t0-001-x'], env: { GH_TOKEN: 't' } }]);
     } finally {
@@ -2384,7 +2386,7 @@ describe('FD-003: the inner loop, the founder pause, costs and the benchmark', (
     const result = await runTask({ blueprint: benchBlueprint(blueprint), task: { id: 'T0-000' }, ports: replay.ports });
     assert.equal(result.status, 'end');
     assert.deepEqual(replay.calls, ['plan', 'implement', 'verify'], 'a replay never publishes, reviews or merges');
-    assert.equal(blueprint.stages.verify.edges.find((e) => e.outcome === 'pass').to, 'publish', 'the real blueprint is unchanged');
+    assert.equal(blueprint.stages.verify.edges.find((e) => e.outcome === 'pass').to, 'audit-tests', 'the real blueprint is unchanged');
   });
 
   it("a resumed session's launch costs what the session's total rose by, since Claude Code reports the total so far", () => {

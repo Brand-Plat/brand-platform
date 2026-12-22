@@ -16,6 +16,8 @@
 //   register-stale         a register row names a package nobody declares
 //   register-review        a package still marked `review` is declared in packages/ or apps/server
 //   runtime-pin-drift      Node.js major or pnpm version differs between the pin files
+//   chance-absence         a test asserts that a 1-3 letter pattern is absent, which a random temp-directory name can
+//                          contain, so it fails by chance (factory/DECISIONS.md FD-005)
 import { builtinModules } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -376,6 +378,19 @@ function checkPins(root, problems) {
   }
 }
 
+const TEST_FILE = /\.(?:test|spec|int\.test)\.[cm]?[jt]sx?$/;
+const CHANCE_ABSENCE = /(?:doesNotMatch\([^;]*?,\s*|\.not\.toMatch\(\s*)\/([A-Za-z0-9]{1,3})\/[a-z]*\s*[,)]/;
+
+export function checkChanceAbsence(file, text) {
+  if (!TEST_FILE.test(file)) return [];
+  return text.split('\n').flatMap((line, i) => {
+    const hit = CHANCE_ABSENCE.exec(line);
+    return hit
+      ? [{ file, line: i + 1, rule: 'chance-absence', message: `/${hit[1]}/ can appear inside a random temp-directory name, so this test fails by chance; assert on the exact value instead (a count, a parsed list, or /\\b${hit[1]}\\b/)` }]
+      : [];
+  });
+}
+
 export function run(root, options = { staged: false, files: [] }) {
   const problems = [];
   const taskIds = loadTaskIds(root);
@@ -390,6 +405,7 @@ export function run(root, options = { staged: false, files: [] }) {
     scanned += 1;
     problems.push(...checkComments(rel, extractComments(text, syntax), taskIds));
     checkImports(root, rel, text, problems);
+    problems.push(...checkChanceAbsence(rel, text));
   }
   checkManifests(root, problems);
   checkPins(root, problems);
