@@ -57,6 +57,9 @@ function scratch() {
   cpSync(path.join(REPO, '.githooks'), path.join(dir, '.githooks'), { recursive: true });
   mkdirSync(path.join(dir, 'docs/product'), { recursive: true });
   writeFileSync(path.join(dir, 'docs/product/TASKS.md'), '| ID | Task |\n|---|---|\n| T0-041 | Inventory |\n');
+  // the copied tools are the base, so pre-commit reads only the comments a test stages (factory/DECISIONS.md FD-006)
+  git('add', '-A');
+  git('commit', '-q', '-m', 'base');
   git('config', 'core.hooksPath', '.githooks');
   return { dir, git };
 }
@@ -117,10 +120,15 @@ test('pre-commit fails when gitleaks reports a secret', () => {
 test('pre-commit runs the hygiene check on staged files', () => {
   const ctx = scratch(); const bin = toolBin({ gitleaks: '#!/bin/sh\nexit 0\n' });
   try {
+    const base = ctx.git('rev-parse', 'HEAD').stdout.trim();
     const result = commit(ctx, bin, GOOD, ['tools/a.mjs', '// TODO handle expiry\nexport const a = 1;\n']);
     assert.notEqual(result.status, 0);
     assert.match(result.stderr + result.stdout, /todo-without-task/);
-    assert.notEqual(ctx.git('rev-parse', '--verify', 'HEAD').status, 0);
+    assert.equal(ctx.git('rev-parse', 'HEAD').stdout.trim(), base);
+    const excuse = commit(ctx, bin, GOOD, ['tools/a.mjs', '// a quick fix is fine here\nexport const a = 1;\n']);
+    assert.notEqual(excuse.status, 0);
+    assert.match(excuse.stderr + excuse.stdout, /tools\/a\.mjs:1: comment-without-source/);
+    assert.equal(ctx.git('rev-parse', 'HEAD').stdout.trim(), base);
   } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
 });
 

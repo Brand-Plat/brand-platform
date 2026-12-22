@@ -243,3 +243,34 @@ FD-001 item 3 put `publish` straight after `verify`, so `audit-tests`, `review` 
 
 ### Revisit trigger
 When five tasks have run in this order, compare returns, cost and time per run with the runs before it, and keep or revert the order.
+
+## FD-006: A code comment links a URL or cites one of our documents, and a check enforces it
+
+Status: Accepted (founder, 2026-12-21)
+Stage: 0
+Owner: Repository owner
+Tasks: none; factory work names this decision (FD-003 item 6). The check extends G-005 (T0-018).
+
+### Context
+Lauren Tan (@poteto) explains her rule in her talk "All Code Is Slop (Except Mine)" (AI Engineer, https://www.youtube.com/watch?v=O_zcc6Xl12g) and on Syntax (https://www.youtube.com/watch?v=oUxt3qG3QvE). Her team bans about 99% of comments; a comment stays only if it links a URL, an upstream problem out of their control. Her reasons:
+- agents write a comment to justify a shortcut instead of fixing the cause;
+- comments go stale, and stale text steers later agents;
+- a comment is not enforceable, so telling the next agent something in a comment is not something to trust;
+- code comments, unlike Markdown, have a syntax, so a script can find them.
+
+Here the rule was prose only. R-DESIGN-012 asked the reviewer to keep comments that say what code cannot. On 2026-12-21 the repository's JavaScript and TypeScript held 782 comments, and one linked a URL.
+
+### Decision
+1. **A comment the change adds must link a URL or cite one of our documents.** A document is cited by a task, requirement, rule, gate, decision or ADR id, or by a path under `docs/` or `factory/`. The founder chose this over URLs only, so a comment can point at the decision that owns it.
+2. **Exempt:** a doc comment directly above an `export` (R-DESIGN-011 requires it), tool directives such as `@ts-expect-error` with its reason, and YAML comments, which are configuration notes.
+3. **Only added lines are checked**, as her talk advises: first stop new cases, then clean up the old ones. G-005 reads them at `pre-commit` (`--staged`), at `pre-push` (`--since origin/main`) and in CI (`--since HEAD^1`, the pull request's base, with `fetch-depth: 2`). A full scan without either option leaves existing comments alone.
+4. **The error tells the agent what to do instead:** fix the cause rather than explain a workaround, and turn a rule into a check rather than a comment.
+5. **R-DESIGN-017** records the rule with `enforcement: gate G-005`. R-DESIGN-012 stays a review question about whether a comment is worth keeping.
+
+### Consequences
+- An agent can no longer leave a justification in a comment. It has to fix the cause or cite the decision that allows the code.
+- The existing comments stay until a cleanup removes or sources them. That cleanup is its own pull request.
+- Work that adds many comments, such as the factory watch dashboard, fails pre-commit until those comments are sourced or removed.
+
+### Revisit trigger
+When the cleanup has removed the existing comments. Then decide whether the full scan also fails unsourced comments, so the rule covers every comment and not only new ones.
