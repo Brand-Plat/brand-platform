@@ -132,6 +132,10 @@ jobs:
         run: |
           pnpm factory:validate
           node --test tests/factory/validate.test.mjs
+      - name: The factory state chart is the blueprint's (G-079)
+        run: |
+          node tools/factory/statechart.mjs
+          node --test tests/factory/statechart.test.mjs
       - name: The factory runtime and its GitHub merge stage pass their acceptance cases (G-070)
         run: node --test tests/factory/runtime.test.mjs tests/factory/instructions.test.mjs
       - name: The factory metrics report reads every run record once (G-071)
