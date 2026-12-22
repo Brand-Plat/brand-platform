@@ -2,7 +2,7 @@
 // the real blueprint in factory/factory.yaml with stub harnesses and a stub GitHub; no network, no real agent.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -1783,7 +1783,15 @@ describe('agent stages', () => {
 describe('machine problems, the run lock and stopping', () => {
   const temp = (t) => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-recovery-'));
-    t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+    t.after(() => {
+      // a process whose id a test wrote to <name>.pid ends with the test even when an assertion failed before the
+      // runtime stopped it; on Windows ending a child does not end the children it started (factory/DECISIONS.md FD-001)
+      for (const name of readdirSync(dir).filter((n) => n.endsWith('.pid'))) {
+        const pid = Number(readFileSync(path.join(dir, name), 'utf8'));
+        if (pid && processAlive(pid)) process.kill(pid);
+      }
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    });
     return dir;
   };
   const CATALOGUE = 'gates:\n  - {id: G-1, when: [pr], status: exists, ci_job: docs-gate, command: one}\n  - {id: G-2, when: [pr], status: exists, ci_job: docs-gate, command: two}\n';
