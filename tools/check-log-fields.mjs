@@ -72,7 +72,6 @@ export function leaks(argument) {
       return;
     }
     if (ts.isCallExpression(node)) {
-      // a call's own arguments are what the value is made from: String(phone) still logs the phone
       for (const a of node.arguments) visit(a);
       return;
     }

@@ -7,7 +7,7 @@ A = dict(
   journal_lines_per_order=14, movements_per_line=4, audit_per_order=3, outbox_per_order=12,
   media_per_colour_mb=3.0, avg_page_mb=1.2, cdn_hit_ratio=0.0,
 )
-STAGES = {"Launch": 60, "Year 1": 300, "Year 2": 1250, "Headroom": 10000}   # average orders per day
+STAGES = {"Launch": 60, "Year 1": 300, "Year 2": 1250, "Headroom": 10000}
 def model(orders_day):
     sessions_day = orders_day / A['conversion']
     peak_sessions_hour = sessions_day * A['campaign_multiplier'] * A['busiest_hour_share'] if False else sessions_day * A['busiest_hour_share']

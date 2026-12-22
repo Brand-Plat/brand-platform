@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for tools/check_gates.py. Run: python3 -I tools/test_check_gates.py"""
 import copy
 import importlib.util
@@ -99,13 +98,11 @@ class CheckGates(unittest.TestCase):
             '{"devDependencies": {"@typescript/native": "npm:typescript@7.0.2", "@biomejs/biome": "2.6.10"}}', encoding="utf-8")
         exists = {**GATE, "status": "exists"}
         tsc, spectral = {**exists, "command": "pnpm exec tsc -p ."}, {**exists, "command": "pnpm exec spectral lint"}
-        # nothing installed: the name cannot be checked here, so it is deferred, unless installation is required
         cg.DEFERRED.clear()
         self.assertEqual(self.errors(tsc), [])
         self.assertEqual(cg.DEFERRED, ["pnpm exec tsc"])
         self.assertEqual(cg.check_gates([tsc], self.root, require_installed=True),
                          ["G-001: pnpm exec tsc: node_modules is missing, so tsc cannot be resolved; run pnpm install first"])
-        # installed: the alias's package.json declares tsc; nothing declares spectral
         native = self.root / "node_modules/@typescript/native"
         native.mkdir(parents=True)
         (native / "package.json").write_text('{"name": "typescript", "bin": {"tsc": "bin/tsc"}}', encoding="utf-8")
@@ -160,7 +157,6 @@ class CheckGates(unittest.TestCase):
             "jobs:\n  ws:\n    steps:\n      - run: |\n          pnpm exec biome ci\n          pnpm typecheck\n"
             "  gates:\n    needs: [ws]\n    steps:\n      - run: echo\n", encoding="utf-8")
         hook = {**GATE, "status": "exists", "when": ["hook"], "ci_job": "ws"}
-        # the staged-files hook is repeated in CI by the same tool over the whole repository
         self.assertEqual(cg.check_ci([{**hook, "command": "pnpm exec biome check --staged"}], self.root), [])
         self.assertEqual(cg.check_ci([{**hook, "command": "pnpm typecheck"}], self.root), [])
         self.assertEqual(cg.check_ci([{**hook, "command": "pnpm knip"}], self.root), ["G-001: ci_job ws does not run pnpm knip"])
@@ -181,7 +177,6 @@ class CheckGates(unittest.TestCase):
         self.assertEqual(self.ci({**GATE, "ci_job": "docs"}), ["G-001: a planned gate does not run in CI yet, so it names no ci_job"])
         hook = {**GATE, "status": "exists", "when": ["hook"], "command": "python3 -I tools/real.py"}
         self.assertEqual(self.ci({**hook, "blocking": "no"}), [])
-        # a blocking hook can be skipped locally (--no-verify, hooks not installed), so CI must repeat it
         self.assertEqual(self.ci({**hook, "blocking": "yes"}), ["G-001: exists and runs on pull requests, so it needs ci_job (a job in .github/workflows/ci.yml)"])
         self.assertEqual(self.ci({**hook, "blocking": "yes", "ci_job": "docs"}), [])
 

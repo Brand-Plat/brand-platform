@@ -21,13 +21,11 @@ const DISABLED = '(() => {})(';
 // Raise it with each new rule.
 const MIN_SITES = 79;
 const live = new Set();
-// remove the node_modules links of mirrors still on disk, so no later recursive delete can reach through one
 function cleanUp() {
   for (const dir of live) {
     try {
       unlinkSync(path.join(dir, 'node_modules'));
     } catch {
-      // a link that is still there is never deleted through; the directory stays for a person to remove
       if (existsSync(path.join(dir, 'node_modules'))) continue;
     }
     rmSync(dir, { recursive: true, force: true });
@@ -46,7 +44,6 @@ function mirror(validator) {
   mkdirSync(path.join(dir, '.claude/skills'), { recursive: true });
   writeFileSync(path.join(dir, VALIDATOR), validator);
   live.add(dir);
-  // the link comes last; a junction needs no extra rights on Windows and is a plain link elsewhere
   symlinkSync(path.join(ROOT, 'node_modules'), path.join(dir, 'node_modules'), 'junction');
   return dir;
 }
@@ -62,7 +59,6 @@ function runTests(validator) {
       unlinkSync(path.join(dir, 'node_modules'));
       rmSync(dir, { recursive: true, force: true });
       live.delete(dir);
-      // passed: every test passed; caught: a test failed on an assertion; anything else is a crash
       resolve(code === 0 ? 'passed' : /ERR_ASSERTION/.test(output) ? 'caught' : 'crashed');
     });
   });

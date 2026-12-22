@@ -10,19 +10,17 @@
   const NS = 'http://www.w3.org/2000/svg';
   const VIEW = 360;
   const C = VIEW / 2;
-  const R_IN = 22; // the hub
-  const R_OUT = 162; // each wedge's recessed track
-  const R_FILL = 148; // the fullest fill
-  const GAP = 2.2; // between wedges, in view units
+  const R_IN = 22;
+  const R_OUT = 162;
+  const R_FILL = 148;
+  const GAP = 2.2;
   const R_LABEL = 122;
   const SPRING = { k: 320, c: 25, m: 0.75 };
-  const STAGGER = 0.03; // seconds between wedges as they grow in
+  const STAGGER = 0.03;
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const f = (n) => n.toFixed(2);
 
-  /** A wedge from rIn to rOut between two angles (degrees, 0 at the top, clockwise), its four corners rounded, with
-   *  half the gap taken off each side. The path always has the same nine commands, so it can be redrawn every frame. */
   function sectorPath(rIn, rOut, startDeg, endDeg, halfGap, crIn, crOut) {
     const ro = Math.max(rIn + 2, rOut);
     const a1 = ((startDeg - 90) * Math.PI) / 180;
@@ -73,7 +71,6 @@
     ].join(' ');
   }
 
-  /** How far out a wedge fills: the hub plus its share of the busiest value. */
   const fillRadius = (value, max) => R_IN + (max > 0 ? clamp(value / max, 0, 1) : 0) * (R_FILL - R_IN);
 
   function svg(tag, attrs = {}, parent) {
@@ -121,7 +118,7 @@
     let raf = 0;
     let last = 0;
     let started = false;
-    let since = 0; // seconds since the wedges began to grow
+    let since = 0;
 
     const focusId = () => hovered ?? pinned;
 
@@ -135,7 +132,7 @@
         const start = i * step;
         const end = start + step;
         const mid = ((start + step / 2 - 90) * Math.PI) / 180;
-        const off = ((start + step * 0.64 - 90) * Math.PI) / 180; // the bloom sits a little past the middle
+        const off = ((start + step * 0.64 - 90) * Math.PI) / 180;
         const id = `${uid}-${i}`;
         const clip = svg('clipPath', { id: `${id}-clip` }, defs);
         const clipPath = svg('path', {}, clip);
@@ -202,7 +199,6 @@
       for (const p of w.paths) p.setAttribute('d', fillD);
       w.glow.setAttribute('d', fillD);
       w.outer.setAttribute('d', sectorPath(R_IN, w.r.outer, w.start, w.end, half, 7, 14));
-      // the gradients run along the wedge, from the hub to the edge of its fill
       const x1 = C + R_IN * Math.cos(w.mid);
       const y1 = C + R_IN * Math.sin(w.mid);
       const x2 = C + w.r.fill * Math.cos(w.mid);
@@ -278,7 +274,6 @@
       refocus();
     }
 
-    // the wedges grow in the first time the wheel is seen
     const io = new IntersectionObserver((entries) => {
       if (!entries.some((e) => e.isIntersecting)) return;
       started = true;
@@ -299,7 +294,6 @@
         signature = sig;
         max = Math.max(0, ...segments.map((s) => s.value));
         if (same) {
-          // a new count only moves the fill: the wedges spring to their new size
           wedges.forEach((w, i) => {
             w.seg = segments[i];
             w.num.textContent = w.seg.display;

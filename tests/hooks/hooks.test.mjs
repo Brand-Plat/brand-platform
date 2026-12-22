@@ -1,5 +1,3 @@
-// Tests for .githooks/. Run: node --test tests/hooks/hooks.test.mjs
-// Needs git, python3 and node on the PATH. Builds a throw-away repository for each test.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -12,12 +10,10 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const which = (name) => execFileSync('sh', ['-c', `command -v ${name}`], { encoding: 'utf8' }).trim();
 
 const WINDOWS = process.platform === 'win32';
-// Windows cannot follow the shell's own paths as symlinks, and git must be started by its real file.
 const GIT = WINDOWS
   ? execFileSync('where', ['git'], { encoding: 'utf8' }).split(os.EOL).find((p) => p.endsWith(path.join('cmd', 'git.exe')))
   : 'git';
 
-// A PATH holding only what the hooks need, so a missing tool really is missing.
 function hookEnv(bin, home) {
   if (!WINDOWS) return { PATH: bin, HOME: home };
   const { SystemRoot, LOCALAPPDATA } = process.env;
@@ -37,7 +33,6 @@ function toolBin(extra = {}) {
   return bin;
 }
 
-// The scripts of CI's documentation checks, which the pre-push hook runs in the same order.
 const DOC_CHECKS = ['check_docs.py', 'check_contracts.py', 'check_events.py', 'check_roles.py', 'check_gates.py', 'check_rules.py', 'check_naming.py', 'icm_walk_test.py', 'tasks/check.py'];
 function scratch() {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'hooks-'));
@@ -48,11 +43,8 @@ function scratch() {
   git('config', 'commit.gpgsign', 'false');
   mkdirSync(path.join(dir, 'tools'), { recursive: true });
   for (const f of ['check_commit.py', 'check-hygiene.mjs', 'sync-agent-skills.mjs']) cpSync(path.join(REPO, 'tools', f), path.join(dir, 'tools', f));
-  // check_commit reads the backlog through the shared loader.
   cpSync(path.join(REPO, 'tools', 'tasks', 'load.py'), path.join(dir, 'tools', 'tasks', 'load.py'));
-  // The real test-quality check needs installed packages and has its own tests.
   writeFileSync(path.join(dir, 'tools/check-test-quality.mjs'), '');
-  // The documentation job's checks read a whole repository and have their own tests; these stand in for them.
   for (const f of DOC_CHECKS) writeFileSync(path.join(dir, 'tools', f), `print("${f} ran")\n`);
   cpSync(path.join(REPO, '.githooks'), path.join(dir, '.githooks'), { recursive: true });
   mkdirSync(path.join(dir, 'docs/product'), { recursive: true });
@@ -154,8 +146,6 @@ function prePush(ctx, bin, input) {
   return spawnSync(sh, ['.githooks/pre-push', 'origin', 'https://example.test/repo.git'], { cwd: ctx.dir, encoding: 'utf8', env: hookEnv(bin, ctx.dir), input });
 }
 
-// A commit object written straight into the object store, with or without a signature header; the hook checks only
-// that the header is there (GitHub verifies it), so no signing key is needed.
 function commitObject(ctx, { signed, parent }) {
   const tree = ctx.git('write-tree').stdout.trim();
   const who = 'Test <test@example.test> 1700000000 +0000';

@@ -209,7 +209,6 @@ class HistoricalAppendOnly(unittest.TestCase):
         self.assertIn("VERIFICATION_LOG.md: a historical record changed", r.stdout)
 
     def test_templates_and_subfolders_follow_the_table(self):
-        # first match wins (the template is not a record) and * stays in one folder
         self.write("docs/ops/incidents/postmortem-template.md", "# Template\n")
         self.write("docs/ops/incidents/archive/README.md", "# Old\n")
         self.commit()

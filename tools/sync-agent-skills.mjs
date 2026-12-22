@@ -38,7 +38,6 @@ export function listSkills(root) {
     .sort();
 }
 
-/** Lists every file under a directory as a sorted list of paths relative to it. */
 function listFiles(directory) {
   if (!existsSync(directory)) return [];
   const found = [];

@@ -1,20 +1,8 @@
 #!/usr/bin/env node
 
-// Runs every case in tests/skill-triggers/cases.json through the real `claude`
-
-// CLI and reports which project skill the model invoked first. The model gets
-
-// a read-only tool set so a case that does not match a skill cannot edit the repo.
-
 //
 
-//   node tools/run-skill-triggers.mjs [--concurrency 3] [--ids ut-1,td-2] [--json out.json]
-
 //
-
-// A case passes when the first Skill call is one of `expect`, or when `expect`
-
-// contains "none" and no Skill call happens. Cost: one short model run per case.
 
 import { spawn } from "node:child_process"
 

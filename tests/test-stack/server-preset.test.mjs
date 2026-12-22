@@ -50,7 +50,7 @@ function run(config) {
     const r = spawnSync(process.execPath, [join(MODULES, 'vitest/vitest.mjs'), 'run'], { cwd: dir, encoding: 'utf8', env: { ...process.env, CI: '1' } });
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   } finally {
-    unlinkSync(link); // remove the link itself first, so the cleanup never reaches the real folder
+    unlinkSync(link);
     rmSync(dir, { recursive: true, force: true });
   }
 }

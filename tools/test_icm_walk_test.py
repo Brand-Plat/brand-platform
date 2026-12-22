@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Unit tests for tools/icm_walk_test.py."""
 
 from __future__ import annotations
@@ -85,7 +84,6 @@ class TestIcmWalkTest(unittest.TestCase):
     def test_whole_route_is_reported_for_every_module(self) -> None:
         routes = icm.route_tokens(icm.ROOT)
         self.assertIn("checkout", routes)
-        # the whole route counts the module triplet and COMPANY.md on top of the task bundle
         task_only = icm.run_walk_test(icm.ROOT)[2]["task:module-implementation"]
         self.assertGreater(routes["checkout"], task_only)
 

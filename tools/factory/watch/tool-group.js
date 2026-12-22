@@ -15,11 +15,10 @@
    the newest call shimmers, and once the list is taller than maxVisibleTools rows it keeps to its bottom under a fade.
    Opening and closing is the reader's and survives updates. */
 window.ToolGroup = (() => {
-  const ROW = 28; // px, one call's row; .tg-tool in style.css
-  const STAGGER = 450; // ms between calls appearing in a newly shown pending group
-  const FADE_FROM = 5; // a streaming list fades at the top once it shows this many calls
+  const ROW = 28;
+  const STAGGER = 450;
+  const FADE_FROM = 5;
 
-  // 24 x 24 outline glyphs, stroked with currentColor
   const GLYPH = {
     file: ['M7 3h7l5 5v13H7z', 'M14 3v5h5'],
     search: ['M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13', 'M15.5 15.5L20 20'],
@@ -58,7 +57,6 @@ window.ToolGroup = (() => {
     if (parts.length < 2) return parts[0] ?? '';
     return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
   }
-  /** "3 files, 2 searches and 1 command"; while pending only files and searches, since commands are still running. */
   function summary(tools, pending) {
     const count = (c) => tools.filter((t) => t.category === c).length;
     const parts = [];
@@ -71,7 +69,6 @@ window.ToolGroup = (() => {
   function mount(host, initial) {
     let props = { ...initial };
     let open = props.defaultOpen ?? (props.state === 'pending' && (props.nestedTools?.length ?? 0) > 0);
-    // calls shown so far: a pending group reveals them one at a time, the first time only
     let shown = props.state === 'pending' ? 0 : (props.nestedTools?.length ?? 0);
     let timer = 0;
     const root = node('div', 'tg');
@@ -148,7 +145,6 @@ window.ToolGroup = (() => {
       update(next) {
         const was = props.state;
         props = { ...props, ...next };
-        // a finished group shows every call; a group that is still pending keeps streaming from where it is
         if (props.state !== 'pending') shown = props.nestedTools?.length ?? 0;
         else if (was !== 'pending') shown = Math.min(shown, props.nestedTools?.length ?? 0);
         render();

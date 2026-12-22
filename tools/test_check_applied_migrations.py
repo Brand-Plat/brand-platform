@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for tools/check_applied_migrations.py in a real git repository. Run: python3 -I tools/test_check_applied_migrations.py"""
 import importlib.util
 import os

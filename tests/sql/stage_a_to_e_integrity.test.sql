@@ -12,7 +12,6 @@ END $$;
 CREATE FUNCTION pg_temp.ok(cond boolean, label text) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN IF cond THEN RAISE NOTICE 'ok   %', label; ELSE RAISE EXCEPTION 'FAIL %', label; END IF; END $$;
 
--- stored value
 INSERT INTO stored_value.stored_value_accounts (id, kind, status) VALUES ('00000000-0000-0000-0000-00000000c001','GIFT_CARD','ISSUED');
 INSERT INTO stored_value.stored_value_entries (id, account_id, kind, amount_minor, source_type, source_ref)
   VALUES ('00000000-0000-0000-0000-00000000c101','00000000-0000-0000-0000-00000000c001','ISSUE',100000,'ORDER','o1');
@@ -25,7 +24,6 @@ SELECT pg_temp.expect_fail($$INSERT INTO stored_value.stored_value_entries (id, 
 SELECT pg_temp.expect_fail($$UPDATE stored_value.stored_value_entries SET amount_minor = 1$$, '23000', 'stored value entries are append-only');
 SELECT pg_temp.expect_fail($$DELETE FROM stored_value.stored_value_entries$$, '23000', 'stored value entries cannot be deleted');
 
--- loyalty
 INSERT INTO stored_value.loyalty_programs (id, version, points_per_minor_bps, redeem_value_minor_per_point, status, created_by)
   VALUES ('00000000-0000-0000-0000-00000000d001',1,100,100,'ACTIVE','00000000-0000-0000-0000-00000000e001');
 INSERT INTO stored_value.loyalty_entries (id, customer_id, program_id, kind, points, source_type, source_ref)
@@ -33,7 +31,6 @@ INSERT INTO stored_value.loyalty_entries (id, customer_id, program_id, kind, poi
 SELECT pg_temp.expect_fail($$INSERT INTO stored_value.loyalty_entries (id, customer_id, program_id, kind, points, source_type, source_ref) VALUES (gen_random_uuid(),'00000000-0000-0000-0000-00000000e002','00000000-0000-0000-0000-00000000d001','REDEEM',-21,'ORDER','o2')$$, '23514', 'points balance cannot go negative');
 SELECT pg_temp.expect_fail($$INSERT INTO stored_value.loyalty_programs (id, version, points_per_minor_bps, redeem_value_minor_per_point, status, created_by, approved_by) VALUES (gen_random_uuid(),2,100,100,'ACTIVE','00000000-0000-0000-0000-00000000e001','00000000-0000-0000-0000-00000000e001')$$, '23514', 'a programme cannot be approved by its author');
 
--- review decisions and statements are append-only
 INSERT INTO reviews.reviews (id, product_id, customer_id, order_line_id, rating, display_name, status)
   VALUES ('00000000-0000-0000-0000-00000000f001', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 5, 'Sara A.', 'PENDING_MODERATION');
 SELECT pg_temp.expect_fail($$INSERT INTO reviews.review_decisions (id, review_id, decision, moderator_id) VALUES (gen_random_uuid(),'00000000-0000-0000-0000-00000000f001','REJECT',gen_random_uuid())$$, '23514', 'a rejection needs a reason');
@@ -41,7 +38,6 @@ INSERT INTO reviews.review_decisions (id, review_id, decision, reason, moderator
 SELECT pg_temp.expect_fail($$UPDATE reviews.review_decisions SET reason = 'x'$$, '23000', 'review decisions are append-only');
 SELECT pg_temp.expect_fail($$INSERT INTO reviews.reviews (id, product_id, customer_id, order_line_id, rating, display_name, status) VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 6, 'X', 'PUBLISHED')$$, '23514', 'rating above 5 is rejected');
 
--- promotions
 INSERT INTO promotions.promotions (id, name, type, percent_bps, scope, starts_at, ends_at, status, created_by)
   VALUES ('00000000-0000-0000-0000-00000000a101','10 off','PERCENTAGE',1000,'ALL','2026-12-01','2026-12-31','ACTIVE',gen_random_uuid());
 INSERT INTO promotions.promotion_codes (id, promotion_id, code_lower, max_uses, max_uses_per_customer)
@@ -58,10 +54,8 @@ INSERT INTO promotions.promotion_usage (id, promotion_id, code_id, customer_id, 
 SELECT pg_temp.ok(true, 'a released reservation frees the limit');
 SELECT pg_temp.expect_fail($$INSERT INTO promotions.promotions (id, name, type, percent_bps, scope, starts_at, ends_at, status, created_by) VALUES (gen_random_uuid(),'bad','PERCENTAGE',1000,'ALL','2026-12-31','2026-12-01','DRAFT',gen_random_uuid())$$, '23514', 'a promotion cannot end before it starts');
 
--- media
 SELECT pg_temp.expect_fail($$INSERT INTO media.media_assets (id, kind, visibility, bucket, object_key, mime, bytes, sha256, status, edited, uploaded_by, approved_by, approved_at) VALUES (gen_random_uuid(),'PRODUCT_PHOTO','PUBLIC','b','k1','image/webp',10,decode(repeat('ab',32),'hex'),'APPROVED',true,'00000000-0000-0000-0000-0000000000aa','00000000-0000-0000-0000-0000000000aa',now())$$, '23514', 'an edited asset cannot be approved by its uploader');
 
--- transfers
 INSERT INTO inventory.stock_transfers (id, from_location_id, to_location_id, status, created_by)
   VALUES ('00000000-0000-0000-0000-00000000b101', gen_random_uuid(), gen_random_uuid(), 'IN_TRANSIT', gen_random_uuid());
 INSERT INTO inventory.stock_transfer_lines (transfer_id, size_id, dispatched_quantity) VALUES ('00000000-0000-0000-0000-00000000b101','00000000-0000-0000-0000-00000000b201',5);
@@ -69,6 +63,5 @@ SELECT pg_temp.expect_fail($$UPDATE inventory.stock_transfer_lines SET received_
 UPDATE inventory.stock_transfer_lines SET received_quantity = 4;
 SELECT pg_temp.ok(true, 'a short receipt is recorded for an exception task');
 
--- sites
 INSERT INTO core.sites (id, role) VALUES ('addis-1','ACTIVE'), ('addis-2','PASSIVE');
 SELECT pg_temp.expect_fail($$INSERT INTO core.site_switchovers (id, from_site, to_site, reason, requested_by, approved_by, started_at) VALUES (gen_random_uuid(),'addis-1','addis-2','planned','00000000-0000-0000-0000-0000000000aa','00000000-0000-0000-0000-0000000000aa',now())$$, '23514', 'a switchover cannot be approved by its requester');

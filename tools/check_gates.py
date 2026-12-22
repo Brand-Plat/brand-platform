@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Quality-gate catalogue checker and generator. Run from the repository root:
 
     python3 -I tools/check_gates.py            # verify
@@ -144,8 +143,6 @@ def runs_head(runs: str, head: str) -> bool:
     return False
 
 
-# `pnpm exec` commands whose name is not a dependency's name and could not be resolved because nothing is installed.
-# The workspace CI job installs the workspace and runs this checker with --require-installed, which resolves them.
 DEFERRED: list[str] = []
 
 
@@ -180,7 +177,7 @@ def pnpm_errors(heads: list[str], root: Path, require_installed: bool = False) -
     scripts = manifest.get("scripts", {})
     deps = {**manifest.get("dependencies", {}), **manifest.get("devDependencies", {})}
     errors = []
-    bins: set[str] | None | bool = False  # read once, only when a command is not a dependency's name
+    bins: set[str] | None | bool = False
     for head in heads:
         words = head.split()
         if words[1] == "exec":
@@ -228,7 +225,6 @@ def check_ci(gates: list[dict], root: Path) -> list[str]:
         for token in str(gate.get("command", "")).split():
             if PATH_TOKEN.match(token) and token != WORKFLOW.as_posix() and token not in runs:
                 errors.append(f"{label}: ci_job {job} does not run {token}")
-        # A hook gate is repeated in CI by the same tool over the whole repository, so the head is what must match.
         for head in pnpm_heads(str(gate.get("command", ""))):
             if not runs_head(runs, head):
                 errors.append(f"{label}: ci_job {job} does not run {head}")

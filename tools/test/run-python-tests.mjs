@@ -11,7 +11,6 @@ import { resolvePython } from '../factory/runtime/python.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-/** The main checkout: the folder that holds the shared .git directory, whichever checkout this runs from. */
 function mainCheckout() {
   const r = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: ROOT, encoding: 'utf8' });
   return r.status === 0 ? path.dirname(r.stdout.trim()) : ROOT;

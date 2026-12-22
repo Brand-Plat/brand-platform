@@ -19,7 +19,6 @@ test('G-034: every strictZone glob has the 95/90 floor, packages and server modu
     'apps/**': { lines: 70, branches: 60 },
   };
   assert.deepEqual(coverageThresholds, expected);
-  // the zone is imported, never copied: no strict-zone glob is written in the floor file itself
   const source = readFileSync(join(ROOT, 'tools/test/coverage-thresholds.mjs'), 'utf8');
   for (const glob of strictZone) assert.ok(!source.includes(glob), `${glob} is written out by hand in coverage-thresholds.mjs`);
   assert.match(source, /import \{ strictZone \} from '\.\.\/lint\/eslint\.strict\.mjs'/);

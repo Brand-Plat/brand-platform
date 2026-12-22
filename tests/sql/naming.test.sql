@@ -34,14 +34,12 @@ BEGIN
   IF bad IS NOT NULL THEN
     RAISE EXCEPTION E'database identifiers that are not snake_case (ADR-0030):\n%', bad;
   END IF;
-  -- PostgreSQL silently truncates identifiers longer than 63 bytes; a truncated name is a different name.
   SELECT string_agg(c.relname, E'\n') INTO bad FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema' AND length(c.relname) >= 63;
   IF bad IS NOT NULL THEN
     RAISE EXCEPTION E'identifiers at the 63-byte limit, likely truncated:\n%', bad;
   END IF;
 END $$;
--- Negative control: the check itself must detect a camelCase column.
 DO $$
 BEGIN
   CREATE TEMP TABLE naming_probe ("badColumn" int);

@@ -55,11 +55,10 @@ const ASSERTION_HELPER = /^(?:expect|assert|verify)/;
 
 const RECORDED = new Set(['calls', 'lastCall']);
 
-/** True when the expression reads `double.mock.calls` or `.lastCall`, directly or through a name in `tainted`. */
 function readsRecordedCalls(node, tainted) {
   if (ts.isPropertyAccessExpression(node)) {
     if (RECORDED.has(node.name.text) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'mock') return true;
-    return readsRecordedCalls(node.expression, tainted); // a property name is not a use of a variable
+    return readsRecordedCalls(node.expression, tainted);
   }
   if (ts.isIdentifier(node)) return tainted.has(node.text);
   if (ts.isPropertyAssignment(node)) return readsRecordedCalls(node.initializer, tainted);
@@ -71,10 +70,6 @@ function boundNames(name) {
   return name.elements.flatMap((element) => (ts.isOmittedExpression(element) ? [] : boundNames(element.name)));
 }
 
-/**
- * Names that hold recorded calls, or return them, among the declarations under `scope`.
- * With `outerOnly`, test and function bodies are not entered, so their locals do not leak to other scopes.
- */
 function recordedCallNames(scope, inherited, outerOnly) {
   const tainted = new Set(inherited);
   const declarations = [];
@@ -108,7 +103,6 @@ function recordedCallNames(scope, inherited, outerOnly) {
 const INTERACTORS = new Set(['fireEvent', 'userEvent', 'user']);
 const ACTING_CALLS = new Set(['fireEvent', 'rerender', 'act']);
 
-/** True when the call drives the code under test: an event, a user gesture, a rerender, `act`, or a helper in `helpers`. */
 function isActingCall(call, helpers) {
   const head = call.expression;
   if (ts.isIdentifier(head)) return ACTING_CALLS.has(head.text) || helpers.has(head.text);
@@ -122,7 +116,6 @@ function containsActingCall(node, helpers) {
   return ts.forEachChild(node, (child) => containsActingCall(child, helpers) || undefined) ?? false;
 }
 
-/** Names of the file's functions that act, directly or through each other, so a helper cannot hide a second act. */
 function actingHelperNames(sf) {
   const bodies = [];
   const visit = (node) => {
@@ -160,10 +153,9 @@ function containsCall(node) {
   return found;
 }
 
-/** Describes `it(...)`, `test.skip(...)`, `it.each(table)(...)`; returns null for any other call. */
 function describeTestCall(call) {
   let callee = call.expression;
-  if (ts.isCallExpression(callee)) callee = callee.expression; // it.each(table)(name, fn)
+  if (ts.isCallExpression(callee)) callee = callee.expression;
   const names = [];
   let current = callee;
   while (ts.isPropertyAccessExpression(current)) {
@@ -176,9 +168,8 @@ function describeTestCall(call) {
   return { modifiers: new Set(names), callback: callback ?? null };
 }
 
-/** The modifiers of `describe.skip(...)` or `suite.only.each(table)(...)`; null for any other call. */
 function suiteModifiers(call) {
-  if (ts.isCallExpression(call.parent) && call.parent.expression === call) return null; // the table of .each
+  if (ts.isCallExpression(call.parent) && call.parent.expression === call) return null;
   let current = ts.isCallExpression(call.expression) ? call.expression.expression : call.expression;
   const names = [];
   while (ts.isPropertyAccessExpression(current)) {
@@ -189,7 +180,6 @@ function suiteModifiers(call) {
   return names.every((name) => SUITE_MODIFIERS.has(name)) ? new Set(names) : null;
 }
 
-/** True for `any`, `any[]`, `readonly any[]`, `Array<any>` and `ReadonlyArray<any>`. */
 function isAnyType(type) {
   if (type.kind === ts.SyntaxKind.AnyKeyword) return true;
   if (ts.isArrayTypeNode(type)) return isAnyType(type.elementType);
@@ -200,7 +190,6 @@ function isAnyType(type) {
   return false;
 }
 
-/** Returns `{ matcher, negated, subject, expected }` for `expect(x).not.toBe(y)`; null otherwise. */
 function describeAssertion(call) {
   if (!ts.isPropertyAccessExpression(call.expression)) return null;
   const matcher = call.expression.name.text;
@@ -223,7 +212,7 @@ function isAssertionCall(call) {
   const head = call.expression;
   if (ts.isIdentifier(head)) return ASSERTION_HELPER.test(head.text);
   if (ts.isPropertyAccessExpression(head)) {
-    if (ts.isIdentifier(head.expression) && head.expression.text === 'expect') return true; // expect.assertions, expect.hasAssertions
+    if (ts.isIdentifier(head.expression) && head.expression.text === 'expect') return true;
     return ASSERTION_HELPER.test(head.name.text);
   }
   return false;
@@ -297,7 +286,6 @@ export function analyzeSource(fileName, text) {
     };
     visit(info.callback.body);
 
-    // Post-order, so a call written inside `expect(...)` counts as happening before that assertion.
     let asserted = false;
     let actedLate = null;
     const order = (node) => {
@@ -316,7 +304,6 @@ export function analyzeSource(fileName, text) {
       const onRecordedCalls = [assertion.subject, assertion.expected].some((side) => side && readsRecordedCalls(side, recorded));
       if (SNAPSHOT.has(assertion.matcher)) add('TQ-004', assertion.node, 'assert the specific behaviour instead of a snapshot; snapshots fail on every harmless change and get approved without reading');
       if (INTERACTION.test(assertion.matcher) || onRecordedCalls) add('TQ-005', assertion.node, 'verify the result a user or caller can observe; interactions are only worth asserting at an unmanaged boundary');
-      // Two calls to the same function can be a real check (determinism, idempotence), so only call-free expressions are tautologies.
       if (['toBe', 'toEqual', 'toStrictEqual'].includes(assertion.matcher) && assertion.subject && assertion.expected && assertion.subject.getText(sf) === assertion.expected.getText(sf) && !assertion.negated && !containsCall(assertion.subject)) {
         add('TQ-008', assertion.node, 'the expected value is the same expression as the actual value; the assertion cannot fail');
       }

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for tools/check_naming.py: each gate must pass on a clean tree and fail on a planted violation.
 Run: python3 -I tools/test_naming.py"""
 import sys

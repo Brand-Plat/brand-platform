@@ -3,10 +3,8 @@
 // run pauses where it was. Nothing is ended by name or by a process id read from a file.
 import { spawn, spawnSync } from 'node:child_process';
 
-// each process still running or still holding its output open, with when it started and ended
 const live = new Map();
 let stopping = false;
-// how long a finished command's output may stay open before what holds it is ended
 const LEFTOVER_MS = 2000;
 
 /** Thrown instead of starting anything once a stop was asked for. */
@@ -29,16 +27,12 @@ export function killTree(child) {
     return;
   }
   try {
-    process.kill(-child.pid, 'SIGKILL'); // the group startProcess() made it lead, which outlives it
+    process.kill(-child.pid, 'SIGKILL');
   } catch {
     if (!ended) child.kill('SIGKILL');
   }
 }
 
-/**
- * Windows keeps no process group, so once a process has ended its children are found by their recorded parent id. Ids
- * are reused: only one created while our process was alive is its child.
- */
 function endOrphans(pid, { started, ended }) {
   const at = (ms) => `[DateTimeOffset]::FromUnixTimeMilliseconds(${ms}).LocalDateTime`;
   const find = `Get-CimInstance Win32_Process -Filter 'ParentProcessId=${pid}' | Where-Object { $_.CreationDate -ge ${at(started)} -and $_.CreationDate -le ${at(ended)} }`;
@@ -49,7 +43,6 @@ function endOrphans(pid, { started, ended }) {
 export function startProcess(command, args, options) {
   if (stopping) throw new StopRequested();
   const times = { started: Date.now() };
-  // on Linux and macOS it leads a process group of its own, so its children can be ended with it
   const child = spawn(command, args, { windowsHide: true, ...options, detached: process.platform !== 'win32' });
   live.set(child, times);
   child.on('exit', () => (times.ended = Date.now()));
@@ -76,7 +69,6 @@ export function whenDone(child) {
     child.on('exit', () => {
       leftover = setTimeout(() => {
         killTree(child);
-        // whatever could not be ended no longer holds the run up: closing our side fires 'close'
         for (const stream of [child.stdout, child.stderr]) stream?.destroy();
       }, LEFTOVER_MS);
     });
@@ -117,7 +109,7 @@ export async function run(command, args, { cwd, env, input, timeoutMs, windowsVe
   const timer = timeoutMs ? setTimeout(stopIt, timeoutMs) : undefined;
   child.stdout.on('data', (d) => (stdout += d));
   child.stderr.on('data', (d) => (stderr += d));
-  child.stdin.on('error', () => {}); // it ended before reading its input; its exit code says so
+  child.stdin.on('error', () => {});
   child.stdin.end(input ?? '');
   const { code, error } = await whenDone(child);
   clearTimeout(timer);

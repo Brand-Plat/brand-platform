@@ -10,7 +10,6 @@ import { isInstruction, judgeInstructions, mainRegister, restoreBranchInstructio
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 
-/** A repository whose origin/main has `main` and whose checked-out branch has `branch`, each { path: text }. */
 function repository(t, main, branch) {
   const dir = mkdtempSync(path.join(tmpdir(), 'factory-instructions-'));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
@@ -24,7 +23,6 @@ function repository(t, main, branch) {
     for (const [file, text] of Object.entries(files)) {
       if (text === null) rmSync(path.join(work, file));
       else if (file.startsWith('INDEX:')) {
-        // recorded under exactly this name, whatever case the file system gives the folder
         const name = file.slice(6);
         mkdirSync(path.dirname(path.join(work, name)), { recursive: true });
         writeFileSync(path.join(work, name), text);
@@ -61,7 +59,6 @@ const MAIN = {
 
 describe("a judge uses main's instructions", () => {
   it("swaps in main's skills for the stage and puts the branch's back, whatever the branch changed", (t) => {
-    // the branch weakens a skill, deletes one, adds one, and changes code and the checklist
     const repo = repository(t, MAIN, { '.claude/skills/review/SKILL.md': 'branch: approve anything', '.agents/skills/review/SKILL.md': 'branch: approve anything', '.claude/skills/old/SKILL.md': null, '.claude/skills/new/SKILL.md': 'branch: new skill', 'lib/a.ts': 'branch code', 'docs/process/rule-register.yaml': 'rules: [branch]\n' });
     assert.equal(repo.status(), '');
 
@@ -83,7 +80,6 @@ describe("a judge uses main's instructions", () => {
   it('a run killed during a judge stage gets the branch back when it starts again', (t) => {
     const repo = repository(t, MAIN, { '.claude/skills/review/SKILL.md': 'branch', '.claude/skills/new/SKILL.md': 'new' });
     useMainInstructions(repo.work);
-    // a new process: only the marker in the git directory remembers the swap
     assert.equal(restoreBranchInstructions(repo.work), true);
     assert.equal(repo.status(), '');
   });
@@ -148,7 +144,6 @@ describe("a judge uses main's instructions", () => {
 
   it('a stray skill file is found however much else the worktree holds', (t) => {
     const repo = repository(t, MAIN, {});
-    // over the 1 MiB a child process's output is cut to by default, all of it sorted before the skill
     const many = path.join(repo.work, 'aaa');
     mkdirSync(many);
     for (let i = 0; i < 9000; i += 1) writeFileSync(path.join(many, `${String(i).padStart(5, '0')}-${'x'.repeat(110)}.txt`), '');
@@ -165,7 +160,6 @@ describe("a judge uses main's instructions", () => {
     const breakIndex = () => writeFileSync(index, 'not an index');
     const fixIndex = () => copyFileSync(saved, index);
 
-    // git status and ls-files cannot read a broken index
     breakIndex();
     assert.match(useMainInstructions(repo.work), /cannot list the files in the skill folders/);
     fixIndex();
@@ -173,7 +167,6 @@ describe("a judge uses main's instructions", () => {
     assert.equal(repo.read('.claude/skills/review/SKILL.md'), 'branch');
     assert.equal(restoreBranchInstructions(repo.work), false, 'no swap was recorded');
 
-    // no git at all: the spawn itself fails
     const pathKey = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH');
     const pathValue = process.env[pathKey];
     process.env[pathKey] = '';
@@ -184,7 +177,6 @@ describe("a judge uses main's instructions", () => {
     }
     assert.equal(repo.status(), '');
 
-    // a restore that cannot list the index throws and keeps the marker; the next restore finishes the job
     assert.equal(useMainInstructions(repo.work), undefined);
     breakIndex();
     assert.throws(() => restoreBranchInstructions(repo.work), /cannot put the branch's instructions back/);
@@ -205,7 +197,6 @@ describe("a judge uses main's instructions", () => {
     assert.equal(repo.read('.claude/skills/review/SKILL.md'), 'main: block a weak test');
     assert.equal(instructions.restore(), true);
     assert.equal(repo.status(), '');
-    // the run takes both from here, so a run cannot read the branch's checklist or skip the swap
     const run = readFileSync(path.join(ROOT, 'tools/factory/run.mjs'), 'utf8');
     assert.match(run, /const \{ register, instructions \} = judgeInstructions\(cwd\);/);
     assert.match(run, /^ {6}instructions,$/m);

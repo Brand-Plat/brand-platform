@@ -39,7 +39,7 @@ def require_yaml():
 
 def load(root="."):
     """Return the task list in file order. Raises ValueError when the file is not a valid backlog."""
-    yaml = require_yaml()  # imported here so that index_ids() below works with the standard library alone
+    yaml = require_yaml()
 
     path = pathlib.Path(root) / BACKLOG
     data = yaml.safe_load(path.read_text(encoding="utf-8"))

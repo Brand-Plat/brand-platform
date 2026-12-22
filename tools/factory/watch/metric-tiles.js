@@ -21,7 +21,6 @@ window.MetricTiles = (() => {
   const SLOTS = 15;
   const NS = 'http://www.w3.org/2000/svg';
 
-  // 24 by 24 outline glyphs, drawn for this page
   const GLYPHS = {
     spark: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18',
     bolt: 'M13 2L5 14h6l-1 8 8-12h-6z',
@@ -56,7 +55,6 @@ window.MetricTiles = (() => {
     return s;
   }
 
-  /** How a value counts: a number with its decimals, an h:mm time, or text that is shown as it is. */
   function parse(value) {
     const text = String(value ?? '');
     const time = /^(\d+):(\d{2})$/.exec(text);
@@ -70,7 +68,6 @@ window.MetricTiles = (() => {
     return p.text;
   }
 
-  /* The bottom strips. Each is built at full size; the tile's intro uncovers it from the left (.mt-strip clip). */
   function strip(v) {
     const box = el('div', `mt-strip mt-strip--${v.type}`);
     box.setAttribute('aria-hidden', 'true');
@@ -80,7 +77,6 @@ window.MetricTiles = (() => {
       for (let i = 0; i < n; i++) {
         const x = i / (n - 1);
         const t = el('span', 'mt-tick');
-        // fill lights every tick up to the marker; glow lights the ticks near it, fading with distance
         const lit = v.mode === 'fill' ? (x <= at ? 1 : 0) : Math.max(0, 1 - Math.abs(x - at) / 0.18);
         if (lit > 0) {
           t.classList.add('is-lit');
@@ -111,7 +107,6 @@ window.MetricTiles = (() => {
       }
       return box;
     }
-    // steps and rise: an area drawn in a 100-wide box stretched to the strip, so the steps share the width evenly
     const s = svg('svg', { viewBox: '0 0 100 10', preserveAspectRatio: 'none' });
     let d;
     if (v.type === 'steps') {
@@ -191,7 +186,6 @@ window.MetricTiles = (() => {
     }
 
     render(true);
-    // the intro: the strip uncovers from the left after the tile's delay; nothing moves under reduced motion
     root.style.setProperty('--mt-delay', `${data.delay ?? 0}ms`);
     if (!reduced()) requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('is-in')));
     else root.classList.add('is-in');

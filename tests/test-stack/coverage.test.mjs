@@ -14,7 +14,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPTS = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts;
 const COPIED = ['package.json', 'vitest.config.mjs', 'tools/test/coverage-thresholds.mjs', 'tools/lint/eslint.strict.mjs'];
 
-// A strict-zone function with one branch; each of the two tests covers one side of it.
 const SPLIT = `export function split(total: number, parts: number): number[] {
   if (parts <= 0) {
     throw new RangeError('parts must be positive');
@@ -56,12 +55,11 @@ function withWorkspace(tests, body) {
   try {
     body(dir);
   } finally {
-    unlinkSync(link); // remove the link itself first, so the cleanup never reaches the real folder
+    unlinkSync(link);
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-// The arguments the root test:coverage script gives vitest; a script that no longer runs vitest fails here.
 function coverageArgs() {
   const words = (SCRIPTS['test:coverage'] ?? '').trim().split(/\s+/);
   assert.equal(words[0], 'vitest', `test:coverage must run vitest: ${SCRIPTS['test:coverage']}`);

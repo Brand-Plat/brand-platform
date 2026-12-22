@@ -8,7 +8,6 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import gf_ready  # noqa: E402
 
 NOREPLY = "1+bot@users.noreply.github.com"
-# built at run time so this file itself holds no real-looking address (check 9 scans it)
 PERSONAL = "me" + "@" + "gmail.com"
 OTHER = "someone" + "@" + "gmail.com"
 

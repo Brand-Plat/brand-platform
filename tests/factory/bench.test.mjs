@@ -104,7 +104,6 @@ describe('the benchmark', () => {
     const recordDir = path.join(temp(t), 'record');
     mkdirSync(recordDir);
     const seen = [];
-    // verify's own command runner, stubbed after the git calls: it records what the tests read when the gates ran
     const sys = {
       run: async (cmd, args, opts) => {
         if (cmd === 'git') {
@@ -127,7 +126,6 @@ describe('the benchmark', () => {
     assert.equal(git('status', '--porcelain'), '', 'the worktree is back to the replay commit');
     assert.equal(readFileSync(path.join(dir, 'tests', 'old.test.mjs'), 'utf8'), 'old');
     assert.ok(!existsSync(path.join(dir, 'tests', 'new.test.mjs')), "a test the replay did not have is removed again");
-    // a failing gate is a wrong replay, and the worktree is still put back
     const failing = { ...sys, shell: async () => ({ code: 1, stdout: 'not ok 1', stderr: '' }) };
     const wrong = await scoreReplay(failing, { dir, recordDir, entry: { base, merged } });
     assert.deepEqual([wrong.outcome, wrong.reason], ['fail', 'gates failed: G-1']);

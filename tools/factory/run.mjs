@@ -61,7 +61,6 @@ export function credentialProblems(statusJson, founders, agentLogin) {
  * own git configuration. A code owner's stored HTTPS token can approve, so the run refuses while one is stored.
  */
 export function gitCredentialProblems(fillOutput, founders, gcmAccounts = '') {
-  // `fill` returns one login; with several stored, Git Credential Manager's account list names them all
   const users = new Set([/^username=(.*)$/m.exec(fillOutput ?? '')?.[1], ...String(gcmAccounts).split(/\r?\n/)].map((u) => u?.trim()).filter(Boolean));
   return [...users]
     .filter((user) => founders.includes(user))
@@ -93,8 +92,6 @@ async function preflight(identity, founders) {
   return { problems, ghEnv };
 }
 
-/** The run record directory of a task, in the main checkout. */
-/** The main checkout, which holds the run records and the .venv, whichever checkout this is run from. */
 let home;
 function mainCheckout() {
   if (!home) {
@@ -107,7 +104,6 @@ function mainCheckout() {
 
 const runsDir = (factory) => path.join(mainCheckout(), factory['x-local'].runRecords);
 const recordsFor = (factory, taskId, variant) => path.join(runsDir(factory), ...(variant ? ['.bench', `${taskId}-${variant}`] : [taskId]));
-/** The lock a run holds: the task's own, or one per benchmark replay, so a replay never blocks a real run. */
 const lockKey = (taskId, variant) => (variant ? `${taskId}-bench-${variant}` : taskId);
 
 /**
@@ -194,7 +190,6 @@ export function unfinishedDependencies(backlogText, task) {
   return (task.depends ?? []).filter((id) => !['done', 'retired'].includes(status.get(id))).map((id) => `${id} (${status.get(id) ?? 'not in the backlog'})`);
 }
 
-/** The run record's JSON, or undefined when there is none or it cannot be read. */
 const parseRecord = (text) => {
   try {
     return text ? JSON.parse(text) : undefined;
@@ -232,7 +227,6 @@ export function runStart({ task, checkoutCurrent, priorRecord, worktreeExists, w
   const problems = [];
   if (!checkoutCurrent) problems.push("this checkout does not contain origin/main, so the factory's code and rules would be out of date; update it first (git switch main && git pull --ff-only)");
   if (['done', 'retired'].includes(task.status) && !resumesAfterDone(priorRecord)) problems.push(`${task.id} is ${task.status} on origin/main; there is nothing to run`);
-  // only a new run checks: a waiting or interrupted run started when its dependencies were finished
   if (!waiting && unfinished.length) problems.push(`${task.id} depends on unfinished tasks on origin/main: ${unfinished.join(', ')}; finish them first`);
   if (!waiting && task.kind === 'spike' && remoteBranch === 'present') problems.push(`the branch ${branch} is still on GitHub from an earlier run of ${task.id}, with the draft pull request the founder decides from. To run the spike again, close the draft and delete the branch (git push origin --delete ${branch}) first`);
   if (!waiting && task.kind === 'spike' && remoteBranch === 'unknown') problems.push(`could not check whether the branch ${branch} of ${task.id} is still on GitHub; try again when GitHub can be reached`);
@@ -240,8 +234,6 @@ export function runStart({ task, checkoutCurrent, priorRecord, worktreeExists, w
   return { problems, resuming: waiting, archivePrior: priorRecord !== undefined && !waiting };
 }
 
-/** The task row from origin/main, after fetching it, whether this checkout contains origin/main, and its unfinished dependencies. */
-/** A replay's entry and task row: the row as the task's merge commit has it (tools/factory/benchmark.yaml). */
 async function loadBench(root, id, variant) {
   const benchmark = readFileSync(path.join(root, 'tools/factory/benchmark.yaml'), 'utf8');
   const entry = parse(benchmark).tasks.find((t) => t.id === id);
@@ -253,7 +245,6 @@ async function loadBench(root, id, variant) {
 
 async function loadTask(root, id) {
   const fetched = await run('git', ['fetch', '--quiet', 'origin', 'main'], { cwd: root });
-  // a run needs GitHub throughout (the task row, publish, the checks, the merge), so it does not start offline
   if (fetched.code !== 0) throw new Error(`cannot fetch origin/main, and a run needs GitHub for its task row, publish and merge; check the network and try again (${fetched.stderr.trim()})`);
   const backlog = await run('git', ['show', 'origin/main:docs/product/tasks.yaml'], { cwd: root });
   if (backlog.code !== 0) throw new Error(`cannot read docs/product/tasks.yaml on origin/main: ${backlog.stderr.trim()}`);
@@ -266,19 +257,15 @@ const slug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const readIf = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : undefined);
 
-/** The sensitive modules a change touches (tools/check_pr_scope.py's area()). */
 async function sensitiveModules(python, cwd, files) {
   const code = "import sys;sys.path.insert(0,'tools');import check_pr_scope as c;print('\\n'.join(sorted({c.area(p) for p in sys.argv[1:]}-{None})))";
   const out = await run(python, ['-I', '-c', code, ...files], { cwd });
-  // a check that could not run counts as sensitive, so the change still gets the final reviewers
   if (out.code !== 0) return ['unknown (tools/check_pr_scope.py failed)'];
   return out.stdout.split(/\r?\n/).filter(Boolean);
 }
 
-/** Where a task's worktree lives. */
 const worktreeFor = (root, runner, task) => path.resolve(root, runner['x-local'].worktreeRoot, task.id.toLowerCase());
 
-/** The branch a task's run works on. */
 const branchFor = (task) => `feat/${task.id.toLowerCase()}-${slug(task.title)}`;
 
 /**
@@ -323,12 +310,10 @@ export async function prepareWorktree(root, runner, task, resumed, bench) {
 async function addWorktree(root, dir, task, resumed, bench) {
   const branch = resumed ?? bench?.branch ?? branchFor(task);
   await run('git', ['fetch', 'origin', 'main'], { cwd: root });
-  // a worktree deleted without git is still registered, which would refuse a new one on its branch
   if (resumed) {
     await run('git', ['worktree', 'unlock', dir], { cwd: root });
     await run('git', ['worktree', 'remove', dir], { cwd: root });
   }
-  // a benchmark replay starts from the commit before its task's merge (tools/factory/benchmark.yaml)
   const add = await run('git', ['worktree', 'add', ...(resumed ? [dir, branch] : ['-b', branch, dir, bench?.entry.base ?? 'origin/main'])], { cwd: root });
   if (add.code !== 0) throw new Error(`git worktree add failed: ${add.stderr}`);
   return branch;
@@ -344,8 +329,6 @@ export function prBody({ task, plan, verified, builder, reviewer }) {
     '',
     `Built-by: ${builder}`,
     `Reviewed-by: ${reviewer}`,
-    // the review of a deep change is a fresh session given nothing from the build (tools/check_pr_scope.py); a change
-    // that is not deep has no review, and says so: `none`
     'Review-context: none',
     '',
     `Task: ${task.id}`,
@@ -382,7 +365,6 @@ export function progressLine(entry) {
   return `- ${entry.at} step ${entry.step} ${entry.stage}: ${entry.outcome}${reason ? ` (${reason})` : ''}${entry.sha ? ` at ${String(entry.sha).slice(0, 12)}` : ''}${cost}\n`;
 }
 
-// synchronous, and not one of the run's own processes: it must still happen after a stop
 const unlockWorktree = (dir) => spawnSync('git', ['worktree', 'unlock', dir], { cwd: mainCheckout(), stdio: 'ignore', windowsHide: true });
 
 async function commandRun(taskId, variant) {
@@ -455,22 +437,17 @@ async function runLocked(taskId, loaded, variant) {
   const priorRecord = readIf(path.join(recordDir, 'run.json'));
   const worktreeDir = bench ? path.resolve(mainCheckout(), runner['x-local'].worktreeRoot, bench.dirName) : worktreeFor(mainCheckout(), runner, task);
   const worktreeExists = existsSync(worktreeDir);
-  // the branch the leftover worktree is really on, which differs from branchFor() if the task was renamed since
   const leftoverBranch = bench ? bench.branch : worktreeExists ? await branchOf(worktreeDir, task.id).catch(() => branchFor(task)) : branchFor(task);
   // a spike's branch stays on GitHub after its run (FD-001 item 11): `git ls-remote --exit-code` exits 2 when it is gone
   const remote = task.kind === 'spike' && !bench ? await run('git', ['ls-remote', '--exit-code', '--heads', 'origin', branchFor(task)], { cwd: mainCheckout() }) : { code: 2 };
   const remoteBranch = remote.code === 0 ? 'present' : remote.code === 2 ? 'absent' : 'unknown';
   const start = runStart({ task, checkoutCurrent, priorRecord, worktreeExists, worktreeDir, branch: leftoverBranch, unfinished, remoteBranch });
   if (start.problems.length) throw new Error(start.problems.join('\n'));
-  // a finished earlier run keeps its record under .archive/<task>-<run id>, where pending does not list it; the new run
-  // starts with an empty record
   if (start.archivePrior) {
     const archive = path.join(path.dirname(recordDir), '.archive');
     mkdirSync(archive, { recursive: true });
     renameSync(recordDir, path.join(archive, `${task.id}-${parseRecord(priorRecord)?.runId ?? Date.now()}`));
   }
-  // in the main checkout, outside the worktree the agents work in; written before the worktree is made, so a run stopped
-  // during its setup continues instead of finding a worktree nobody owns
   const saved = openRecord(recordDir, task.id);
   const { state } = saved;
   const { dir: cwd, branch } = await prepareWorktree(mainCheckout(), runner, task, state.branch, bench);
@@ -485,7 +462,6 @@ async function runLocked(taskId, loaded, variant) {
   const git = {
     head: async () => (await run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim(),
     status: async () => (await run('git', ['status', '--porcelain', '--untracked-files=all'], { cwd })).stdout,
-    // the content of every changed and untracked file, so a further edit to an already-changed file is seen
     digest: async () => {
       const files = (await run('git', ['ls-files', '--modified', '--others', '--exclude-standard', '-z'], { cwd })).stdout.split('\0').filter(Boolean);
       const hash = createHash('sha256');
@@ -496,18 +472,14 @@ async function runLocked(taskId, loaded, variant) {
     changedFiles: () => changedFiles(sys, cwd),
   };
   const scratch = path.join(os.tmpdir(), `factory-${state.runId}`);
-  // a judge's checklist and skills are main's; a swap a killed run left in the worktree is undone first
   const { register, instructions } = judgeInstructions(cwd);
 
-  /** Runs one headless agent: its exit, its final message (or why it could not be read) and its cost. */
   const launch = async ({ type, stage, model, prompt, withIdentity, name, effort, resume }) => {
     commands[type] ??= await resolveCommand(harnesses[type].command);
-    // a file of its own for every launch, so one grader can never read another's message
     const lastMessage = path.join(scratch, `${name ?? stage}-${randomUUID()}-last.md`);
     mkdirSync(scratch, { recursive: true });
     const args = harnessArgs(type, { cwd, stage, model, lastMessage, effort, resume, limits: stageLimits(factory['x-local'], stage) });
     const env = agentEnv(process.env, path.join(scratch, name ?? stage), withIdentity ? identity : undefined);
-    // a variant's hidden files are out of the worktree only while the agent runs
     const unhide = hideTracked(cwd, shape?.hide);
     let out;
     try {
@@ -515,7 +487,6 @@ async function runLocked(taskId, loaded, variant) {
     } finally {
       unhide();
     }
-    // a failed launch keeps the end of its output: a provider may report its outage there rather than on stderr
     const usage = usageOf(type, out.stdout);
     const tokens = tokensOf(type, out.stdout);
     const result = { code: out.code, stderr: out.stderr, usage: usage && tokens ? { ...usage, tokens } : usage, ...(out.code !== 0 ? { stdout: String(out.stdout ?? '').slice(-20000) } : {}) };
@@ -529,7 +500,6 @@ async function runLocked(taskId, loaded, variant) {
 
   const last = (stage) => [...(state.steps ?? [])].reverse().find((s) => s.stage === stage);
 
-  /** The pull request publish sends, which verify checks first: its title, body and branch. */
   const pullRequestFor = async (ctx, verified) => {
     const plan = ctx.plan ?? readPlan(readIf(path.join(recordDir, 'plan.md')) ?? '', task.id).plan;
     // only a deep change is reviewed (factory/DECISIONS.md item 8), so only its body names a reviewer
@@ -599,8 +569,6 @@ async function runLocked(taskId, loaded, variant) {
           const pr = view.code === 0 ? JSON.parse(view.stdout) : undefined;
           const current = String(pr?.body ?? '').replace(/\r?\n$/, '');
           const fixed = withReviewers(current, { ...providers, builder: harnesses[builderType].provider });
-          // once, before the founder decides: a merged pull request's record is left alone. The edit runs CI again,
-          // so the merge waits for those checks rather than finding them queued
           if (pr && pr.state === 'OPEN' && fixed !== current) {
             await run('gh', ['pr', 'edit', String(pub.pr), '--repo', REPO, '--body', fixed], { cwd, env: ghEnv });
             await waitForChecks(sys, { cwd, env: ghEnv, repo: REPO, sha: pub.sha });
@@ -635,8 +603,6 @@ async function runLocked(taskId, loaded, variant) {
   return result.status === 'stopped' ? 1 : 0;
 }
 
-// Claude Code ignores the PreSkillShellCommand hook before this version, so the agent guard would not see the
-// commands a skill runs as it loads (.claude/settings.json).
 export const MIN_CLAUDE_CODE = '2.1.332';
 
 /** Why `claude --version` output is too old for the agent guard's skill hook, or null when it is new enough. */
@@ -652,7 +618,6 @@ export function claudeVersionProblem(versionOutput, min = MIN_CLAUDE_CODE) {
   return null;
 }
 
-// How long `claude --version` may take before doctor and run give up on it instead of hanging.
 export const VERSION_TIMEOUT_MS = 30 * 1000;
 
 /** Why the Claude Code at `command` cannot run the agent guard's skill hook, or null. `runFn` is run() (tests stub it). */
@@ -662,7 +627,6 @@ export async function claudeVersionCheck(runFn, command, timeoutMs = VERSION_TIM
   return claudeVersionProblem(version.stdout);
 }
 
-/** What stops this machine from running the stages: a harness program a worker, the fallback, a review panel or a grader uses that is missing or too old. */
 async function harnessProblems(factory, workers) {
   const harnesses = factory['x-local'].harnesses;
   const panelists = Object.values(factory.blueprint.stages).flatMap((s) => (s['x-local']?.panel ?? []).map((m) => m.harness));
@@ -730,7 +694,6 @@ async function commandDoctor() {
   }
   // the runner's setup makes each worktree's Python with uv (FD-003)
   if ((runner.setupCommands ?? []).some((c) => /^uv\s/.test(c)) && (await run('uv', ['--version'])).code !== 0) problems.push("uv: not found; the runner's setup creates each worktree's .venv with it (https://docs.astral.sh/uv/)");
-  // an SSH key can push as its owner but cannot approve or merge: reported, not refused
   const ssh = await run('ssh', ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', 'git@github.com']);
   const sshLogin = /Hi ([\w-]+)!/.exec(`${ssh.stdout}${ssh.stderr}`)?.[1];
   if (sshLogin && founders.includes(sshLogin)) console.log(`note: an SSH key here authenticates as ${sshLogin}; an agent program could push branches as that account, though not approve or merge`);
@@ -741,10 +704,7 @@ async function commandDoctor() {
 /** What a run is waiting for or why it stopped, its cost so far and its grades, from its run record. */
 export function pendingSummary(taskId, state, scores = [], lock = undefined) {
   const steps = state.steps ?? [];
-  // the latest step decides: a run started again after it stopped has newer steps than its old final one
   const latest = steps.at(-1);
-  // a resumed session reports its total so far, so each launch costs what that total rose by (ownCosts); a launch
-  // waiting at a gate is paid for too, unless the resumed run already recorded it as a step
   const waiting = pendingLaunch(state);
   const recorded = waiting && steps.some((s) => s.stage === waiting.stage && JSON.stringify(s.usage) === JSON.stringify(waiting.usage));
   const cost = [...ownCosts([...steps, ...(waiting && !recorded ? [waiting] : [])]), ...ownCosts(scores)].reduce((sum, c) => sum + c, 0);

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Pull-request scope rules for money, authentication and security code (G-065). Standard library only.
 
     python3 -I tools/check_pr_scope.py --base origin/main --pr-body FILE
@@ -19,7 +18,6 @@ import sys
 from pathlib import Path
 
 SENSITIVE = ("identity", "permissions", "privacy", "payments", "ledger", "invoicing", "stored-value", "checkout", "orders", "returns", "attribution")
-# money and VAT arithmetic, fiscal numbering and the database schema every sensitive module relies on
 SHARED = ("packages/domain-et/", "packages/fiscal/", "packages/db/migrations/")
 PROVIDERS = ("anthropic", "openai", "google", "human")
 TEST = re.compile(r"(^|/)(__tests__|tests?)/|\.(test|spec)\.[cm]?[jt]sx?$|\.test\.sql$")
@@ -44,14 +42,12 @@ def is_code(path: str) -> bool:
 
 
 def trailers(body: str) -> dict[str, str]:
-    # GitHub's web editor saves the body with CRLF line endings
     body = body.replace("\r\n", "\n")
     found = {}
     for key in ("Built-by", "Reviewed-by"):
         m = re.search(rf"^{key}:[ \t]*(\S+)[ \t]*$", body, re.M | re.I)
         if m:
             found[key] = m.group(1).lower()
-    # every Review-context line must say none; one line saying anything else cancels it
     contexts = re.findall(r"^Review-context:[ \t]*(.*?)[ \t]*$", body, re.M | re.I)
     if contexts:
         found["Review-context"] = "none" if all(c.lower() == "none" for c in contexts) else "other"

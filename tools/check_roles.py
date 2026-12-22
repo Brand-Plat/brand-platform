@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Checks the role-permission matrix against the seed SQL, the module specs and the route contracts.
 
 1. The permission set in ROLE_PERMISSION_MATRIX.md equals the set in sql/seed_roles_permissions.sql.

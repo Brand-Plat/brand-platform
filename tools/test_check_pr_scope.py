@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for tools/check_pr_scope.py: each rule has a case that fails and a near miss that passes."""
 import pathlib
 import sys
@@ -48,7 +47,6 @@ class CrossProviderReview(unittest.TestCase):
         self.assertTrue(errs[0].startswith("Built-by and Reviewed-by are both openai: "), errs)
 
     def test_same_provider_with_a_fresh_reviewer_passes(self):
-        # founder decision, 2026-12-17: a reviewer session with no context from the build counts as independent
         self.assertEqual(scope.check([CODE], "Built-by: anthropic\nReviewed-by: anthropic\nReview-context: none\n"), [])
         self.assertEqual(scope.check([CODE], "Built-by: anthropic\nReviewed-by: anthropic\nreview-context: None\n"), [])
 

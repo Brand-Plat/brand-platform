@@ -11,7 +11,6 @@ import { StopRequested } from './processes.mjs';
 
 export const OUTCOMES = ['pass', 'fail', 'revise'];
 export const STOPPED = 'stopped by request';
-// what a run that was killed was doing: a checkpoint is its resume, never reported as a wait
 export const INTERRUPTED = 'interrupted';
 
 /** The blueprint's stages as {name: {worker, deterministic, gates, edges}} with edges as [{to, outcome}]. */
@@ -39,7 +38,6 @@ export function compileBlueprint(factory) {
  * @returns {Promise<{status: 'end'|'stopped'|'waiting', stage: string, reason?: string, returns: number}>}
  */
 export async function runTask({ blueprint, task, ports, resume }) {
-  // a run resumed after a founder wait still knows its last failure: what to fix, and whether it repeats
   const ctx = { task, history: [], returns: resume?.returns ?? 0, ...(resume?.lastFailure ? { lastFailure: resume.lastFailure } : {}), ...(resume?.startSha ? { startSha: resume.startSha } : {}) };
   let stage = resume?.stage ?? blueprint.start;
   let step = resume?.step ?? 0;
@@ -59,7 +57,6 @@ export async function runTask({ blueprint, task, ports, resume }) {
     const edge = def.edges.find((e) => e.outcome === result.outcome);
     if (!edge) return stop(ports, ctx, stage, `stage '${stage}' has no edge for outcome '${result.outcome}'${because(result)}`);
     if (result.outcome !== 'pass') {
-      // a branch behind main is not the change's failure: main moving twice is not a stuck run
       const signature = def.deterministic && result.kind !== 'behind' ? failureSignature(stage, result) : undefined;
       if (signature && ctx.lastFailure?.signature === signature) return stop(ports, ctx, stage, `${stage} failed the same way twice in a row (${result.reason}); another attempt would not be progress`);
       result.signature = signature;
@@ -74,14 +71,8 @@ export async function runTask({ blueprint, task, ports, resume }) {
   return { status: 'end', stage: 'end', returns: ctx.returns };
 }
 
-/**
- * One stage with its founder gates: { result }, or { waiting: <what for> } with what the resume needs. `pending` is the
- * result of a stage that finished before its gate opened. A stop asked for while it ran pauses the run here.
- */
 async function runStage(ports, def, ctx, pending) {
   const { name: stage } = def;
-  // a gate on changed paths decides before the stage runs (the merge must not start without the founder);
-  // a gate on planned paths reads what the stage wrote, so it decides after
   const before = def.gates.filter((g) => g.paths === 'changed');
   const after = def.gates.filter((g) => g.paths !== 'changed');
   let result = pending;
@@ -118,7 +109,6 @@ export function failureSignature(stage, result) {
       .replace(/\b[0-9a-f]{40}\b/g, '<sha>')
       .replace(/\d{4}-\d\d-\d\d[T ][\d:.]+Z?/g, '<time>')
       .replace(/\b\d{1,2}:\d\d:\d\d(\.\d+)?\b/g, '<time>')
-      // node's TAP reporter: `duration_ms: 1.2` and `# duration_ms 2497.7`
       .replace(/duration_ms:?\s*[\d.]+/g, 'duration_ms <duration>')
       .replace(/\b\d+(\.\d+)?\s?(ms|s|m)\b/g, '<duration>')
       .replace(/\s+/g, ' ')
@@ -132,7 +122,6 @@ async function runDeterministic(ports, stage, ctx) {
   return run(ctx);
 }
 
-/** The founder's answer across a stage's gates: the first gate that opens decides. */
 async function openGates(ports, gates, stage, ctx) {
   for (const gate of gates) {
     const answer = await ports.gate(stage, gate, ctx);
@@ -146,16 +135,12 @@ async function stop(ports, ctx, stage, reason) {
   return { status: 'stopped', stage, reason, returns: ctx.returns };
 }
 
-/** What a paused run says it waits for. */
 function waitReason(gate) {
   if (gate.startsWith('provider outage')) return `waiting for the provider: ${gate}`;
   if (gate.startsWith('machine problem') || gate === STOPPED) return `paused: ${gate}`;
   return `waiting for the founder at ${gate}`;
 }
 
-// a waiting run records where to resume: the stage, the step before it and, after a gate, the stage's own result.
-// `extra`: the head before an implement attempt an outage interrupted (`startSha`), and
-// what the interrupted launch cost (`usage`)
 async function wait(ports, ctx, stage, gate, step, pending, extra = {}) {
   const resume = { stage, gate, step, returns: ctx.returns, ...(pending ? { pending } : {}), ...(ctx.lastFailure ? { lastFailure: ctx.lastFailure } : {}), ...(extra.startSha ? { startSha: extra.startSha } : {}) };
   const reason = waitReason(String(gate));

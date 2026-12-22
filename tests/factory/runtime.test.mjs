@@ -28,7 +28,6 @@ const { factory, workers, scorers } = loadFactory(ROOT);
 const blueprint = compileBlueprint(factory);
 const PASSING = ['plan', 'implement', 'verify', 'audit-tests', 'e2e', 'review', 'publish', 'merge', 'handoff', 'end'];
 
-/** Ports whose stages pass unless `script[stage]` lists outcomes to return first, in order. */
 function stubPorts(script = {}, gate = () => ({ opened: false })) {
   const records = [];
   const calls = [];
@@ -63,7 +62,6 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     assert.ok(!calls.slice(calls.indexOf('review')).includes('implement'), calls.join(', '));
     assert.match(records.at(-1).reason, /^waiting for the provider: provider outage: codex/);
     assert.match(JSON.stringify(pendingSummary('T0-000', { steps: records, resume: result.resume }, [])), /when the provider is back: pnpm factory run T0-000/);
-    // resumed, the run starts at the same review
     const again = stubPorts();
     const resumed = await runTask({ blueprint, task: { id: 'T0-000' }, ports: again.ports, resume: result.resume });
     assert.equal(again.calls[0], 'review');
@@ -106,7 +104,6 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
         return during === 'agent' ? { outcome: 'waiting', reason: 'machine problem: review gave no answer: claude-code exited 1' } : { outcome: 'pass' };
       };
       const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
-      // a review that had finished keeps its result; one that was cut short runs again
       assert.deepEqual([result.status, result.resume.stage, result.resume.gate, result.returns], ['waiting', during === 'between' ? 'publish' : 'review', STOPPED, 0], during);
     }
   });
@@ -171,18 +168,15 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     const { ports, calls } = stubPorts({ verify: [first, second] });
     assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports })).status, 'end');
     assert.equal(calls.filter((c) => c === 'verify').length, 3);
-    // the same failure in another module's test file is another failure
     const inModule = (m) => failureSignature('verify', { reason: 'gates failed: G-008', log: `FAIL modules/${m}/src/index.test.ts > rejects a negative amount` });
     assert.notEqual(inModule('orders'), inModule('catalog'));
   });
 
   it('the same failing test, run twice by the real test runner, is one failure', () => {
-    // node's TAP output differs between two runs only in durations; vitest's in its start time
     const dir = mkdtempSync(path.join(os.tmpdir(), 'signature-'));
     try {
       const file = path.join(dir, 'a.test.mjs');
       writeFileSync(file, "import { test } from 'node:test';\nimport assert from 'node:assert';\ntest('a refund cannot exceed its payment', () => assert.equal(1 + 1, 3));\n");
-      // a test file run inside node --test reports to its parent unless NODE_TEST_CONTEXT is cleared
       const env = { ...process.env };
       delete env.NODE_TEST_CONTEXT;
       const runOnce = () => spawnSync(process.execPath, ['--test', '--test-reporter=tap', file], { encoding: 'utf8', env }).stdout;
@@ -312,7 +306,6 @@ describe('which changed files need the founder', () => {
     const line = real.indexOf('\n  status: ', at) + 1;
     const end = real.indexOf('\n', line);
     assert.ok(at >= 0 && line > at && real.slice(at, line).split('\n- id: ').length === 1, 'the status line belongs to the task');
-    // Change the status to one it does not have now, so the test does not depend on the task's current status.
     const now = real.slice(line, end).replace('  status: ', '');
     const changed = `${real.slice(0, line)}  status: ${now === 'done' ? 'planned' : 'done'}${real.slice(end)}`;
     assert.notEqual(changed, real);
@@ -376,10 +369,8 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
     const deep = decide({ ...good(), ...files(code), comments: [shallow] });
     assert.equal(deep.kind, 'commit');
     assert.match(deep.reasons.join(), /SHALLOW, but 5 changed files are outside docs\/, so the change is deep and needs a review/);
-    // the same five files with a real review land; five documents need none
     assert.deepEqual(decide({ ...good(), ...files(code), comments: [comment('agent')] }), { ok: true, reasons: [] });
     assert.deepEqual(decide({ ...good(), ...files(code.map((f) => `docs/${f}`)), comments: [shallow] }), { ok: true, reasons: [] });
-    // the merge job's copy of the depth rule is the runtime's
     assert.equal(DEEP_FILES, RUNTIME_DEEP_FILES);
   });
 
@@ -490,7 +481,6 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
     assert.deepEqual(withSecret.map((step) => step.run), ['node tools/factory/land.mjs'], 'only the landing step gets the token');
     assert.equal(job.steps.at(-1), withSecret[0], 'it runs last, after the decision step');
     for (const step of job.steps) assert.doesNotMatch(step.run ?? '', /\$\{\{/, 'inputs reach scripts only through env');
-    // every module those scripts load is a Node built-in or another of the checked-out scripts
     for (const file of scripts) {
       const text = readFileSync(path.join(ROOT, file), 'utf8');
       for (const [, spec] of text.matchAll(/^import [^;]* from '([^']+)';$/gm)) {
@@ -526,7 +516,6 @@ describe('the local merge stage', () => {
       if (cmd === 'git' && args[0] === 'rev-parse') return { code: 0, stdout: `${head}\n`, stderr: '' };
       if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'view') return { code: 0, stdout: JSON.stringify(prView), stderr: '' };
       if (cmd === 'gh' && args[0] === 'run' && args[1] === 'view') return { code: 0, stdout: log, stderr: '' };
-      // after update-branch, GitHub reports the new head and the worktree moves to it
       if (cmd === 'gh' && args[0] === 'api' && args.includes('.head.sha')) return { code: 0, stdout: `${OTHER}\n`, stderr: '' };
       if (cmd === 'git' && args[0] === 'merge') head = args[2];
       if (cmd === 'gh' && args[0] === 'run' && args[1] === 'list') return { code: 0, stdout: JSON.stringify([{ databaseId: 1, createdAt: '9999', status: 'completed', conclusion: 'success', url: 'u' }]), stderr: '' };
@@ -625,7 +614,6 @@ describe('the local merge stage', () => {
 
   it("publish waits until CI is idle on the commit and reads each check's newest run", async () => {
     const lint = '{"id":1,"name":"lint","status":"completed","conclusion":"success"}\n';
-    // a run cancelled by a later one still runs gates (if: always()), which fails
     const stale = '{"id":2,"name":"gates","status":"completed","conclusion":"failure"}\n';
     const states = [
       [lint, 0],
@@ -636,7 +624,6 @@ describe('the local merge stage', () => {
     let polls = 0;
     const s = {
       async run(cmd, args) {
-        // each poll reads the checks, then the active runs, of the same moment
         if (args[0] === 'run') return { code: 0, stdout: `${states[Math.min(polls - 1, 3)][1]}\n`, stderr: '' };
         polls += 1;
         return { code: 0, stdout: states[Math.min(polls - 1, 3)][0], stderr: '' };
@@ -694,18 +681,15 @@ describe('the local merge stage', () => {
     ];
     assert.deepEqual(reviewProviders(steps, harnesses), { reviewer: 'anthropic', fallback: true });
     assert.equal(reviewProviders([{ stage: 'review', outcome: 'pass', harness: 'codex' }], harnesses).fallback, false);
-    // a shallow change recorded SHALLOW with no agent, so no provider reviewed it and the body keeps its `none`
     assert.equal(reviewProviders([{ stage: 'review', outcome: 'pass', verdict: 'SHALLOW' }], harnesses).reviewer, undefined);
     const body = 'x\n\nBuilt-by: anthropic\nReviewed-by: openai\n\nTask: T0-001';
     assert.equal(withReviewers(body, { reviewer: 'anthropic', builder: 'anthropic' }), 'x\n\nBuilt-by: anthropic\nReviewed-by: anthropic\n\nTask: T0-001');
     assert.equal(withReviewers(body, { reviewer: undefined }), body);
-    // the founder's own review is never overwritten
     assert.match(withReviewers(body.replace('Reviewed-by: openai', 'Reviewed-by: Human'), { reviewer: 'anthropic' }), /\nReviewed-by: Human\n/);
     assert.match(withReviewers(body.replace('Reviewed-by: openai', 'Reviewed-by: human'), { reviewer: 'anthropic' }), /\nReviewed-by: human\n/);
   });
 
   it('tells a provider outage from an agent that ran and failed, reading only what the harness itself reports', () => {
-    // codex exec echoes the prompt into stderr, and every review prompt mentions rate limits and credit balances
     const echo = ['user', 'R-OPS-007: does every public endpoint have a size and rate limit?', 'store-credit balances never go negative'].join('\n');
     assert.match(providerOutage('codex', { code: 1, stderr: `${echo}\nERROR: You've hit your usage limit. Upgrade to Pro or try again at Dec 19th, 2026 6:12 PM.\ntokens used\n70,310` }), /^ERROR: You've hit your usage limit.*Dec 19th/);
     assert.equal(providerOutage('codex', { code: 1, stderr: `${echo}\nERROR: failed to spawn sandboxed process: Access is denied` }), null, 'a sandbox error is not an outage, whatever the prompt says');
@@ -714,9 +698,7 @@ describe('the local merge stage', () => {
     assert.match(providerOutage('claude-code', { code: 1, stdout: json({ is_error: true, result: "You've hit your limit · resets 5pm" }) }), /hit your limit/);
     assert.equal(providerOutage('claude-code', { code: 1, stdout: json({ is_error: true, subtype: 'error_max_turns', permission_denials: [{ input: { command: 'grep "rate limit" x' } }] }) }), null, 'numbers and denied commands in the result are not an outage');
     assert.match(providerOutage('claude-code', { code: 1, stdout: 'not json', stderr: 'API Error: 529 {"type":"overloaded_error"}' }), /529/);
-    // the runtime keeps only the tail of a long result line, which no longer parses; its status still counts
     assert.match(providerOutage('claude-code', { code: 1, stdout: `${'x'.repeat(50)}","api_error_status":429,"is_error":true}` }), /API error 429/);
-    // only codex's last error decides: an earlier retry notice does not turn a sandbox failure into an outage
     assert.equal(providerOutage('codex', { code: 1, stderr: 'ERROR: 429 Too Many Requests, retrying\nERROR: failed to spawn sandboxed process' }), null);
     assert.equal(providerOutage('claude-code', { code: 0, stdout: json({ api_error_status: 429 }) }), null, 'a launch that succeeded is never an outage');
   });
@@ -756,7 +738,6 @@ describe('agents run without any GitHub credential', () => {
     const scratch = mkdtempSync(path.join(os.tmpdir(), 'factory-agent-'));
     const base = { ...process.env, GH_TOKEN: 'secret-gh', GITHUB_TOKEN: 'secret-github', FOUNDER_MERGE_TOKEN: 'secret-founder', MY_PASSWORD: 'secret-pw' };
     const env = agentEnv(base, scratch, { name: 'agent', email: '1+agent@users.noreply.github.com' });
-    // the "agent" tries every way a program has to find a token
     const probe = `
       const { spawnSync } = require('node:child_process');
       const env = Object.entries(process.env).filter(([, v]) => /secret/.test(v)).map(([k]) => k);
@@ -814,7 +795,6 @@ describe('stage results', () => {
     assert.equal(readVerdict(`VERDICT: CHANGES REQUESTED ${SHA}`, SHA, 'review').outcome, 'fail');
     assert.equal(readVerdict(`VERDICT: APPROVE ${OTHER}`, SHA, 'review').outcome, 'fail');
     assert.equal(readVerdict(`VERDICT: APPROVE ${SHA}\nthanks`, SHA, 'review').outcome, 'fail');
-    // whether an app exists is the runtime's to record, so an agent's NO-APP does not count
     assert.equal(readVerdict(`VERDICT: NO-APP ${SHA}`, SHA, 'e2e').outcome, 'fail');
     assert.equal(readVerdict(`VERDICT: PASS ${SHA}`, SHA, 'e2e').outcome, 'pass');
   });
@@ -822,7 +802,6 @@ describe('stage results', () => {
   it('a stage counts only the verdicts its own prompt allows', () => {
     assert.match(readVerdict(`VERDICT: PASS ${SHA}`, SHA, 'review').reason, /ends with APPROVE or CHANGES REQUESTED, not PASS/);
     assert.equal(readVerdict(`VERDICT: NO-APP ${SHA}`, SHA, 'review').outcome, 'fail');
-    // SHALLOW is the runtime's own record, never an agent's: a reviewer cannot skip itself
     assert.equal(readVerdict(`VERDICT: SHALLOW ${SHA}`, SHA, 'review').outcome, 'fail');
     assert.equal(readVerdict(`VERDICT: APPROVE ${SHA}`, SHA, 'audit-tests').outcome, 'fail');
     assert.equal(readVerdict(`VERDICT: NO-APP ${SHA}`, SHA, 'audit-tests').outcome, 'fail');
@@ -923,7 +902,6 @@ describe('stage results', () => {
       const args = harnessArgs('claude-code', { stage });
       assert.equal(args[args.indexOf('--permission-mode') + 1], 'dontAsk', stage);
       assert.equal(args[args.indexOf('--allowedTools') + 1], stageTools(stage).join(','), stage);
-      // no edits, no interpreter, no package manager beyond the repository's own test and run scripts
       for (const tool of stageTools(stage)) assert.doesNotMatch(tool, /^(Edit|Write|NotebookEdit)$|node|python|\bnpm\b|\bnpx\b|pnpm \*|pnpm (add|install|dlx|exec (?!playwright))|git (commit|add|push|checkout|reset|restore|stash)/, `${stage}: ${tool}`);
       assert.ok(stageTools(stage).includes('Skill'), `${stage} loads skills with the Skill tool`);
     }
@@ -968,7 +946,6 @@ describe('stage results', () => {
   it('a builder launch resumes its session only when given one, and still gets its own tools and permission mode (T0-151)', () => {
     const args = harnessArgs('claude-code', { stage: 'implement', resume: 'S1' });
     assert.deepEqual(args.slice(0, 3), ['-p', '--resume', 'S1']);
-    // a resumed print-mode session does not restore tool access or the permission mode (code.claude.com/docs/en/sessions)
     assert.equal(args[args.indexOf('--permission-mode') + 1], 'acceptEdits');
     assert.equal(args[args.indexOf('--allowedTools') + 1], stageTools('implement').join(','));
     assert.ok(!harnessArgs('claude-code', { stage: 'implement' }).includes('--resume'));
@@ -1050,10 +1027,8 @@ describe('stage results', () => {
     const stopped = pendingSummary('T0-002', { steps: [{ step: 'final', stage: 'verify', outcome: 'stopped', reason: 'verify failed the same way twice' }] });
     assert.match(stopped.line, /stopped at verify: verify failed the same way twice/);
     assert.equal(pendingSummary('T0-003', { steps: [{ step: 11, stage: 'end', outcome: 'pass' }] }).done, true);
-    // a stopped run that was started again shows its newest step, not the old stop
     const restarted = pendingSummary('T0-004', { steps: [{ step: 'final', stage: 'verify', outcome: 'stopped', reason: 'old' }, { step: 1, stage: 'plan', outcome: 'pass' }] });
     assert.match(restarted.line, /^T0-004: interrupted after plan \(to continue: pnpm factory run T0-004\)/);
-    // the lock, not the record, says whether it is running
     const live = pendingSummary('T0-004', { steps: [{ step: 1, stage: 'plan', outcome: 'pass' }] }, [], { live: true, pid: 42, startedAt: '2026-12-17T00:00:00Z' });
     assert.match(live.line, /^T0-004: running since 2026-12-17T00:00:00Z \(process 42\), last step plan \(to pause it: pnpm factory stop T0-004\)/);
     const dead = pendingSummary('T0-004', { steps: [{ step: 1, stage: 'plan', outcome: 'pass' }] }, [], { live: false, pid: 42 });
@@ -1087,7 +1062,6 @@ describe('stage results', () => {
   });
 
   it('runs a gate with a quoted interpreter through the real shell', async () => {
-    // the way verify runs a python3 gate: withPython quotes the interpreter, and the line goes through the platform shell
     const line = withPython('python3 -e "process.stdout.write(String(1 + 1))" -- a "b c"', process.execPath);
     const out = await shell(line, { cwd: ROOT });
     assert.equal(out.code, 0, out.stderr);
@@ -1114,12 +1088,10 @@ describe('stage results', () => {
     }
     assert.match(start('T0-001', { checkoutCurrent: false, priorRecord: atMerge }).problems.join(), /does not contain origin\/main/);
 
-    // an open task: a waiting run resumes in its worktree; a finished one is archived, and its worktree must go first
     assert.deepEqual(start('T0-001', { priorRecord: atPlan, worktreeExists: true }), { problems: [], resuming: true, archivePrior: false });
     assert.deepEqual(start('T0-001', { priorRecord: record(), worktreeExists: false }), { problems: [], resuming: false, archivePrior: true });
     assert.match(start('T0-001', { priorRecord: record(), worktreeExists: true }).problems.join(), /earlier run of T0-001 is still at wt.*git branch -D feat\/t0-001-x/);
     assert.deepEqual(start('T0-001', { priorRecord: record(undefined, [{ step: 'end', stage: 'end' }].map((s) => ({ ...s, step: 9 }))), worktreeExists: false }).archivePrior, true, 'a run that reached end is finished');
-    // interrupted before its final step: it starts again in its worktree with its record, keeping unpushed commits
     const interrupted = record(undefined, [{ step: 3, stage: 'implement', outcome: 'pass' }]);
     assert.deepEqual(start('T0-001', { priorRecord: interrupted, worktreeExists: true }), { problems: [], resuming: true, archivePrior: false });
     assert.match(start('T0-002', { priorRecord: interrupted, worktreeExists: true }).problems.join(), /nothing to run/, 'but never on a done task');
@@ -1157,7 +1129,6 @@ describe('stage results', () => {
     assert.equal(resumesAfterDone(record({ stage: 'merge', gate: 'factory-merge could not be dispatched: offline', step: 7, returns: 0 })), false, 'a merge wait for another reason');
     assert.equal(resumesAfterDone(record({ stage: 'merge', step: 7, returns: 0 })), false, 'a record from before waits named their gate');
     assert.equal(resumesAfterDone(record({ stage: 'plan', gate: 'founder_plan', step: 0, returns: 0 })), false, 'waiting at founder_plan');
-    // a run stopped or killed while the workflow was merging: the merge may have landed and made the task done
     for (const gate of [STOPPED, INTERRUPTED]) assert.equal(resumesAfterDone(record({ stage: 'merge', gate, step: 7, returns: 0 })), true, gate);
     assert.equal(resumesAfterDone(record({ stage: 'handoff', gate: STOPPED, step: 8, returns: 0 })), true, 'merged; only the handoff is left');
     assert.equal(resumesAfterDone(record({ stage: 'verify', gate: STOPPED, step: 3, returns: 0 })), false, 'nothing of this run was merged');
@@ -1180,7 +1151,6 @@ describe('stage results', () => {
   });
 
   it("skips the node.exe test in npm's shim for a JavaScript program (codex)", () => {
-    // The shape npm writes for codex.cmd: it tests for a node.exe beside the shim before running the script.
     const codexShim = [
       '@ECHO off',
       'SET dp0=%~dp0',
@@ -1196,8 +1166,6 @@ describe('stage results', () => {
   });
 });
 
-// The agent stage's wiring (tools/factory/runtime/agent-stage.mjs), run with a stub git, stub agents and an
-// in-memory run record: every case fails if the line of runtime code it names is removed.
 describe('agent stages', () => {
   const harnesses = factory['x-local'].harnesses;
   const builderType = workers.implementer.harness.type;
@@ -1206,10 +1174,6 @@ describe('agent stages', () => {
   const task = { id: 'T0-001', title: 'a task' };
   const PLAN = `---\ntask: T0-001\ncommit: ${SHA}\ntitle: 'docs(repo): x'\ncriteria:\n  - id: AC-1\n    text: t\n    source: s\n    proof: p\n    failsWhen: f\nfiles: [a.md]\n---\nprose\n`;
 
-  /**
-   * A world the stages run in. `answer(call, world)` plays the agent: it returns { code, text, ... } and may change
-   * world.head or world.status, as an agent that commits or edits would.
-   */
   const models = { tiers: factory['x-local'].models, stages: Object.fromEntries(Object.entries(factory.blueprint.stages).flatMap(([n, s]) => (s['x-local']?.model ? [[n, s['x-local'].model]] : []))) };
   function world(answer, { app = true, files = {}, sensitive = ['payments'], changed = ['x'], reviewerOn, swap, builderSession, check, innerChecks, panels } = {}) {
     const w = { head: SHA, status: '', digest: '', launches: [], files: { ...files }, swaps: [] };
@@ -1288,7 +1252,6 @@ describe('agent stages', () => {
     assert.deepEqual(result.session, { id: 'S2', resumed: false, resumeFailed: true });
     assert.equal(JSON.parse(w.files['builder-session.json']).sessionId, 'S2');
     assert.match(w.files['plan-resume.log'], /No conversation found/);
-    // a resumed session that ran and failed (a cap, a crash) is not launched again: it would spend twice
     const capped = world(() => ({ code: 1, ...session('S1'), stderr: 'error_max_turns' }), { builderSession: 'resume', files: { 'builder-session.json': JSON.stringify({ sessionId: 'S1' }) } });
     assert.equal((await capped.agent('implement', 'implementer', ctx())).outcome, 'waiting');
     assert.equal(capped.launches.length, 1);
@@ -1315,7 +1278,6 @@ describe('agent stages', () => {
     assert.deepEqual([result.outcome, result.verdict, w.launches.length], ['pass', 'NO-APP', 0]);
     assert.match(w.files['e2e.md'], new RegExp(`VERDICT: NO-APP ${SHA}\\n$`));
     assert.equal(w.verdicts.e2e, 'NO-APP');
-    // with an app, the explorer runs and its own verdict decides
     const withApp = world(() => ({ text: `drove it\n\nVERDICT: PASS ${SHA}` }));
     assert.equal((await withApp.agent('e2e', 'e2e-explorer', ctx())).verdict, 'PASS');
     assert.equal(withApp.launches.length, 1);
@@ -1382,7 +1344,6 @@ describe('agent stages', () => {
     const judged = await w.agent('audit-tests', 'test-auditor', ctx());
     assert.deepEqual(w.launches.map((l) => [l.stage, l.withIdentity]), [['implement', true], ['audit-tests', false]]);
     assert.deepEqual([built.usage.costUsd, judged.usage.costUsd], [0.5, 0.5]);
-    // an attempt that crashed cost money too
     const crashed = world(() => ({ code: 1, stderr: 'budget exceeded' }));
     const failed = await crashed.agent('audit-tests', 'test-auditor', ctx());
     assert.deepEqual([failed.outcome, failed.usage.costUsd], ['waiting', 0.5]);
@@ -1434,7 +1395,6 @@ describe('agent stages', () => {
     await w.agent('review', 'reviewer', ctx());
     assert.match(prompts(w, 'review')[0], /## The founder's decisions on this change\n\n- Leave the limit at 5\./);
     assert.ok(!prompts(w, 'review')[0].includes('BUILDER REASONING'), "a judge is not given the builder's reasoning");
-    // one answer settles one return: the next return with no commit asks the founder again
     assert.match((await w.agent('implement', 'implementer', onReturn())).reason, /^founder_answer: implement made no new commit on a return/);
   });
 
@@ -1560,7 +1520,6 @@ describe('agent stages', () => {
       assert.match(result.reason, /^machine problem: /);
       assert.match(result.reason, why);
     }
-    // an implementer cut off after a commit keeps it, whether its launch failed or a stop cut the stage short
     const cut = world((call, state) => ((state.head = OTHER), { code: 1, stderr: 'boom' }));
     assert.deepEqual(await cut.agent('implement', 'implementer', ctx()).then((r) => [r.outcome, r.startSha]), ['waiting', SHA]);
     const stopped = world((call, state) => {
@@ -1573,14 +1532,12 @@ describe('agent stages', () => {
   });
 
   it('a run killed outright during implement keeps the commit the attempt made', async () => {
-    // the attempt committed, then the process was killed: nothing but the record directory survives
     const killed = world((call, state) => {
       state.head = OTHER;
       throw new Error('killed');
     });
     await assert.rejects(killed.agent('implement', 'implementer', ctx()), /killed/);
     assert.equal(killed.files['implement-start.txt'], `${SHA}\n`);
-    // resumed from the checkpoint, which has no startSha, the implementer finds its fix already committed
     const resumed = world(() => ({ text: 'already committed' }), { files: killed.files });
     resumed.head = OTHER;
     const result = await resumed.agent('implement', 'implementer', ctx({ history: [{ stage: 'implement' }] }));
@@ -1597,7 +1554,6 @@ describe('agent stages', () => {
     assert.deepEqual(graded.map((s) => s.harness), ['claude-code', 'claude-code']);
     assert.deepEqual(w.launches.filter((l) => l.stage === SCORE).map((l) => [l.model, l.effort]), [['claude-sonnet-5-5', 'high'], ['claude-sonnet-5-5', 'high']]);
     assert.ok(graded.every((s) => s.usage.costUsd === 0.5 && (s.label || s.error)));
-    // each grade has a name of its own, so one grader's message is never read as another's
     assert.deepEqual(w.launches.filter((l) => l.stage === SCORE).map((l) => l.name), ['score-plan-quality', 'score-review-quality']);
   });
 
@@ -1638,7 +1594,6 @@ describe('agent stages', () => {
       assert.deepEqual([at(w, 'review').model, at(w, 'review').effort], ['claude-opus-5-5', 'xhigh'], JSON.stringify(deep));
       assert.equal(at(w, SCORE).model, 'claude-sonnet-5-5', 'the review-quality grader runs on the quick model');
     }
-    // a change that is not deep is not reviewed: the runtime records SHALLOW for the head and launches nothing
     for (const changed of [['a', 'b', 'c', 'd'], ['a', 'b', 'c', 'd', 'docs/e.md', 'docs/f.md']]) {
       const shallow = world(() => ({ text: approve() }), { sensitive: [], changed });
       const result = await shallow.agent('review', 'reviewer', ctx());
@@ -1646,7 +1601,6 @@ describe('agent stages', () => {
       assert.match(shallow.files['review.md'], new RegExp(`\nVERDICT: SHALLOW ${SHA}\n$`));
       assert.equal(shallow.verdicts.review, 'SHALLOW');
     }
-    // the planner and the implementer keep their worker's model
     const plan = world(() => ({ text: PLAN }));
     await plan.agent('plan', 'planner', ctx());
     assert.deepEqual([at(plan, 'plan').model, at(plan, 'plan').effort], [workers.planner.harness.model, undefined]);
@@ -1707,7 +1661,6 @@ describe('agent stages', () => {
   it('a review whose provider is out goes on in a fresh Claude Code session at extra high effort for money code', async () => {
     const w = world((call) => (call.type === FALLBACK_REVIEWER ? { text: approve() } : OUT(call)), { sensitive: ['payments'], reviewerOn: 'codex' });
     const result = await w.agent('review', 'reviewer', ctx());
-    // the review-quality grader runs afterwards on its own provider; it is advisory and not counted here
     w.launches = w.launches.filter((l) => l.stage === 'review');
     assert.equal(w.launches.length, 2);
     assert.equal(w.launches[0].type, 'codex', 'the review starts on its worker\'s harness');
@@ -1726,7 +1679,6 @@ describe('agent stages', () => {
     const r2 = await implement.agent('implement', 'implementer', ctx());
     assert.deepEqual([r2.outcome, implement.launches.length], ['waiting', 1]);
     assert.match(r2.reason, /^provider outage: /);
-    // a codex failure whose echoed prompt mentions rate limits is a machine problem, not a silent fallback
     const broken = world(() => ({ code: 2, stderr: 'user\nR-OPS-007: a size and rate limit\nERROR: failed to spawn sandboxed process' }), { sensitive: ['payments'], reviewerOn: 'codex' });
     const r3 = await broken.agent('review', 'reviewer', ctx());
     assert.deepEqual([r3.outcome, broken.launches.filter((l) => l.stage === 'review').length], ['waiting', 1]);
@@ -1741,7 +1693,7 @@ describe('agent stages', () => {
 
   it('an implement attempt an outage interrupted keeps its commit when the run resumes', async () => {
     const w = world((call, world) => {
-      if (w.launches.length === 1) return (world.head = OTHER), OUT_CLAUDE; // committed, then the limit hit
+      if (w.launches.length === 1) return (world.head = OTHER), OUT_CLAUDE;
       return { text: 'nothing left to do' };
     });
     const first = await w.agent('implement', 'implementer', ctx());
@@ -1789,7 +1741,6 @@ describe('machine problems, the run lock and stopping', () => {
     return dir;
   };
   const CATALOGUE = 'gates:\n  - {id: G-1, when: [pr], status: exists, ci_job: docs-gate, command: one}\n  - {id: G-2, when: [pr], status: exists, ci_job: docs-gate, command: two}\n';
-  /** verify on a checkout whose git answers and gate results are given. */
   async function verifyWith(dir, { heads = [SHA], status = '', gates = {} }) {
     mkdirSync(path.join(dir, 'docs/testing'), { recursive: true });
     writeFileSync(path.join(dir, 'docs/testing/quality-gates.yaml'), CATALOGUE);
@@ -1896,7 +1847,7 @@ describe('machine problems, the run lock and stopping', () => {
       { code: 1, stderr: 'ENOENT: no such file or directory' },
       { code: 1, stderr: 'Error: x\nsh: 1: foo: not found' },
       { code: 1, stdout: 'not ok 1' },
-      { code: -1, stderr: 'out of memory' }, // ended by a signal after it started
+      { code: -1, stderr: 'out of memory' },
     ])
       assert.equal(cannotStart(out), null, JSON.stringify(out));
   });
@@ -1945,7 +1896,7 @@ describe('machine problems, the run lock and stopping', () => {
     second.release();
     assert.equal(readLock(dir, 'T0-001'), undefined);
     const third = takeLock(dir, 'T0-001', { pid: 13, alive: () => true });
-    second.release(); // a second release must not take the next run's lock
+    second.release();
     assert.equal(readLock(dir, 'T0-001', () => true).pid, 13);
     third.release();
     writeFileSync(path.join(dir, '.locks/T0-001.json'), '{half');
@@ -1973,7 +1924,6 @@ describe('machine problems, the run lock and stopping', () => {
     const dir = temp(t);
     const pidFile = path.join(dir, 'agent.pid');
     const agent = "require('node:fs').writeFileSync(process.argv[1], String(process.pid)); setInterval(() => {}, 1000)";
-    // a stand-in for `pnpm factory run`, with the runtime's own lock and process code
     const script = `
       import { holdLock } from './tools/factory/runtime/lock.mjs';
       import { run, StopRequested } from './tools/factory/runtime/processes.mjs';
@@ -1997,7 +1947,6 @@ describe('machine problems, the run lock and stopping', () => {
     assert.equal(readLock(dir, 'T0-001'), undefined);
   });
 
-  /** Runs a script that uses the runtime's own modules in a process of its own, and returns what it printed. */
   const script = (t, text) => {
     const child = spawn(process.execPath, ['--input-type=module', '-e', text], { cwd: ROOT });
     t.after(() => child.kill());
@@ -2010,7 +1959,6 @@ describe('machine problems, the run lock and stopping', () => {
     return ok();
   };
   const pidIn = async (file) => ((await until(() => existsSync(file) && readFileSync(file, 'utf8') !== '')) ? Number(readFileSync(file, 'utf8')) : assert.fail(`${file} was never written`));
-  // a program that starts one of its own, which shares its output, writes that one's id to argv[1], and then does `after`
   const parentOf = (after, options = '') => `const c = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: ['ignore', 'inherit', 'inherit']${options} }); require('node:fs').writeFileSync(process.argv[1], String(c.pid)); ${after}`;
 
   it('a stop ends a command together with the processes it started, and starts nothing more', async (t) => {
@@ -2033,7 +1981,6 @@ describe('machine problems, the run lock and stopping', () => {
 
   it('a command that ends but leaves a process holding its output neither hangs the run nor leaves that process', async (t) => {
     const dir = temp(t);
-    // on Windows Node ends a child with its parent unless it is detached; elsewhere detaching would leave the group
     const leaves = parentOf('c.unref(); process.exit(0);', process.platform === 'win32' ? ', detached: true' : '');
     const viaRun = await run(process.execPath, ['-e', leaves, path.join(dir, 'a.pid')]);
     const viaAgent = await runProcess({ command: [process.execPath], args: ['-e', leaves, path.join(dir, 'b.pid')], cwd: ROOT, env: process.env, input: '', timeoutMs: 60000 });
@@ -2074,7 +2021,6 @@ describe('machine problems, the run lock and stopping', () => {
     assert.deepEqual(await prepareWorktree(root, runner, task, branch), { dir: worktree, branch });
     assert.equal(git(worktree, 'rev-parse', 'HEAD'), built);
 
-    // a setup that failed or was stopped runs again; one that finished does not
     const other = { id: 'T0-002', title: 'Setup' };
     const setup = (line) => prepareWorktree(root, { ...runner, setupCommands: [line] }, other);
     await assert.rejects(setup('node -e "process.exit(1)"'), /setup .* failed/);
@@ -2088,7 +2034,7 @@ describe('machine problems, the run lock and stopping', () => {
 
   it('the commands use the lock: run refuses a task that is running or waits for an answer, and stop works from any checkout', async (t) => {
     const links = [];
-    t.after(() => links.forEach((l) => unlinkSync(l))); // before temp()'s cleanup, so no recursive delete can reach through a link
+    t.after(() => links.forEach((l) => unlinkSync(l)));
     const dir = temp(t);
     const main = path.join(dir, 'repo');
     for (const rel of ['tools', 'factory', '.github', 'package.json']) cpSync(path.join(ROOT, rel), path.join(main, rel), { recursive: true });
@@ -2110,7 +2056,6 @@ describe('machine problems, the run lock and stopping', () => {
       await holdLock(${JSON.stringify(records)}, 'T0-901', () => {}, () => sleep(60000).catch((e) => console.log(e.name)));
     `);
     assert.ok(await until(() => readLock(records, 'T0-901')?.pid));
-    // this repository has no origin, so even a run that wrongly got past the refusal could start nothing
     const second = factoryCommand(main, 'run', 'T0-901');
     assert.match(second.stderr, /a run of T0-901 is going already/);
     assert.notEqual(second.status, 0);
@@ -2169,7 +2114,6 @@ describe('machine problems, the run lock and stopping', () => {
 });
 
 describe('after a merged run the runtime removes its worktree and branches (T0-145)', () => {
-  // a real repository with the task's worktree, locked as a running run leaves it; gh is a stub that records its calls
   const setup = () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'factory-clean-'));
     const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
@@ -2219,7 +2163,6 @@ describe('after a merged run the runtime removes its worktree and branches (T0-1
     }
     const t = setup();
     try {
-      // work nobody committed: git refuses to remove the worktree, so the branch it holds stays too
       writeFileSync(path.join(t.dir, 'left.md'), 'not committed\n');
       const result = await cleanUpAfterRun(t.sys({ code: 1, stdout: '', stderr: 'HTTP 403: Resource not accessible' }), 'end', t.where);
       assert.equal(existsSync(path.join(t.dir, 'left.md')), true, 'uncommitted work is kept');
@@ -2391,12 +2334,9 @@ describe('FD-003: the inner loop, the founder pause, costs and the benchmark', (
 
   it("a resumed session's launch costs what the session's total rose by, since Claude Code reports the total so far", () => {
     const launch = (costUsd, sessionId) => ({ usage: { costUsd, ...(sessionId ? { sessionId } : {}) } });
-    // one builder session reports $2, $5 and $9; another session and a launch with no session are their own
     assert.deepEqual(ownCosts([launch(2, 'A'), launch(5, 'A'), launch(1, 'B'), launch(9, 'A'), launch(0.5)]), [2, 3, 1, 4, 0.5]);
-    // the same launch recorded twice (a resumed run records its pending step again) adds nothing the second time
     assert.deepEqual(ownCosts([launch(3, 'A'), launch(3, 'A')]), [3, 0]);
     assert.deepEqual(ownCosts([{ stage: 'end' }, launch(1, 'A')]), [0, 1], 'a step with no usage costs nothing');
-    // a resumed session reports its total so far: $1.50 then $4 is $4, not $5.50
     const resumed = pendingSummary('T0-005', { resume: { stage: 'implement' }, steps: [{ step: 1, stage: 'plan', usage: { costUsd: 1.5, sessionId: 'S' } }, { step: 2, stage: 'implement', usage: { costUsd: 4, sessionId: 'S' } }, { step: 'final', stage: 'implement', outcome: 'waiting', reason: 'waiting for the founder at founder_answer' }] });
     assert.match(resumed.line, /cost \$4\.00/);
   });

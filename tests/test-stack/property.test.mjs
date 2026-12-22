@@ -11,7 +11,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-// The test-support package's own dependencies, so the fixture uses the fast-check and Vitest it ships with.
 const MODULES = join(ROOT, 'packages/test-support/node_modules');
 const SETUP = join(ROOT, 'packages/test-support/src/setup.ts');
 const PACKAGES = ['fast-check', 'vitest'];
@@ -28,7 +27,6 @@ const CORRECT = `export function allocate(discount: bigint, weights: readonly bi
   return shares;
 }
 `;
-// Floors every share and drops the remainder: the santim left over are lost.
 const WRONG = `export function allocate(discount: bigint, weights: readonly bigint[]): bigint[] {
   const total = weights.reduce((a, b) => a + b, 0n);
   return weights.map((w) => (discount * w) / total);
@@ -54,7 +52,6 @@ test('allocation sums exactly and each share is its floor or one more', () => {
 });
 `;
 
-// Counts how often fast-check calls the property, so a test can see the run count the setup file applied.
 const COUNTING = `import fc from 'fast-check';
 import { expect, test } from 'vitest';
 
@@ -76,7 +73,6 @@ function run(allocate, profile = {}, tests = { 'packages/fixture/src/allocate.te
     mkdirSync(dirname(join(dir, rel)), { recursive: true });
     writeFileSync(join(dir, rel), text);
   }
-  // pnpm's links are relative, so each package is linked at its real path; a link to the folder would not resolve
   const links = PACKAGES.map((name) => join(dir, 'node_modules', name));
   mkdirSync(join(dir, 'node_modules'));
   for (const [i, name] of PACKAGES.entries()) symlinkSync(realpathSync(join(MODULES, name)), links[i], 'junction');
@@ -88,7 +84,7 @@ function run(allocate, profile = {}, tests = { 'packages/fixture/src/allocate.te
     const r = spawnSync(process.execPath, [join(MODULES, 'vitest/vitest.mjs'), 'run'], { cwd: dir, encoding: 'utf8', env });
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   } finally {
-    for (const link of links) unlinkSync(link); // remove the links first, so the cleanup never reaches the real folders
+    for (const link of links) unlinkSync(link);
     rmSync(dir, { recursive: true, force: true });
   }
 }
@@ -106,10 +102,8 @@ test('G-030: through the setup file, the nightly profile runs ten times as many,
   const counting = { 'packages/fixture/src/count.test.ts': COUNTING };
   const nightly = run(CORRECT, { FC_PROFILE: 'nightly', FC_SEED: '7', EXPECTED_RUNS: '1000' }, counting);
   assert.equal(nightly.code, 0, nightly.out);
-  // without the profile the same property keeps fast-check's default, so the setup file is what changed it
   const pr = run(CORRECT, { EXPECTED_RUNS: '100' }, counting);
   assert.equal(pr.code, 0, pr.out);
-  // Vitest shows a setup file's output with a failing run, which is when the seed is needed
   const failing = run(WRONG, { FC_PROFILE: 'nightly', FC_SEED: '7' });
   assert.notEqual(failing.code, 0, failing.out);
   assert.match(failing.out, /fast-check: nightly profile, 1000 runs, seed 7 \(replay with FC_SEED=7\)/);

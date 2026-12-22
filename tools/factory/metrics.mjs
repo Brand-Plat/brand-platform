@@ -51,7 +51,6 @@ export function runMetrics(record, scores = []) {
   let agentMs = 0;
   const tokens = noTokens();
   const launches = [];
-  // a launch waiting at a gate is paid for too; when the run resumes it is recorded again and counted once
   const waiting = pendingLaunch(record);
   for (const step of [...(record.steps ?? []), ...(waiting ? [waiting] : [])]) {
     if (step.stage === 'end') merged = true;

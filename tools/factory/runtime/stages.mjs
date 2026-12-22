@@ -15,7 +15,6 @@ export function verifyGates(gatesYaml) {
   return parse(gatesYaml).gates.filter((g) => g.when.includes('pr') && g.status === 'exists' && VERIFY_JOBS.includes(g.ci_job));
 }
 
-// a command that needs a pull request, staged files or a placeholder cannot run on a checkout alone
 const NEEDS_MORE = /\b(FILE|TITLE|NAME)\b|--staged|^\.github\//;
 
 /** The gates anyone can run on a checkout (tools/factory/gate.mjs): verify's, and the pull-request job's that need no pull request. */
@@ -88,7 +87,6 @@ export async function pullRequestChecks(sys, { cwd, recordDir, python, pullReque
   };
   const tool = async (id, args) => result(id, args, await sys.run(py, args, { cwd }));
   const results = [await tool('G-002', ['-I', 'tools/check_commit.py', '--pr-title', pullRequest.title, '--pr-body', bodyFile, '--branch', pullRequest.branch, '--paths', pathsFile])];
-  // every commit on the branch, as CI checks them: its message and the paths it changed
   const commits = (await sys.run('git', ['rev-list', '--no-merges', 'origin/main..HEAD'], { cwd })).stdout.split(/\r?\n/).filter(Boolean);
   const each = [];
   for (const [i, commit] of commits.entries()) {
@@ -152,8 +150,6 @@ export function checkedBefore(history, sha) {
   return isSha(sha) && checked?.sha === sha ? { outcome: 'pass', sha, gates: checked.gates, reused: 'implement passed these checks on this commit' } : undefined;
 }
 
-// git's own line that it could not reach GitHub or sign in to it, as opposed to GitHub refusing the commit. Only a line
-// git starts with fatal: or error: counts, because the pre-push hook's output, test names included, is in the same text
 const UNREACHABLE = /^(fatal|error): (unable to access|RPC failed|the remote end hung up|authentication failed|could not read (username|password))/im;
 // the pre-push hook's own line that it found no Python to run its checks with: the worktree's setup, not the change
 // (.githooks/pre-push; runs T0-027 3b0d94ed and S-001, FD-003)
@@ -170,7 +166,6 @@ export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv,
   writeFileSync(bodyFile, body);
   const found = await sys.run('gh', ['pr', 'list', '--repo', repo, '--head', branch, '--state', 'open', '--json', 'number', '--jq', '.[0].number // empty'], { cwd, env: ghEnv });
   let number = Number(found.stdout.trim()) || 0;
-  // an edit starts CI on the head it finds: edit before the push, so no cancelled run lands on the new commit
   if (number) await sys.run('gh', ['pr', 'edit', String(number), '--repo', repo, '--title', title, '--body-file', bodyFile], { cwd, env: ghEnv });
   const push = await sys.run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'push', '-u', 'origin', `HEAD:refs/heads/${branch}`], { cwd, env: ghEnv });
   if (push.code !== 0 && UNREACHABLE.test(push.stderr)) return machineProblem(`the push did not reach GitHub: ${push.stderr.trim().slice(-300)}`, { sha });
@@ -224,7 +219,6 @@ export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch,
   if (current !== sha) return record(recordDir, { outcome: 'fail', reason: `the head is ${current}, not the reviewed ${sha}` });
   if (spike) {
     const state = await prState(sys, { cwd, env: ghEnv, repo, pr });
-    // nothing checked is not a pass: an unreadable pull request pauses the run, as GitHub out of reach does elsewhere
     if (!state.readable) return machineProblem(`spike pull request #${pr} could not be read from GitHub`, { sha, pr });
     if (state.mergeCommit) return record(recordDir, { outcome: 'waiting', reason: `spike pull request #${pr} was merged as ${state.mergeCommit}, but a spike must never be merged; the founder decides what to do with it` });
     if (state.state !== 'OPEN') return record(recordDir, { outcome: 'waiting', reason: `spike pull request #${pr} is closed, so the founder has nothing to decide from; reopen it, or close the spike by hand` });
@@ -249,18 +243,12 @@ export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch,
   if (kind === 'queued') return queueOutcome(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch }, await waitForQueue(sys, wait), run.url);
   if (kind === 'behind') return updateFromMain(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch }, 'the branch was behind main', run.url);
   if (kind === 'commit') return record(recordDir, { outcome: 'fail', reason: `factory-merge did not land ${sha}: ${detail}`, log: run.log, run: run.url });
-  // a founder or setup problem is not the implementer's to fix: the run waits here
   return record(recordDir, { outcome: 'waiting', reason: `factory-merge did not land ${sha} (${kind ?? run.conclusion}): ${detail ?? 'see the workflow run'}`, run: run.url });
 }
 
-/**
- * GitHub merges main into the branch; the new head goes through every check again, and implement has nothing to do.
- * `why` says what sent the branch back.
- */
 async function updateFromMain(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch }, why, url) {
   const update = await sys.run('gh', ['api', '-X', 'PUT', `repos/${repo}/pulls/${pr}/update-branch`, '-f', `expected_head_sha=${sha}`], { cwd, env: ghEnv });
   if (update.code !== 0) return record(recordDir, { outcome: 'waiting', reason: `${why}, and the branch could not be updated from main: ${update.stderr.trim()}` });
-  // GitHub merges main in after it answers: wait for the new head, then move the worktree to exactly that commit
   const updated = await newHead(sys, { cwd, env: ghEnv, repo, pr, from: sha });
   if (!updated) return record(recordDir, { outcome: 'waiting', reason: `GitHub accepted the branch update, but the head is still ${sha}` });
   const fetch = await sys.run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'fetch', 'origin', branch], { cwd, env: ghEnv });
@@ -272,7 +260,6 @@ async function updateFromMain(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branc
 // the pull request's state and its place in main's merge queue (T0-154)
 const QUEUE_QUERY = 'query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { state mergeCommit { oid } mergeQueueEntry { state position } } } }';
 
-/** Whether GitHub answered, the merge commit once merged, and whether the pull request is in the merge queue. */
 async function queueState(sys, { cwd, env, repo, pr }) {
   const [owner, name] = repo.split('/');
   const out = await sys.run('gh', ['api', 'graphql', '-f', `query=${QUEUE_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `number=${pr}`], { cwd, env });
@@ -286,7 +273,6 @@ async function queueState(sys, { cwd, env, repo, pr }) {
   return { known: true, queued: Boolean(pull.mergeQueueEntry), mergeCommit: pull.state === 'MERGED' ? pull.mergeCommit?.oid : undefined };
 }
 
-/** Waits until the queue merged the pull request ({ merged }), dropped it ({ dropped }), or the timeout ({ waiting }). */
 async function waitForQueue(sys, { cwd, env, repo, pr, pollMs = 15000, timeoutMs = 3600000 }) {
   const until = Date.now() + timeoutMs;
   for (;;) {
@@ -298,16 +284,13 @@ async function waitForQueue(sys, { cwd, env, repo, pr, pollMs = 15000, timeoutMs
   }
 }
 
-/** The merge stage's outcome once the queue has answered. */
 function queueOutcome(sys, ports, waited, url) {
   const { recordDir, sha } = ports;
   if (waited.merged) return record(recordDir, { outcome: 'pass', sha, mergeCommit: waited.merged, by: 'merge-queue', ...(url ? { run: url } : {}) });
-  // the queue ran the gates on the change on top of main and the entries ahead of it, and they failed
   if (waited.dropped) return updateFromMain(sys, ports, 'it was dropped from the merge queue: the gates failed on it on top of main', url);
   return record(recordDir, { outcome: 'waiting', reason: `${sha} is still in the merge queue; pnpm factory run waits for it again`, ...(url ? { run: url } : {}) });
 }
 
-/** The pull request's head once it is no longer `from`, or undefined after the timeout. */
 async function newHead(sys, { cwd, env, repo, pr, from, pollMs = 5000, timeoutMs = 300000 }) {
   const until = Date.now() + timeoutMs;
   for (;;) {
@@ -398,7 +381,6 @@ export function founderPlanGate({ plan, planHash, needFounder, answerFile }) {
   return { opened: true, answer: 'waiting' };
 }
 
-/** handoff: records the merged commit, the next task and what the founder still decides. */
 /**
  * After a run whose handoff passed, removes what the run left (T0-145): the task's worktree, its local branch and the
  * branch on GitHub, which the runtime pushed. The merge is done, so each step that fails is reported and the others go
@@ -410,7 +392,6 @@ export async function cleanUp(sys, { root, dir, branch, repo, ghEnv, keepRemote 
   const removed = [];
   const problems = [];
   const why = (out) => String(out.stderr || out.stdout).trim().split(/\r?\n/)[0];
-  // the run holds the lock until it ends; unlocking a worktree that is not locked fails, which does not matter
   await sys.run('git', ['worktree', 'unlock', dir], { cwd: root });
   const worktree = await sys.run('git', ['worktree', 'remove', dir], { cwd: root });
   if (worktree.code === 0) removed.push(`worktree ${dir}`);

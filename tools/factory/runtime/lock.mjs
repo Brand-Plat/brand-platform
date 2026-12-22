@@ -47,12 +47,11 @@ export function takeLock(dir, taskId, { pid = process.pid, now = () => new Date(
     return { problem: `another run of ${taskId} started at the same moment` };
   }
   const stop = stopFile(dir, taskId);
-  rmSync(stop, { force: true }); // asked of an earlier run
+  rmSync(stop, { force: true });
   let released = false;
   return {
     replaced: held?.pid,
     stopAsked: () => existsSync(stop),
-    // once only: after it another run may hold the lock
     release: () => {
       if (released) return;
       released = true;
@@ -71,7 +70,6 @@ export async function holdLock(dir, taskId, letGo, work) {
   if (lock.problem) throw new Error(lock.problem);
   if (lock.replaced) console.error(`warning: the earlier run of ${taskId} (process ${lock.replaced}) ended without finishing; an agent it had started may still be working in the worktree`);
   process.on('exit', lock.release);
-  // SIGHUP: its terminal was closed
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, stopAll);
   const watch = setInterval(() => lock.stopAsked() && !stopRequested() && stopAll(), 1000);
   try {

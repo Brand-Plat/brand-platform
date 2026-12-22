@@ -23,7 +23,6 @@ import ts from 'typescript';
 const SOURCE = /\.(?:ts|tsx|mts|cts)$/;
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', 'generated', '.turbo']);
 
-// packages that tie code to a framework, a database, the network or the disk
 export const FRAMEWORKS = [
   'fastify', '@fastify', '@nestjs', 'kysely', 'pg', 'postgres', 'ioredis', 'redis', 'bullmq', 'next', 'react',
   'react-dom', 'express', 'axios', 'undici', '@opentelemetry', 'pino',
@@ -48,7 +47,6 @@ function sourceFiles(root) {
   return files.sort();
 }
 
-/** Workspace package names to their folder: { '@repo/db': 'packages/db' }. */
 function workspacePackages(root) {
   const names = {};
   for (const top of ['apps', 'packages']) {
@@ -93,7 +91,6 @@ export function scan(text, file) {
   return { imports, vat };
 }
 
-/** Where a module path or package name points: a repository path for relative and workspace imports, or undefined. */
 function target(file, spec, packages) {
   if (spec.startsWith('.')) return posix(path.posix.normalize(path.posix.join(path.posix.dirname(file), spec)));
   const name = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0];

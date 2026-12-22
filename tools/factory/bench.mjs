@@ -135,13 +135,11 @@ export async function scoreReplay(sys, { dir, recordDir, entry, python }) {
       mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
       writeFileSync(path.join(dir, file), await git(['show', `${entry.merged}:${file}`]));
     }
-    // verify reads the head and must see it unchanged; the merge's tests are files in the worktree, not a commit
     const result = await verify(sys, { cwd: dir, recordDir: scratch, python });
     const correctness = { sha, tests, outcome: result.outcome === 'pass' ? 'pass' : result.outcome, reason: result.reason ?? null, at: new Date().toISOString() };
     writeFileSync(path.join(recordDir, 'correctness.json'), `${JSON.stringify(correctness, null, 2)}\n`);
     return correctness;
   } finally {
-    // tracked files go back to the replay's commit; files the replay did not have are removed
     const tracked = new Set((await git(['ls-files'])).split(/\r?\n/));
     for (const file of tests) {
       if (tracked.has(file)) await git(['checkout', 'HEAD', '--', file]);
@@ -187,7 +185,6 @@ async function main([command, ...args]) {
   throw new Error('usage: pnpm factory:bench list|compare [--json]|text|score <task> <variant>');
 }
 
-/** The main checkout, which holds the run records, whichever checkout this is run from. */
 function mainCheckout() {
   const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: ROOT, encoding: 'utf8' }).trim();
   return path.dirname(common);

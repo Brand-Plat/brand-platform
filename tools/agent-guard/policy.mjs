@@ -29,7 +29,6 @@ export const CREDENTIAL_PATH = /(?:^|[\s"'=:/\\])(?:\.ssh[\\/](?!known_hosts\b)|
 export function decideCommand(rawCommand) {
   const command = stripHeredocs(rawCommand);
   const bare = stripQuoted(command);
-  // git accepts any unambiguous prefix of a long option, so --no-veri is --no-verify.
   if (/\bgit\b[^|;&\n]*\s--no-veri\w*/.test(bare)) {
     return deny("--no-verify skips the repository hooks (test quality, hygiene, secret scan, commit format). Fix the failure instead.");
   }
@@ -43,7 +42,6 @@ export function decideCommand(rawCommand) {
     return deny("core.hooksPath points git at .githooks. Do not override it.");
   }
   for (const m of command.matchAll(/\bgit\b[^|;&\n]*\bconfig\b([^|;&\n]*)core\.hookspath([^|;&\n]*)/gi)) {
-    // Reading the setting is allowed: `git config core.hooksPath`, `--get`, `get`. Anything that writes is not.
     const before = m[1], after = m[2].trim();
     const writes = after !== "" || /--(?:unset|replace-all|add|rename-section|remove-section|edit)\b|\b(?:set|unset)\s/.test(before);
     if (writes) return deny("core.hooksPath points git at .githooks. Do not change it.");
@@ -51,19 +49,16 @@ export function decideCommand(rawCommand) {
   if (/\bgit\b[^|;&\n]*\bpush\b[^|;&\n]*(\s--force(?!-with-lease)\b|\s-[a-zA-Z]*f[a-zA-Z]*(\s|$)|\s\+\S)/.test(bare)) {
     return deny("Force-push rewrites shared history. Use a new commit, or ask the repository owner.");
   }
-  // the factory's judges may run git diff, show and log to read a change; --output would let them write a file
   if (writesGitOutput(rawCommand)) {
     return deny("This would write git's output to a file (--output, a redirect, or a $ or backtick expansion that could become either). Read the output instead; a judging stage changes nothing.");
   }
   // No agent merges or approves a pull request, dispatches a workflow, answers founder_plan, or reads or switches the GitHub login
   // (docs/process/ENGINEERING_WORKFLOW.md section 4, factory/DECISIONS.md).
   let merges = true; // the rule fails closed if it cannot read the command
-  try { merges = mergesPullRequest(rawCommand); } catch { /* refuse */ }
+  try { merges = mergesPullRequest(rawCommand); } catch { }
   if (merges) {
     return deny("No agent merges or approves a pull request, dispatches a workflow, answers the founder's plan gate, or reads or switches the GitHub login; the founder or the factory's merge stage does (factory/DECISIONS.md). Leave it ready for review.");
   }
-  // the Read deny rules in .claude/settings.json cover the Read tool only; a shell command that names a credential store
-  // is refused here (docs: securing coding agents, "remove standing secrets")
   if (CREDENTIAL_PATH.test(command)) {
     return deny("This command names a credential store (SSH keys, cloud, GitHub, npm or Docker credentials). Agents never read or copy credentials.");
   }
@@ -84,9 +79,7 @@ export function decideCommand(rawCommand) {
   return null;
 }
 
-// git commands that print a diff or history and take --output, which writes that output to a file.
 const GIT_OUTPUT_COMMANDS = new Set(["diff", "show", "log", "format-patch", "range-diff", "whatchanged", "diff-tree", "diff-index", "diff-files"]);
-// git's global options that take a separate value, skipped to find the subcommand
 const GIT_VALUE_OPTIONS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"]);
 
 /**
@@ -96,11 +89,9 @@ const GIT_VALUE_OPTIONS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--na
  * null device. Refusing an expansion the shell would make harmless costs the agent a rewrite, not the rule.
  */
 export function writesGitOutput(rawCommand) {
-  // a command nested too deep to read is refused by the merge rule, which runs after this one
   return rawSegments(stripHeredocs(rawCommand)).some(segmentWritesGitOutput);
 }
 
-/** Whether one simple command, as written, is a git output command that could write a file. */
 function segmentWritesGitOutput(segment) {
   const words = simpleCommands(segment)[0] ?? [];
   const at = words.findIndex((w) => /(^|[\\/])git(\.exe)?$/i.test(w));
@@ -110,21 +101,14 @@ function segmentWritesGitOutput(segment) {
   if (!GIT_OUTPUT_COMMANDS.has(words[i])) return false;
   const end = words.indexOf("--", i + 1);
   if (words.slice(i + 1, end === -1 ? undefined : end).some((w) => /^--output(=|$)/.test(w))) return true;
-  // the shell expands $(...), `...`, ${...} and $VAR before git sees them, so one among the options can become
-  // --output; after a bare -- git reads every word as a path, so an expansion there cannot
   const options = segment.split(/\s--(?=\s|$)/)[0];
   if (/[$`]/.test(options)) return true;
-  // a redirect writes the output to a file just as --output does; to a descriptor or the null device it does not
   for (const m of stripQuoted(segment).matchAll(/\d*>>?\|?\s*(&\d|[^\s;&|()<>]*)/g)) {
     if (!/^(&\d|\/dev\/null|nul)$/i.test(m[1])) return true;
   }
   return false;
 }
 
-/**
- * The simple commands of a shell command as written (not expanded): split at separators outside quotes, with the
- * body of every $(...), `...` and (...) subshell split the same way, so each git command is judged by its own text.
- */
 function rawSegments(command, depth = 0) {
   const segments = [];
   let current = "";
@@ -143,11 +127,10 @@ function rawSegments(command, depth = 0) {
       const stop = close === -1 ? command.length : close;
       const body = command.slice(open + 1, stop);
       if (depth < 4) segments.push(...rawSegments(body, depth + 1));
-      if (ch === "(") flush(); // a subshell is a command of its own
-      else current += command.slice(i, stop + 1); // a substitution stays part of the word it is in
+      if (ch === "(") flush();
+      else current += command.slice(i, stop + 1);
       i = stop;
     } else if (ch === '"') {
-      // a double-quoted word may hold substitutions: keep the word, and read their bodies too
       let j = i + 1;
       for (; j < command.length && command[j] !== '"'; j++) {
         if (command[j] === "\\") { j++; continue; }
@@ -161,7 +144,7 @@ function rawSegments(command, depth = 0) {
       }
       current += command.slice(i, j + 1); i = j;
     } else if (ch === "&" && (current.endsWith(">") || command[i + 1] === ">")) {
-      current += ch; // part of a redirect (2>&1, &>file), not a separator
+      current += ch;
     } else if (";&|\n".includes(ch)) {
       flush();
     } else {
@@ -172,7 +155,6 @@ function rawSegments(command, depth = 0) {
   return segments;
 }
 
-/** The index of the parenthesis that closes the one at `open`, or -1. */
 function matchingParen(text, open) {
   let depth = 0;
   for (let i = open; i < text.length; i++) {
@@ -184,14 +166,10 @@ function matchingParen(text, open) {
   return -1;
 }
 
-// Commands that write the files named in their arguments. A guardrail, not a parser: `python -c` and
-// similar can still write anything, which the generated-file freshness checks in CI catch.
 const WRITE_VERBS = /^(tee|sed|perl|cp|mv|rm|truncate|touch|dd|install|Set-Content|Add-Content|Out-File|New-Item|Copy-Item|Move-Item|Remove-Item|Clear-Content|sc|ac|cpi|mi|ri|del|copy|move)$/i;
 
 /** The paths a shell command writes: redirect targets, and the arguments of file-writing commands. */
 export function writeTargets(rawCommand) {
-  // Quoted strings become placeholders, so a ">" inside a message is not a redirect and a quoted path
-  // is still one word.
   const quoted = [];
   const command = stripHeredocs(rawCommand).replace(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g, (_, a, b) => {
     quoted.push(a ?? b);
@@ -230,19 +208,14 @@ const RULES_CHANGE = "This changes the rules every agent session runs under. A h
  * folded before a rule compares names (Windows and macOS file systems ignore case).
  */
 export function canonicalPath(file, root = ROOT) {
-  // backslashes first: on Linux and macOS path functions do not treat "\\" as a separator
   let raw = String(file).trim().replace(/^["']|["']$/g, "").replaceAll("\\", "/");
   if (!raw) return null;
   const top = String(root).replaceAll("\\", "/");
-  // Forms Windows resolves to the same file: device prefixes (\\?\ and \\.\), administrative shares on any
-  // host, Git Bash drive folders such as /c, a drive letter with no slash (relative to that drive), and names
-  // ending in dots or spaces, which Windows drops.
   raw = raw.replace(/^[/]{2}[?.][/]UNC[/]/i, "//");
   raw = raw.replace(/^[/]{2}[?.][/]/, "");
   raw = raw.replace(/^[/]{2}[^/]+[/]([A-Za-z])\$[/]/, "$1:/");
   if (/^[A-Za-z]:[/]/.test(top)) raw = raw.replace(/^[/]([A-Za-z])([/]|$)/, "$1:/");
   raw = raw.replace(/^[A-Za-z]:(?![/])/, "");
-  // a rooted path with no drive is on the drive of the repository
   if (/^[A-Za-z]:[/]/.test(top) && /^[/](?![/])/.test(raw)) raw = top.slice(0, 2) + raw;
   raw = raw.split("/").map((s) => (s === "." || s === ".." ? s : s.replace(/[. ]+$/, ""))).join("/");
   const absolute = raw.startsWith("/") || /^[A-Za-z]:[/]/.test(raw);

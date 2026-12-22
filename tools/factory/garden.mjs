@@ -14,7 +14,6 @@ import { parse } from 'yaml';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const DAY = 86_400_000;
-// worktreeRoot is relative to the main checkout, which a gardening run started from a worktree is not
 const mainCheckout = (root) => path.dirname(path.resolve(root, execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8' }).trim()));
 
 /** The agent-facing prose: always-on files, stage and worker prompts, skills and the reading routes. */
@@ -61,7 +60,6 @@ export function usageOf(lines, worktree) {
 /** Claude Code's folder name for a working directory: every character that is not a letter or digit becomes '-'. */
 export const projectFolder = (dir) => dir.replace(/[^A-Za-z0-9]/g, '-');
 
-/** Every factory transcript newer than `since` (ms), with the worktree it ran in. */
 function transcripts(root, worktreeRoot, since) {
   const projects = path.join(os.homedir(), '.claude', 'projects');
   if (!existsSync(projects) || !existsSync(worktreeRoot)) return [];
@@ -184,7 +182,6 @@ async function main() {
   });
   writeFileSync(path.join(scratch, `${date}-summary.md`), out);
   if (git(dir, 'rev-parse', 'HEAD') === base) return void console.log(`garden: no change; summary in ${path.join(scratch, `${date}-summary.md`)}`);
-  // the pre-push hook runs the local CI mirror, so a gardening change that CI would refuse is never pushed
   git(dir, 'push', '-q', '-u', 'origin', branch);
   const title = 'chore(factory): weekly gardening of agent-facing instructions';
   const body = path.join(scratch, `${date}-pr-body.md`);

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const rhu = (a, b) => (2n * a + b) / (2n * b);                       // round_half_up(a/b), positive ints
+const rhu = (a, b) => (2n * a + b) / (2n * b);
 export const decompose = (G, r = 1500n) => { const net = rhu(G * 10000n, 10000n + r); return { net, vat: G - net }; };
 export function allocate(D, w) {
   const S = w.reduce((a, b) => a + b, 0n);
@@ -49,7 +49,6 @@ test('refund proration known answer', () => {
   assert.deepEqual(r.map(x => [x.gross, x.vat, x.net]), [[3333n,435n,2898n],[3333n,435n,2898n],[3334n,434n,2900n]]);
 });
 
-// property tests (seeded, deterministic)
 let seed = 12345n; const rnd = (n) => { seed = (seed * 6364136223846793005n + 1442695040888963407n) & ((1n<<64n)-1n); return (seed >> 11n) % n; };
 test('property: net + vat = G, vat >= 0, net monotonic', () => {
   let prev = 0n;
@@ -74,7 +73,6 @@ test('property: more discount never increases paid gross', () => {
   for (let i = 0; i < 2000; i++) {
     const w = Array.from({length: 4}, () => rnd(300000n) + 1000n), S = w.reduce((a,b)=>a+b,0n), D = rnd(S - 1n);
     const a1 = allocate(D, w), a2 = allocate(D + 1n, w);
-    // total paid decreases by exactly 1; a single line may shift by at most 1
     a2.forEach((x, j) => assert.ok(x >= a1[j] - 1n && x <= a1[j] + 1n));
   }
 });

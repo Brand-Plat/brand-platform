@@ -145,7 +145,6 @@ for f in ["AGENTS.md"] + tracked("docs/*.md"):
         for label, rx in FORBIDDEN.items():
             if re.search(rx, line, re.I):
                 errs.append(f"{f}:{lineno}: forbidden term '{label}' in active documentation")
-# 1. error catalogue
 cat = yaml.safe_load(
     (root / "docs/api/error-catalogue.yaml").read_text(encoding="utf-8")
 )
@@ -184,7 +183,6 @@ for md in doc_files:
                 and "planned" not in line.lower()
             ):
                 errs.append(f"{rel}: missing file {m.group(1)}")
-# 4. module requirement ids: every id referenced in TESTS.md is defined in SPEC.md, every SPEC id is tested
 for d in (root / "docs/modules").iterdir():
     if not d.is_dir():
         continue
@@ -228,7 +226,6 @@ for line in (root / "docs/product/BUSINESS_RULES.md").read_text(encoding="utf-8"
         errs.append(f"docs/product/BUSINESS_RULES.md: {rid}: status {cells[5]!r} is not a status word")
     elif "TO CONFIRM" in cells[1] and cells[5] == "PROPOSED":
         errs.append(f"docs/product/BUSINESS_RULES.md: {rid}: the rule says TO CONFIRM, so its status is TO CONFIRM")
-# 6. every config key and error code named in a module AGENTS.md exists in the catalogues
 codeset = set(codes)
 for d in (root / "docs/modules").iterdir():
     a = d / "AGENTS.md"
@@ -246,7 +243,6 @@ for d in (root / "docs/modules").iterdir():
             for k in re.findall(r"\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b", line):
                 if k not in codeset:
                     errs.append(f"{d.name}: error code {k} not in catalogue")
-# 7. requirement ids cited outside module specs must exist in some SPEC.md
 defined = set()
 for sp in (root / "docs/modules").glob("*/SPEC.md"):
     defined |= set(
@@ -266,7 +262,6 @@ for f in list((root / "docs/ux").glob("*.md")):
             if f"{m.group(1)}-{n:03d}" not in defined:
                 errs.append(f"{f.name}: unknown requirement {m.group(1)}-{n:03d}")
 
-# 8. requirement rows live only inside "## Requirements"; ids unique across all modules
 seen = {}
 for sp in sorted((root / "docs/modules").glob("*/SPEC.md")):
     sec = None
@@ -284,7 +279,6 @@ for sp in sorted((root / "docs/modules").glob("*/SPEC.md")):
                     f"{m.group(1)} defined twice ({seen[m.group(1)]} and {sp.parent.name})"
                 )
             seen[m.group(1)] = sp.parent.name
-# 9. ADR index matches the files (title, status, stage)
 idx = (root / "docs/adr/README.md").read_text(encoding="utf-8")
 for f in sorted((root / "docs/adr").glob("0*.md")):
     h = f.read_text(encoding="utf-8").splitlines()
@@ -302,7 +296,6 @@ for f in sorted((root / "docs/adr").glob("0*.md")):
         errs.append(f"ADR index status differs for {f.name}")
     if stage and cells[3] != stage.group(1):
         errs.append(f"ADR index stage differs for {f.name}")
-# 10. counts stated in current docs equal reality
 live = [root / "README.md", root / "AGENTS.md", root / "docs/README.md"]
 for f in live:
     if not f.exists():
@@ -315,7 +308,6 @@ for f in live:
     for m in re.finditer(r"(\d+) codes", f.read_text(encoding="utf-8")):
         if int(m.group(1)) != len(codes):
             errs.append(f"{f.relative_to(root).as_posix()}: says {m.group(1)} codes, actual {len(codes)}")
-# 11. retired wording must not reappear outside history
 bad = {
     "id_or_slug": "combined id-or-slug route (ADR-0028)",
     "Offer — Not used": "old glossary wording (ADR-0028)",
@@ -337,7 +329,6 @@ for md in root.glob("docs/**/*.md"):
         errs.append(
             f"{md.relative_to(root)}: physical column name size_id outside schema docs; use offerId"
         )
-# 12. requirement ids cited anywhere in current docs exist (known prefixes only)
 prefixes = {i.split("-")[0] for i in defined}
 for md in list(root.glob("docs/**/*.md")) + [root / "AGENTS.md"]:
     if (
@@ -359,7 +350,6 @@ for md in list(root.glob("docs/**/*.md")) + [root / "AGENTS.md"]:
                 errs.append(
                     f"{md.relative_to(root)}: unknown requirement {m.group(1)}-{n:03d}"
                 )
-# 13. error-code-like names in specs and acceptance text exist in the catalogue
 cat_prefixes = {c.split("_")[0] for c in codes}
 for md in root.glob("docs/modules/*/SPEC.md"):
     for k in set(
@@ -377,7 +367,6 @@ for md in root.glob("docs/modules/*/SPEC.md"):
             errs.append(
                 f"{md.parent.name}/SPEC.md: {k} looks like an error code but is not in the catalogue or config"
             )
-# 14-17 apply to every current markdown file (not historical, not an ADR, not a skill) and to CI workflows.
 def current_text_files():
     for f in tracked("*.md", ".github/workflows/*.yml"):
         # accepted ADRs are frozen history; the ADR index (docs/adr/README.md) is a live document
@@ -409,11 +398,9 @@ for f, lines in current_text_files():
         for m in re.finditer(r"(?:CURRENT_STAGE: |[Cc]urrent stage(?: is|:) )\**([0A-E])\b", line):
             if stage_def and m.group(1) != stage_def.group(1):
                 errs.append(f"{f}:{n}: says current stage {m.group(1)}, docs/STAGES.md says {stage_def.group(1)}")
-        # 15. stated counts equal reality
         for m in re.finditer(r"\b(\d+) (?:automated )?quality gates\b", line):
             if int(m.group(1)) != gates_n:
                 errs.append(f"{f}:{n}: says {m.group(1)} quality gates, docs/testing/quality-gates.yaml has {gates_n}")
-        # 15b. an index page states no total that nothing checks: such counts go stale silently
         if f.endswith("README.md"):
             for m in INDEX_COUNT.finditer(line):
                 errs.append(f"{f}:{n}: hand-typed count '{m.group(0)}'; remove it (an index lists, it does not count)")
@@ -422,17 +409,14 @@ for f, lines in current_text_files():
                 errs.append(f"{f}:{n}: says ADRs end at {m.group(1)}, the highest is {adr_max:04d}")
         if "planned" in line.lower():
             continue
-        # 16. every tool named in a document exists (task files may name tools their tasks create)
         if not f.startswith("docs/product/TASKS"):
             for m in TOOL_REF.finditer(line):
                 if not (root / m.group(1)).exists():
                     errs.append(f"{f}:{n}: names {m.group(1)}, which does not exist")
-        # 17. retired paths and commands stay out of current documents
         for term, why in RETIRED.items():
             if term in line:
                 errs.append(f'{f}:{n}: "{term}" is retired: {why}')
 
-# 18. tracked text files use LF line endings (generators on Windows used to write CRLF)
 for f in tracked("*.md", "*.py", "*.mjs", "*.yaml", "*.yml", "*.json", "*.sql", "*.toml"):
     if (root / f).exists() and b"\r\n" in (root / f).read_bytes():
         errs.append(f"{f}: has CRLF line endings; write files with newline='\\n'")

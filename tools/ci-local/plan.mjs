@@ -14,8 +14,6 @@ export const KNOWN_ACTIONS = ['actions/checkout', 'actions/setup-node', 'pnpm/ac
 const JOB_KEYS = new Set(['name', 'runs-on', 'timeout-minutes', 'steps', 'services', 'needs', 'if', 'permissions', 'env']);
 const STEP_KEYS = new Set(['name', 'uses', 'with', 'run', 'env', 'id', 'if', 'shell', 'timeout-minutes']);
 
-/* ---------- expressions: the subset of GitHub's language CI uses ---------- */
-
 function tokens(text) {
   const out = [];
   const re = /\s*(?:('(?:[^']|'')*')|(\d+(?:\.\d+)?)|(==|!=|&&|\|\||[!()[\],.])|([A-Za-z_][\w-]*))/y;
@@ -143,8 +141,6 @@ export function pullRequestContext({ workflow, base, head, title, body, baseSha 
   };
 }
 
-/* ---------- jobs ---------- */
-
 const b64 = (s) => Buffer.from(String(s), 'utf8').toString('base64');
 const exportLine = (k, v) => {
   if (!/^[A-Za-z_]\w*$/.test(k)) throw new Error(`ci-local cannot export the variable name ${k}`);
@@ -164,11 +160,6 @@ function versionCheck(uses, inputs, repo) {
   return [`have="$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')"`, `[ "$have" = "${want}" ] || { echo "ci-local image has Python $have, the workflow wants ${want}"; exit 1; }`];
 }
 
-/**
- * The checkout GitHub makes for a pull request: its merge commit (origin/<base> merged with the head, as
- * refs/pull/N/merge). actions/checkout fetches only `fetch-depth` commits of it (1 by default, the merge commit alone
- * with no history); 0 fetches every branch with full history. A test that reads git history sees exactly what CI sees.
- */
 function checkoutLines(base, depth) {
   const merge = [
     'git init -q "$1" && cd "$1"',
@@ -180,7 +171,6 @@ function checkoutLines(base, depth) {
       + ' || { echo "the branch does not merge cleanly into origin/' + base + '; GitHub would not run CI"; exit 1; }',
   ];
   const lines = [
-    // actions/checkout marks the workspace safe too; the clone's source is a read-only mount owned by another user
     "git config --global --add safe.directory '*'",
     `merge_into() { ${merge.join(' && ')}; }`,
   ];
@@ -203,7 +193,6 @@ export function planJobs(workflow, context, repo, dependent = false) {
     for (const key of Object.keys(job)) if (!JOB_KEYS.has(key)) throw new Error(`ci-local does not know the job key ${key} (job ${id})`);
     const needs = [job.needs ?? []].flat();
     if (needs.length && !dependent) {
-      // its `if:` and `${{ needs }}` are known only once the jobs it needs ran: planDependent builds it then
       jobs.push({ id, name: job.name ?? id, needs, if: job.if, timeout: Number(job['timeout-minutes'] ?? 360), services: [], script: undefined, raw: job });
       continue;
     }
