@@ -6,6 +6,5 @@ import swc from 'unplugin-swc';
  * `emitDecoratorMetadata` from the server's tsconfig.json.
  */
 export function serverPreset() {
-  // the module type is set so a stray .swcrc cannot change it (NestJS SWC recipe, Vitest section)
   return { plugins: [swc.vite({ module: { type: 'es6' } })] };
 }
