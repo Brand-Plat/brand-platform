@@ -26,7 +26,7 @@ Before relying on a new or changed skill (R-SKILL-001):
 2. **Trigger cases** in [cases.json](../../../tests/skill-triggers/cases.json): one per situation in the description, and one for the nearest neighbouring skill so the overlap is visible. A case may accept two skills when either is a right first choice.
 3. **With the skill.** Run the same task and confirm the mistake is gone. Close new loopholes the agent finds, then rerun.
 
-The founder runs `node tools/run-skill-triggers.mjs --ids <ids>` (one model run per case) and records the result in VERIFICATION_LOG.md. Until then, report the cases as not run (`completion-evidence`).
+A changed description or case needs its eval: run `node tools/run-skill-triggers.mjs --record --for-change origin/main` and commit `tests/skill-triggers/results.json`. It runs each case three times, and every case when a description changed, because a description can take a prompt from another skill. G-078 fails the change without that record, or when a case that passed before now fails (R-SKILL-003). Fix a failing case by rewording the descriptions, never by editing the case to match.
 
 ## Retire what no longer earns its place
 

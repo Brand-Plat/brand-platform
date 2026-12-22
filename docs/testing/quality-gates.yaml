@@ -838,3 +838,14 @@ gates:
     ci_job: workspace-gate
     proof: tests/factory/garden.test.mjs (transcript lines from two worktrees sharing a prefix); tests/factory/variants.test.mjs (every variant applied to the real factory, and a real git repository whose hidden skill survives commit -a); tests/factory/models.test.mjs (fails when an edge in the model differs from the blueprint)
     source: factory/DECISIONS.md
+  - id: G-078
+    gate: Skill trigger evals - a change to a skill description or a trigger case comes with tests/skill-triggers/results.json recording three runs of every case it affects (every case when a description changed), and no case that passed before now fails (FD-008)
+    tool: tools/skill-evals.mjs
+    command: node tools/skill-evals.mjs --since HEAD^1
+    when: [pr]
+    blocking: "yes"
+    owner: FD-008
+    status: exists
+    ci_job: tools-gate
+    proof: tests/skill-evals/skill-evals.test.mjs (a changed description with no record, a stale record and a newly failing case; a changed case run once); tests/factory/garden.test.mjs (a gardening change to a description records and commits its eval)
+    source: factory/DECISIONS.md
