@@ -239,6 +239,7 @@ FD-001 item 3 put `publish` straight after `verify`, so `audit-tests`, `review` 
 - The pull request opens later, once every judgement has passed, so a task that never passes them never opens one.
 - `publish` can still fail on something only GitHub runs. That return goes to `implement`, and the change passes every check and judgement again.
 - A return from `review` reruns `e2e` on the new commit, which costs time while an app exists; until then `e2e` records that there is no app and costs nothing.
+- `publish` is now the first place GitHub runs anything, so a check that passes or fails by chance shows there and sends the run back. On 2026-12-22 a runtime test failed on GitHub after passing local CI on the same commit: it asserted that `git worktree list` did not match `/wt/`, and the random temporary directory was named `factory-clean-45Wkwt`. Local CI cannot catch what depends on a random draw, so the hygiene check's `chance-absence` rule rejects a test that asserts a 1-3 letter pattern is absent, which is the shape of that flake.
 
 ### Revisit trigger
 When five tasks have run in this order, compare returns, cost and time per run with the runs before it, and keep or revert the order.

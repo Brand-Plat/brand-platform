@@ -2201,7 +2201,7 @@ describe('after a merged run the runtime removes its worktree and branches (T0-1
       const result = await cleanUpAfterRun(t.sys(), 'end', t.where);
       assert.deepEqual(result, { removed: [`worktree ${t.dir}`, 'local branch feat/t0-001-x', 'remote branch feat/t0-001-x'], problems: [] });
       assert.equal(existsSync(t.dir), false);
-      assert.doesNotMatch(t.git('worktree', 'list'), /wt/);
+      assert.equal(t.git('worktree', 'list', '--porcelain').split('\n').filter((l) => l.startsWith('worktree ')).length, 1, 'only the main checkout is left');
       assert.equal(t.git('branch', '--list', 'feat/t0-001-x'), '');
       assert.deepEqual(t.gh, [{ args: ['api', '-X', 'DELETE', 'repos/o/r/git/refs/heads/feat/t0-001-x'], env: { GH_TOKEN: 't' } }]);
     } finally {
