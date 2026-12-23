@@ -1,0 +1,6 @@
+id: R-THREAT-004
+rule: "Privacy threats are modelled beside security threats: linking pseudonymous ids back to people, identifying people from events or analytics, combining data, using it for a new purpose, and disclosing it to providers."
+source: "Shostack ch. 6; docs/security/PRIVACY_AND_RETENTION.md"
+enforcement: {kind: review, checklist: "Could the new data flow let someone link, identify or profile a customer, or use their data for a purpose they did not agree to?"}
+stage: "0"
+skills: [threat-modeling]

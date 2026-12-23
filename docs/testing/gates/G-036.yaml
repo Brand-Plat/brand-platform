@@ -1,0 +1,10 @@
+id: G-036
+gate: Web end-to-end journeys with accessibility checks
+tool: Playwright with axe
+command: pnpm test:e2e
+when: [nightly, stageGate]
+blocking: "yes"
+owner: T0-050
+status: planned
+proof: a page with a missing form label fails the axe check
+source: docs/testing/TESTING_GUIDE.md

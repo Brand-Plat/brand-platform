@@ -1,0 +1,6 @@
+id: R-API-009
+rule: "A batch operation states its maximum size and whether it is atomic or returns one result or problem per item, returns results in request order, and validates each item as if it were sent alone."
+source: "Geewax ch. 18; docs/api/contracts/media.md"
+enforcement: {kind: review, checklist: "Does the batch state its limit, atomic or per-item behaviour, and result order, and is each item validated like a single request?"}
+stage: "0"
+skills: [api-operations]

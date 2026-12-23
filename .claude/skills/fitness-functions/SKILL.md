@@ -5,7 +5,7 @@ description: Use when deciding how to enforce or prove an architectural rule aut
 
 # Fitness functions
 
-A fitness function is an automated check that an architectural characteristic still holds, the way a unit test checks behaviour. Our catalogue of them is `docs/testing/quality-gates.yaml`: about 70 gates, from commit format to the 3× load test. Every agent-written change is judged by them, so they must be complete, able to fail, and honest. Source: Ford, Parsons, Kua and Sadalage, Building Evolutionary Architectures (2nd edition), chapters 2 and 4.
+A fitness function is an automated check that an architectural characteristic still holds, the way a unit test checks behaviour. Our catalogue of them is `docs/testing/gates/`: about 70 gates, from commit format to the 3× load test. Every agent-written change is judged by them, so they must be complete, able to fail, and honest. Source: Ford, Parsons, Kua and Sadalage, Building Evolutionary Architectures (2nd edition), chapters 2 and 4.
 
 ## Every characteristic we rely on has one
 
@@ -56,6 +56,6 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 ## Project binding
 
-- The catalogue and its fields: [quality-gates.yaml](../../../docs/testing/quality-gates.yaml) (generates QUALITY_GATES.md through `python3 -I tools/check_gates.py --write`). Gate code under `tools/` and `.github/` is founder-owned (CODEOWNERS).
-- Code-quality gates for agent-written code: ADR-0033. Rules and their checklists: [rule-register.yaml](../../../docs/process/rule-register.yaml). Evidence: [VERIFICATION_LOG.md](../../../docs/testing/VERIFICATION_LOG.md).
+- The catalogue and its fields: [gates/](../../../docs/testing/gates/README.md) (one file per gate; `python3 -I tools/build_views.py` builds QUALITY_GATES.md, which is not committed). Gate code under `tools/` and `.github/` is founder-owned (CODEOWNERS).
+- Code-quality gates for agent-written code: ADR-0033. Rules and their checklists: [rules/](../../../docs/process/rules/README.md). Evidence: [VERIFICATION_LOG.md](../../../docs/testing/VERIFICATION_LOG.md).
 - How the system should change over time: `evolutionary-change`. Operational drills: `production-readiness`.

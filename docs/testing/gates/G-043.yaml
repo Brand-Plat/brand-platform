@@ -1,0 +1,10 @@
+id: G-043
+gate: Secrets in staged changes
+tool: gitleaks
+command: gitleaks git --pre-commit --staged --redact
+when: [hook]
+blocking: "yes"
+owner: T0-025
+status: planned
+proof: a fixture file with a planted token is rejected
+source: docs/security/SUPPLY_CHAIN.md

@@ -8,7 +8,7 @@ Run: python3 -I tools/tasks/check.py
 import pathlib, re, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import load, render  # noqa: E402
+import load  # noqa: E402
 
 
 STAGE_ORDER = {s: i for i, s in enumerate(load.STAGES)}
@@ -16,13 +16,13 @@ STAGE_ORDER = {s: i for i, s in enumerate(load.STAGES)}
 # kind, has an owner and an approver (its own or the backlog defaults), acceptance, and a verification that
 # can be carried out: a command in backticks, or a `Human:` step that says who checks what and where it is
 # recorded. Tasks also need requirements, except a task that builds quality gates, whose requirements are in
-# docs/testing/quality-gates.yaml (gate owner). External items need an owner of their own and a needed_by.
+# docs/testing/gates/ (gate owner). External items need an owner of their own and a needed_by.
 # UI status applies only to tasks that touch a screen, which the backlog cannot tell, so it is not checked.
 def gate_owners(root):
-    yaml = load.require_yaml()
-
-    gates = yaml.safe_load((pathlib.Path(root) / "docs/testing/quality-gates.yaml").read_text(encoding="utf-8"))["gates"]
-    return {g["owner"] for g in gates}
+    load.require_yaml()
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+    import catalogue  # one file per gate, rule and decision (FD-010)
+    return {g["owner"] for g in catalogue.gates(pathlib.Path(root))}
 
 
 MAX_REQUIREMENTS = 6
@@ -186,8 +186,6 @@ def main(root=".", argv=()):
         print(e)
         return 1
     errs = load.validate(tasks) + load.doc_ref_errors(root, tasks) + note_errors(tasks)
-    if not errs:
-        errs = render.stale(root, tasks)
     stage = argv[argv.index("--stage") + 1] if "--stage" in argv else current_stage(root)
     if not errs and stage is not None:
         errs = stage_errors(tasks, stage, root)

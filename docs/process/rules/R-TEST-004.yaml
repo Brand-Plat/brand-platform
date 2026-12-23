@@ -1,0 +1,6 @@
+id: R-TEST-004
+rule: Do not use snapshot assertions; assert the specific behaviour.
+source: Khorikov ch. 4
+enforcement: {kind: gate, gate: G-058, check: TQ-004}
+stage: "0"
+skills: [unit-test-design, test-audit-refactor, characterization-tests]

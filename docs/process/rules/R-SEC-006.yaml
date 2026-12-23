@@ -1,0 +1,6 @@
+id: R-SEC-006
+rule: "Request data is parsed into an explicit command holding only the fields that caller may set; a request body is never spread into an entity, an insert or an update."
+source: "Deogun ch. 6"
+enforcement: {kind: review, checklist: "Can a caller set a field (status, price, owner, role, amount) by adding it to the request body?"}
+stage: "0"
+skills: [entity-integrity]

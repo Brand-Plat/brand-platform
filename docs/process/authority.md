@@ -42,7 +42,7 @@ This file decides which document wins when two documents disagree. It replaces t
 | Security baseline | `docs/security/SECURITY_COMPLIANCE.md` | Founder |
 | Privacy and retention | `docs/security/PRIVACY_AND_RETENTION.md` | Founder |
 | Identity and sessions | `docs/architecture/IDENTITY_AND_SESSIONS.md` | Founder |
-| Quality gates | `docs/testing/quality-gates.yaml` | Founder |
+| Quality gates | `docs/testing/gates/` | Founder |
 | Software factory: pipeline, roles, stage prompts and scorers | `factory/` (factory/DECISIONS.md) | Founder |
 | Screen inventories | `docs/ux/*_SCREENS.md` | Founder |
 | Operational procedures | `docs/ops/WAREHOUSE_SOPS.md`, `docs/ops/COST_AND_CAPACITY.md`, one file per runbook in `docs/ops/runbooks/` | Founder |

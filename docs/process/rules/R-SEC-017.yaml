@@ -1,0 +1,6 @@
+id: R-SEC-017
+rule: "Availability is tested as a security property: abuse and load tests include the domain's expensive operations (OTP and SMS sends, search facets, checkout, webhooks) and show the limits hold."
+source: "Deogun ch. 8; docs/architecture/SCALING.md"
+enforcement: {kind: review, checklist: "Does each new expensive or costly operation have a limit, and does a test show the limit holds under abuse?"}
+stage: "A"
+skills: [security-tests]

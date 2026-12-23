@@ -53,6 +53,13 @@ class CheckDocs(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("doc checks OK", result.stdout)
 
+    def test_a_decision_appended_to_the_index_fails(self):
+        # FD-010 item 4: check_docs runs catalogue.layout_problems, so the layout cannot drift back
+        result = self.with_change("factory/DECISIONS.md", "\n## FD-099: Appended to the index\n\nStatus: Accepted\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("factory/DECISIONS.md:", result.stdout)
+        self.assertIn("a decision heading in the index", result.stdout)
+
     def test_broken_link_fails(self):
         result = self.with_change("docs/ops/README.md", "\n[x](does-not-exist.md)\n")
         self.assertNotEqual(result.returncode, 0)

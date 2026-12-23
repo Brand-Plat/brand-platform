@@ -78,7 +78,7 @@ Jobs run in this order; a failure stops later jobs for the pull request.
 6. replay and failure-injection tests for changed money, stock, payment or webhook code
 7. secret scan, dependency and licence scan, bundle and page-weight budgets (`pnpm check:budgets`, built in `T0-059`; real optimised images are measured, `T0-058`)
 
-Every automated check, with its tool, trigger, blocking status and owner task, is listed in [QUALITY_GATES.md](QUALITY_GATES.md) (generated from `quality-gates.yaml`); the job `gates` in that table is the one required status check. Test tools and coverage floors are decided in ADR-0032.
+Every automated check, with its tool, trigger, blocking status and owner task, is listed in [QUALITY_GATES.md](QUALITY_GATES.md) (generated from `gates/`); the job `gates` in that table is the one required status check. Test tools and coverage floors are decided in ADR-0032.
 
 Load, end-to-end, accessibility, security and restore-drill runs follow TESTING_GUIDE.md and run on schedule or before a stage gate, not on every pull request.
 
@@ -107,7 +107,7 @@ The `docs-gate` job in `.github/workflows/ci.yml` runs on `pull_request`, `merge
    - **Windows:** use `.tmp-docs-venv/Scripts/python.exe -I <script>` (on Windows, `python3 -I` excludes user-site packages).
    - **Linux / macOS / CI:** use `.tmp-docs-venv/bin/python -I <script>` (or `python3 -I <script>` when `tools/requirements.txt` is installed in that interpreter).
    - Scripts executed in order:
-     the documentation checks listed in `.github/workflows/ci.yml` (job `docs`), then `tools/trace_seed.py` followed by `git diff --exit-code` on the generated files to verify they are fresh.
+     the documentation checks listed in `.github/workflows/ci.yml` (job `docs`), then `tools/build_views.py`, which builds the generated views (`TRACEABILITY.md` among them); they are never committed, so there is nothing to compare (factory/decisions/FD-010.md).
 
 ### CI-only network exceptions
 All documentation gate validators (`check_docs.py` through `trace_seed.py`) run **offline** against repository files and make zero network calls. Outbound network access in `.github/workflows/ci.yml` is restricted to **CI-only network exceptions** for toolchain/dependency installation and advisory audit steps (`actions/checkout`, `actions/setup-python`, `pip install -r tools/requirements.txt`, `pnpm/action-setup`, `actions/setup-node`, `pnpm install --frozen-lockfile`, and `pnpm audit --prod --json`). Once `.tmp-docs-venv` is populated, local reproduction requires no network access.

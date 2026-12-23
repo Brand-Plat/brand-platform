@@ -1,0 +1,6 @@
+id: R-OPS-002
+rule: "Each provider is called through a circuit breaker; when it is open, the caller fails fast into the degradation mode RELIABILITY_AND_DR.md names, never queueing unlimited requests behind a slow dependency."
+source: "Nygard ch. 5; docs/architecture/RELIABILITY_AND_DR.md"
+enforcement: {kind: review, checklist: "When the provider is slow or down, does the new code fail fast into the documented degradation mode instead of waiting or piling up requests?"}
+stage: "0"
+skills: [stability-patterns]

@@ -1,0 +1,12 @@
+id: G-063
+gate: Accepted ADRs are immutable - the Context, Decision and Consequences sections of an accepted ADR never change; a change of mind is a superseding ADR; the one-time founder reset of 2026-12-15 was the only exception. Historical records are append-only
+tool: tools/check_adr_immutable.py
+command: python3 -I tools/check_adr_immutable.py --base origin/main
+when: [pr]
+blocking: "yes"
+owner: T0-012
+status: exists
+ci_job: pr-checks
+proof: tools/test_check_adr_immutable.py (a changed Decision fails; a header-only change and a Proposed ADR pass; a deleted accepted ADR fails; an edited or deleted historical record fails and an appended entry passes)
+fix: "Leave the accepted ADR as it is and write a new ADR that supersedes it."
+source: docs/guides/updating-an-adr.md

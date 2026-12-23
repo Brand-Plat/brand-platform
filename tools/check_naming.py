@@ -23,6 +23,9 @@ SNAKE_TOKEN = re.compile(r"(?<![\w.])([a-z][a-z0-9]*(?:_[a-z0-9]+)+)(?![\w(]|\.[
 KEBAB = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 KEBAB_DOC = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*-?$")
 UPPER_SNAKE_MD = re.compile(r"^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$")
+# a catalogue entry is named by its id, such as G-061.yaml or R-API-001.yaml (factory/decisions/FD-010.md item 1)
+ENTRY_DIRS = ("docs/testing/gates/", "docs/process/rules/")
+ENTRY_ID = re.compile(r"^[A-Z]+(?:-[A-Z]+)*-\d{3}$")
 SNAKE_FILE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$")
 
@@ -196,7 +199,10 @@ def check_file_names(root):
     for f, rel in iter_repo_files(root):
         name = f.name
         stem = name.split(".")[0]
-        if rel.startswith("docs/") and name.endswith((".md", ".yaml", ".json")):
+        if rel.startswith(ENTRY_DIRS) and name.endswith(".yaml"):
+            if not ENTRY_ID.match(stem):
+                errs.append(f"{rel}: a catalogue entry is named by its id, such as G-061.yaml (FD-010)")
+        elif rel.startswith("docs/") and name.endswith((".md", ".yaml", ".json")):
             if not (UPPER_SNAKE_MD.match(stem) or KEBAB_DOC.match(stem)):
                 errs.append(f"{rel}: documentation file names are UPPER_SNAKE.md or kebab-case")
         elif rel.startswith("docs/architecture/sql/") or rel.startswith("tests/sql/"):

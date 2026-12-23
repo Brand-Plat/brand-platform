@@ -1,0 +1,6 @@
+id: R-THREAT-005
+rule: "A threat is addressed by removing the feature or data first, then by a standard control the security documents already define, then by transfer to a provider; acceptance is the founder's; a custom protocol or home-made cryptography is never a mitigation."
+source: "Shostack ch. 8 and 9"
+enforcement: {kind: review, checklist: "Could the threat be removed by not storing or not offering something, and does any mitigation invent its own protocol or cryptography?"}
+stage: "0"
+skills: [threat-modeling]

@@ -1,0 +1,6 @@
+id: R-DESIGN-006
+rule: "Keep code together when it shares knowledge or joining it simplifies the interface, and keep special-purpose code apart from general-purpose code; two functions that cannot be understood apart are one design."
+source: "Ousterhout ch. 9"
+enforcement: {kind: review, checklist: "Does any function mix a general mechanism with one caller's special case, or can any function not be understood without reading another's body?"}
+stage: "0"
+skills: [module-design, design-review]

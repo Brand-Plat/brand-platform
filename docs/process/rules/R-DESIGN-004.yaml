@@ -1,0 +1,6 @@
+id: R-DESIGN-004
+rule: "Each layer offers a different abstraction from the one below it; do not add a function that only forwards its arguments to one with a similar signature, or thread a parameter through layers that do not use it."
+source: "Ousterhout ch. 7"
+enforcement: {kind: review, checklist: "Does any new function only forward to another with nearly the same signature, or any parameter pass through a layer that ignores it?"}
+stage: "0"
+skills: [module-design, design-review]

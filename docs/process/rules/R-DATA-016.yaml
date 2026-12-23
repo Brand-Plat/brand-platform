@@ -1,0 +1,6 @@
+id: R-DATA-016
+rule: "Each piece of data has one system of record; search documents, caches, read models, summaries and analytics are derived from it, can be rebuilt from it, and are never written by a request as a second copy."
+source: "Kleppmann ch. 11 and 12"
+enforcement: {kind: review, checklist: "Is each new store either the system of record or rebuildable from one, and is it written only from that source?"}
+stage: "0"
+skills: [derived-data]

@@ -1,0 +1,6 @@
+id: R-SEC-010
+rule: "Logs, events and error details are written from explicitly chosen fields; never log a whole object, request body, row or unchecked user input."
+source: "Deogun ch. 10 and 12; docs/security/SECURITY_COMPLIANCE.md"
+enforcement: {kind: gate, gate: G-075}
+stage: "0"
+skills: [sensitive-data]

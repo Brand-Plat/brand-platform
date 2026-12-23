@@ -1,0 +1,6 @@
+id: R-MIG-001
+rule: "A backfill runs as a job, not in a migration: in batches by key order with a resumable cursor, idempotent on rerun, throttled under the database statement and lock timeouts, and logging rows done and rows left."
+source: "ECC: database-migrations; docs/architecture/MIGRATIONS.md"
+enforcement: {kind: review, checklist: "Is a backfill done in a migration, in one statement, or without a resumable cursor and progress?"}
+stage: "0"
+skills: [writing-migrations]

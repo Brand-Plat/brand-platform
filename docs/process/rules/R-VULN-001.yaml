@@ -1,0 +1,6 @@
+id: R-VULN-001
+rule: "A security finding names the lower-trust principal, the input or action it controls, the control it defeats, the boundary crossed (B1 to B9 in docs/security/THREAT_MODEL.md), the affected asset (A1 to A8) and the concrete result; a missing best practice with no reachable boundary violation is a note, not a finding."
+source: "Cloudflare security-audit-skill: SKILL.md (Require a boundary and result), diff-review"
+enforcement: {kind: review, checklist: "Does each security finding name the principal, input, defeated control, boundary, asset and result?"}
+stage: "0"
+skills: [vulnerability-review]

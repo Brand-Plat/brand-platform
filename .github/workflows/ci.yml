@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # This workflow runs only the gates that exist (quality-gates.yaml, ci_job); tools/check_gates.py fails if a gate
+  # This workflow runs only the gates that exist (docs/testing/gates/, ci_job); tools/check_gates.py fails if a gate
   # marked "exists" is not run here. Unit and end-to-end tests, build, budgets and audit arrive with T0-012 and T0-027.
   # Node and pnpm versions come from devEngines in the root package.json (ADR-0045).
   tools-gate:
@@ -216,10 +216,11 @@ jobs:
           .tmp-docs-venv/bin/python -I tools/check_codeowners_gates.py
           .tmp-docs-venv/bin/python -I tools/test_check_codeowners_gates.py
 
-      - name: Verify isolated trace seed and generated freshness
+      - name: The views build, and none is committed (G-080, FD-010)
         run: |
-          .tmp-docs-venv/bin/python -I tools/trace_seed.py
-          git diff --exit-code docs/product/TRACEABILITY.md docs/testing/QUALITY_GATES.md
+          .tmp-docs-venv/bin/python -I tools/build_views.py
+          .tmp-docs-venv/bin/python -I tools/test_build_views.py
+          .tmp-docs-venv/bin/python -I tools/test_catalogue.py
 
   sql-gate:
     name: Database integrity
@@ -269,11 +270,12 @@ jobs:
         run: |
           printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
           git diff --name-only "origin/$BASE_REF...HEAD" > "$RUNNER_TEMP/pr-paths.txt"
-          python3 -I tools/check_commit.py --pr-title "$PR_TITLE" --pr-body "$RUNNER_TEMP/pr-body.md" --branch "$PR_BRANCH" --paths "$RUNNER_TEMP/pr-paths.txt"
+          python3 -I tools/check_commit.py --pr-title "$PR_TITLE" --pr-body "$RUNNER_TEMP/pr-body.md" --branch "$PR_BRANCH" --pr-base "$BASE_REF" --paths "$RUNNER_TEMP/pr-paths.txt"
 
       - name: Every commit message on the pull request (G-001; the commit-msg hook can be skipped locally)
         env:
           BASE_REF: ${{ github.base_ref }}
+          PR_BRANCH: ${{ github.head_ref }}
         run: |
           status=0
           commits=$(git rev-list --no-merges "origin/$BASE_REF..HEAD^2") || { echo "cannot list the pull request's commits"; exit 1; }
@@ -282,7 +284,7 @@ jobs:
             git log -1 --format=%B "$sha" > "$RUNNER_TEMP/msg.txt"
             git diff-tree --no-commit-id --name-only -r "$sha" > "$RUNNER_TEMP/paths.txt"
             echo "commit $sha"
-            python3 -I tools/check_commit.py --message "$RUNNER_TEMP/msg.txt" --paths "$RUNNER_TEMP/paths.txt" || status=1
+            python3 -I tools/check_commit.py --message "$RUNNER_TEMP/msg.txt" --paths "$RUNNER_TEMP/paths.txt" --branch "$PR_BRANCH" || status=1
           done
           exit "$status"
 

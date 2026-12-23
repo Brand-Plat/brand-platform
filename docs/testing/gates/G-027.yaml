@@ -1,0 +1,10 @@
+id: G-027
+gate: Migrations apply to an empty database; unsafe operations and naming
+tool: dbmate with Squawk and tools/lint-migrations
+command: pnpm db:migrate && pnpm db:lint
+when: [pr]
+blocking: "yes"
+owner: T0-023
+status: planned
+proof: tests/fixtures/migrations
+source: docs/architecture/MIGRATIONS.md

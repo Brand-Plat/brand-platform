@@ -1,0 +1,6 @@
+id: R-DONE-002
+rule: "Each acceptance criterion is reported as pass, fail, not run or blocked, with the command for each; checks that were not run are named, never omitted; once every criterion passes, the work stops without adding scope."
+source: "caveman: verify-and-stop; factory/stages/plan.md"
+enforcement: {kind: review, checklist: "Is any acceptance criterion missing from the report, or reported as passing without its command?"}
+stage: "0"
+skills: [completion-evidence]

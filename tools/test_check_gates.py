@@ -87,9 +87,10 @@ class CheckGates(unittest.TestCase):
 
     def test_a_factory_gate_may_be_owned_by_a_decision_that_exists(self):
         (self.root / "factory").mkdir(exist_ok=True)
-        (self.root / "factory/DECISIONS.md").write_text("# Decisions\n\n## FD-004: Checks, not prose\n", encoding="utf-8")
+        (self.root / "factory/decisions").mkdir(parents=True, exist_ok=True)
+        (self.root / "factory/decisions/FD-004.md").write_text("# FD-004: Checks, not prose\n", encoding="utf-8")
         self.assertFalse(any("owner" in e for e in self.errors({**GATE, "owner": "FD-004"})))
-        self.assertTrue(any("not a decision in factory/DECISIONS.md" in e for e in self.errors({**GATE, "owner": "FD-009"})))
+        self.assertTrue(any("not a decision in factory/decisions/" in e for e in self.errors({**GATE, "owner": "FD-009"})))
 
     def test_existing_gate_must_name_a_real_file(self):
         good = {**GATE, "status": "exists", "command": "python3 -I tools/real.py"}
@@ -194,17 +195,28 @@ class CheckGates(unittest.TestCase):
         self.assertEqual(self.ci({**hook, "blocking": "yes"}), ["G-001: exists and runs on pull requests, so it needs ci_job (a job in .github/workflows/ci.yml)"])
         self.assertEqual(self.ci({**hook, "blocking": "yes", "ci_job": "docs"}), [])
 
-    def test_the_real_catalogue_is_valid_and_current(self):
+    def test_the_real_catalogue_is_valid(self):
         gates = cg.load(cg.ROOT)
         self.assertEqual(cg.check_gates(gates, cg.ROOT), [])
         self.assertEqual(cg.check_ci(gates, cg.ROOT), [])
         self.assertEqual(cg.check_infra(gates, cg.ROOT), [])
-        self.assertEqual((cg.ROOT / cg.OUTPUT).read_text(encoding="utf-8"), cg.render(gates))
 
-    def test_yaml_loader_rejects_a_catalogue_without_gates(self):
-        (self.root / "docs/testing/quality-gates.yaml").write_text(yaml.safe_dump({"other": []}), encoding="utf-8")
-        with self.assertRaises(SystemExit):
+    def test_loader_reads_one_file_per_gate_and_refuses_a_misnamed_one(self):
+        folder = self.root / "docs/testing/gates"
+        folder.mkdir(parents=True)
+        (folder / "README.md").write_text("fields\n", encoding="utf-8")
+        (folder / "G-002.yaml").write_text("id: G-002\n", encoding="utf-8")
+        (folder / "G-001.yaml").write_text("id: G-001\n", encoding="utf-8")
+        self.assertEqual([g["id"] for g in cg.load(self.root)], ["G-001", "G-002"])
+        (folder / "G-003.yaml").write_text("id: G-004\n", encoding="utf-8")
+        with self.assertRaises(SystemExit) as raised:
             cg.load(self.root)
+        self.assertIn("G-003.yaml: id is 'G-004'", str(raised.exception))
+        (folder / "G-003.yaml").unlink()
+        (folder / "gates.yaml").write_text("gates: []\n", encoding="utf-8")
+        with self.assertRaises(SystemExit) as raised:
+            cg.load(self.root)
+        self.assertIn("gates.yaml: not an entry file", str(raised.exception))
 
 
 if __name__ == "__main__":

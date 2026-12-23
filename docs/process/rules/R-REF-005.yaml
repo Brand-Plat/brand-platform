@@ -1,0 +1,6 @@
+id: R-REF-005
+rule: "Refactor only under tests that pin the behaviour: add characterization tests first where they are missing, run them after every step, and treat a refactoring that needs a test expectation changed as a behaviour change."
+source: "Fowler ch. 2 and 4"
+enforcement: {kind: review, checklist: "Were the tests that pin this behaviour in place before the refactoring, and are their expectations unchanged?"}
+stage: "0"
+skills: [refactoring]

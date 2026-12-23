@@ -2,7 +2,7 @@
 
 Deterministic: the runtime's own code runs this stage (T0-095). No agent decides its outcome.
 
-On the head commit, run the command of every gate in `docs/testing/quality-gates.yaml` whose `when` includes `pr`, whose `status` is `exists` and whose `ci_job` is `tools-gate`, `docs-gate` or `workspace-gate`. These are the gates that need no pull request to exist; the rest run in CI, and `publish` waits for them. Record each gate's ID, command, exit code and log in `verify.json` in the run record directory, with the commit SHA.
+On the head commit, run the command of every gate in `docs/testing/gates/` whose `when` includes `pr`, whose `status` is `exists` and whose `ci_job` is `tools-gate`, `docs-gate` or `workspace-gate`. These are the gates that need no pull request to exist; the rest run in CI, and `publish` waits for them. Record each gate's ID, command, exit code and log in `verify.json` in the run record directory, with the commit SHA.
 
 Then it runs CI's pull-request job (`pr-checks`) on what `publish` will send (T0-152): the pull request title, body and branch (G-002), every commit message on the branch (G-001), the money, sign-in and security scope (G-065) and the accepted ADRs (G-063). They are recorded in `verify.json` beside the gates, so a pull request that CI would refuse is never pushed. The title comes from the plan, which the implementer cannot change, so the `plan` stage already checks it with `tools/check_commit.py` and sends a failing title back to the planner.
 

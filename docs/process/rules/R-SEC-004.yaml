@@ -1,0 +1,6 @@
+id: R-SEC-004
+rule: "Domain functions and constructors check their preconditions first and fail fast; code never silently repairs, truncates or guesses at invalid data."
+source: "Deogun ch. 4 and 9"
+enforcement: {kind: review, checklist: "Does any code trim, truncate, clamp or default invalid input instead of rejecting it, outside a documented normalisation rule?"}
+stage: "0"
+skills: [domain-primitives]

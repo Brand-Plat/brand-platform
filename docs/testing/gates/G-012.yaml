@@ -1,0 +1,12 @@
+id: G-012
+gate: Naming in contracts, events, documents and environment files
+tool: tools/check_naming.py
+command: python3 -I tools/check_naming.py
+when: [pr]
+blocking: "yes"
+owner: T0-012
+status: exists
+ci_job: docs-gate
+proof: tools/test_naming.py
+fix: "Rename to the convention the message names. A shipped name keeps its meaning; add the new name beside it (AGENTS.md)."
+source: docs/adr/0030-naming-conventions-camelcase-json-snake-case-database.md

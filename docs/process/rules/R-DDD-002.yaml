@@ -1,0 +1,6 @@
+id: R-DDD-002
+rule: "Choose the business-logic pattern by complexity and record it: a transaction script for simple flows, active-record style for simple data, and a domain model with aggregates for complex invariants and lifecycles, which money, stock, order and fiscal logic always use."
+source: "Khononov ch. 5, 6 and 10"
+enforcement: {kind: review, checklist: "Does the module's logic use a pattern that fits its complexity, with money, stock, order and fiscal rules in a domain model rather than in scripts or handlers?"}
+stage: "0"
+skills: [business-logic-patterns]

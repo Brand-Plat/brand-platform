@@ -1,0 +1,6 @@
+id: R-PROOF-001
+rule: "A mistake that has happened twice (a review finding, a founder correction, a revert) is fixed at the highest level that works, in this order: remove it by structure (one owner, one supported way, hidden internals), make it unrepresentable in types, add a lint or check whose message names the fix, add a test; a written rule is used only for a judgement no tool can make."
+source: "pstack: correct, principle-encode-lessons-in-structure"
+enforcement: {kind: review, checklist: "Does the change answer a repeated mistake with prose when a structural, type, lint or test fix would work?"}
+stage: "0"
+skills: [mistake-proofing]

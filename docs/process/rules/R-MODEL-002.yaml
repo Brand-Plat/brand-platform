@@ -1,0 +1,6 @@
+id: R-MODEL-002
+rule: "A model or model-based test states its property in one plain sentence tied to a named invariant, maps each atomic step to exactly one transaction in the code (with file and function), and is shown failing on a broken variant of the code (a removed guard or a reordered step) that is kept as a fixture."
+source: "pstack: create-formal-verification-skill"
+enforcement: {kind: review, checklist: "Does each model step map to one real transaction, and is there a kept broken variant that makes the property fail?"}
+stage: "0"
+skills: [formal-models]

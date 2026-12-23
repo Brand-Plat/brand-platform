@@ -1,0 +1,6 @@
+id: R-SQL-015
+rule: "Values reach SQL only as bound parameters; an identifier chosen at runtime (a sort column, a filter field) is looked up in a fixed allow-list, and sql.raw, sql.lit, sql.ref, sql.table and sql.id never receive request data."
+source: "Karwin ch. 21; docs/security/THREAT_MODEL.md (TM-017)"
+enforcement: {kind: review, checklist: "Can any request value reach SQL text other than as a bound parameter, including through sql.raw, sql.ref, sql.table, sql.id or sql.lit?"}
+stage: "0"
+skills: [query-design]

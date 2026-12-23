@@ -272,7 +272,7 @@ describe("command guard", () => {
 
   it("explains why a command was refused", () => {
     assert.match(decideCommand("git commit --no-verify").reason, /repository hooks/)
-    assert.match(decideCommand("echo x > docs/product/TASKS.md").reason, /writes docs\/product\/TASKS\.md.*render\.py/)
+    assert.match(decideCommand("echo x > docs/product/TASKS.md").reason, /writes docs\/product\/TASKS\.md.*build_views\.py/)
   })
 
   it("strips quoted text before matching", () => {
@@ -317,8 +317,8 @@ describe("protected path guard", () => {
     [".env.example", "allow"],
     [".agents/skills/unit-test-design/SKILL.md", "allow"],
     [".github/pull_request_template.md", "allow"],
-    ["docs/process/rule-register.yaml", "allow"],
-    ["docs/testing/quality-gates.yaml", "allow"],
+    ["docs/process/rules/R-TEST-001.yaml", "allow"],
+    ["docs/testing/gates/G-001.yaml", "allow"],
     ["apps/server/src/main.ts", "allow"],
     [".gitattributes", "allow"],
   ]
@@ -386,7 +386,7 @@ describe("protected path guard", () => {
   })
 
   it("names the command that regenerates a generated file", () => {
-    assert.match(decidePath("docs/testing/QUALITY_GATES.md").reason, /check_gates\.py --write/)
+    assert.match(decidePath("docs/testing/QUALITY_GATES.md").reason, /build_views\.py/)
   })
 
   it("resolves paths against the event's working directory and ignores files outside the repository", () => {
@@ -633,9 +633,12 @@ describe("hook configuration", () => {
 })
 
 describe("generated-file guard list", () => {
-  it("names only files and generators that exist", () => {
+  it("names only views tools/build_views.py builds, and generators that exist", () => {
+    // the views are built, never committed, so a fresh checkout has none of them (FD-010 item 2)
+    const views = [...readFileSync("tools/build_views.py", "utf8").matchAll(/^ {4}"([^"]+)": \(/gm)].map((m) => m[1])
+    assert.ok(views.length > 0, "the views are read from tools/build_views.py")
     for (const [p, command] of GENERATED) {
-      assert.ok(existsSync(p), `${p} is guarded as generated but does not exist`)
+      assert.ok(views.includes(p) || existsSync(p), `${p} is guarded as generated but is neither a view nor a file`)
       const script = command.match(/tools\/[\w./-]+\.py/)?.[0]
       assert.ok(script && existsSync(script), `${p}: generator ${script} does not exist`)
     }

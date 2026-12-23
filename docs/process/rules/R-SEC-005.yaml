@@ -1,0 +1,6 @@
+id: R-SEC-005
+rule: "An entity is valid from construction and changes only through methods that keep its invariants; no public setters, no half-built objects, and no mutable collection handed out."
+source: "Deogun ch. 6"
+enforcement: {kind: review, checklist: "Can any code create the entity in an invalid state, or change a field or collection without going through a method that checks the invariants?"}
+stage: "0"
+skills: [entity-integrity]

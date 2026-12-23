@@ -1,0 +1,6 @@
+id: R-DATA-003
+rule: "Transactions run at read committed with explicit row locks or conditional writes; code that needs serializable isolation states it at the call site and retries the whole transaction on a serialization failure."
+source: "Kleppmann ch. 7"
+enforcement: {kind: review, checklist: "Does any transaction rely on an isolation level stronger than read committed without stating it and retrying on serialization failure?"}
+stage: "0"
+skills: [transactions-and-concurrency]

@@ -1,0 +1,6 @@
+id: R-API-001
+rule: "Resources are nouns from the glossary with plural kebab-case paths and camelCase fields; a field holding a reference ends in Id and holds only the id, and a field holding a copy of another resource's data is named and documented as a snapshot."
+source: "Geewax ch. 3 and 13; docs/api/API_GUIDELINES.md"
+enforcement: {kind: review, checklist: "Does every new path and field follow the naming rules, use a glossary noun, and mark references with Id and copies as snapshots?"}
+stage: "0"
+skills: [api-resource-design]

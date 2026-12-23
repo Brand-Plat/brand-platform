@@ -1,0 +1,6 @@
+id: R-TEST-020
+rule: Use real instances of managed dependencies (our own database) in integration tests and mock unmanaged ones (payment, SMS, fiscal, email) at the outermost adapter we own.
+source: Khorikov ch. 8 and 9
+enforcement: {kind: review, checklist: "Is every mock a boundary the outside world can observe, and is the database real?"}
+stage: "0"
+skills: [integration-testing, test-doubles-boundaries]

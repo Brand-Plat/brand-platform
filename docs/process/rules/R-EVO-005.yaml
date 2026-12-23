@@ -1,0 +1,6 @@
+id: R-EVO-005
+rule: "Holistic and dynamic fitness functions (load at three times peak, restore drill, failure injection, performance budgets, penetration test) run on their declared triggers and leave a recorded result; a gate with no recorded run is not evidence."
+source: "Ford ch. 2; docs/testing/VERIFICATION_LOG.md"
+enforcement: {kind: review, checklist: "Is each holistic gate the stage gate relies on backed by a recorded run with its result?"}
+stage: "A"
+skills: [fitness-functions]

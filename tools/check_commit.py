@@ -7,7 +7,7 @@
 Rules (docs/process/ENGINEERING_WORKFLOW.md sections 1 to 3):
 1. the subject is `<type>(<scope>): <subject>`, at most 72 characters, lowercase first letter, no trailing period;
 2. a `Task:` trailer names one task that exists in the task files, or, for a change to the factory itself, a decision
-   heading `## FD-NNN:` in factory/DECISIONS.md; such a change touches no platform code (apps/, packages/);
+   file factory/decisions/FD-NNN.md (FD-010); such a change touches no platform code (apps/, packages/);
 3. a `Req:` trailer is required when the change touches apps/server/src/modules/, and every id in it exists in a module SPEC.md;
 4. a branch is `<type>/<task-id>-<slug>` (or `deps/<slug>`), its task or factory decision exists, and in a pull request
    its id equals the Task trailer.
@@ -20,6 +20,8 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "tasks"))
 import load as backlog  # noqa: E402  the shared loader for docs/product/tasks.yaml
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import catalogue  # noqa: E402  one file per gate, rule and decision (FD-010)
 
 ROOT = Path(__file__).resolve().parent.parent
 TYPES = ("feat", "fix", "perf", "refactor", "style", "docs", "test", "build", "ci", "chore", "revert")
@@ -31,7 +33,7 @@ BRANCH = re.compile(r"^(?P<type>" + "|".join(TYPES) + r")/(?P<task>[a-z0-9]{1,2}
 MODULE_PATH = "apps/server/src/modules/"
 # the factory's own work is decided in factory/DECISIONS.md, not in the platform backlog (factory/DECISIONS.md, FD-003)
 DECISION_ID = re.compile(r"^FD-\d{3}$")
-DECISIONS = "factory/DECISIONS.md"
+DECISIONS = "factory/decisions/"
 PLATFORM_PATHS = ("apps/", "packages/")
 MAX_SUBJECT = 72
 # R-TEST-024: a bug fix adds a test. A fix is a `fix(...)` subject; code is a source file under these folders.
@@ -41,12 +43,11 @@ TEST_FILE = re.compile(r"(?:^|/)(?:tests?|__tests__|fixtures)/|\.(?:test|spec)\.
 
 
 def task_ids(root: Path) -> set[str]:
-    return backlog.index_ids(root)
+    return backlog.plain_task_ids(root)
 
 
 def decision_ids(root: Path) -> set[str]:
-    path = root / DECISIONS
-    return set(re.findall(r"^## (FD-\d{3}):", path.read_text(encoding="utf-8"), re.M)) if path.is_file() else set()
+    return catalogue.decision_ids(root)
 
 
 def requirement_ids(root: Path) -> set[str]:
@@ -78,7 +79,7 @@ def check_trailers(task: str | None, reqs: str | None, paths: list[str], root: P
         errors.append("missing `Task: <id>` trailer (no ID, no change)")
     elif DECISION_ID.match(task):
         if task not in decision_ids(root):
-            errors.append(f"Task {task} is not a decision heading `## {task}:` in {DECISIONS}")
+            errors.append(f"Task {task} is not a decision file {DECISIONS}{task}.md")
         platform = [p for p in paths if p.startswith(PLATFORM_PATHS)]
         if platform:
             errors.append(f"Task {task} is a factory decision, but the change touches platform code ({platform[0]}); "
@@ -132,7 +133,7 @@ def check_fix_has_test(subject: str, paths: list[str]) -> list[str]:
     return []
 
 
-def check_message(text: str, paths: list[str], root: Path) -> list[str]:
+def check_message(text: str, paths: list[str], root: Path, branch: str | None = None) -> list[str]:
     lines = [line for line in text.splitlines() if not line.startswith("#")]
     text = "\n".join(lines).strip("\n")
     if not text.strip():
@@ -142,6 +143,11 @@ def check_message(text: str, paths: list[str], root: Path) -> list[str]:
     trailers = last_paragraph_trailers(text)
     errors += check_trailers(trailers.get("Task"), trailers.get("Req"), paths, root)
     errors += check_fix_has_test(subject, paths)
+    match = BRANCH.match(branch or "")
+    if match and trailers.get("Task") and match.group("task") != trailers["Task"].lower():
+        errors.append(f"the commit names Task {trailers['Task']} but its pull request's branch is for {match.group('task').upper()}: "
+                      "a pull request carries one task's commits, so start the branch from origin/main, never from another "
+                      "pull request's branch (factory/decisions/FD-010.md)")
     return errors
 
 
@@ -162,7 +168,7 @@ def check_branch(branch: str, root: Path) -> list[str]:
     return []
 
 
-def check_pr(title: str, body: str, branch: str, paths: list[str], root: Path) -> list[str]:
+def check_pr(title: str, body: str, branch: str, paths: list[str], root: Path, base: str | None = None) -> list[str]:
     errors = check_subject(title)
     trailers = body_trailers(body)
     errors += check_trailers(trailers.get("Task"), trailers.get("Req"), paths, root)
@@ -171,7 +177,27 @@ def check_pr(title: str, body: str, branch: str, paths: list[str], root: Path) -
     match = BRANCH.match(branch)
     if match and trailers.get("Task") and match.group("task") != trailers["Task"].lower():
         errors.append(f"branch names {match.group('task').upper()} but the Task trailer says {trailers['Task']}")
+    if base is not None and base != "main":
+        errors.append(f"the pull request's base is {base}; every pull request merges into main, so merge origin/main "
+                      "into the branch and change the base to main; never rebase a pushed branch (factory/decisions/FD-010.md)")
     return errors
+
+
+def concludes_main_merge() -> bool:
+    """Whether this commit finishes merging origin/main into the branch: git holds MERGE_HEAD, and it is main.
+
+    Such a commit brings in what main already merged, so its paths are main's, not the branch's task's, and CI checks
+    only a pull request's own commits (git rev-list --no-merges). The factory starts this merge to resolve a conflict
+    with main (factory/decisions/FD-010.md item 5); a pushed branch is never rebased.
+    """
+    head = subprocess.run(["git", "rev-parse", "-q", "--verify", "MERGE_HEAD"], capture_output=True, text=True, check=False)
+    if head.returncode != 0:
+        return False
+    heads = head.stdout.split()
+    return bool(heads) and all(
+        subprocess.run(["git", "merge-base", "--is-ancestor", h, "refs/remotes/origin/main"], capture_output=True, check=False).returncode == 0
+        for h in heads
+    )
 
 
 def staged_paths() -> list[str]:
@@ -187,7 +213,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--staged-paths", action="store_true", help="read changed paths from git (hook mode)")
     parser.add_argument("--pr-title")
     parser.add_argument("--pr-body", help="file holding the pull request description")
-    parser.add_argument("--branch")
+    parser.add_argument("--branch", help="the branch; with --message, the commit's Task must be the branch's")
+    parser.add_argument("--pr-base", help="the pull request's base branch, which must be main")
     parser.add_argument("--paths", help="file with one changed path per line (pull request mode)")
     parser.add_argument("--root", default=str(ROOT), help="repository root (tests)")
     args = parser.parse_args(argv)
@@ -197,10 +224,13 @@ def main(argv: list[str]) -> int:
         paths = staged_paths()
     if args.paths:
         paths = [line.strip() for line in Path(args.paths).read_text(encoding="utf-8").splitlines() if line.strip()]
+    if args.message and args.staged_paths and concludes_main_merge():
+        print("commit format: a merge of origin/main, checked as main's own commits were (FD-010)")
+        return 0
     if args.message:
-        errors = check_message(Path(args.message).read_text(encoding="utf-8"), paths, root)
+        errors = check_message(Path(args.message).read_text(encoding="utf-8"), paths, root, args.branch)
     elif args.pr_title is not None and args.pr_body and args.branch:
-        errors = check_pr(args.pr_title, Path(args.pr_body).read_text(encoding="utf-8"), args.branch, paths, root)
+        errors = check_pr(args.pr_title, Path(args.pr_body).read_text(encoding="utf-8"), args.branch, paths, root, args.pr_base)
     elif args.branch and args.pr_title is None and not args.pr_body:
         errors = check_branch(args.branch, root)
     else:

@@ -10,10 +10,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { parseDocument } from 'yaml';
+import { readEntries } from '../catalogue.mjs';
 
 const SPEC = 'factory/schemas/0.2.0';
 const BASE = 'https://factory.invalid/0.2.0/';
-const ALLOWED = [/^factory\.yaml$/, /^README\.md$/, /^DECISIONS\.md$/, /^stages\/[^/]+\.md$/, /^workers\/[^/]+\/worker\.md$/, /^automations\/[^/]+\/automation\.md$/, /^runners\/[^/]+\.yaml$/, /^scorers\/[^/]+\/scorer\.md$/, /^schemas\/0\.2\.0\/[^/]+$/, /^schemas\/x-local\.schema\.json$/];
+const ALLOWED = [/^factory\.yaml$/, /^README\.md$/, /^DECISIONS\.md$/, /^decisions\/FD-\d{3}\.md$/, /^stages\/[^/]+\.md$/, /^workers\/[^/]+\/worker\.md$/, /^automations\/[^/]+\/automation\.md$/, /^runners\/[^/]+\.yaml$/, /^scorers\/[^/]+\/scorer\.md$/, /^schemas\/0\.2\.0\/[^/]+$/, /^schemas\/x-local\.schema\.json$/];
 const UNSUPPORTED = [
   [/^webhooks\//, 'webhooks'],
   [/^benchmarks\//, 'benchmarks'],
@@ -304,7 +305,12 @@ function checkVerifyGates(ctx) {
   const select = factory.blueprint?.stages?.verify?.['x-local']?.gates;
   const catalogue = factory['x-local']?.gates;
   if (!select || typeof catalogue !== 'string' || !existsSync(path.join(root, catalogue))) return;
-  const gates = parseYaml(readFileSync(path.join(root, catalogue), 'utf8'), catalogue, problems)?.gates ?? [];
+  let gates = [];
+  try {
+    gates = readEntries(root, catalogue);
+  } catch (error) {
+    problems.push(`factory/factory.yaml: /x-local/gates: ${error.message}`);
+  }
   const chosen = gates.filter((g) => (g.when ?? []).includes(select.when) && g.status === select.status && (select.ciJobs ?? []).includes(g.ci_job));
   if (chosen.length === 0) problems.push(`factory/factory.yaml: /blueprint/stages/verify: x-local.gates selects no gate from ${catalogue}`);
   for (const g of chosen) if (PLACEHOLDER.test(g.command)) problems.push(`factory/factory.yaml: /blueprint/stages/verify: gate ${g.id} (${g.command}) cannot run before a pull request exists; it belongs to a CI job verify does not select`);

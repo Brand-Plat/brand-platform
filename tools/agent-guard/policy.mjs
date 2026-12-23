@@ -253,11 +253,11 @@ export function writeTargets(rawCommand) {
 }
 
 export const GENERATED = [
-  ["docs/product/TRACEABILITY.md", "python3 -I tools/trace_seed.py"],
-  ["docs/product/TASKS.md", "python3 -I tools/tasks/render.py"],
-  ["docs/process/current-status.md", "python3 -I tools/tasks/render.py"],
-  ["docs/process/rule-register.md", "python3 -I tools/check_rules.py --write"],
-  ["docs/testing/QUALITY_GATES.md", "python3 -I tools/check_gates.py --write"],
+  ["docs/product/TRACEABILITY.md", "python3 -I tools/build_views.py"],
+  ["docs/product/TASKS.md", "python3 -I tools/build_views.py"],
+  ["docs/process/current-status.md", "python3 -I tools/build_views.py"],
+  ["docs/process/rule-register.md", "python3 -I tools/build_views.py"],
+  ["docs/testing/QUALITY_GATES.md", "python3 -I tools/build_views.py"],
 ];
 
 const RULES_CHANGE = "This changes the rules every agent session runs under. A human makes or approves this change.";

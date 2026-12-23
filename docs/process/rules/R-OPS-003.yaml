@@ -1,0 +1,6 @@
+id: R-OPS-003
+rule: "Bulkheads: one workload or dependency cannot exhaust a shared resource; web and worker entrypoints, job types, providers and reporting reads each have their own concurrency or connection budget, and webhook intake does bounded work and then enqueues."
+source: "Nygard ch. 4 and 5; docs/architecture/SCALING.md"
+enforcement: {kind: review, checklist: "Could the new workload, job or provider call use up connections, workers or memory that checkout, webhooks or other jobs need?"}
+stage: "0"
+skills: [stability-patterns]

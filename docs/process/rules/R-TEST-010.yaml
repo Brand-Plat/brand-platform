@@ -1,0 +1,6 @@
+id: R-TEST-010
+rule: A test is straight-line arrange, act, assert; no if, switch or loops in the test body.
+source: Khorikov ch. 3
+enforcement: {kind: gate, gate: G-058, check: TQ-010}
+stage: "0"
+skills: [unit-test-design]

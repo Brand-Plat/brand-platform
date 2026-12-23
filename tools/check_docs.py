@@ -7,8 +7,17 @@ root = pathlib.Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(root / "tools"))
 import subprocess
+from build_views import VIEWS  # noqa: E402  built, never committed (FD-010)
 
-doc_files = list(root.glob("docs/**/*.md"))
+VIEW_PATHS = {(root / v).resolve() for v in VIEWS}
+
+
+def present(path):
+    """A file a document may name: it exists, or it is a view that tools/build_views.py builds."""
+    return path.exists() or path.resolve() in VIEW_PATHS
+
+
+doc_files = [p for p in root.glob("docs/**/*.md") if p.resolve() not in VIEW_PATHS]
 for path in (
     root / "README.md",
     root / "AGENTS.md",
@@ -117,11 +126,11 @@ for f in tracked("*.md"):
                 continue
             ref, _, frag = target.partition("#")
             dest = md if not ref else (md.parent / ref).resolve()
-            if not dest.exists():
+            if not present(dest):
                 if "planned" not in line.lower():
                     errs.append(f"{f}:{lineno}: broken link {target}")
                 continue
-            if frag and dest.suffix == ".md" and frag.lower() not in anchors(dest):
+            if frag and dest.exists() and dest.suffix == ".md" and frag.lower() not in anchors(dest):
                 errs.append(f"{f}:{lineno}: missing anchor #{frag} in {ref or f}")
 
 # 0c. forbidden capability terms in active docs (salvaged from the DA-023 validator)
@@ -179,7 +188,7 @@ for md in doc_files:
     for line in md.read_text(encoding="utf-8").splitlines():
         for m in re.finditer(r"`(docs/[A-Za-z0-9_./-]+\.(?:md|yaml|sql))`", line):
             if (
-                not (root / m.group(1)).exists()
+                not present(root / m.group(1))
                 and "planned" not in line.lower()
             ):
                 errs.append(f"{rel}: missing file {m.group(1)}")
@@ -332,7 +341,8 @@ for md in root.glob("docs/**/*.md"):
 prefixes = {i.split("-")[0] for i in defined}
 for md in list(root.glob("docs/**/*.md")) + [root / "AGENTS.md"]:
     if (
-        "context" in md.parts
+        md.resolve() in VIEW_PATHS
+        or "context" in md.parts
         or md.name in ("VERIFICATION_LOG.md", "TRACEABILITY.md")
         or not md.exists()
     ):
@@ -379,7 +389,10 @@ def current_text_files():
 
 
 stage_def = re.search(r"CURRENT_STAGE: (\w+)", (root / "docs/STAGES.md").read_text(encoding="utf-8"))
-gates_n = len(re.findall(r"^  - id: G-\d+", (root / "docs/testing/quality-gates.yaml").read_text(encoding="utf-8"), re.M))
+import catalogue  # noqa: E402  one file per gate, rule and decision (FD-010)
+gates_n = len(catalogue.gates(root))
+# 15. the catalogues stay one file per entry and the views stay unbuilt in git (factory/decisions/FD-010.md item 4)
+errs.extend(catalogue.layout_problems(root, tracked(*VIEWS), list(VIEWS)))
 adr_max = max(int(a.name[:4]) for a in (root / "docs/adr").glob("[0-9][0-9][0-9][0-9]-*.md"))
 RETIRED = {
     "docs/context": "archived outside this repository (founder decision A2)",
@@ -387,7 +400,7 @@ RETIRED = {
     "SOURCE_OF_TRUTH_MATRIX": "replaced by docs/process/authority.md",
     "document-register.yaml": "replaced by docs/process/authority.md",
     "HANDOFF.md": "superseded by docs/process/current-status.md",
-    "pnpm validate": "no such script; use the gates in docs/testing/quality-gates.yaml",
+    "pnpm validate": "no such script; use the gates in docs/testing/gates/",
 }
 INDEX_COUNT = re.compile(r"(?<!stage )(?<!rfc )(?<!http )(?<!adr )\b(?:all )?\d+ (?:[\w-]+ ){0,3}?(?:routes|events|modules|permissions|roles|links|files|runbooks|"
                          r"documents|operations|tables|screens|schemas|ADRs|tasks|skills|drills)\b", re.I)
@@ -400,7 +413,7 @@ for f, lines in current_text_files():
                 errs.append(f"{f}:{n}: says current stage {m.group(1)}, docs/STAGES.md says {stage_def.group(1)}")
         for m in re.finditer(r"\b(\d+) (?:automated )?quality gates\b", line):
             if int(m.group(1)) != gates_n:
-                errs.append(f"{f}:{n}: says {m.group(1)} quality gates, docs/testing/quality-gates.yaml has {gates_n}")
+                errs.append(f"{f}:{n}: says {m.group(1)} quality gates, docs/testing/gates/ has {gates_n}")
         if f.endswith("README.md"):
             for m in INDEX_COUNT.finditer(line):
                 errs.append(f"{f}:{n}: hand-typed count '{m.group(0)}'; remove it (an index lists, it does not count)")

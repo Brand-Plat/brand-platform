@@ -1,0 +1,6 @@
+id: R-OBS-003
+rule: "Every call across a boundary is an OpenTelemetry span with semantic-convention attributes, and trace context crosses the outbox and the job queue, so a request, its events and the jobs they start join one trace or are linked to it."
+source: "Majors ch. 6 and 7"
+enforcement: {kind: review, checklist: "Does each new outbound call have a span, and does trace context travel with each new outbox row or job?"}
+stage: "0"
+skills: [instrumentation]

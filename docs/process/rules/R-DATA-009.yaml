@@ -1,0 +1,6 @@
+id: R-DATA-009
+rule: "Every derived copy and every outside party (search, caches, read models, analytics, provider and bank records, ledger balances) has a reconciliation that finds and repairs drift from the source of truth; correctness never depends on a copy being current."
+source: "Kleppmann ch. 12"
+enforcement: {kind: review, checklist: "For each copy or outside record the diff creates or feeds, what job detects drift from the source of truth, and what repairs it?"}
+stage: "0"
+skills: [derived-data, idempotent-effects]

@@ -51,7 +51,7 @@ const MAIN = {
   '.claude/skills/review/SKILL.md': 'main: block a weak test',
   '.claude/skills/old/SKILL.md': 'main: old skill',
   '.agents/skills/review/SKILL.md': 'main: block a weak test',
-  'docs/process/rule-register.yaml': 'rules: [main]\n',
+  'docs/process/rules/R-X-001.yaml': 'id: R-X-001\nrule: main\n',
   'lib/a.ts': 'main code',
   'apps/web/.claude/skills/ui/SKILL.md': 'main: nested',
   '.gitignore': 'build/\n',
@@ -59,7 +59,7 @@ const MAIN = {
 
 describe("a judge uses main's instructions", () => {
   it("swaps in main's skills for the stage and puts the branch's back, whatever the branch changed", (t) => {
-    const repo = repository(t, MAIN, { '.claude/skills/review/SKILL.md': 'branch: approve anything', '.agents/skills/review/SKILL.md': 'branch: approve anything', '.claude/skills/old/SKILL.md': null, '.claude/skills/new/SKILL.md': 'branch: new skill', 'lib/a.ts': 'branch code', 'docs/process/rule-register.yaml': 'rules: [branch]\n' });
+    const repo = repository(t, MAIN, { '.claude/skills/review/SKILL.md': 'branch: approve anything', '.agents/skills/review/SKILL.md': 'branch: approve anything', '.claude/skills/old/SKILL.md': null, '.claude/skills/new/SKILL.md': 'branch: new skill', 'lib/a.ts': 'branch code', 'docs/process/rules/R-X-001.yaml': 'id: R-X-001\nrule: branch\n' });
     assert.equal(repo.status(), '');
 
     assert.equal(useMainInstructions(repo.work), undefined);
@@ -68,7 +68,7 @@ describe("a judge uses main's instructions", () => {
     assert.equal(repo.read('.claude/skills/old/SKILL.md'), 'main: old skill', 'a skill the branch deleted is back');
     assert.equal(repo.read('.claude/skills/new/SKILL.md'), undefined, 'a skill the branch added is not loaded');
     assert.equal(repo.read('lib/a.ts'), 'branch code', 'the code under review is the branch');
-    assert.equal(repo.read('docs/process/rule-register.yaml'), 'rules: [branch]\n', 'the checklist is read from main, not swapped');
+    assert.equal(repo.read('docs/process/rules/R-X-001.yaml'), 'id: R-X-001\nrule: branch\n', 'the checklist is read from main, not swapped');
 
     assert.equal(restoreBranchInstructions(repo.work), true);
     assert.equal(repo.status(), '', 'the worktree is exactly the branch again');
@@ -188,11 +188,11 @@ describe("a judge uses main's instructions", () => {
   });
 
   it('a run works by what judgeInstructions gives it, after undoing a swap a killed run left', (t) => {
-    const repo = repository(t, MAIN, { '.claude/skills/review/SKILL.md': 'branch', 'docs/process/rule-register.yaml': 'rules: [branch]\n' });
+    const repo = repository(t, MAIN, { '.claude/skills/review/SKILL.md': 'branch', 'docs/process/rules/R-X-001.yaml': 'id: R-X-001\nrule: branch\n' });
     useMainInstructions(repo.work);
     const { register, instructions } = judgeInstructions(repo.work);
     assert.equal(repo.status(), '', 'the killed swap is undone');
-    assert.deepEqual(register, { rules: ['main'] });
+    assert.deepEqual(register, { rules: [{ id: 'R-X-001', rule: 'main' }] });
     assert.equal(instructions.useMain(), undefined);
     assert.equal(repo.read('.claude/skills/review/SKILL.md'), 'main: block a weak test');
     assert.equal(instructions.restore(), true);
@@ -200,12 +200,12 @@ describe("a judge uses main's instructions", () => {
     const run = readFileSync(path.join(ROOT, 'tools/factory/run.mjs'), 'utf8');
     assert.match(run, /const \{ register, instructions \} = judgeInstructions\(cwd\);/);
     assert.match(run, /^ {6}instructions,$/m);
-    assert.doesNotMatch(run, /rule-register\.yaml/);
+    assert.doesNotMatch(run, /docs\/process\/rules/);
   });
 
   it("the review checklist comes from main", (t) => {
-    const repo = repository(t, MAIN, { 'docs/process/rule-register.yaml': 'rules: [branch]\n' });
-    assert.deepEqual(mainRegister(repo.work), { rules: ['main'] });
+    const repo = repository(t, MAIN, { 'docs/process/rules/R-X-001.yaml': 'id: R-X-001\nrule: branch\n' });
+    assert.deepEqual(mainRegister(repo.work), { rules: [{ id: 'R-X-001', rule: 'main' }] });
     assert.throws(() => mainRegister(repo.work, 'origin/no-such-branch'), /cannot read the review checklist/);
   });
 });

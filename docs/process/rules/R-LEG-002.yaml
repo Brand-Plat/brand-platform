@@ -1,0 +1,6 @@
+id: R-LEG-002
+rule: "When untested code cannot be brought under test in the task, new behaviour goes into a new function or module that is tested on its own (sprout) or around the old one (wrap); the untested code only gains the call."
+source: "Feathers ch. 6"
+enforcement: {kind: review, checklist: "Did new logic land inside an untested function instead of a sprouted or wrapping function with its own tests?"}
+stage: "0"
+skills: [legacy-code]

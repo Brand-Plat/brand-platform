@@ -1,0 +1,6 @@
+id: R-OBS-002
+rule: "High-cardinality context (order, intent, offer, trace and request ids, customer_ref) goes in log fields and span attributes, never in metric labels or Loki labels; metric labels come from a fixed, small, documented set."
+source: "Majors ch. 5 and 8; docs/architecture/OBSERVABILITY.md"
+enforcement: {kind: review, checklist: "Does any new metric or log label take an id, a free-form value or anything outside the documented label set?"}
+stage: "0"
+skills: [instrumentation]

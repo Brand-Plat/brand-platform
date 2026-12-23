@@ -52,5 +52,5 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 ## Project binding
 
-- Requirements: [TESTING_GUIDE.md](../../../docs/testing/TESTING_GUIDE.md) "Storefront performance"; gates G-038 and G-040 in [quality-gates.yaml](../../../docs/testing/quality-gates.yaml). Images: ADR-0044. Capacity: [SCALING.md](../../../docs/architecture/SCALING.md).
+- Requirements: [TESTING_GUIDE.md](../../../docs/testing/TESTING_GUIDE.md) "Storefront performance"; gates G-038 and G-040 in [gates/](../../../docs/testing/gates/README.md). Images: ADR-0044. Capacity: [SCALING.md](../../../docs/architecture/SCALING.md).
 - Screens and states: `storefront-ui`. Queries: `query-design`. Load and rollout: `production-readiness`.

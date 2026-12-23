@@ -1,0 +1,6 @@
+id: R-UI-002
+rule: "Every screen that shows server data has a designed and tested loading, empty, error and partial state; an error is shown by its problem `code`, never by matching message text, and a failed mutation keeps what the user typed."
+source: "Osmani: frontend-ui-engineering; docs/api/API_GUIDELINES.md"
+enforcement: {kind: review, checklist: "Does a screen with server data lack a loading, empty, error or partial state, or branch on error message text?"}
+stage: "0"
+skills: [storefront-ui]

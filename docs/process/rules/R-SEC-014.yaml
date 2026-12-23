@@ -1,0 +1,6 @@
+id: R-SEC-014
+rule: "Data sent across a service boundary carries only what the receiver needs, with its classification; trace ids cross the boundary, personal data does not."
+source: "Deogun ch. 13"
+enforcement: {kind: review, checklist: "Does any new service-to-service message carry fields the receiver does not need, or personal data?"}
+stage: "D"
+skills: [sensitive-data]

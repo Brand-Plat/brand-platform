@@ -1,0 +1,6 @@
+id: R-LEG-009
+rule: "A surprising behaviour found while characterizing is pinned as it is and recorded (the baseline gap register or an open question); fixing it is a separate behaviour change with its requirement id and its own test."
+source: "Feathers ch. 13"
+enforcement: {kind: review, checklist: "Was a surprising behaviour silently fixed inside a characterization or structure change?"}
+stage: "0"
+skills: [characterization-tests]

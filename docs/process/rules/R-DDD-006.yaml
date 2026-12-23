@@ -1,0 +1,6 @@
+id: R-DDD-006
+rule: "A domain event names, in the past tense, a business fact raised by the aggregate that changed; it leaves its module only through the outbox and only if it is in the event catalogue, so a module's private events never become public by accident."
+source: "Khononov ch. 6, 9 and 15; docs/architecture/EVENTS.md"
+enforcement: {kind: review, checklist: "Is every event that crosses a module in the catalogue and published through the outbox, and is every new event a past-tense business fact?"}
+stage: "0"
+skills: [aggregate-design, context-integration]

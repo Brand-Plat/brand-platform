@@ -1,0 +1,12 @@
+id: G-065
+gate: Money, authentication and security pull requests - the tests and spec merge before the code that they check, and a different provider, or a fresh agent session with no context, reviews the change
+tool: tools/check_pr_scope.py
+command: python3 -I tools/check_pr_scope.py --base origin/main --pr-body FILE
+when: [pr]
+blocking: "yes"
+owner: T0-012
+status: exists
+ci_job: pr-checks
+proof: tools/test_check_pr_scope.py (code with its own tests or spec fails; missing, unknown and same-provider declarations fail unless the reviewer declares no context; CODEOWNERS covers every sensitive path)
+fix: "Split the change, with the tests and spec in one pull request and the module code in the next, and record Built-by and Reviewed-by in the body."
+source: docs/process/AGENT_OPERATING_MANUAL.md

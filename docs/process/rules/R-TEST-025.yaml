@@ -1,0 +1,6 @@
+id: R-TEST-025
+rule: A test does not drive the code again after it has asserted; the next step is its own test.
+source: Khorikov ch. 3
+enforcement: {kind: gate, gate: G-058, check: TQ-013}
+stage: "0"
+skills: [unit-test-design]

@@ -1,0 +1,13 @@
+id: G-007
+gate: Format, lint, import order and identifier and file naming on staged files
+tool: Biome
+command: pnpm exec biome check --staged
+when: [hook]
+blocking: "yes"
+owner: T0-010
+status: exists
+ci_job: workspace-gate
+proof: fixtures with a PascalCase file name, a userID identifier and a snake_case property each fail (tests/scaffold/gates.test.mjs)
+fix: "Run pnpm exec biome check --write for format and import order. For a lint finding, change the code the rule points at; never add a biome-ignore."
+source: docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
+note: covers apps/, packages/ and the root configuration files until T0-093 widens it to every file

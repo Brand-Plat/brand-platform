@@ -1,0 +1,10 @@
+id: G-051
+gate: Security headers and content security policy on preview and staging
+tool: header test
+command: pnpm test:headers
+when: [pr, deploy]
+blocking: "yes"
+owner: T0-025
+status: planned
+proof: a response missing a required header fails
+source: docs/security/SECURITY_TESTING.md

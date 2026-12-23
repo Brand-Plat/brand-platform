@@ -1,0 +1,6 @@
+id: R-SEC-012
+rule: "Configuration is validated at startup and the process refuses to start on a missing or invalid value; secrets come only from OpenBao at runtime, never from files in the image or repository."
+source: "Deogun ch. 10; docs/security/SECURITY_COMPLIANCE.md"
+enforcement: {kind: review, checklist: "Does every new configuration value fail startup when missing or invalid, and does any secret come from somewhere other than OpenBao?"}
+stage: "0"
+skills: [sensitive-data]

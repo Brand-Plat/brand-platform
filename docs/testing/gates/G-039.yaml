@@ -1,0 +1,10 @@
+id: G-039
+gate: Restore drill into an isolated environment
+tool: runbook with application smoke tests
+command: runbook docs/ops/runbooks restore drill
+when: [monthly, stageGate]
+blocking: "yes"
+owner: T0-050
+status: planned
+proof: a restore that does not start the application fails the drill
+source: docs/architecture/RELIABILITY_AND_DR.md

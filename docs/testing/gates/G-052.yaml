@@ -1,0 +1,10 @@
+id: G-052
+gate: Authorisation matrix over every route and role
+tool: Vitest generated from OpenAPI
+command: pnpm test:authz
+when: [pr]
+blocking: "yes"
+owner: T0-035
+status: planned
+proof: a route missing from the expected-access table fails
+source: docs/security/SECURITY_TESTING.md

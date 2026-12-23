@@ -1,0 +1,10 @@
+id: G-050
+gate: Security rules over source
+tool: Semgrep Community Edition
+command: semgrep scan --config tools/semgrep --metrics=off
+when: [pr]
+blocking: "yes"
+owner: T0-025
+status: planned
+proof: tests/fixtures/semgrep (one failing and one passing file per rule)
+source: docs/security/SECURITY_TESTING.md

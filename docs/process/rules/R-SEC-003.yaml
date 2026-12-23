@@ -1,0 +1,6 @@
+id: R-SEC-003
+rule: "A function never takes two parameters of the same primitive type a caller could swap (an order id and a line id, an amount and a fee); each is its own domain primitive or a named field."
+source: "Deogun ch. 12"
+enforcement: {kind: review, checklist: "Does any new signature take two or more parameters of the same primitive type that could be passed in the wrong order?"}
+stage: "0"
+skills: [domain-primitives]

@@ -1,0 +1,6 @@
+id: R-SQL-007
+rule: "Gaps in primary keys are normal and never filled or renumbered; a number that must have no gaps (invoice, credit note) comes from its own series assigned in the issuing transaction."
+source: "Karwin ch. 22; docs/architecture/DATA_CONVENTIONS.md"
+enforcement: {kind: review, checklist: "Does any code renumber, reuse or fill gaps in ids, or derive a gap-free number from a primary key or sequence?"}
+stage: "0"
+skills: [schema-design]

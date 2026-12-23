@@ -117,9 +117,10 @@ def forbidden_references(root):
 def ci_jobs_serve_gates(root):
     import yaml
     jobs = set((yaml.safe_load((root / ".github/workflows/ci.yml").read_text(encoding="utf-8")) or {}).get("jobs", {}))
-    gates = yaml.safe_load((root / "docs/testing/quality-gates.yaml").read_text(encoding="utf-8"))
-    used = {g.get("ci_job") for g in gates["gates"] if g.get("ci_job")}
-    return [f".github/workflows/ci.yml: job {j} serves no gate in quality-gates.yaml" for j in sorted(jobs - used - {"gates"})]
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    import catalogue  # one file per gate, rule and decision (FD-010)
+    used = {g.get("ci_job") for g in catalogue.gates(pathlib.Path(root)) if g.get("ci_job")}
+    return [f".github/workflows/ci.yml: job {j} serves no gate in docs/testing/gates/" for j in sorted(jobs - used - {"gates"})]
 
 
 def content(root):
@@ -179,8 +180,8 @@ def local_checks(root=ROOT):
     code, out = run(PY + ["tools/tasks/next.py"], root)
     ids = re.findall(r"^(T[0-9A-E]-\d{3}|S-\d{3}|X-\d{3})\b", out, re.M)
     errs = [] if code == 0 and len(ids) == 1 else [f"next.py printed {len(ids)} task ids (exit {code})"]
-    code, out = run(PY + ["tools/tasks/render.py", "--check"], root)
-    checks["3 next task and generated files"] = errs + ([f"render.py --check: {out}"] if code else [])
+    code, out = run(PY + ["tools/build_views.py"], root)
+    checks["3 next task and generated files"] = errs + ([f"build_views.py: {out}"] if code else [])
     checks["4 gates and CI jobs"] = ci_jobs_serve_gates(root)
     checks["6/10 agent guard and harness parity"] = harness_parity(root)
     code, out = run(PY + ["tools/icm_walk_test.py", "--strict-budget"], root)

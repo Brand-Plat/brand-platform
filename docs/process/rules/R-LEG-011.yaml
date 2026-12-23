@@ -1,0 +1,6 @@
+id: R-LEG-011
+rule: "Before an implementation is replaced behind the same seam (search engine, extracted service), the old one is characterized on a recorded input set and the new one is compared with it before cutover."
+source: "Feathers ch. 13; docs/modules/search/SPEC.md (SRC-010)"
+enforcement: {kind: review, checklist: "Is there a recorded comparison of old and new implementations on the same inputs before the cutover?"}
+stage: "C"
+skills: [characterization-tests]

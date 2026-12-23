@@ -1,0 +1,10 @@
+id: G-041
+gate: Placeholder strings must not reach a release build
+tool: build output scan
+command: pnpm check:placeholders
+when: [release]
+blocking: "yes"
+owner: T0-016
+status: planned
+proof: a build containing the brand placeholder fails in release mode
+source: docs/PLACEHOLDERS.md

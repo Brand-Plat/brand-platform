@@ -1,0 +1,12 @@
+id: G-074
+gate: Applied migrations are never edited - a pull request that edits, deletes or renames a migration file already on main fails; a new migration passes
+tool: tools/check_applied_migrations.py
+command: python3 -I tools/check_applied_migrations.py --base origin/main
+when: [pr]
+blocking: "yes"
+owner: T0-018
+status: exists
+ci_job: pr-checks
+proof: tools/test_check_applied_migrations.py (a real git repository where an edit and a rename fail, and a new migration and a non-migration file pass)
+fix: "Leave the applied migration as it is and write a new migration that makes the change (docs/architecture/MIGRATIONS.md)."
+source: docs/architecture/MIGRATIONS.md

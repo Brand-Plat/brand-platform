@@ -1,0 +1,6 @@
+id: R-TEST-003
+rule: Every test asserts something; coverage that executes code without asserting is worthless.
+source: Khorikov ch. 1
+enforcement: {kind: gate, gate: G-058, check: TQ-003}
+stage: "0"
+skills: [unit-test-design, test-audit-refactor]

@@ -1,0 +1,6 @@
+id: R-SKILL-002
+rule: "A skill's description names only the situations that should load it, one trigger per distinct case, and the skill teaches rules that live in the rule register; it links to the documents that own the facts instead of copying them."
+source: "Pocock: writing-for-agents; Anthropic: skill-creator"
+enforcement: {kind: review, checklist: "Does the skill copy facts its linked documents own, or teach a rule that is not in the register?"}
+stage: "0"
+skills: [skill-authoring]

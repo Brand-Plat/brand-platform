@@ -1,0 +1,6 @@
+id: R-SQL-002
+rule: "Inside a module schema every relationship and invariant is a declared constraint (foreign key, unique, NOT NULL, CHECK); across module schemas a reference is a plain id, checked by the owning module and reconciled."
+source: "Karwin ch. 5; docs/architecture/DATA_CONVENTIONS.md"
+enforcement: {kind: review, checklist: "Is every relationship inside the module a foreign key and every rule the database can hold a constraint, with no foreign key across module schemas?"}
+stage: "0"
+skills: [schema-design]

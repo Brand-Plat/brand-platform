@@ -53,6 +53,6 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 ## Project binding
 
-- Rules and enforcement: [rule-register.yaml](../../../docs/process/rule-register.yaml); checks: [quality-gates.yaml](../../../docs/testing/quality-gates.yaml); test-quality rules: [test-quality-rules.md](../../../docs/testing/test-quality-rules.md).
+- Rules and enforcement: [rules/](../../../docs/process/rules/README.md); checks: [gates/](../../../docs/testing/gates/README.md); test-quality rules: [test-quality-rules.md](../../../docs/testing/test-quality-rules.md).
 - Lint setup: ADR-0031 (Biome, typescript-eslint on money and state). Hygiene and suppressions: G-005.
 - Gate catalogue and promoting review to gates: `fitness-functions`. Skill format: `tools/check_rules.py` and `tools/sync-agent-skills.mjs`.

@@ -1,0 +1,6 @@
+id: R-PERF-002
+rule: "Storefront pages render on the server by default; a client component is added only for interaction and kept as small as the interaction; data for a page is fetched without request waterfalls; images go through next/image with explicit size or `sizes` (ADR-0044) and reserve their space so nothing shifts."
+source: "Osmani: performance-optimization, frontend-ui-engineering; ADR-0044"
+enforcement: {kind: review, checklist: "Does the change move rendering to the client without an interaction that needs it, add a request waterfall, or add an image without size or sizes?"}
+stage: "0"
+skills: [web-performance]

@@ -37,7 +37,7 @@ The decision and the layer table are in [ADR-0030](../adr/0030-naming-convention
 | Python tools | snake_case | `check_naming.py` |
 | SQL files in `docs/architecture/sql` and `tests/sql` | snake_case | `stage_a_to_e_integrity.sql` |
 | Documents (new and changed active files) | lowercase `kebab-case` (`^[a-z0-9]+(-[a-z0-9]+)*\.(md\|yaml\|json)$`); directories under `docs/` are lowercase `kebab-case` | `current-status.md`, `authority.md` |
-| Documents (structural & numbered exceptions) | `README.md` indexes; `docs/modules/<module>/{AGENTS,SPEC,TESTS}.md`; `docs/adr/NNNN-<kebab-slug>.md`; `docs/architecture/sql/*.sql`; `docs/process/templates/*.template` | `README.md`, `SPEC.md`, `0034-...md` |
+| Documents (structural & numbered exceptions) | `README.md` indexes; `docs/modules/<module>/{AGENTS,SPEC,TESTS}.md`; catalogue entries in `docs/testing/gates/` and `docs/process/rules/`, each named by its id, such as `G-061.yaml` (factory/decisions/FD-010.md); `docs/adr/NNNN-<kebab-slug>.md`; `docs/architecture/sql/*.sql`; `docs/process/templates/*.template` | `README.md`, `SPEC.md`, `0034-...md` |
 | Documents (legacy set) | Existing `UPPER_SNAKE.md` files keep their names; accepted ADRs, module directories and stable contract filenames are never mass-renamed | `NAMING_CONVENTIONS.md`, `ORIGINAL_BRIEF.md` |
 | React components | the file is kebab-case; the exported component is PascalCase | `order-card.tsx` exports `OrderCard` |
 

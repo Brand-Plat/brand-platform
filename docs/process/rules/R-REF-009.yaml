@@ -1,0 +1,6 @@
+id: R-REF-009
+rule: "A published interface (a facade another module calls, a contract, an event, a table) is refactored by expand and contract across releases: add the new form, move every caller, remove the old one later; it is never renamed in place."
+source: "Fowler ch. 2 and 6 (change function declaration, migration form)"
+enforcement: {kind: review, checklist: "Does the refactoring rename or change a published facade, contract, event or table in place instead of adding the new form first?"}
+stage: "0"
+skills: [refactoring]

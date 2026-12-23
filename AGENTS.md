@@ -10,6 +10,7 @@
 The current stage is 0 (walking skeleton; docs/STAGES.md). Build only items tagged `[0]`. Read later stages only to keep interfaces compatible; never create code, tables, flags or UI for a later stage. Never remove or bypass a seam. Only a human changes the stage.
 
 ## How to work
+- On a fresh checkout, run `python3 -I tools/build_views.py`; views are never committed (FD-010).
 - Pick documents with `docs/process/context-routing-manifest.yaml` (read order and per-task bundles). Before module work, read the module's AGENTS.md, SPEC.md and TESTS.md.
 - A task goes through the stages in `factory/factory.yaml` (factory/DECISIONS.md); your role's instructions are in `factory/workers/` and your step's in `factory/stages/`.
 - Every change names a task from `docs/product/tasks.yaml`, the only backlog; `python3 -I tools/tasks/next.py` names the next one. Module code also names its requirement IDs. Factory work names a decision in factory/DECISIONS.md (`Task: FD-003`), never a tasks.yaml task.
@@ -32,4 +33,4 @@ The current stage is 0 (walking skeleton; docs/STAGES.md). Build only items tagg
 `docs/process/authority.md` decides. Fix the owning document first, then its consumers, in the same change.
 
 ## Checks
-Run the gates in docs/testing/quality-gates.yaml that apply to your change; at least `python3 -I tools/check_docs.py`. Fix a failing hook; never skip it.
+Run the gates in docs/testing/gates/ that apply to your change; at least `python3 -I tools/check_docs.py`. Fix a failing hook; never skip it.

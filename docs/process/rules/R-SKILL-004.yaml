@@ -1,0 +1,6 @@
+id: R-SKILL-004
+rule: "A skill's description names the situation, never a repository path; the path belongs in the body, so moving a file never changes which skill a prompt picks."
+source: "factory/DECISIONS.md FD-011"
+enforcement: {kind: gate, gate: G-059}
+stage: "0"
+skills: [skill-authoring]

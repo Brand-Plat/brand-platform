@@ -1,0 +1,6 @@
+id: R-SEC-016
+rule: "Every feature flag that changes behaviour has a test for each of its states, and a flag that changes security, money or stock behaviour is audited when it changes."
+source: "Deogun ch. 8; docs/modules/config/SPEC.md"
+enforcement: {kind: review, checklist: "Is each state of every new flag tested, and is a change to a security, money or stock flag written to the audit log?"}
+stage: "0"
+skills: [security-tests]

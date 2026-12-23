@@ -1,0 +1,6 @@
+id: R-TEST-009
+rule: Fake only what sits outside the unit of behaviour (network, clock, framework, process boundary); do not mock our own modules.
+source: Khorikov ch. 2, 5 and 9
+enforcement: {kind: gate, gate: G-058, check: TQ-009}
+stage: "0"
+skills: [test-doubles-boundaries, test-audit-refactor, legacy-code]

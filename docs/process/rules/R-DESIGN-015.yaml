@@ -1,0 +1,6 @@
+id: R-DESIGN-015
+rule: "A change leaves the code shaped as if it had been designed with that change in mind, within the task's scope; when that needs work outside the plan, stop and propose a task instead of adding a special case."
+source: "Ousterhout ch. 3 and 16; AGENTS.md (smallest change)"
+enforcement: {kind: review, checklist: "Does the diff add a special case, flag or workaround where the design should have changed, and if that change was out of scope, was a task proposed?"}
+stage: "0"
+skills: [design-review, module-design]

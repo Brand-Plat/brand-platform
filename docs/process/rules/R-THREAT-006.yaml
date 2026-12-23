@@ -1,0 +1,6 @@
+id: R-THREAT-006
+rule: "The model is revisited before every stage gate and whenever a boundary changes; features of a later stage get their rows before they are built, and each penetration-test finding is mapped to a row or shows the model was missing one."
+source: "Shostack ch. 7 and 17; docs/security/THREAT_MODEL.md §5 and §6"
+enforcement: {kind: review, checklist: "Does a stage's first feature task, or a boundary change, start by adding or reviewing its threat-model rows?"}
+stage: "0"
+skills: [threat-modeling]

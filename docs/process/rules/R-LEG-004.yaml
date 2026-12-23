@@ -1,0 +1,6 @@
+id: R-LEG-004
+rule: "Edits made to get code under test before any test exists are mechanical, signature-preserving and one at a time, checked by the type checker after each, with no behaviour change mixed in."
+source: "Feathers ch. 23 and 25 (preserve signatures, lean on the compiler)"
+enforcement: {kind: review, checklist: "Are the pre-test edits mechanical and signature-preserving, with nothing else changed?"}
+stage: "0"
+skills: [legacy-code]

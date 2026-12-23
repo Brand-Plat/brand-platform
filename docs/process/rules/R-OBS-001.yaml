@@ -1,0 +1,6 @@
+id: R-OBS-001
+rule: "Each unit of work (request, job run, webhook, saga step, sweeper batch) emits one wide structured completion event: its name, outcome, duration, the ids it touched as string fields, module, release id, attempt, provider and the flags that changed its behaviour."
+source: "Majors ch. 5; docs/architecture/OBSERVABILITY.md (logging rules)"
+enforcement: {kind: review, checklist: "Does each new request, job, webhook or saga step emit one completion event with its outcome, duration, ids, release and the flags that shaped it?"}
+stage: "0"
+skills: [instrumentation]

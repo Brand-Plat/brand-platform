@@ -1,0 +1,11 @@
+id: G-035
+gate: Mutation score on domain packages (weekly, advisory)
+tool: StrykerJS
+command: pnpm test:mutation (to be rebuilt for the domain packages)
+when: [weekly]
+blocking: "no"
+owner: T0-074
+status: planned
+proof: not yet run in this repository. The earlier storefront baselines were left behind with the prototype
+source: docs/adr/0032-test-strategy-vitest-playwright-maestro-fast-check-stryker.md
+note: becomes blocking after the first clean weekly run

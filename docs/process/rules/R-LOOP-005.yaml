@@ -1,0 +1,6 @@
+id: R-LOOP-005
+rule: "Every pull request merges into main and carries one task's commits, started from origin/main; a gate, rule or decision is added as a file of its own, and a view built from them is never committed."
+source: "factory/decisions/FD-010.md"
+enforcement: {kind: gate, gate: G-002}
+stage: "0"
+skills: [factory-loops]

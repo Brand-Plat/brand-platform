@@ -1,0 +1,6 @@
+id: R-SQL-012
+rule: "SQL is correct with NULL: test with IS NULL or IS DISTINCT FROM, never = NULL or NOT IN over a nullable subquery, and store NULL for unknown rather than a sentinel such as 0, '' or a far-future date."
+source: "Karwin ch. 14"
+enforcement: {kind: review, checklist: "Does any condition compare with NULL using = or <>, use NOT IN over a column that can be NULL, or store a sentinel instead of NULL?"}
+stage: "0"
+skills: [query-design]

@@ -1,0 +1,6 @@
+id: R-TEST-024
+rule: Every bug fix adds a test that fails without the fix.
+source: docs/testing/TESTING_GUIDE.md
+enforcement: {kind: gate, gate: G-001}
+stage: "0"
+skills: [unit-test-design, test-audit-refactor, diagnosing-bugs]

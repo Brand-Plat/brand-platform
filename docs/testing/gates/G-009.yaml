@@ -1,0 +1,12 @@
+id: G-009
+gate: Type checking with the strict flag set
+tool: tsc
+command: pnpm typecheck
+when: [hook, pr]
+blocking: "yes"
+owner: T0-010
+status: exists
+ci_job: workspace-gate
+proof: a fixture with an implicit any and an unchecked index access fails under TypeScript 7, and TypeScript 6.0 reports the same errors (tests/scaffold/gates.test.mjs)
+fix: "Fix the type error at its source by narrowing the value or correcting the type or its caller; never quiet it with any, a cast or a ts-ignore."
+source: docs/adr/0045-node-js-26-pnpm-12-and-typescript-7-pinned-in-package-json-devengines.md

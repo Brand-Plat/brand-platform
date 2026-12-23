@@ -1,0 +1,6 @@
+id: R-OPS-014
+rule: "A capability reaches production with its operability: the metrics OBSERVABILITY.md lists for its area, an alert if it can lose money, stock or data, its degradation mode in RELIABILITY_AND_DR.md and a runbook entry for its failure."
+source: "Nygard ch. 8 and 10; docs/architecture/OBSERVABILITY.md"
+enforcement: {kind: review, checklist: "Does the change ship the metrics, alert, degradation mode and runbook entry its failure needs before it is switched on in production?"}
+stage: "A"
+skills: [production-readiness]

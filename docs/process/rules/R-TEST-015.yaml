@@ -1,0 +1,6 @@
+id: R-TEST-015
+rule: A test name describes the scenario and expected outcome in domain words, with no method or function name.
+source: Khorikov ch. 3
+enforcement: {kind: review, checklist: "Could a non-programmer who knows the shop read each test name as a true statement about the product?"}
+stage: "0"
+skills: [unit-test-design]

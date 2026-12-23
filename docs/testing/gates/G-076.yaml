@@ -1,0 +1,12 @@
+id: G-076
+gate: Local CI mirror - pnpm ci:local plans every job of .github/workflows/ci.yml as a pull request would run it, refuses a job key, step condition, shell or action it cannot run the way GitHub does, and evaluates the workflow's expressions as GitHub does (FD-004)
+tool: tests/ci-local/plan.test.mjs, tests/ci-local/run.test.mjs
+command: node --test tests/ci-local/plan.test.mjs tests/ci-local/run.test.mjs
+when: [pr]
+blocking: "yes"
+owner: FD-004
+status: exists
+ci_job: workspace-gate
+proof: tests/ci-local/plan.test.mjs (the real ci.yml plans with no unknown key, action or expression; an unknown action, step if and shell each fail; expressions are evaluated on a pull request context); tests/ci-local/run.test.mjs (a job's local limit is three times CI's, a job past CI's own limit is reported, and pnpm's store is inside the cache volume)
+fix: "Fix the planner or runner behaviour the failing test names, so ci:local plans each job as .github/workflows/ci.yml runs it."
+source: factory/DECISIONS.md

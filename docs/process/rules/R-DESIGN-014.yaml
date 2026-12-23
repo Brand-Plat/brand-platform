@@ -1,0 +1,6 @@
+id: R-DESIGN-014
+rule: "Code is obvious on a quick read; return named result types rather than tuples or generic pairs, follow the module's existing patterns, and say in the handler's comment when an event handler runs."
+source: "Ousterhout ch. 17 and 18"
+enforcement: {kind: review, checklist: "Can a reader who knows the module understand each new function on one reading, without running it or reading its callers?"}
+stage: "0"
+skills: [naming-and-obviousness, design-review]

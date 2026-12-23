@@ -1,0 +1,6 @@
+id: R-PLAN-002
+rule: "A plan finding names the plan line, what a reader cannot tell or what would go wrong, and the document or file that settles it; the planner answers each finding by changing the plan or by recording an open question, never by explaining it only in conversation."
+source: "elephant-goldfish-model: egm-resolve"
+enforcement: {kind: review, checklist: "Was a plan finding answered only in conversation instead of in the plan or its open questions?"}
+stage: "0"
+skills: [plan-review]

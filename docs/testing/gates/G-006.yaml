@@ -1,0 +1,12 @@
+id: G-006
+gate: TypeScript flag set cannot be weakened
+tool: tools/check-tsconfig.mjs
+command: node tools/check-tsconfig.mjs
+when: [pr]
+blocking: "yes"
+owner: T0-010
+status: exists
+ci_job: tools-gate
+proof: tests/tsconfig/check-tsconfig.test.mjs
+fix: "Make the code satisfy the strict flag; never turn a tsconfig flag off or override it."
+source: docs/adr/0033-code-quality-gates-for-agent-written-code.md

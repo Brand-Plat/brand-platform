@@ -1,0 +1,12 @@
+id: G-064
+gate: Backlog - docs/product/tasks.yaml matches its schema, ids are unique, dependencies exist and form no cycle, no task is done while a dependency is not, every open task of the current stage meets the Definition of Ready (owner, approver, acceptance, runnable verification, requirements, a dependency on the task that creates its verification command, back-office screens owned by their register stage); the task index and current status are views built from it, never committed (FD-010)
+tool: tools/tasks/check.py
+command: python3 -I tools/tasks/check.py
+when: [pr]
+blocking: "yes"
+owner: T0-012
+status: exists
+ci_job: docs-gate
+proof: tools/tasks/test_tasks.py (one failing case per rule, including readiness, the harness dependency and screen ownership; render builds both views; the selector's tie-break)
+fix: "Fix the task entry the message names in docs/product/tasks.yaml, then rebuild the views made from it (python3 -I tools/build_views.py)."
+source: docs/product/tasks.yaml

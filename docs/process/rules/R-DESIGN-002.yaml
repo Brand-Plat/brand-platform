@@ -1,0 +1,6 @@
+id: R-DESIGN-002
+rule: "Each design decision (a format, a rule, a protocol, a provider detail) lives in one module; split modules by the knowledge they own, not by the order the steps run."
+source: "Ousterhout ch. 5"
+enforcement: {kind: review, checklist: "Would changing any one decision in this diff force edits in more than one module or layer?"}
+stage: "0"
+skills: [module-design, design-review]

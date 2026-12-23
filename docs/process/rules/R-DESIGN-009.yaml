@@ -1,0 +1,6 @@
+id: R-DESIGN-009
+rule: "Handle errors in few places; let them propagate to one boundary that maps them to catalogue codes, rather than catching and re-wrapping them in every function on the way."
+source: "Ousterhout ch. 10"
+enforcement: {kind: review, checklist: "Are errors caught only where something useful is done with them, and mapped to catalogue codes in one place?"}
+stage: "0"
+skills: [error-design]

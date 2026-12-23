@@ -1,0 +1,6 @@
+id: R-THREAT-002
+rule: "An agent marks a threat row designed or gap, never accepted; only the founder accepts a risk, in docs/security/ACCEPTED_RISKS.md with an expiry; a designed row with no named test is a gap."
+source: "Shostack ch. 7 and 10; docs/security/THREAT_MODEL.md §6"
+enforcement: {kind: review, checklist: "Does any row the change adds claim accepted status, or claim designed without naming its test?"}
+stage: "0"
+skills: [threat-modeling]

@@ -1,0 +1,6 @@
+id: R-OBS-004
+rule: "Instrumentation ships with the code: a change is done when its events, spans and metrics exist and have been looked at in a non-production environment to answer whether it works and for whom."
+source: "Majors ch. 11 (observability-driven development)"
+enforcement: {kind: review, checklist: "Does the change ship its instrumentation, and does the evidence show someone checked it in a non-production environment?"}
+stage: "0"
+skills: [instrumentation]

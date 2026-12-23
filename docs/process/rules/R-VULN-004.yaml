@@ -1,0 +1,6 @@
+id: R-VULN-004
+rule: "Security testing runs only against local code, local containers, synthetic data and provider sandboxes; never against staging or production hosts, real accounts, real phone numbers or providers' live endpoints; each confirmed finding names the smallest fix at the last trusted decision point and the regression test that proves it."
+source: "Cloudflare security-audit-skill: SKILL.md (Universal execution safety, smallest effective fix)"
+enforcement: {kind: review, checklist: "Was any security test run against a non-local host or real data, or does a confirmed finding lack its fix point and regression test?"}
+stage: "0"
+skills: [vulnerability-review]

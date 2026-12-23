@@ -1,0 +1,6 @@
+id: R-LOOP-003
+rule: "Before a new trigger or automation is enabled, its design answers: what triggers it, what it reads and writes, what it triggers next, where a human re-enters, and what stops two runs doing the same work; it starts throttled and with human review on every pull request."
+source: "Pocock: software-factory; ECC: loop-design-check"
+enforcement: {kind: review, checklist: "Does the new trigger or automation answer the five design questions and start throttled with human review?"}
+stage: "0"
+skills: [factory-loops]

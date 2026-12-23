@@ -1,0 +1,12 @@
+id: G-077
+gate: Factory gardening, benchmark variants and engine model - the gardening report counts the skills and files agents really used from their transcripts and lists unused skills; a benchmark variant changes only prompts, hidden files or stage caps and hidden files can never be committed as deleted; the engine model's edges, start, loop limit and deterministic stages are factory.yaml's (FD-004)
+tool: tests/factory/garden.test.mjs, tests/factory/variants.test.mjs, tests/factory/models.test.mjs
+command: node --test tests/factory/garden.test.mjs tests/factory/variants.test.mjs tests/factory/models.test.mjs
+when: [pr]
+blocking: "yes"
+owner: FD-004
+status: exists
+ci_job: workspace-gate
+proof: tests/factory/garden.test.mjs (transcript lines from two worktrees sharing a prefix); tests/factory/variants.test.mjs (every variant applied to the real factory, and a real git repository whose hidden skill survives commit -a); tests/factory/models.test.mjs (fails when an edge in the model differs from the blueprint)
+fix: "Fix the gardening, variant or model behaviour the failing test names. A test changes only with the factory decision that changed the behaviour."
+source: factory/DECISIONS.md

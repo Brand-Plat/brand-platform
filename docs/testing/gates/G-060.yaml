@@ -1,0 +1,12 @@
+id: G-060
+gate: Agent skill mirror - .agents/skills matches .claude/skills for every project skill, so agents that read either location get the same rules
+tool: tools/sync-agent-skills.mjs
+command: node tools/sync-agent-skills.mjs --check
+when: [hook, pr]
+blocking: "yes"
+owner: T0-027
+status: exists
+ci_job: tools-gate
+proof: tests/agent-skills/sync.test.mjs (missing, changed, stale and line-ending cases, and symlinked third-party skills left alone)
+fix: "Edit skills only under .claude/skills, then run node tools/sync-agent-skills.mjs to copy them to .agents/skills."
+source: docs/process/rules/README.md

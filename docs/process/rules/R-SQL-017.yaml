@@ -1,0 +1,6 @@
+id: R-SQL-017
+rule: "Text search goes through SearchIndex and its tsvector and trigram indexes; request paths do not scan catalogue tables with LIKE '%term%' or regular expressions."
+source: "Karwin ch. 17; docs/architecture/SEARCH.md"
+enforcement: {kind: review, checklist: "Does any request path search text with a leading-wildcard LIKE, ILIKE or a regular expression instead of the search index?"}
+stage: "A"
+skills: [query-design]

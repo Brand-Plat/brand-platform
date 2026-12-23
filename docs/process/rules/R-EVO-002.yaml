@@ -1,0 +1,6 @@
+id: R-EVO-002
+rule: "An ADR states how its decision is checked: the gate or review checklist that enforces it, or why it cannot be automated."
+source: "Ford ch. 4"
+enforcement: {kind: review, checklist: "Does the new ADR name the gate or checklist that enforces it, or say why none can?"}
+stage: "0"
+skills: [fitness-functions]

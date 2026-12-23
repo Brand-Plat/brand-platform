@@ -298,11 +298,11 @@ function listFiles(root, options) {
 }
 
 function loadTaskIds(root) {
-  // docs/product/TASKS.md is generated from docs/product/tasks.yaml (tools/tasks/render.py) and checked fresh
-  // by tools/tasks/check.py, so reading the index reads the backlog without a YAML parser.
+  // every task in docs/product/tasks.yaml opens with a top-level `- id:` line (tools/tasks/load.py ID_LINE), so the
+  // ids are read without a YAML parser
   const ids = new Set();
-  const row = /^\|\s*((?:T[0-9A-E]|S|X)-\d{3})\s*\|/gm;
-  const file = path.join(root, 'docs/product/TASKS.md');
+  const row = /^- id: ((?:T[0-9A-E]|S|X)-\d{3})\s*$/gm;
+  const file = path.join(root, 'docs/product/tasks.yaml');
   if (existsSync(file)) for (const m of readFileSync(file, 'utf8').matchAll(row)) ids.add(m[1]);
   return ids;
 }

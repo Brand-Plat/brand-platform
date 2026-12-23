@@ -134,7 +134,7 @@ export function reportText(r) {
 const PROMPT = `You are gardening this repository's agent-facing instructions. The report below shows the prose agents are given, its size, how often agents really used each file, and the review findings from recent runs.
 
 Leave the instructions smaller and better enforced than you found them:
-- A rule a script can check becomes a check: a lint, test, type or gate in docs/testing/quality-gates.yaml, whose failure message says what to do instead. Prove it fails on a real violation, wire it into CI, then delete the prose it replaces. Never leave the prose beside the check.
+- A rule a script can check becomes a check: a lint, test, type or gate in docs/testing/gates/, whose failure message says what to do instead. Prove it fails on a real violation, wire it into CI, then delete the prose it replaces. Never leave the prose beside the check.
 - A finding that appears in two or more runs is a rule that is missing: encode it the same way.
 - Delete text that restates code, a script or a check that already exists.
 - A skill no agent loaded is a candidate to cut or merge into another. Cut it only if nothing else names it, and say so in the summary. Keep a security, privacy, money or migration rule until a check enforces it.

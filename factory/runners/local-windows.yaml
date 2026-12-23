@@ -8,6 +8,9 @@ setupCommands:
   # python3 that lacks PyYAML and was refused (runs T0-027 3b0d94ed and S-001; factory/DECISIONS.md, FD-003)
   - uv venv --allow-existing --quiet
   - uv pip install --quiet -r tools/requirements.txt
+  # the views are built, never committed, and a Codex or Antigravity stage has no session-start hook to build them
+  # (factory/decisions/FD-010.md item 2)
+  - node tools/hooks/session-start.mjs --build
 x-local:
   worktreeRoot: ../brand-platform-worktrees
   python: .python-version

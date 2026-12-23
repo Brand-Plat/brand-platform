@@ -1,0 +1,6 @@
+id: R-DDD-010
+rule: "Module boundaries and schema ownership are one-way doors: creating a module or moving a responsibility, table or event between modules needs an ADR and the founder, never a refactor inside a task."
+source: "Khononov ch. 3 and 11; docs/architecture/ARCHITECTURE.md (one-way doors)"
+enforcement: {kind: review, checklist: "Does the diff move a responsibility, table, event or rule from one module to another, or add a module, without an accepted ADR?"}
+stage: "0"
+skills: [context-integration, business-logic-patterns]

@@ -1,0 +1,6 @@
+id: R-OPS-007
+rule: "Automation that can do large harm quickly (bulk price or stock edits, mass refunds or notifications, sweepers, retention purges, failover scripts) has a rate and size limit and stops for a human beyond its threshold."
+source: "Nygard ch. 4 and 5 (force multiplier, governor)"
+enforcement: {kind: review, checklist: "Does the new bulk action or automated job have a size and rate limit, and does it stop for a person beyond a threshold?"}
+stage: "0"
+skills: [stability-patterns]

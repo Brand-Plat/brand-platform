@@ -1,0 +1,6 @@
+id: R-SQL-014
+rule: "Application queries name their columns in SELECT, INSERT and RETURNING; no selectAll() or SELECT * where rows reach a response, an event or a log, so a new column never leaks by default."
+source: "Karwin ch. 19"
+enforcement: {kind: review, checklist: "Does any query whose rows reach an API response, event or log select all columns instead of naming them?"}
+stage: "0"
+skills: [query-design]

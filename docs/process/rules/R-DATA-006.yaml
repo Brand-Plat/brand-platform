@@ -1,0 +1,6 @@
+id: R-DATA-006
+rule: "A timeout or lost connection to a provider or another process means the outcome is unknown; record it as unknown and resolve it by lookup or reconciliation, never assume it failed or succeeded."
+source: "Kleppmann ch. 8; docs/adr/0023-payments-provider-interface-with-capability-flags-explicit-u.md"
+enforcement: {kind: review, checklist: "Does any timeout or connection error on an external call get treated as a definite failure or success instead of an unknown outcome to resolve?"}
+stage: "0"
+skills: [idempotent-effects]

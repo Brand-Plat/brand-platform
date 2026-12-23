@@ -1,0 +1,6 @@
+id: R-REF-004
+rule: "Reduce coupling with respect to changes that are coming: when the next known change would force edits in many places, restructure so those places change together; do not decouple for changes nobody has planned."
+source: "Beck ch. 29 to 32"
+enforcement: {kind: review, checklist: "Is the decoupling in the diff for a change that is planned, and does a planned change still force edits in many places?"}
+stage: "0"
+skills: [tidying]

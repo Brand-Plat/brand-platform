@@ -1,0 +1,6 @@
+id: R-EVO-007
+rule: "Every release flag names its owner and its removal task when created, and is deleted once fully rolled out; only declared kill switches and stage flags live on."
+source: "Ford ch. 3; docs/modules/config/SPEC.md (CFG-010, CFG-011)"
+enforcement: {kind: review, checklist: "Does the new flag have an owner and a removal task, or is it a declared kill switch or stage flag?"}
+stage: "0"
+skills: [evolutionary-change]

@@ -1,0 +1,6 @@
+id: R-DATA-011
+rule: "Contracts, event payloads and stored JSON stay backward and forward compatible: add optional fields only, never remove, rename or change the type or meaning of one, and readers tolerate unknown fields and unknown enum values."
+source: "Kleppmann ch. 4; docs/api/API_GUIDELINES.md; docs/architecture/EVENTS.md"
+enforcement: {kind: review, checklist: "Would an old reader break on data the new code writes, or the new reader break on data old code wrote, including unknown enum values?"}
+stage: "0"
+skills: [schema-evolution]

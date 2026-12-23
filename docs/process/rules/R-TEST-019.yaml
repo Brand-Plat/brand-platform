@@ -1,0 +1,6 @@
+id: R-TEST-019
+rule: Build fixtures with factory functions inside each test; do not share mutable state through beforeEach or module-level variables.
+source: Khorikov ch. 3
+enforcement: {kind: review, checklist: "Does any test depend on state created or changed by another test or a shared beforeEach?"}
+stage: "0"
+skills: [unit-test-design]

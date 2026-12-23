@@ -1,0 +1,12 @@
+id: G-001
+gate: Commit message format, Task and Req trailers, and a fix to code adds or changes a test (R-TEST-024); on a pull request each commit names the branch's task (FD-010)
+tool: tools/check_commit.py
+command: python3 -I tools/check_commit.py --message FILE
+when: [hook, pr]
+blocking: "yes"
+owner: T0-018
+status: exists
+ci_job: pr-checks
+proof: tools/test_check_commit.py (bad subject, missing Task, unknown Task, missing Req for module code, a fix commit and a fix pull request that change code and no test)
+fix: "Rewrite the commit message to the format the error names. If a fix changes code and no test, add the test that fails without the fix; never drop the word fix to pass."
+source: docs/process/ENGINEERING_WORKFLOW.md

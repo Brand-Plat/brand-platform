@@ -1,0 +1,10 @@
+id: G-056
+gate: External penetration test with findings fixed or accepted
+tool: external tester
+command: report stored with the release record
+when: [stageGate]
+blocking: "yes"
+owner: T0-051
+status: planned
+proof: an open Critical or High finding blocks the stage gate
+source: docs/security/SECURITY_TESTING.md

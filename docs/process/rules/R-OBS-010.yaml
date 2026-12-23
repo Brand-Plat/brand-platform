@@ -1,0 +1,6 @@
+id: R-OBS-010
+rule: "Incidents are debugged from telemetry: the postmortem records the queries that found the cause, and any question the telemetry could not answer becomes an action item that adds the missing instrumentation."
+source: "Majors ch. 8 and 10; docs/ops/incidents/postmortem-template.md"
+enforcement: {kind: review, checklist: "Does the postmortem record the queries used, and an action item for each question the telemetry could not answer?"}
+stage: "A"
+skills: [slo-alerting]

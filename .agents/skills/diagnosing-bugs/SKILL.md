@@ -46,6 +46,6 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 ## Project binding
 
-- Regression tests: R-TEST-024 in [rule-register.yaml](../../../docs/process/rule-register.yaml); test infrastructure: [TEST_INFRASTRUCTURE.md](../../../docs/testing/TEST_INFRASTRUCTURE.md).
+- Regression tests: R-TEST-024 in [rules/](../../../docs/process/rules/README.md); test infrastructure: [TEST_INFRASTRUCTURE.md](../../../docs/testing/TEST_INFRASTRUCTURE.md).
 - Tracing and logs: [OBSERVABILITY.md](../../../docs/architecture/OBSERVABILITY.md). Incidents and postmortems: [docs/ops/incidents](../../../docs/ops/incidents/README.md). Privacy: [PRIVACY_AND_RETENTION.md](../../../docs/security/PRIVACY_AND_RETENTION.md).
 - Errors and fallbacks: `error-design`. Telemetry to add after the fix: `instrumentation`. Pinning existing behaviour: `characterization-tests`.

@@ -1,0 +1,6 @@
+id: R-UI-005
+rule: "Before each stage exit, the core journeys of each customer and staff surface pass a manual keyboard-only and screen-reader check, recorded in docs/testing/VERIFICATION_LOG.md; an automated pass alone does not count."
+source: "Osmani: accessibility-engineering"
+enforcement: {kind: review, checklist: "Is there a recorded manual keyboard and screen-reader check of the core journeys for this stage exit?"}
+stage: "A"
+skills: [storefront-ui]

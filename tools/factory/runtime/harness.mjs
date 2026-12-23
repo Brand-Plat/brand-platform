@@ -242,7 +242,7 @@ export function taskStage(task) {
 }
 
 /**
- * The review checklist for a task: the question of every rule in docs/process/rule-register.yaml that no gate
+ * The review checklist for a task: the question of every rule in docs/process/rules/ that no gate
  * decides and that applies at the task's stage or earlier. Gate-enforced rules are left out: verify proved them.
  */
 export function reviewChecklist(register, stage) {

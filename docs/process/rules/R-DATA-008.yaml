@@ -1,0 +1,6 @@
+id: R-DATA-008
+rule: "A state change and the events and jobs it causes commit in one transaction through the outbox; a request never publishes, enqueues or writes to a second system itself."
+source: "Kleppmann ch. 11 and 12; docs/adr/0038-background-jobs-on-a-transactional-outbox-and-a-postgresql-queue.md"
+enforcement: {kind: review, checklist: "Does any code enqueue a job, publish an event, or write to search, cache or a provider as a second write that could succeed while the database change fails, or the reverse?"}
+stage: "0"
+skills: [idempotent-effects, derived-data]

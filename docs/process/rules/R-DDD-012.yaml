@@ -1,0 +1,6 @@
+id: R-DDD-012
+rule: "A module is extracted into a service only with a measured need, keeping its facade as the service API and its schema whole; no aggregate, table set or saga is split across services."
+source: "Khononov ch. 14; docs/architecture/SCALING.md"
+enforcement: {kind: review, checklist: "Is the extraction backed by a recorded measurement, and does it keep the module's aggregates, schema and sagas together?"}
+stage: "D"
+skills: [context-integration]

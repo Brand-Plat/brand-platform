@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const VALIDATOR = 'tools/factory/validate.mjs';
 export const TESTS = 'tests/factory/validate.test.mjs';
-export const MIRRORED = ['factory', VALIDATOR, TESTS, 'docs/testing/quality-gates.yaml', 'docs/product/tasks.yaml', '.github/CODEOWNERS', '.claude/settings.json', '.codex/hooks.json', '.agents/hooks.json', '.gitignore'];
+export const MIRRORED = ['factory', VALIDATOR, 'tools/catalogue.mjs', TESTS, 'docs/testing/gates', 'docs/product/tasks.yaml', '.github/CODEOWNERS', '.claude/settings.json', '.codex/hooks.json', '.agents/hooks.json', '.gitignore'];
 export const INPUTS = [...MIRRORED, '.github/workflows/ci.yml', 'tools/factory/mutate.mjs', 'tools/factory/mutate-inputs.mjs', '.gitattributes', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.pnpmfile.cjs'];
 
 /** The changed paths that can change the check's result: one of INPUTS, or a file under one. */

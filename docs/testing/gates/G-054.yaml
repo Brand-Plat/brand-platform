@@ -1,0 +1,10 @@
+id: G-054
+gate: OWASP ASVS checklist has no gap without a task
+tool: review of docs/security/ASVS_CHECKLIST.md
+command: review at the stage gate
+when: [stageGate]
+blocking: "yes"
+owner: T0-051
+status: planned
+proof: a gap row with no task fails the review
+source: docs/security/SECURITY_TESTING.md

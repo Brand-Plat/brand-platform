@@ -1,0 +1,6 @@
+id: R-DDD-003
+rule: "Do not make an aggregate event-sourced (state rebuilt from its events) without an ADR; the ledger, order events and stock movements are append-only records beside current state."
+source: "Khononov ch. 7; docs/architecture/DATA_CONVENTIONS.md"
+enforcement: {kind: review, checklist: "Does the change derive an aggregate's current state by replaying events, without an ADR deciding it?"}
+stage: "0"
+skills: [business-logic-patterns, aggregate-design]

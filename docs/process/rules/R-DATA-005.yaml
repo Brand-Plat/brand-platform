@@ -1,0 +1,6 @@
+id: R-DATA-005
+rule: "A lock, lease or flag held outside the database (Redis, memory) is an optimisation only; the work it guards is also protected by a database constraint, conditional write or version check."
+source: "Kleppmann ch. 8 and 9"
+enforcement: {kind: review, checklist: "Would two workers or instances holding the same Redis or in-memory lock at once corrupt data, or is a database check behind it?"}
+stage: "0"
+skills: [transactions-and-concurrency, idempotent-effects]

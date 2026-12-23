@@ -1,0 +1,6 @@
+id: R-SQL-004
+rule: "A hierarchy such as categories is read with a recursive CTE, or through a path its owner maintains; no fixed-depth chains of self-joins, and the owner forbids cycles."
+source: "Karwin ch. 3"
+enforcement: {kind: review, checklist: "Does any query walk a hierarchy with a fixed number of self-joins, or can a write create a cycle?"}
+stage: "0"
+skills: [schema-design, query-design]

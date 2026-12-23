@@ -64,19 +64,19 @@ def task_ids(root="."):
     return {t["id"] for t in load(root)}
 
 
-INDEX = "docs/product/TASKS.md"
-INDEX_ROW = re.compile(r"^\|\s*((?:T[0-9A-E]|S|X)-\d{3})\s*\|", re.M)
+# every task in docs/product/tasks.yaml opens with a top-level `- id:` line (render.py writes TASKS.md from the same list)
+ID_LINE = re.compile(r"^- id: ((?:T[0-9A-E]|S|X)-\d{3})\s*$", re.M)
 
 
-def index_ids(root="."):
-    """Task ids from the generated index docs/product/TASKS.md, using the standard library only.
-    For the commit hook, which runs on a bare python3. render.py --check keeps the index equal to tasks.yaml."""
-    path = pathlib.Path(root) / INDEX
-    return set(INDEX_ROW.findall(path.read_text(encoding="utf-8"))) if path.is_file() else set()
+def plain_task_ids(root="."):
+    """Task ids read from docs/product/tasks.yaml with the standard library only, for the commit hook, which runs on a
+    bare python3. test_tasks.py proves they equal the ids the YAML parser reads."""
+    path = pathlib.Path(root) / BACKLOG
+    return set(ID_LINE.findall(path.read_text(encoding="utf-8"))) if path.is_file() else set()
 
 
 # a file under docs/, or the factory's decision record, which lives beside the factory rather than in docs/adr
-DOC_REF = re.compile(r"^(docs/[\w./-]+\.\w+|factory/DECISIONS\.md)(?:#([\w-]+))?$")
+DOC_REF = re.compile(r"^(docs/[\w./-]+\.\w+|factory/DECISIONS\.md|factory/decisions/FD-\d{3}\.md)(?:#([\w-]+))?$")
 REQ_ID = re.compile(r"^[A-Z]{2,5}-\d{3}(?:\.\.\d{3})?(?: \([^()]+\))?$")
 
 
@@ -89,7 +89,7 @@ def slug(text):
 
 
 def doc_ref_errors(root, tasks):
-    """Every requirement is a requirement ID or a file (and heading) under docs/, or factory/DECISIONS.md, that exists."""
+    """Every requirement is a requirement ID or a file (and heading) under docs/, factory/DECISIONS.md or factory/decisions/, that exists."""
     errs, cache = [], {}
     for t in tasks:
         for item in t.get("requirements") or []:

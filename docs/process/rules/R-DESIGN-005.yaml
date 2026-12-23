@@ -1,0 +1,6 @@
+id: R-DESIGN-005
+rule: "Make an interface somewhat general-purpose for its current callers: the fewest, simplest operations named for the module's concept rather than for one screen or caller, and no parameter, option, hook or branch for a need no current task has."
+source: "Ousterhout ch. 6; AGENTS.md (no speculative abstractions)"
+enforcement: {kind: review, checklist: "Is every interface element needed by a current task, and is it named for the module's concept rather than for one caller?"}
+stage: "0"
+skills: [module-design, design-it-twice]

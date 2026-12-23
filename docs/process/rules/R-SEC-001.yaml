@@ -1,0 +1,6 @@
+id: R-SEC-001
+rule: "A domain concept (money, phone number, quantity, each kind of id, delivery code, slug, size label) is a domain primitive: an immutable type that can only be created valid; facade and domain signatures never take it as a bare string, number or generic type."
+source: "Deogun ch. 5"
+enforcement: {kind: review, checklist: "Does any facade or domain function take or return a domain concept as a bare string, number or generic object instead of its domain primitive?"}
+stage: "0"
+skills: [domain-primitives]

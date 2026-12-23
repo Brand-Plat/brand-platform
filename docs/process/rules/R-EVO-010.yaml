@@ -1,0 +1,6 @@
+id: R-EVO-010
+rule: "Reuse is judged against coupling: shared code across modules is only what packages/ owns, and duplicating a small piece is preferred to coupling two modules that change for different reasons."
+source: "Ford ch. 8"
+enforcement: {kind: review, checklist: "Does the diff couple two modules through shared code to save a small amount of duplication?"}
+stage: "0"
+skills: [evolutionary-change]

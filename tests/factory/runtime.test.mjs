@@ -7,7 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { parse } from 'yaml';
+import { parse, stringify } from 'yaml';
+import { readGates, readRules } from '../../tools/catalogue.mjs';
 import { branchPolicyOk, enqueueRequest, enqueueResult, landProblem } from '../../tools/factory/land.mjs';
 import { decide, DEEP_FILES, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
 import { pickGates } from '../../tools/factory/gate.mjs';
@@ -19,7 +20,7 @@ import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES
 import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
 import { StopRequested } from '../../tools/factory/runtime/processes.mjs';
 import { resolvePython } from '../../tools/factory/runtime/python.mjs';
-import { checkedBefore, cannotStart, cleanUpAfterRun, founderMergeGate, founderPlanGate, localGates, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
+import { checkedBefore, cannotStart, cleanUpAfterRun, conflictWithMain, founderMergeGate, founderPlanGate, localGates, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHA = 'a'.repeat(40);
@@ -159,6 +160,10 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     const behind = { outcome: 'fail', kind: 'behind', reason: 'the branch was behind main' };
     const moving = stubPorts({ merge: [behind, { ...behind }] });
     assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports: moving.ports })).status, 'end');
+    // main moving twice into the same file (docs/product/tasks.yaml, which platform pull requests share) is new work (FD-010 item 5)
+    const conflict = { outcome: 'fail', kind: 'conflict', files: ['docs/product/tasks.yaml'], reason: 'the branch conflicts with main in docs/product/tasks.yaml' };
+    const twice = stubPorts({ publish: [conflict, { ...conflict }] });
+    assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports: twice.ports })).status, 'end');
     assert.equal(failureSignature('verify', { reason: `x ${SHA}` }), failureSignature('verify', { reason: `x ${OTHER}` }));
   });
 
@@ -573,6 +578,40 @@ describe('the local merge stage', () => {
     assert.deepEqual(mergeResult('FACTORY-MERGE-RESULT: ok a\nFACTORY-MERGE-RESULT: setup b c'), { kind: 'setup', detail: 'b c' });
   });
 
+  it('a pull request that conflicts with main by the time it is merged goes back to implement, and nothing is dispatched (FD-010 item 5)', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-merge-'));
+    const s = sys(SHA, { state: 'OPEN' }, '');
+    const run = s.run.bind(s);
+    s.run = async (cmd, args) => (cmd === 'git' && args[0] === 'merge-tree' ? { code: 1, stdout: 'abc\nfactory/factory.yaml\n', stderr: '' } : run(cmd, args));
+    const result = await merge(s, { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, branch: 'feat/t0-001-x', verdicts: {}, runId: 'r' });
+    rmSync(dir, { recursive: true, force: true });
+    assert.deepEqual([result.outcome, result.kind, result.files], ['fail', 'conflict', ['factory/factory.yaml']]);
+    assert.ok(!s.calls.some((c) => c.includes('workflow run') || c.startsWith('gh pr comment')), 'no verdicts posted and no merge dispatched');
+  });
+
+  it('a dropped pull request that GitHub cannot update because it conflicts goes back to implement with the merge started (FD-010 item 5)', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-merge-'));
+    const s = sys(SHA, { state: 'OPEN' }, 'FACTORY-MERGE-RESULT: behind the branch is behind main\n');
+    const run = s.run.bind(s);
+    // the head merged into main when the stage began; factory-merge then found the branch behind, and main's newer commits conflict with it (FD-010)
+    let updating = false;
+    s.run = async (cmd, args) => {
+      if (cmd === 'gh' && args.some((a) => a.endsWith('/update-branch'))) {
+        updating = true;
+        return { code: 1, stdout: '', stderr: 'gh: merge conflict between base and head (HTTP 422)' };
+      }
+      if (cmd === 'git' && args[0] === 'merge-tree') return updating ? { code: 1, stdout: 'abc\nfactory/DECISIONS.md\n', stderr: '' } : { code: 0, stdout: 'abc\n', stderr: '' };
+      return run(cmd, args);
+    };
+    const result = await merge(s, { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, branch: 'feat/t0-001-x', verdicts: {}, runId: 'r' });
+    const recorded = JSON.parse(readFileSync(path.join(dir, 'merge.json'), 'utf8'));
+    rmSync(dir, { recursive: true, force: true });
+    assert.deepEqual([result.outcome, result.kind, result.files], ['fail', 'conflict', ['factory/DECISIONS.md']], 'not left waiting for the founder');
+    assert.equal(recorded.kind, 'conflict');
+    assert.ok(updating, 'GitHub was asked to update the branch first');
+    assert.ok(s.calls.includes('git merge --no-edit origin/main'));
+  });
+
   it('a queued merge waits for the queue: merged passes, dropped updates from main, still queued waits, already queued is not dispatched again (T0-154)', async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-merge-'));
     const input = { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, branch: 'feat/t0-001-x', verdicts: {}, runId: 'r', queueTimeoutMs: 0 };
@@ -671,6 +710,19 @@ describe('the local merge stage', () => {
     assert.deepEqual((await founderMergeGate(make(asked), input)).note, 'rename it');
     const stale = { headRefOid: SHA, reviews: [{ author: { login: 'f' }, state: 'CHANGES_REQUESTED', commit: { oid: OTHER } }] };
     assert.equal((await founderMergeGate(make(stale), input)).answer, 'waiting', 'a change request on an older commit does not count');
+    // FD-010 item 5: the founder cannot merge a pull request that conflicts with main, so the run goes back to resolve it
+    const conflicting = make({ headRefOid: SHA, reviews: [] });
+    const plain = conflicting.run;
+    const calls = [];
+    conflicting.run = async (cmd, args) => {
+      calls.push([cmd, ...args].join(' '));
+      if (cmd === 'git' && args[0] === 'merge-tree') return { code: 1, stdout: 'abc\ndocs/product/tasks.yaml\n', stderr: '' };
+      return plain(cmd, args);
+    };
+    const back = await founderMergeGate(conflicting, input);
+    assert.equal(back.answer, 'revise');
+    assert.match(back.note, /^not the founder's answer: the branch conflicts with main in docs\/product\/tasks\.yaml/);
+    assert.ok(calls.includes('git merge --no-edit origin/main'));
   });
 
   it('reads the provider that really reviewed, and puts it in the pull request body', () => {
@@ -1002,7 +1054,7 @@ describe('stage results', () => {
     assert.match(reviewChecklist(register, 'B'), /R-X-003/);
     assert.equal(taskStage({ id: 'T0-041' }), '0');
     assert.equal(taskStage({ id: 'TA-009' }), 'A');
-    const real = reviewChecklist(parse(readFileSync(path.join(ROOT, 'docs/process/rule-register.yaml'), 'utf8')), '0');
+    const real = reviewChecklist(readRules(ROOT), '0');
     assert.ok(real.split('\n').length > 10);
     for (const line of real.split('\n')) assert.match(line, /^- R-[A-Z]+-\d{3} \([^)]*\): \S/, line);
   });
@@ -1055,7 +1107,7 @@ describe('stage results', () => {
   });
 
   it('verify runs exactly the local gates of the three CI jobs, with the tools Python', () => {
-    const ids = verifyGates('gates:\n  - {id: G-1, when: [pr], status: exists, ci_job: docs-gate, command: a}\n  - {id: G-2, when: [pr], status: planned, ci_job: docs-gate, command: b}\n  - {id: G-3, when: [pr], status: exists, ci_job: pr-checks, command: c}\n  - {id: G-4, when: [hook], status: exists, ci_job: tools-gate, command: d}\n').map((g) => g.id);
+    const ids = verifyGates(parse('gates:\n  - {id: G-1, when: [pr], status: exists, ci_job: docs-gate, command: a}\n  - {id: G-2, when: [pr], status: planned, ci_job: docs-gate, command: b}\n  - {id: G-3, when: [pr], status: exists, ci_job: pr-checks, command: c}\n  - {id: G-4, when: [hook], status: exists, ci_job: tools-gate, command: d}\n')).map((g) => g.id);
     assert.deepEqual(ids, ['G-1']);
     assert.equal(withPython('python3 -I tools/x.py', 'C:/v/python.exe'), '"C:/v/python.exe" -I tools/x.py');
     assert.equal(withPython('node x.mjs', 'p'), 'node x.mjs');
@@ -1169,7 +1221,7 @@ describe('stage results', () => {
 describe('agent stages', () => {
   const harnesses = factory['x-local'].harnesses;
   const builderType = workers.implementer.harness.type;
-  const register = parse(readFileSync(path.join(ROOT, 'docs/process/rule-register.yaml'), 'utf8'));
+  const register = readRules(ROOT);
   const stageText = new Proxy({}, { get: (_, stage) => `stage text for ${String(stage)}` });
   const task = { id: 'T0-001', title: 'a task' };
   const PLAN = `---\ntask: T0-001\ncommit: ${SHA}\ntitle: 'docs(repo): x'\ncriteria:\n  - id: AC-1\n    text: t\n    source: s\n    proof: p\n    failsWhen: f\nfiles: [a.md]\n---\nprose\n`;
@@ -1748,10 +1800,15 @@ describe('machine problems, the run lock and stopping', () => {
     });
     return dir;
   };
-  const CATALOGUE = 'gates:\n  - {id: G-1, when: [pr], status: exists, ci_job: docs-gate, command: one}\n  - {id: G-2, when: [pr], status: exists, ci_job: docs-gate, command: two}\n';
+  const CATALOGUE = 'gates:\n  - {id: G-901, when: [pr], status: exists, ci_job: docs-gate, command: one}\n  - {id: G-902, when: [pr], status: exists, ci_job: docs-gate, command: two}\n';
+  const putGates = (dir, text) => {
+    rmSync(path.join(dir, 'docs/testing/gates'), { recursive: true, force: true });
+    mkdirSync(path.join(dir, 'docs/testing/gates'), { recursive: true });
+    for (const g of parse(text).gates) writeFileSync(path.join(dir, `docs/testing/gates/${g.id}.yaml`), stringify(g));
+  };
   async function verifyWith(dir, { heads = [SHA], status = '', gates = {} }) {
     mkdirSync(path.join(dir, 'docs/testing'), { recursive: true });
-    writeFileSync(path.join(dir, 'docs/testing/quality-gates.yaml'), CATALOGUE);
+    putGates(dir, CATALOGUE);
     const answers = [...heads];
     const sys = {
       run: async (cmd, args) => (args[0] === 'rev-parse' ? { code: 0, stdout: `${answers.length > 1 ? answers.shift() : answers[0]}\n`, stderr: '' } : { code: 0, stdout: status, stderr: '' }),
@@ -1765,7 +1822,7 @@ describe('machine problems, the run lock and stopping', () => {
     mkdirSync(path.join(dir, 'record'));
     const red = { one: { code: 1, stdout: 'ERROR: a broken link' } };
     const real = await verifyWith(dir, { gates: red });
-    assert.deepEqual([real.outcome, real.reason.includes('G-1')], ['fail', true], 'a real gate failure still goes to implement');
+    assert.deepEqual([real.outcome, real.reason.includes('G-901')], ['fail', true], 'a real gate failure still goes to implement');
     assert.equal((await verifyWith(dir, { gates: red, status: ' M docs/a.md\n' })).outcome, 'fail', 'a file a gate rewrote is not a lost file');
 
     const noCatalogue = path.join(dir, 'empty');
@@ -1782,7 +1839,7 @@ describe('machine problems, the run lock and stopping', () => {
     await paused({ heads: [SHA, ''], gates: red }, /its head was a{40} and is now unreadable/);
     await paused({ heads: [SHA, OTHER] }, /is now b{40}/);
     await paused({ gates: red, status: ' D .agents/hooks.json\n D factory/factory.yaml\n' }, /2 tracked file\(s\) disappeared .*\.agents\/hooks\.json first/);
-    await paused({ gates: { ...red, two: { code: 1, stderr: `'"python"' is not recognized as an internal or external command,\r\noperable program or batch file.` } } }, /gate G-2 could not start \(two\): '"python"' is not recognized/);
+    await paused({ gates: { ...red, two: { code: 1, stderr: `'"python"' is not recognized as an internal or external command,\r\noperable program or batch file.` } } }, /gate G-902 could not start \(two\): '"python"' is not recognized/);
   });
 
   it('a failed gate tells the implementer how to fix its cause (FD-007)', async (t) => {
@@ -1793,10 +1850,10 @@ describe('machine problems, the run lock and stopping', () => {
       run: async () => ({ code: 0, stdout: `${SHA}\n`, stderr: '' }),
       shell: async (line) => (line === 'one' ? { code: 1, stdout: 'ERROR: a broken link', stderr: '' } : { code: 0, stdout: '', stderr: '' }),
     };
-    writeFileSync(path.join(dir, 'docs/testing/quality-gates.yaml'), `${CATALOGUE}`.replace('command: one}', 'command: one, fix: Fix the link in the document the message names.}'));
+    putGates(dir, CATALOGUE.replace('command: one}', 'command: one, fix: Fix the link in the document the message names.}'));
     const failed = await verify(sys, { cwd: dir, recordDir: path.join(dir, 'record'), python: 'python' });
-    assert.match(failed.log, /^G-1 \(one\) exited 1\nfix: Fix the link in the document the message names\.\nERROR: a broken link/);
-    writeFileSync(path.join(dir, 'docs/testing/quality-gates.yaml'), CATALOGUE);
+    assert.match(failed.log, /^G-901 \(one\) exited 1\nfix: Fix the link in the document the message names\.\nERROR: a broken link/);
+    putGates(dir, CATALOGUE);
     assert.doesNotMatch((await verify(sys, { cwd: dir, recordDir: path.join(dir, 'record'), python: 'python' })).log, /fix:/, 'a gate with no fix adds no empty line');
   });
 
@@ -1804,7 +1861,7 @@ describe('machine problems, the run lock and stopping', () => {
   async function verifyPullRequest(dir, { fail = {}, notStarted } = {}) {
     mkdirSync(path.join(dir, 'docs/testing'), { recursive: true });
     mkdirSync(path.join(dir, 'record'), { recursive: true });
-    writeFileSync(path.join(dir, 'docs/testing/quality-gates.yaml'), CATALOGUE);
+    putGates(dir, CATALOGUE);
     const calls = [];
     const sys = {
       run: async (cmd, args) => {
@@ -1830,7 +1887,7 @@ describe('machine problems, the run lock and stopping', () => {
     const dir = temp(t);
     const green = await verifyPullRequest(dir);
     assert.equal(green.result.outcome, 'pass');
-    assert.deepEqual(green.record.results.map((r) => r.id), ['G-1', 'G-2', 'G-002', 'G-001', 'G-065', 'G-063']);
+    assert.deepEqual(green.record.results.map((r) => r.id), ['G-901', 'G-902', 'G-002', 'G-001', 'G-065', 'G-063']);
     assert.equal(green.asked, 6, 'the body names the number of checks verify runs');
     assert.equal(green.result.gates, 6, 'and publish reports the same number');
     assert.equal(readFileSync(path.join(dir, 'record', 'pr-draft-body.md'), 'utf8'), 'ran 6 gates\n\nTask: T0-001\n', 'the checked body is the one the builder gave');
@@ -1909,6 +1966,68 @@ describe('machine problems, the run lock and stopping', () => {
     const unopened = await attempt({ 'pr create': { code: 1, stdout: '', stderr: 'HTTP 502' } });
     assert.match(unopened.reason, /^machine problem: the pull request could not be opened: HTTP 502/);
     assert.equal((await attempt({ git: { stdout: '' } })).outcome, 'waiting', 'no worktree');
+  });
+
+  it('a branch that conflicts with main goes back to implement with the merge started, before the push and while the checks wait (FD-010 item 5)', async (t) => {
+    const dir = temp(t);
+    const stub = (over = {}) => ({
+      calls: [],
+      async run(cmd, args) {
+        this.calls.push([cmd, ...args].join(' '));
+        const key = cmd === 'git' ? args.find((a) => !a.startsWith('-') && !a.startsWith('credential.helper')) : args.slice(0, 2).join(' ');
+        const normal = { 'rev-parse': { stdout: `${SHA}\n` }, 'pr list': { stdout: '' }, 'pr create': { stdout: 'https://github.com/o/r/pull/7\n' }, api: { stdout: '{"id":1,"name":"gates","status":"completed","conclusion":"success"}\n' } };
+        return { code: 0, stdout: '', stderr: '', ...normal[key], ...normal[cmd === 'gh' ? args[0] : ''], ...over[key] };
+      },
+      sleep: async () => {},
+    });
+    const input = { cwd: dir, recordDir: dir, branch: 'feat/t0-001-x', title: 't', body: 'b', ghEnv: {}, repo: 'o/r' };
+
+    const clean = stub();
+    assert.equal((await publish(clean, input)).outcome, 'pass');
+    assert.ok(clean.calls.some((c) => c.endsWith('fetch origin main')), 'main is fetched first, so the comparison is with the newest main');
+    assert.ok(clean.calls.some((c) => c === 'git merge-tree --write-tree --name-only --no-messages origin/main HEAD'));
+    assert.ok(!clean.calls.some((c) => c.startsWith('git merge --no-edit')), 'a branch that merges is left alone');
+
+    const conflicting = stub({ 'merge-tree': { code: 1, stdout: 'abc123\nfactory/DECISIONS.md\ndocs/testing/gates/G-061.yaml\n' } });
+    const back = await publish(conflicting, input);
+    assert.deepEqual([back.outcome, back.kind, back.files], ['fail', 'conflict', ['factory/DECISIONS.md', 'docs/testing/gates/G-061.yaml']]);
+    assert.match(back.reason, /conflicts with main in factory\/DECISIONS\.md, docs\/testing\/gates\/G-061\.yaml.*git commit to finish the merge.*Never rebase/s);
+    assert.ok(conflicting.calls.includes('git merge --no-edit origin/main'), 'the runtime starts the merge, so the implementer only resolves it');
+    assert.ok(!conflicting.calls.some((c) => c.includes(' push ')), 'a conflicting branch is not pushed: GitHub would run no CI on it');
+
+    // GitHub's answer can lag a push: git says the head merges, so the wait goes on and the checks decide (FD-010)
+    const lagging = stub({ 'pr view': { stdout: 'CONFLICTING\n' } });
+    const passed = await publish(lagging, { ...input, checksTimeoutMs: 60000 });
+    assert.deepEqual([passed.outcome, passed.pr], ['pass', 7], 'a stale CONFLICTING is not a conflict');
+    assert.ok(!lagging.calls.some((c) => c.startsWith('git merge --no-edit')));
+
+    // git refusing to start the merge (a local change in the way) leaves nothing to resolve: a machine problem (FD-010)
+    const refused = stub({ 'merge-tree': { code: 1, stdout: 'abc\nnotes.md\n' }, merge: { code: 1, stderr: 'error: Your local changes to the following files would be overwritten by merge' } });
+    const plainRun = refused.run.bind(refused);
+    refused.run = async (cmd, args) => (cmd === 'git' && args.includes('MERGE_HEAD') ? { code: 1, stdout: '', stderr: '' } : plainRun(cmd, args));
+    const notStarted = await conflictWithMain(refused, input);
+    assert.equal(notStarted.outcome, 'waiting');
+    assert.match(notStarted.reason, /^machine problem: the branch conflicts with main in notes\.md, and git could not start merging main into the worktree: error: Your local changes/);
+
+    const broken = await conflictWithMain(stub({ 'merge-tree': { code: 128, stderr: 'fatal: not a valid object name origin/main' } }), input);
+    assert.deepEqual([broken.outcome, /^machine problem: git merge-tree/.test(broken.reason)], ['waiting', true], 'git failing is not a conflict');
+    const offline = await conflictWithMain(stub({ fetch: { code: 128, stderr: "fatal: unable to access 'https://github.com/o/r/': Could not resolve host" } }), input);
+    assert.equal(offline.outcome, 'waiting');
+
+    // main moved while the checks ran: GitHub marks the pull request conflicting and starts no CI on it (FD-010 item 5)
+    let views = 0;
+    const moved = stub({ 'pr view': { stdout: 'CONFLICTING\n' }, 'merge-tree': { code: 1, stdout: 'abc\nfactory/DECISIONS.md\n' } });
+    const run = moved.run.bind(moved);
+    let trees = 0;
+    moved.run = async (cmd, args) => {
+      if (cmd === 'gh' && args[1] === 'view') views += 1;
+      if (cmd === 'git' && args[0] === 'merge-tree' && trees++ === 0) return { code: 0, stdout: 'abc\n', stderr: '' };
+      return run(cmd, args);
+    };
+    const late = await publish(moved, { ...input, checksTimeoutMs: 60000 });
+    assert.deepEqual([late.outcome, late.kind, late.pr, late.files], ['fail', 'conflict', 7, ['factory/DECISIONS.md']]);
+    assert.equal(views, 1, 'the conflict ends the wait at once, not after the timeout');
+    assert.match(moved.calls.find((c) => c.startsWith('gh pr view')), /^gh pr view 7 --repo o\/r --json mergeable/);
   });
 
   it('one run at a time holds a task, and a lock whose process is gone is replaced', (t) => {
@@ -2125,7 +2244,7 @@ describe('machine problems, the run lock and stopping', () => {
   });
 
   it('a reviewer can run any check that needs only a checkout, by its id', () => {
-    const yaml = readFileSync(path.join(ROOT, 'docs/testing/quality-gates.yaml'), 'utf8');
+    const yaml = readGates(ROOT);
     const gates = localGates(yaml);
     const ids = gates.map((g) => g.id);
     for (const g of verifyGates(yaml)) assert.ok(ids.includes(g.id), `${g.id} runs in verify`);

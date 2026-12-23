@@ -1,0 +1,12 @@
+id: G-011
+gate: Identifier and file-name rules on JavaScript sources
+tool: tools/lint-names.mjs
+command: node tools/lint-names.mjs
+when: [pr]
+blocking: "yes"
+owner: T0-010
+status: exists
+ci_job: tools-gate
+proof: tests/naming/lint-names.test.mjs
+fix: "Rename the identifier or file to the rule the message names, and update every import of it."
+source: docs/architecture/NAMING_CONVENTIONS.md

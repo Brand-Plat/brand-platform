@@ -1,0 +1,6 @@
+id: R-MODEL-004
+rule: "Each model records the files and functions it covers and the commit it was last confirmed against; a change to covered code reruns the check and moves the confirmed commit forward only after the model is shown to match the new code."
+source: "pstack: maintain-formal-verification-skill"
+enforcement: {kind: review, checklist: "Does the diff change code a model covers without rerunning the model and updating its confirmed commit?"}
+stage: "0"
+skills: [formal-models]

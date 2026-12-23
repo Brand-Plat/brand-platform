@@ -1,0 +1,6 @@
+id: R-DATA-012
+rule: "Code runs correctly while old and new versions coexist: during a deploy, against both the old and new schema, and on jobs and events old code queued; code that reads and writes back a record keeps the fields it does not know."
+source: "Kleppmann ch. 4; docs/architecture/MIGRATIONS.md"
+enforcement: {kind: review, checklist: "Does the change work while the previous release is still running, and with queued jobs and events the previous release wrote?"}
+stage: "0"
+skills: [schema-evolution]

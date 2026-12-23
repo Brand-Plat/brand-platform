@@ -1,0 +1,6 @@
+id: R-EVO-008
+rule: "Outside products and frameworks sit behind our seams so the domain never bends to a vendor, and none is adopted for a capability whose hard last part is core to the business."
+source: "Ford ch. 7 and 8 (vendor king, last 10% trap)"
+enforcement: {kind: review, checklist: "Does any vendor type or model leak past its seam, or is a product adopted for a core capability it only mostly covers?"}
+stage: "0"
+skills: [evolutionary-change]

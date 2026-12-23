@@ -1,0 +1,6 @@
+id: R-LEG-001
+rule: "Before changing code whose behaviour no test pins, follow the change order: find the change points, find the test points, break only the dependencies those tests need, add characterization tests, then make the change and refactor."
+source: "Feathers ch. 2 and 13"
+enforcement: {kind: review, checklist: "Did tests that pin the changed behaviour exist, or get added, before the change in untested code?"}
+stage: "0"
+skills: [legacy-code]

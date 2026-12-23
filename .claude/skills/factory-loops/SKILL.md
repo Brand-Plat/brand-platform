@@ -35,6 +35,8 @@ Send it back if any answer is yes: the exit condition is a judgement word; the s
 
 A change to the blueprint's edges is reviewed as a picture. Run `node tools/factory/statechart.mjs --write` and read the diff of [the state chart](../../../docs/process/factory-statechart.md): every return path, the stage each edge leaves from, and where the founder gates sit. G-079 fails while the chart is out of date (R-LOOP-004).
 
+A factory change adds a gate, rule or decision as a file of its own (`docs/testing/gates/`, `docs/process/rules/`, `factory/decisions/`), never commits a view `tools/build_views.py` builds, and starts its branch from `origin/main`, never from another pull request's branch, so open pull requests never conflict over shared files (R-LOOP-005, G-002, G-001).
+
 ## By stage
 
 Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGES.md. Apply every row up to it. A later row only tells you what to keep compatible; build nothing from it.
@@ -51,5 +53,5 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 ## Project binding
 
 - The factory: [factory.yaml](../../../factory/factory.yaml), [DECISIONS.md](../../../factory/DECISIONS.md), stages under `factory/stages/`, workers under `factory/workers/`, scorers under `factory/scorers/`. All of `/factory/` is founder-owned.
-- Gates it reads: [quality-gates.yaml](../../../docs/testing/quality-gates.yaml). Human review areas: AGENTS.md.
+- Gates it reads: [gates/](../../../docs/testing/gates/README.md). Human review areas: AGENTS.md.
 - Promoting findings to gates: `fitness-functions`, `mistake-proofing`. Plans reviewed before founder_plan: `plan-review`.

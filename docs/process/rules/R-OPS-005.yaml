@@ -1,0 +1,6 @@
+id: R-OPS-005
+rule: "Steady state: everything that accumulates (idempotency keys, inbox and published outbox rows, sessions, OTP challenges, job history, logs, temporary files) has a purge, archive or rotation mechanism with its period recorded."
+source: "Nygard ch. 5; docs/security/PRIVACY_AND_RETENTION.md"
+enforcement: {kind: review, checklist: "Does any new table, file or store grow forever without a purge, archive or rotation job and a recorded period?"}
+stage: "0"
+skills: [stability-patterns]

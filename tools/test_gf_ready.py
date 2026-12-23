@@ -122,9 +122,8 @@ class GatesAndJobs(unittest.TestCase):
               stray: {runs-on: x}
               gates: {runs-on: x}
             """)
-        gates = "gates:\n  - {id: G-001, ci_job: docs-gate}\n"
-        root = repo({".github/workflows/ci.yml": ci, "docs/testing/quality-gates.yaml": gates})
-        self.assertEqual(gf_ready.ci_jobs_serve_gates(root), [".github/workflows/ci.yml: job stray serves no gate in quality-gates.yaml"])
+        root = repo({".github/workflows/ci.yml": ci, "docs/testing/gates/G-001.yaml": "id: G-001\nci_job: docs-gate\n"})
+        self.assertEqual(gf_ready.ci_jobs_serve_gates(root), [".github/workflows/ci.yml: job stray serves no gate in docs/testing/gates/"])
 
 
 class LiveRepository(unittest.TestCase):

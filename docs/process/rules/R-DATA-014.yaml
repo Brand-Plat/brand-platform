@@ -1,0 +1,6 @@
+id: R-DATA-014
+rule: "Reads that decide a write, a payment, a stock or money outcome, or show a user their own change go to the primary; only reads that tolerate stale data (browsing, reporting, index builds) use a replica, chosen in one place in the repository layer."
+source: "Kleppmann ch. 5"
+enforcement: {kind: review, checklist: "Could any read routed to a replica return stale data that leads to a wrong decision, or hide a change the user just made?"}
+stage: "A"
+skills: [replication-and-failover]

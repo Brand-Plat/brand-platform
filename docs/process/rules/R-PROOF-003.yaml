@@ -1,0 +1,6 @@
+id: R-PROOF-003
+rule: "Agent-facing prose (AGENTS.md files, skills, worker and stage files) does not restate what a check, type, script or config already enforces; when a check lands, the prose rule becomes a pointer to the rule register row, and always-loaded files keep only what no check can catch."
+source: "pstack: no-prose; Pocock: writing-for-agents"
+enforcement: {kind: review, checklist: "Does the change add or keep agent-facing prose that only restates something a check already enforces?"}
+stage: "0"
+skills: [mistake-proofing]

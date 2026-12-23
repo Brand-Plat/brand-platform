@@ -1,0 +1,6 @@
+id: R-REF-003
+rule: "Tidyings are tiny and reversible: one kind of tidying per step, tests green after each, and a chain of tidyings stops once it no longer serves the next behaviour change."
+source: "Beck ch. 17, 18 and 28"
+enforcement: {kind: review, checklist: "Is each structural step small and green on its own, and does the chain stop where the behaviour change no longer needs it?"}
+stage: "0"
+skills: [tidying]

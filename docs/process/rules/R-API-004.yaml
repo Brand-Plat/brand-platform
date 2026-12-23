@@ -1,0 +1,6 @@
+id: R-API-004
+rule: "An action with its own rules or effects on money, stock or approvals is a noun sub-resource the client creates (cancellations, decisions, actions, phone-changes) that returns the result or a pending stateCode; a PATCH may change a status only through the entity's state machine, and a ':verb' path is used only for read-only bulk lookups such as ':resolve'."
+source: "Geewax ch. 9; docs/api/API_GUIDELINES.md (no verbs); docs/api/API_SURFACE.md"
+enforcement: {kind: review, checklist: "Does a PATCH carry out an action with money, stock or approval effects, change a status outside the state machine, or does a verb or ':verb' path change state?"}
+stage: "0"
+skills: [api-resource-design]

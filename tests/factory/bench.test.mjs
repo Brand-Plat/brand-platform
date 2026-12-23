@@ -86,8 +86,8 @@ describe('the benchmark', () => {
     writeFileSync(path.join(dir, 'a.txt'), 'a');
     mkdirSync(path.join(dir, 'tests'));
     writeFileSync(path.join(dir, 'tests', 'old.test.mjs'), 'old');
-    mkdirSync(path.join(dir, 'docs/testing'), { recursive: true });
-    writeFileSync(path.join(dir, 'docs/testing/quality-gates.yaml'), 'gates:\n  - { id: G-1, when: [pr], status: exists, ci_job: tools-gate, command: node --test }\n');
+    mkdirSync(path.join(dir, 'docs/testing/gates'), { recursive: true });
+    writeFileSync(path.join(dir, 'docs/testing/gates/G-901.yaml'), 'id: G-901\nwhen: [pr]\nstatus: exists\nci_job: tools-gate\ncommand: node --test\n');
     git('add', '.');
     git('commit', '-q', '-m', 'base');
     const base = git('rev-parse', 'HEAD');
@@ -128,7 +128,7 @@ describe('the benchmark', () => {
     assert.ok(!existsSync(path.join(dir, 'tests', 'new.test.mjs')), "a test the replay did not have is removed again");
     const failing = { ...sys, shell: async () => ({ code: 1, stdout: 'not ok 1', stderr: '' }) };
     const wrong = await scoreReplay(failing, { dir, recordDir, entry: { base, merged } });
-    assert.deepEqual([wrong.outcome, wrong.reason], ['fail', 'gates failed: G-1']);
+    assert.deepEqual([wrong.outcome, wrong.reason], ['fail', 'gates failed: G-901']);
     assert.equal(git('status', '--porcelain'), '');
     writeFileSync(path.join(dir, 'c.txt'), 'dirty');
     await assert.rejects(scoreReplay(sys, { dir, recordDir, entry: { base, merged } }), /has uncommitted changes; score a replay that ended/);

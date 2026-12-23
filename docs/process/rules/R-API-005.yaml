@@ -1,0 +1,6 @@
+id: R-API-005
+rule: "Every optional field states what its absence means; a boolean is used only where no third state can ever exist (otherwise an enum), and no value such as 0, an empty string or a sentinel date means not set."
+source: "Geewax ch. 5"
+enforcement: {kind: review, checklist: "Does any new field use a boolean that may later need a third state, or a zero, empty string or sentinel to mean not set?"}
+stage: "0"
+skills: [api-resource-design]

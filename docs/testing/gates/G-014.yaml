@@ -1,0 +1,12 @@
+id: G-014
+gate: Duplicated code over the repository threshold
+tool: jscpd
+command: pnpm jscpd
+when: [pr]
+blocking: "yes"
+owner: T0-010
+status: exists
+ci_job: workspace-gate
+proof: a fixture with a copied block over the minimum size fails
+fix: "Move the duplicated code into one function or module that both callers use."
+source: docs/adr/0033-code-quality-gates-for-agent-written-code.md

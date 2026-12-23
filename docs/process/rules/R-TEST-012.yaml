@@ -1,0 +1,6 @@
+id: R-TEST-012
+rule: A tq-allow suppression names a suppressible rule and gives a reason of at least ten characters.
+source: docs/process/ENGINEERING_WORKFLOW.md
+enforcement: {kind: gate, gate: G-058, check: TQ-012}
+stage: "0"
+skills: [unit-test-design]

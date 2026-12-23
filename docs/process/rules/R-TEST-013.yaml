@@ -1,0 +1,6 @@
+id: R-TEST-013
+rule: Coverage is a floor and a negative indicator, never a target; the mutation score on money and state code is the quality signal.
+source: Khorikov ch. 1
+enforcement: {kind: gate, gate: G-034}
+stage: "0"
+skills: [test-audit-refactor]

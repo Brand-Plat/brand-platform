@@ -1,0 +1,12 @@
+id: G-023
+gate: Event catalogue is consistent
+tool: tools/check_events.py
+command: python3 -I tools/check_events.py
+when: [pr]
+blocking: "yes"
+owner: T0-012
+status: exists
+ci_job: docs-gate
+proof: runs against docs/architecture/EVENTS.md and EVENT_SCHEMAS.md
+fix: "Fix the event entry the message names in the owning document first, then its consumers (docs/process/authority.md)."
+source: docs/testing/TEST_INFRASTRUCTURE.md

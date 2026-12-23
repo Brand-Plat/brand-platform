@@ -1,0 +1,6 @@
+id: R-THREAT-008
+rule: "Recovery and any change of a sign-in factor (phone change, staff-assisted recovery, TOTP reset) are at least as strong as signing in: step-up, a cooling period, a notice to the old factor and an audit entry."
+source: "Shostack ch. 14; docs/architecture/IDENTITY_AND_SESSIONS.md (risk and recovery)"
+enforcement: {kind: review, checklist: "Is the new recovery or factor-change path weaker than sign-in, or does it skip the step-up, cooling period, notice or audit?"}
+stage: "0"
+skills: [account-security]

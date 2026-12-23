@@ -1,0 +1,10 @@
+id: G-053
+gate: API scan of staging
+tool: OWASP ZAP
+command: zap-api-scan.py against staging
+when: [nightly, stageGate]
+blocking: "yes"
+owner: T0-025
+status: planned
+proof: Critical or High finding fails the run (SECURITY_TESTING.md section 8)
+source: docs/security/SECURITY_TESTING.md

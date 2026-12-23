@@ -1,0 +1,10 @@
+id: G-019
+gate: OpenAPI generation, diff and breaking changes
+tool: pnpm generate:openapi
+command: pnpm generate:openapi
+when: [pr]
+blocking: "yes"
+owner: T0-022
+status: planned
+proof: tests/fixtures/openapi
+source: docs/testing/TEST_INFRASTRUCTURE.md

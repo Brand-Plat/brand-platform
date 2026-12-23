@@ -1,0 +1,6 @@
+id: R-LEG-007
+rule: "A characterization test records what the code does now, found by running it, with literal expected values asserted field by field (snapshots are already refused by R-TEST-004), and pins only the behaviour the planned change could touch."
+source: "Feathers ch. 13"
+enforcement: {kind: review, checklist: "Were the expected values found by running the code and written as literals, and do the tests pin only what the change could affect?"}
+stage: "0"
+skills: [characterization-tests]

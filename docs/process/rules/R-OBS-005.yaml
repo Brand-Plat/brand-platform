@@ -1,0 +1,6 @@
+id: R-OBS-005
+rule: "Every event, span, error and metric carries the release id, and each deploy is recorded as a marker, so a change in behaviour can be tied to the release that caused it."
+source: "Majors ch. 11 and 14; docs/architecture/ENVIRONMENTS.md (release id)"
+enforcement: {kind: review, checklist: "Do the new events, spans and errors carry the release id?"}
+stage: "0"
+skills: [instrumentation]

@@ -1,6 +1,6 @@
 # REVIEW.md
 
-What a reviewer of this repository reports, whether it is the factory's review panel, Claude Code review on GitHub or a person. The rules come from `docs/testing/DEFINITION_OF_DONE.md` and the review questions in `docs/process/rule-register.yaml`. This file only sets what to report.
+What a reviewer of this repository reports, whether it is the factory's review panel, Claude Code review on GitHub or a person. The rules come from `docs/testing/DEFINITION_OF_DONE.md` and the review questions in `docs/process/rules/`. This file only sets what to report.
 
 - **Report what a check cannot see.** Wrong behaviour against the task's acceptance criteria or the module's SPEC.md, a missing or weak test, a money, stock, sign-in or privacy path that can fail, and a change that breaks something outside the diff. Each finding names a file and line and the test or command that shows it.
 - **Skip what CI decides.** Formatting, import order, naming, lint, types, module boundaries (`pnpm test:arch`), personal data in logs (G-075), commit format and a fix without a test (G-001), and edits to applied migrations (G-074). If one of these slipped through, report the gate as broken, not the line.

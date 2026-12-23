@@ -1,0 +1,6 @@
+id: R-SQL-006
+rule: "No table is cloned per period, category or market (orders_2026, prices_kids); use a column, or declarative partitioning on the documented key."
+source: "Karwin ch. 9; docs/architecture/DATA_CONVENTIONS.md"
+enforcement: {kind: review, checklist: "Does the diff create tables or columns whose names encode a date, a category or another value?"}
+stage: "0"
+skills: [schema-design]

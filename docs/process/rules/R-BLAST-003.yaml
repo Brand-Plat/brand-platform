@@ -1,0 +1,6 @@
+id: R-BLAST-003
+rule: "Every blocker and should-fix finding states how to show it (the test to add, the command to run, or the input with expected and actual result); the implementer first adds it as a failing test, and a finding that cannot be made to fail is answered with the attempt, never dropped without a word."
+source: "pstack: interrogate; factory/stages/review.md"
+enforcement: {kind: review, checklist: "Does each blocker or should-fix finding say how to show it, and was each one either turned into a failing test or answered with the attempt?"}
+stage: "0"
+skills: [blast-radius]

@@ -1,0 +1,6 @@
+id: R-OPS-004
+rule: "Every result set, list, export, batch, queue read and payload is bounded: lists use cursor pagination with a maximum limit, jobs work in limited batches, and no query or IN list grows with the data."
+source: "Nygard ch. 4; docs/api/API_GUIDELINES.md"
+enforcement: {kind: review, checklist: "Is there any query, list route, export, batch or loop whose size grows with the data instead of a fixed maximum?"}
+stage: "0"
+skills: [stability-patterns]

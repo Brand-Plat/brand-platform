@@ -1,0 +1,6 @@
+id: R-TEST-016
+rule: Test only observable behaviour through the public API; never export or loosen visibility, or add production code, only for a test.
+source: Khorikov ch. 5 and 11
+enforcement: {kind: review, checklist: "Does the diff export, rename or add anything in production code that only a test uses?"}
+stage: "0"
+skills: [unit-test-design, testable-design, legacy-code]

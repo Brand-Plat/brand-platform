@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { validate } from '../../tools/factory/validate.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const COPIED = ['docs/testing/quality-gates.yaml'];
+const COPIED = ['docs/testing/gates'];
 const CREATED = ['.claude/settings.json', '.codex/hooks.json', '.agents/hooks.json', 'docs/product/tasks.yaml', '.github/CODEOWNERS'];
 const FACTORY = 'factory/factory.yaml';
 const REPO = 'repository: { owner: Brand-Plat, name: brand-platform }';
@@ -21,7 +21,7 @@ function withFactory(change) {
     cpSync(join(ROOT, 'factory'), join(dir, 'factory'), { recursive: true });
     for (const file of [...COPIED, ...CREATED]) {
       mkdirSync(dirname(join(dir, file)), { recursive: true });
-      if (COPIED.includes(file)) cpSync(join(ROOT, file), join(dir, file));
+      if (COPIED.includes(file)) cpSync(join(ROOT, file), join(dir, file), { recursive: true });
       else writeFileSync(join(dir, file), '');
     }
     mkdirSync(join(dir, '.claude/skills'), { recursive: true });
@@ -212,7 +212,7 @@ test('a deterministic stage is one leaf stage of the foreman, so no agent decide
 
 test('the founder gates and the verify selection read the real files', () => {
   expect(withFactory((d) => edit(d, FACTORY, 'sensitivePaths: .github/CODEOWNERS', 'sensitivePaths: docs/empty-owners')), /\/ x-local: \/sensitivePaths must be equal to constant/);
-  expect(withFactory((d) => edit(d, FACTORY, 'gates: docs/testing/quality-gates.yaml', 'gates: docs/g.yaml')), /\/ x-local: \/gates must be equal to constant/);
+  expect(withFactory((d) => edit(d, FACTORY, 'gates: docs/testing/gates', 'gates: docs/g')), /\/ x-local: \/gates must be equal to constant/);
   expect(withFactory((d) => edit(d, FACTORY, 'ciJobs: [tools-gate, docs-gate, workspace-gate]', 'ciJobs: [docs-gate]')), /\/stages\/verify x-local: \/gates\/ciJobs must NOT have fewer than 3 items/);
   expect(withFactory((d) => edit(d, FACTORY, 'backlog: docs/product/tasks.yaml', 'backlog: ../../../tasks.yaml')), /\/ x-local: \/backlog must match pattern/);
   expect(withFactory((d) => edit(d, FACTORY, 'skills: .claude/skills', 'skills: C:/skills')), /\/ x-local: \/skills must match pattern/);
@@ -244,8 +244,9 @@ test('every failure returns to the coding agent, and the founder gates stay', ()
 });
 
 test('verify selects real gates that run before a pull request exists', () => {
-  expect(withFactory((d) => put(d, 'docs/testing/quality-gates.yaml', 'gates: []\n')), /\/stages\/verify: x-local\.gates selects no gate/);
-  expect(withFactory((d) => edit(d, 'docs/testing/quality-gates.yaml', 'command: node tools/check-tsconfig.mjs', 'command: node tools/check-tsconfig.mjs --pr-body FILE')), /\/stages\/verify: gate G-006 \(node tools\/check-tsconfig\.mjs --pr-body FILE\) cannot run before a pull request exists/);
+  expect(withFactory((d) => { rmSync(join(d, 'docs/testing/gates'), { recursive: true }); mkdirSync(join(d, 'docs/testing/gates')); }), /\/stages\/verify: x-local\.gates selects no gate/);
+  expect(withFactory((d) => put(d, 'docs/testing/gates/G-900.yaml', 'id: G-901\n')), /\/x-local\/gates: docs\/testing\/gates\/G-900\.yaml: id is "G-901"/);
+  expect(withFactory((d) => edit(d, 'docs/testing/gates/G-006.yaml', 'command: node tools/check-tsconfig.mjs', 'command: node tools/check-tsconfig.mjs --pr-body FILE')), /\/stages\/verify: gate G-006 \(node tools\/check-tsconfig\.mjs --pr-body FILE\) cannot run before a pull request exists/);
 });
 
 test('every harness runs the agent guard through a supported, strict, attached hook source', () => {

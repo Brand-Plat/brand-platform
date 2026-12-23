@@ -1,0 +1,6 @@
+id: R-UI-004
+rule: "Client apps read and write data only through the typed client generated from packages/contracts, and build screens from the existing components and tokens; a new colour, spacing value or one-off component that duplicates an existing one is not added."
+source: "Osmani: frontend-ui-engineering; docs/architecture/ARCHITECTURE.md"
+enforcement: {kind: review, checklist: "Does a client call the API with a hand-written request or response shape, or add a component or token that duplicates an existing one?"}
+stage: "0"
+skills: [storefront-ui]

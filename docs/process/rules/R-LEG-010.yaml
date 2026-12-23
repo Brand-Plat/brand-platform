@@ -1,0 +1,6 @@
+id: R-LEG-010
+rule: "Characterization tests are marked as such (a describe title starting with 'characterization:') and are replaced by requirement-named tests once a task specifies the behaviour; a route or module whose behaviour is specified keeps none."
+source: "Feathers ch. 13; docs/testing/TESTING_GUIDE.md"
+enforcement: {kind: review, checklist: "Does a characterization test remain for behaviour that a requirement now specifies and tests?"}
+stage: "0"
+skills: [characterization-tests]

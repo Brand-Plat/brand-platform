@@ -1,0 +1,6 @@
+id: R-SQL-009
+rule: "Passwords and secrets are stored only as argon2id hashes or in the secret store; they never appear in SQL text, logs or error details, and recovery issues a one-time token instead of a password."
+source: "Karwin ch. 20; docs/modules/identity/SPEC.md (IDN-014)"
+enforcement: {kind: review, checklist: "Can any password or secret be read back from a table, a log line, an error or a query parameter dump?"}
+stage: "0"
+skills: [schema-design]

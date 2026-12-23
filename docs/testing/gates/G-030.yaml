@@ -1,0 +1,12 @@
+id: G-030
+gate: Unit, property and known-answer tests
+tool: Vitest and fast-check
+command: pnpm test
+when: [hook, pr, nightly]
+blocking: "yes"
+owner: T0-027
+status: exists
+ci_job: workspace-gate
+proof: a deliberately wrong money allocation fails a property test
+fix: "Fix the code the failing test names. Change a test only when the spec it cites changed."
+source: docs/adr/0032-test-strategy-vitest-playwright-maestro-fast-check-stryker.md

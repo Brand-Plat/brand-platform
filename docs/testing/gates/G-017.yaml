@@ -1,0 +1,10 @@
+id: G-017
+gate: Requirement, task, API, table, event and test traceability
+tool: pnpm check:trace
+command: pnpm check:trace
+when: [pr]
+blocking: "yes"
+owner: T0-003
+status: planned
+proof: tests/fixtures/trace
+source: docs/testing/TEST_INFRASTRUCTURE.md

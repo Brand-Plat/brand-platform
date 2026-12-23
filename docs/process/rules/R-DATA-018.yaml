@@ -1,0 +1,6 @@
+id: R-DATA-018
+rule: "Moving derived data to a new store (OpenSearch, a columnar store) feeds old and new from the same ordered change stream, compares them on a judged set or counts, and switches by configuration; the system of record does not change."
+source: "Kleppmann ch. 11 and 12; docs/architecture/SEARCH.md"
+enforcement: {kind: review, checklist: "Is the new store fed from the outbox or change capture rather than from request handlers, compared against the old one, and switched by configuration?"}
+stage: "C"
+skills: [derived-data]

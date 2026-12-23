@@ -1,0 +1,6 @@
+id: R-SQL-011
+rule: "Each index serves a named query, is checked with EXPLAIN on production-shaped synthetic data, is created CONCURRENTLY, and is dropped when unused; no index without a query and no hot query without one."
+source: "Karwin ch. 13; docs/architecture/MIGRATIONS.md"
+enforcement: {kind: review, checklist: "For each new query on a large table, which index serves it and was the plan checked; for each new index, which query needs it?"}
+stage: "0"
+skills: [query-design]

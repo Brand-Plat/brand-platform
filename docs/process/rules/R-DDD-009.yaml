@@ -1,0 +1,6 @@
+id: R-DDD-009
+rule: "A business process that spans modules or time is a persisted saga or process manager with explicit state, idempotent steps and compensations; no flow lives only in a chain of event handlers that nothing tracks."
+source: "Khononov ch. 9; docs/architecture/CONSISTENCY_AND_SAGAS.md"
+enforcement: {kind: review, checklist: "Is each multi-step flow in the diff tracked by a persisted state row that a recovery job can resume, with a compensation for each step that can fail?"}
+stage: "0"
+skills: [context-integration]

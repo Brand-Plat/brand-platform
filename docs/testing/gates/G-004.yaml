@@ -1,0 +1,10 @@
+id: G-004
+gate: Sensitive paths need founder review
+tool: GitHub code owners with branch protection
+command: CODEOWNERS plus the setting require review from code owners
+when: [pr]
+blocking: "yes"
+owner: T0-018
+status: planned
+proof: a test pull request touching packages/fiscal cannot merge without the founder's approval
+source: docs/process/ENGINEERING_WORKFLOW.md

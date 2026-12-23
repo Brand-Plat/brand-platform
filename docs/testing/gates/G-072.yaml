@@ -1,0 +1,12 @@
+id: G-072
+gate: Merged-work sample - pnpm factory:sample picks at most --count pull requests merged into main within --days from its first-parent history, the same ones for a --seed, prints each with its number, title and files and the environment checklist, and says so when nothing merged
+tool: tests/factory/sample.test.mjs
+command: node --test tests/factory/sample.test.mjs
+when: [pr]
+blocking: "yes"
+owner: T0-143
+status: exists
+ci_job: workspace-gate
+proof: tests/factory/sample.test.mjs (a real git repository with squash merges inside and outside the window and a commit with no pull request number)
+fix: "Fix the sampling behaviour the failing test names. A test changes only with the factory decision that changed the behaviour."
+source: factory/DECISIONS.md

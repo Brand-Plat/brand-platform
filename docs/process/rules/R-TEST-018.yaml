@@ -1,0 +1,6 @@
+id: R-TEST-018
+rule: Spend unit tests on domain logic and algorithms, cover controllers briefly with integration tests, and do not test trivial code; split code that is both complex and wide.
+source: Khorikov ch. 7
+enforcement: {kind: review, checklist: "Is each new test aimed at logic that can be wrong, and is complex logic separated from orchestration?"}
+stage: "0"
+skills: [testable-design, unit-test-design]

@@ -1,0 +1,6 @@
+id: R-TEST-005
+rule: Assert the result a caller or user can observe, not the calls the code made to its collaborators; assert an interaction only at an unmanaged boundary, with a written reason.
+source: Khorikov ch. 5, 6 and 9
+enforcement: {kind: gate, gate: G-058, check: TQ-005}
+stage: "0"
+skills: [unit-test-design, test-doubles-boundaries, test-audit-refactor]

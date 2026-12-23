@@ -1,0 +1,10 @@
+id: G-021
+gate: API operations match the written contracts
+tool: pnpm test:contract
+command: pnpm test:contract
+when: [pr]
+blocking: "yes"
+owner: T0-022
+status: planned
+proof: tests/fixtures/openapi
+source: docs/testing/TEST_INFRASTRUCTURE.md

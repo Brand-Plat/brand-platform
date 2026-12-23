@@ -1,0 +1,10 @@
+id: G-038
+gate: Load at three times stage peak
+tool: k6
+command: pnpm test:load
+when: [stageGate]
+blocking: "yes"
+owner: T0-050
+status: planned
+proof: thresholds in the k6 script fail the run
+source: docs/testing/TESTING_GUIDE.md

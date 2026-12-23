@@ -264,7 +264,7 @@ class RealRepository(unittest.TestCase):
         self.assertEqual(check.stage_errors(tasks + [stray_b], "0", ROOT), [])
 
     def test_commit_hook_ids_equal_the_backlog_ids(self):
-        self.assertEqual(load.index_ids(ROOT), load.task_ids(ROOT))
+        self.assertEqual(load.plain_task_ids(ROOT), load.task_ids(ROOT))
 
     def test_next_prints_non_ascii_titles_on_a_legacy_console(self):
         import os, subprocess
@@ -273,15 +273,18 @@ class RealRepository(unittest.TestCase):
         self.assertNotIn(b"UnicodeEncodeError", r.stderr)
         self.assertIn(r.returncode, (0, 1))
 
-    def test_stale_generated_file_is_reported(self):
+    def test_render_builds_both_views_from_the_backlog(self):
         tmp = pathlib.Path(tempfile.mkdtemp())
         try:
-            for rel in (load.BACKLOG, render.INDEX, render.STATUS, "docs/STAGES.md"):
+            for rel in (load.BACKLOG, "docs/STAGES.md"):
                 (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(ROOT / rel, tmp / rel)
-            (tmp / render.INDEX).write_text("edited by hand\n", encoding="utf-8", newline="\n")
-            self.assertEqual(render.stale(tmp, load.load(tmp)),
-                             [f"{render.INDEX} is stale: run python3 -I tools/tasks/render.py"])
+            for rel in (render.INDEX, render.STATUS):
+                (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
+                (tmp / rel).write_text("edited by hand\n", encoding="utf-8", newline="\n")
+            self.assertEqual(render.main([], tmp), 0)
+            for rel, text in render.outputs(tmp, load.load(tmp)).items():
+                self.assertEqual((tmp / rel).read_text(encoding="utf-8"), text, rel)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

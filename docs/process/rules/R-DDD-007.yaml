@@ -1,0 +1,6 @@
+id: R-DDD-007
+rule: "Each outside model (payment, SMS, fiscal, delivery, maps, identity verification) is translated by an anticorruption layer inside its adapter; no vendor term, status or field crosses into domain code or a facade."
+source: "Khononov ch. 4 and 9"
+enforcement: {kind: review, checklist: "Does any provider's status, field name or error reach domain code, a facade, an event or the database outside its adapter?"}
+stage: "0"
+skills: [context-integration]

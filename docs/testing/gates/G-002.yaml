@@ -1,0 +1,12 @@
+id: G-002
+gate: Pull request title, body trailers and branch name, and a base of main (FD-010)
+tool: tools/check_commit.py
+command: python3 -I tools/check_commit.py --pr-title TITLE --pr-body FILE --branch NAME --pr-base BASE
+when: [pr]
+blocking: "yes"
+owner: T0-018
+status: exists
+ci_job: pr-checks
+proof: tools/test_check_commit.py (bad title, trailer missing from body, branch not matching the task)
+fix: "Rename the branch, or edit the title and body, to match the task the change does; never change the task to fit the branch."
+source: docs/process/ENGINEERING_WORKFLOW.md

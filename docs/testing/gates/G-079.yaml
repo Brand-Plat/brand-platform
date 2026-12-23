@@ -1,0 +1,12 @@
+id: G-079
+gate: Factory state chart - docs/process/factory-statechart.md is the state diagram generated from factory/factory.yaml's stages, edges and founder gates, so a change to the flow is reviewed as a picture (FD-009)
+tool: tools/factory/statechart.mjs
+command: node tools/factory/statechart.mjs
+when: [pr]
+blocking: "yes"
+owner: FD-009
+status: exists
+ci_job: workspace-gate
+proof: tests/factory/statechart.test.mjs (every stage, edge, outcome and founder gate drawn; an edited edge makes the committed chart stale)
+fix: run node tools/factory/statechart.mjs --write, read the diagram's diff to confirm the flow changed as intended, and commit the chart with the factory.yaml change; never edit the chart by hand
+source: factory/DECISIONS.md

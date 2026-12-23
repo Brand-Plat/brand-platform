@@ -6,13 +6,13 @@ import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { checkChanceAbsence, checkCommentSources, checkComments, extractComments, run } from '../../tools/check-hygiene.mjs';
 
-const TASKS = '| ID | Task |\n|---|---|\n| T0-041 | Inventory |\n| T0-019 | Supply |\n';
+const TASKS = 'tasks:\n- id: T0-041\n  title: Inventory\n- id: T0-019\n  title: Supply\n';
 const REGISTER_HEAD = '# Register\n<!-- register:start -->\n| Package | Tier | Licence | Maintainers | Why | Task | Status |\n|---|---|---|---|---|---|---|\n';
 const REGISTER_TAIL = '<!-- register:end -->\n';
 
 function repo(files) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'hygiene-'));
-  const all = { 'docs/product/TASKS.md': TASKS, ...files };
+  const all = { 'docs/product/tasks.yaml': TASKS, ...files };
   for (const [rel, content] of Object.entries(all)) {
     mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
     writeFileSync(path.join(root, rel), content);
