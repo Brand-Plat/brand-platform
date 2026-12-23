@@ -77,11 +77,13 @@ done
 head_now=$(git rev-parse --verify -q HEAD || true)
 git_dir=$(git rev-parse --git-common-dir)
 if [ -n "$heads" ] && [ -f tools/ci-local/run.mjs ] && [ "${CI_LOCAL_SKIP:-}" != 1 ]; then
-  [ "$(echo $heads)" = "$head_now" ] || { echo "pre-push: local CI runs on the checked-out commit, and this push is another one; check out the branch you push, then push again (factory/DECISIONS.md FD-012)" >&2; exit 1; }
-  docker info >/dev/null 2>&1 || { echo "pre-push: Docker is not running, so CI cannot run locally (pnpm ci:local); start Docker Desktop, then push again. A person who must push without it sets CI_LOCAL_SKIP=1 for that push; agents never do (factory/DECISIONS.md FD-012)" >&2; exit 1; }
+  for head in $heads; do
+    [ "$head" = "$head_now" ] || { echo "pre-push: local CI runs on the checked-out commit, and this push is another one; check out the branch you push, then push again (factory/DECISIONS.md FD-012)" >&2; exit 1; }
+  done
   if [ -f "$git_dir/ci-local/$head_now.pass" ]; then
     echo "pre-push: CI already passed locally for $head_now (pnpm ci:local)" >&2
   else
+    docker info >/dev/null 2>&1 || { echo "pre-push: Docker is not running, so CI cannot run locally (pnpm ci:local); start Docker Desktop, then push again. A person who must push without it sets CI_LOCAL_SKIP=1 for that push; agents never do (factory/DECISIONS.md FD-012)" >&2; exit 1; }
     node tools/ci-local/run.mjs >&2 || { echo "pre-push: CI fails locally on this commit (pnpm ci:local), so it would fail on GitHub; fix it, commit, and push again" >&2; exit 1; }
   fi
 elif [ -f pnpm-workspace.yaml ]; then

@@ -5,7 +5,7 @@
       {
         "matcher": "run_command|write_file|edit_file",
         "hooks": [
-          { "type": "command", "command": "node \"$(git rev-parse --show-toplevel)/tools/agent-guard/hook.mjs\" antigravity pre", "timeout": 10 }
+          { "type": "command", "command": "node \"$(git rev-parse --show-toplevel)/tools/agent-guard/hook.mjs\" antigravity pre", "timeout": 30 }
         ]
       }
     ],

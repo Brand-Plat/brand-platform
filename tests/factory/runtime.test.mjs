@@ -1896,6 +1896,10 @@ describe('machine problems, the run lock and stopping', () => {
     const noPython = await attempt({ push: { code: 1, stderr: 'pre-push: python3 is not installed; the branch and documentation checks cannot run\nerror: failed to push some refs' } });
     assert.deepEqual([noPython.outcome, noPython.sha], ['waiting', SHA]);
     assert.match(noPython.reason, /^machine problem: the pre-push hook found no Python in the worktree; run the runner's setup/);
+    // FD-012: Docker being down is the machine's, so the run pauses instead of going back to implement
+    const noDocker = await attempt({ push: { code: 1, stderr: 'pre-push: Docker is not running, so CI cannot run locally (pnpm ci:local); start Docker Desktop, then push again.\nerror: failed to push some refs' } });
+    assert.deepEqual([noDocker.outcome, noDocker.sha], ['waiting', SHA]);
+    assert.match(noDocker.reason, /^machine problem: the pre-push hook needs Docker/);
     const hook = await attempt({ push: { code: 1, stderr: "not ok 3 - payment client retries when connection refused\nerror: failed to push some refs to 'https://github.com/o/r'" } });
     assert.equal(hook.outcome, 'fail', "a test's words in the pre-push hook's output are not git's");
     const reset = await attempt({ push: { code: 1, stderr: 'error: RPC failed; curl 55 Send failure: Connection was reset\nfatal: the remote end hung up unexpectedly' } });

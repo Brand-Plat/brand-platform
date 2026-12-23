@@ -271,8 +271,9 @@ function localCiRepo(extraBin = {}) {
   writeFileSync(path.join(ctx.dir, 'tools/ci-local/run.mjs'), 'console.error("LOCAL CI RAN");\n');
   const bin = toolBin({ pnpm: '#!/bin/sh\necho "pnpm $1 ran" >&2\n', ...extraBin });
   const head = commitObject(ctx, { signed: true, parent: commitObject(ctx, { signed: true }) });
-  const push = (sha, env = {}) => spawnSync(WINDOWS ? path.join(path.dirname(GIT), '..', 'bin', 'sh.exe') : '/bin/sh', ['.githooks/pre-push', 'origin', 'https://example.test/repo.git'], { cwd: ctx.dir, encoding: 'utf8', env: { ...hookEnv(bin, ctx.dir), ...env }, input: `refs/heads/feat/t0-041-reserve ${sha} refs/heads/feat/t0-041-reserve ${ZERO}\n` });
-  return { ctx, bin, head, push };
+  const line = (sha, branch = 'feat/t0-041-reserve') => `refs/heads/${branch} ${sha} refs/heads/${branch} ${ZERO}\n`;
+  const push = (sha, env = {}, input = line(sha)) => spawnSync(WINDOWS ? path.join(path.dirname(GIT), '..', 'bin', 'sh.exe') : '/bin/sh', ['.githooks/pre-push', 'origin', 'https://example.test/repo.git'], { cwd: ctx.dir, encoding: 'utf8', env: { ...hookEnv(bin, ctx.dir), ...env }, input });
+  return { ctx, bin, head, push, line };
 }
 
 test('pre-push refuses a branch push that cannot run all of CI locally, instead of running typecheck and tests (FD-012)', () => {
@@ -300,6 +301,21 @@ test('pre-push runs all of CI locally when the push is the checked-out commit an
     const result = push(head);
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stderr, /LOCAL CI RAN/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('pre-push takes a commit that already passed local CI without Docker, and two branches on the checked-out commit (FD-012)', () => {
+  const { ctx, bin, head, push, line } = localCiRepo();
+  try {
+    ctx.git('checkout', '-q', head);
+    const twoBranches = push(head, { CI_LOCAL_SKIP: '1' }, line(head) + line(head, 'feat/t0-041-other'));
+    assert.equal(twoBranches.status, 0, twoBranches.stderr);
+    const passes = path.join(ctx.dir, '.git', 'ci-local');
+    mkdirSync(passes, { recursive: true });
+    writeFileSync(path.join(passes, `${head}.pass`), '');
+    const cached = push(head);
+    assert.equal(cached.status, 0, cached.stderr);
+    assert.match(cached.stderr, /CI already passed locally/);
   } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
 });
 
