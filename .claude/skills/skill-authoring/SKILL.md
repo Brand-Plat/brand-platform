@@ -1,6 +1,6 @@
 ---
 name: skill-authoring
-description: Use when creating, editing, splitting, merging or retiring a skill under .claude/skills, when writing a skill's description or By stage table, when adding or changing trigger cases in tests/skill-triggers/cases.json, or when a skill fires on the wrong prompt or fails to fire.
+description: Use when creating, editing, splitting, merging or retiring a project skill, when writing a skill's description or By stage table, when adding or changing skill trigger cases, or when a skill fires on the wrong prompt or fails to fire.
 ---
 
 # Skill authoring
@@ -13,7 +13,7 @@ A skill is an instruction an agent reads cold, mid-task, chosen by its descripti
 
 ## Write the description for the trigger
 
-Name the situations that should load the skill, one per distinct case, with the word an agent would see in its task first ("Use when writing a migration..."). Synonyms for one situation are one trigger. Leave identity and method to the body (R-SKILL-002). When two skills could fire on the same prompt, narrow one description and say in each body which one owns what ("`design-review` judges design; this skill judges what it breaks").
+Name the situations that should load the skill, one per distinct case, with the word an agent would see in its task first ("Use when writing a migration..."). Synonyms for one situation are one trigger. Leave identity and method to the body (R-SKILL-002), and say the situation, not where its files live: a description that names a repository path is refused, so moving a file never changes which skill a prompt picks (R-SKILL-004). When two skills could fire on the same prompt, narrow one description and say in each body which one owns what ("`design-review` judges design; this skill judges what it breaks").
 
 ## Teach rules, link facts
 
@@ -26,7 +26,7 @@ Before relying on a new or changed skill (R-SKILL-001):
 2. **Trigger cases** in [cases.json](../../../tests/skill-triggers/cases.json): one per situation in the description, and one for the nearest neighbouring skill so the overlap is visible. A case may accept two skills when either is a right first choice.
 3. **With the skill.** Run the same task and confirm the mistake is gone. Close new loopholes the agent finds, then rerun.
 
-A changed description or case needs its eval: run `node tools/run-skill-triggers.mjs --record --for-change origin/main` and commit `tests/skill-triggers/results.json`. It runs each case three times, and every case when a description changed, because a description can take a prompt from another skill. G-078 fails the change without that record, or when a case that passed before now fails (R-SKILL-003). Fix a failing case by rewording the descriptions, never by editing the case to match.
+A changed description or case needs its eval: run `node tools/run-skill-triggers.mjs --record --for-change origin/main` and commit `tests/skill-triggers/results.json`. It runs each case three times, and every case when a description changed, because a description can take a prompt from another skill. A case that fails is run ten more times on the branch and ten on the base side by side, and G-078 fails the change only when the base did better by more than chance; one the base does no better on is the model's drift, listed for the weekly gardening run (R-SKILL-003). Record from a worktree with a neutral name: a folder named for skills, triggers or evals makes Claude reach for a skill, so the runner refuses it. If the run is stopped, run the same command again; it continues from the runs already saved, and writes the record only once it has them all. `--ids` reruns a few cases but never stands in for the full eval a description change needs. Fix a failing case by rewording the descriptions, never by editing the case to match.
 
 ## Retire what no longer earns its place
 

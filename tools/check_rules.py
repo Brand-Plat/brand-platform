@@ -148,6 +148,23 @@ def check_rules(rules: list[dict], root: Path) -> list[str]:
     return problems
 
 
+# Top-level folders the architecture plans before they exist: apps/storefront and apps/server (ADR 0001,
+# docs/architecture/NAMING_CONVENTIONS.md) and infra/ (ADR 0033), so creating one never fails an unrelated change.
+PLANNED_TOP = {"apps", "infra"}
+
+
+def repo_paths(text: str, root: Path) -> list[str]:
+    """Tokens of `text` that are paths in the repository: their first segment, after any `./`, is a top-level file or
+    folder, or one the architecture plans."""
+    top = ({p.name for p in root.iterdir()} if root.is_dir() else set()) | PLANNED_TOP
+    found = []
+    for token in re.findall(r"[\w.-]+/[\w./-]*", text):
+        first = token.removeprefix("./").split("/")[0]
+        if first in top:
+            found.append(token.rstrip(".,;"))
+    return found
+
+
 def check_skills(rules: list[dict], root: Path) -> list[str]:
     problems: list[str] = []
     by_id = {str(r.get("id")): r for r in rules}
@@ -169,6 +186,9 @@ def check_skills(rules: list[dict], root: Path) -> list[str]:
             problems.append(f"{name}: description must start with 'Use when' so it triggers on the situation")
         if len(description) > MAX_DESCRIPTION:
             problems.append(f"{name}: description is longer than {MAX_DESCRIPTION} characters")
+        for path in repo_paths(description, root):
+            problems.append(f"{name}: description names the repository path {path}; say the situation instead and keep "
+                            "the path in the body, so moving a file never changes which skill a prompt picks (FD-011)")
         if len(body.splitlines()) > MAX_BODY_LINES:
             problems.append(f"{name}: SKILL.md is longer than {MAX_BODY_LINES} lines; move detail into references/")
         if not re.search(r"^## Project binding\s*$", body, re.M):

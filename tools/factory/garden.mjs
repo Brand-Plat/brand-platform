@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { evalsNeeded, RECORD, tree } from '../skill-evals.mjs';
+import { driftIn, evalsNeeded, RECORD, tree } from '../skill-evals.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const DAY = 86_400_000;
@@ -100,7 +100,7 @@ function findings(runsDir, since) {
 }
 
 /** The gardening report: prose by size, what agents used of it, and the findings to look for repeats in. */
-export function gardenReport({ prose, usage, findings: found, sessions, days }) {
+export function gardenReport({ prose, usage, findings: found, sessions, days, drift = [] }) {
   const skills = new Map();
   const reads = new Map();
   for (const u of usage) {
@@ -117,6 +117,7 @@ export function gardenReport({ prose, usage, findings: found, sessions, days }) 
     prose: rows,
     neverUsed: rows.filter((r) => r.used === 0 && skillName(r.path)).map((r) => r.path),
     findings: found,
+    drift,
   };
 }
 
@@ -125,6 +126,8 @@ export function reportText(r) {
   lines.push('| File | Bytes | Times used |', '|---|---:|---:|', ...r.prose.map((p) => `| \`${p.path}\` | ${p.bytes} | ${p.used} |`), '');
   lines.push(`## Skills no agent loaded (${r.neverUsed.length})`, '', ...(r.neverUsed.length ? r.neverUsed.map((p) => `- \`${p}\``) : ['None.']), '');
   lines.push(`## Review and test-audit findings (${r.findings.length})`, '', ...(r.findings.length ? r.findings.map((f) => `- ${f.run}/${f.file}: ${f.line}`) : ['None.']), '');
+  const drift = r.drift ?? [];
+  lines.push(`## Trigger cases main does no better on (${drift.length})`, '', ...(drift.length ? drift.map((id) => `- ${id}: reword the description its prompt should reach under the current model; never edit the case to match (FD-011)`) : ['None.']), '');
   return lines.join('\n');
 }
 
@@ -153,7 +156,8 @@ function collect(root, days) {
   const since = Date.now() - days * DAY;
   const list = transcripts(root, worktreeRoot, since);
   const usage = list.map(({ file, worktree }) => usageOf(readFileSync(file, 'utf8').split('\n'), worktree));
-  return gardenReport({ prose: proseFiles(root), usage, findings: findings(path.join(root, '.factory/runs'), since), sessions: list.length, days });
+  const record = existsSync(path.join(root, RECORD)) ? JSON.parse(readFileSync(path.join(root, RECORD), 'utf8')) : null;
+  return gardenReport({ prose: proseFiles(root), usage, findings: findings(path.join(root, '.factory/runs'), since), sessions: list.length, days, drift: driftIn(record) });
 }
 
 /** Runs the trigger eval a gardening change needs and commits its record, so tools/skill-evals.mjs can judge the change (FD-008). */

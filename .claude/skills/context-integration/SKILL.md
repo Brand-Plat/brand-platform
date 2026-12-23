@@ -1,6 +1,6 @@
 ---
 name: context-integration
-description: Use when one module calls another's facade or reacts to its events, when writing or changing a provider adapter (payment, SMS, fiscal, delivery, maps, identity verification), when a flow spans modules or time (payment confirmation, refund, return, payout), when adding shared code under packages/, when moving a responsibility, table or event between modules, or when planning analytics datasets or a service extraction.
+description: Use when one module calls another's facade or reacts to its events, when writing or changing a provider adapter (payment, SMS, fiscal, delivery, maps, identity verification), when a flow spans modules or time (payment confirmation, refund, return, payout), when adding code to a package that modules share, when moving a responsibility, table or event between modules, or when planning analytics datasets or a service extraction.
 ---
 
 # Context integration

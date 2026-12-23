@@ -1,6 +1,6 @@
 ---
 name: api-resource-design
-description: Use when adding or changing an API route, path, resource, request or response field, PATCH body, status-changing action, sub-resource, relationship between resources, or polymorphic resource in packages/contracts or docs/api/contracts; or when naming a field, choosing between a boolean and an enum, or deciding what an absent field means.
+description: Use when adding or changing an API route, path, resource, request or response field, PATCH body, status-changing action, sub-resource, relationship between resources, or polymorphic resource in an API contract; or when naming a field, choosing between a boolean and an enum, or deciding what an absent field means.
 ---
 
 # API resource design
