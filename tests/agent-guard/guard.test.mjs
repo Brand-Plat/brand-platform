@@ -4,10 +4,12 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
 import { describe, it } from "node:test"
 import * as policy from "../../tools/agent-guard/policy.mjs"
 import { GENERATED, decideCommand, decidePath, patchTargets, stripHeredocs, stripQuoted, writeTargets } from "../../tools/agent-guard/policy.mjs"
-import { STOP_CHECKS, configOutput, decide, stopOutput, testQualityGateCanRun } from "../../tools/agent-guard/hook.mjs"
+import { STOP_CHECKS, configOutput, decide, nativePath, pullRequestProblem, stopOutput, testQualityGateCanRun } from "../../tools/agent-guard/hook.mjs"
 
 const shell = (command) => decideCommand(command)?.decision ?? "allow"
 const file = (p) => decidePath(p)?.decision ?? "allow"
@@ -637,5 +639,121 @@ describe("generated-file guard list", () => {
       const script = command.match(/tools\/[\w./-]+\.py/)?.[0]
       assert.ok(script && existsSync(script), `${p}: generator ${script} does not exist`)
     }
+  })
+})
+
+describe("local CI override and pull request text (FD-012)", () => {
+  it("refuses an agent that sets the person-only override for local CI, however it is written", () => {
+    for (const c of ["CI_LOCAL_SKIP=1 git push -u origin feat/t0-041-x", "export CI_LOCAL_SKIP=1", "bash -c 'CI_LOCAL_SKIP=1 git push'", 'env "CI_LOCAL_SKIP=1" git push', "export 'CI_LOCAL_SKIP=1'; git push", '[Environment]::SetEnvironmentVariable("CI_LOCAL_SKIP","1")', "$env:CI_LOCAL_SKIP=1; git push"])
+      assert.equal(shell(c), "deny", c)
+  })
+
+  it("lets an agent mention CI_LOCAL_SKIP without setting it", () => {
+    for (const c of ['git commit -m "explain CI_LOCAL_SKIP=1"', "grep -rn CI_LOCAL_SKIP .githooks", "rg CI_LOCAL_SKIP docs"]) assert.equal(shell(c), "allow", c)
+  })
+
+  it("reads the title, body and branch a gh pr create or edit would send", () => {
+    assert.deepEqual(policy.pullRequestWrites('cd x && PYTHONIOENCODING=utf-8 gh pr edit 94 -R o/r --body-file "C:/a b.md"'), [{ action: "edit", number: "94", title: null, body: null, bodyFile: "C:/a b.md", repo: "o/r", head: null, base: null, fill: false, dir: "x", writesBodyFile: false }])
+    assert.deepEqual(policy.pullRequestWrites('gh pr create --base main --head chore/x --title="chore(x): y" -F b.md')[0], { action: "create", number: null, title: "chore(x): y", body: null, bodyFile: "b.md", repo: null, head: "chore/x", base: "main", fill: false, dir: null, writesBodyFile: false })
+    assert.deepEqual(policy.pullRequestWrites("gh pr edit 94 --add-label ready"), [], "an edit that sends no text is not checked")
+    assert.deepEqual(policy.pullRequestWrites("echo gh pr create; gh pr view 94"), [])
+    assert.equal(policy.pullRequestWrites("gh pr create --fill")[0].fill, true)
+    assert.equal(policy.pullRequestWrites("gh pr create --fill --title t --body-file b.md")[0].fill, false, "explicit text wins over --fill")
+  })
+
+  it("finds gh pr create and edit in every form gh and the shells accept", () => {
+    const one = (c, o) => policy.pullRequestWrites(c, o)[0] ?? {}
+    for (const c of ["gh pr new -t t -F b.md", "gh.exe pr create -t t -F b.md", '"C:/Program Files/GitHub CLI/gh.exe" pr create -t t -F b.md', "env GH_PAGER= gh pr create -t t -F b.md", "timeout 60 gh pr create -t t -F b.md", "if true; then gh pr create -t t -F b.md; fi", "bash -c 'gh pr create -t t -F b.md'", "gh pr create -tt -Fb.md", "gh pr create -t t -F=b.md"])
+      assert.deepEqual([one(c).action, one(c).title, one(c).bodyFile], ["create", "t", "b.md"], c)
+    for (const c of ["gh pr -R o/r edit 94 --body x", "gh -R o/r pr edit 94 --body x", "gh pr edit -R o/r 94 --body x"]) assert.deepEqual([one(c).number, one(c).repo], ["94", "o/r"], c)
+    for (const c of ["gh pr edit --body-file b.md 94", "gh pr edit --add-label ready 94 -b x", "gh pr edit \\\n  94 --body x"]) assert.equal(one(c).number, "94", c)
+    const ps = one('Set-Location C:\\w\\fd; gh pr edit 94 `\n  --body-file "C:\\Users\\u\\b.md"', { powershell: true })
+    assert.deepEqual([ps.number, ps.bodyFile, ps.dir], ["94", "C:\\Users\\u\\b.md", "C:\\w\\fd"], "PowerShell keeps backslashes and joins backtick lines")
+  })
+
+  it("reads a body given through a heredoc, and notices a body file the same command writes", () => {
+    assert.equal(policy.pullRequestWrites("gh pr create -t t --body \"$(cat <<'EOF'\nTask: FD-012\n\nWhy.\nEOF\n)\"")[0].body, "Task: FD-012\n\nWhy.")
+    assert.equal(policy.pullRequestWrites("printf x > body.md && gh pr edit 94 --body-file body.md")[0].writesBodyFile, true)
+  })
+
+  const pr = (over) => ({ action: "create", number: null, title: "chore(factory): x", body: "Task: FD-001\n\nWhy.", bodyFile: null, repo: null, head: "chore/fd-001-x", base: "main", fill: false, dir: null, writesBodyFile: false, ...over })
+  const fake = (answers = {}) => {
+    const calls = []
+    const exec = (command, args) => {
+      calls.push([command, ...args])
+      const key = `${command === "git" || command === "gh" ? command : "python"} ${args.find((a) => a.startsWith("tools/")) ?? args[0]}`
+      return answers[key] ?? (command === "git" && args[0] === "rev-parse" && args[1] === "--show-toplevel" ? { status: 0, stdout: "/repo\n" } : command === "git" && args[0] === "diff" ? { status: 0, stdout: "tools/a.mjs\n" } : { status: 0, stdout: "ok" })
+    }
+    return { calls, exec }
+  }
+
+  it("runs CI's pull-request checks on the text, and refuses it with their errors", () => {
+    const good = fake()
+    assert.equal(pullRequestProblem(pr(), { cwd: "/repo", exec: good.exec }), null)
+    const commit = good.calls.find((c) => c.includes("tools/check_commit.py"))
+    assert.deepEqual(commit.slice(commit.indexOf("--pr-title"), commit.indexOf("--pr-title") + 2), ["--pr-title", "chore(factory): x"])
+    assert.equal(commit[commit.indexOf("--branch") + 1], "chore/fd-001-x")
+    const scope = good.calls.find((c) => c.includes("tools/check_pr_scope.py"))
+    assert.ok(scope.includes("--paths-file"), "the scope check reads the changed files from a file, so a long list fits")
+    const bad = fake({ "python tools/check_commit.py": { status: 1, stdout: "ERROR Task trailer 'FD-001 (x)' is not a task id" } })
+    assert.match(pullRequestProblem(pr(), { cwd: "/repo", exec: bad.exec }), /CI's pull-request job would fail this pull request:\nERROR Task trailer/)
+  })
+
+  it("checks an edit against the pull request's current title and branch", () => {
+    const view = { status: 0, stdout: JSON.stringify({ title: "chore(factory): old", body: "Task: FD-001", headRefName: "chore/fd-001-y", baseRefName: "main" }) }
+    const edit = fake({ "gh pr": view })
+    assert.equal(pullRequestProblem(pr({ action: "edit", number: "94", title: null, head: null, base: null, body: "Task: FD-001\n\nNew." }), { cwd: "/repo", exec: edit.exec }), null)
+    const commit = edit.calls.find((c) => c.includes("tools/check_commit.py"))
+    assert.equal(commit[commit.indexOf("--pr-title") + 1], "chore(factory): old")
+    assert.equal(commit[commit.indexOf("--branch") + 1], "chore/fd-001-y")
+    assert.match(pullRequestProblem(pr({ action: "edit", number: "94" }), { cwd: "/repo", exec: fake({ "gh pr": { status: 1, stderr: "no network" } }).exec }), /Could not read the pull request to check the edit \(no network\)/)
+  })
+
+  it("refuses text it cannot check, instead of letting it through", () => {
+    const { exec } = fake()
+    assert.match(pullRequestProblem(pr({ fill: true }), { cwd: "/repo", exec }), /--fill writes the title and body itself/)
+    assert.match(pullRequestProblem(pr({ body: null, bodyFile: "-" }), { cwd: "/repo", exec }), /from stdin cannot be checked/)
+    assert.match(pullRequestProblem(pr({ title: null }), { cwd: "/repo", exec }), /needs --title and --body-file/)
+    assert.match(pullRequestProblem(pr({ body: null, bodyFile: "$B" }), { cwd: "/repo", exec }), /named through a variable/)
+    assert.match(pullRequestProblem(pr({ body: null, bodyFile: "/nowhere/body.md" }), { cwd: "/repo", exec, platform: "linux" }), /is not at/)
+    assert.match(pullRequestProblem(pr({ body: "$(cat <<EOF\n)" }), { cwd: "/repo", exec }), /holds a shell expansion/)
+    assert.match(pullRequestProblem(pr({ body: null, bodyFile: "body.md", writesBodyFile: true }), { cwd: "/repo", exec }), /also writes the body file/)
+  })
+
+  it("runs the checks in the folder a cd moves the command to", () => {
+    const { calls, exec } = fake()
+    assert.equal(pullRequestProblem(pr({ dir: "/other/worktree" }), { cwd: "/repo", exec, platform: "linux" }), null)
+    assert.equal(calls[0].join(" "), "git rev-parse --show-toplevel")
+    const where = []
+    pullRequestProblem(pr({ dir: "../wt" }), { cwd: "/repo/main", exec: (c, a, o) => { where.push(o.cwd); return exec(c, a, o) }, platform: "linux" })
+    assert.equal(where[0], path.resolve("/repo/main", "../wt"))
+  })
+
+  it("reads Git Bash paths as Windows paths on Windows", () => {
+    assert.equal(nativePath("/c/Users/u/body.md", "win32"), "C:/Users/u/body.md")
+    assert.equal(nativePath("/tmp/b.md", "win32"), path.join(os.tmpdir(), "/b.md"))
+    assert.equal(nativePath("/c/Users/u/body.md", "linux"), "/c/Users/u/body.md")
+  })
+
+  it("leaves another repository's pull request to that repository's CI", () => {
+    const { calls, exec } = fake({ "git remote": { status: 0, stdout: "https://github.com/Brand-Plat/brand-platform.git\n" } })
+    assert.equal(pullRequestProblem(pr({ action: "edit", number: "3", repo: "someone/else", title: "anything" }), { cwd: "/repo", exec }), null)
+    assert.ok(!calls.some((c) => c.includes("tools/check_commit.py")))
+    assert.notEqual(pullRequestProblem(pr({ title: "x", repo: "brand-plat/brand-platform" }), { cwd: "/repo", exec: fake({ "git remote": { status: 0, stdout: "git@github.com:Brand-Plat/brand-platform.git\n" }, "python tools/check_commit.py": { status: 1, stdout: "ERROR title" } }).exec }), null, "this repository named with -R is still checked")
+  })
+
+  it("refuses a failing gh pr command through the hook itself", () => {
+    const event = (command) => ({ tool_name: "Bash", tool_input: { command }, cwd: process.cwd() })
+    assert.equal(decide("claude", event("gh pr create --fill"))?.decision, "deny")
+    assert.equal(decide("claude", event("gh pr new -t x --body \"$(cat body.md)\""))?.decision, "deny")
+    assert.equal(decide("claude", event("gh pr view 94")), null)
+  })
+
+  it("would have refused the body that turned pull request 94 red, with CI's real check", () => {
+    const real = (command, args, options) => (command === "git" || command === "gh" ? fake().exec(command, args) : spawnSync(command, args, { ...options, cwd: process.cwd(), encoding: "utf8" }))
+    const python = existsSync(".venv/Scripts/python.exe") ? ".venv/Scripts/python.exe" : existsSync(".venv/bin/python") ? ".venv/bin/python" : "python3"
+    const exec = (command, args, options) => real(command === "python3" ? python : command, args, options)
+    assert.match(pullRequestProblem(pr({ body: "Task: FD-001 (factory/DECISIONS.md)\n\nWhy." }), { cwd: process.cwd(), exec }) ?? "", /Task trailer 'FD-001 \(factory\/DECISIONS\.md\)' is not a task id/)
+    assert.equal(pullRequestProblem(pr(), { cwd: process.cwd(), exec }), null)
   })
 })

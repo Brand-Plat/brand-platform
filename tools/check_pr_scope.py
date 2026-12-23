@@ -93,9 +93,13 @@ def main(argv: list[str]) -> int:
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--base")
     source.add_argument("--paths", nargs="*")
+    source.add_argument("--paths-file", help="file with one changed path per line, for a list too long for a command line")
     parser.add_argument("--pr-body", required=True)
     args = parser.parse_args(argv)
-    paths = args.paths if args.paths is not None else changed_paths(args.base)
+    if args.paths_file is not None:
+        paths = [p for p in Path(args.paths_file).read_text(encoding="utf-8").splitlines() if p]
+    else:
+        paths = args.paths if args.paths is not None else changed_paths(args.base)
     errors = check(paths, Path(args.pr_body).read_text(encoding="utf-8"))
     for e in errors:
         print(f"pr-scope: {e}", file=sys.stderr)

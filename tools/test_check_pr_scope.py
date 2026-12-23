@@ -82,5 +82,18 @@ class CodeOwners(unittest.TestCase):
             self.assertIn(f"/{prefix}", owners)
 
 
+class PathsFile(unittest.TestCase):
+    def test_paths_from_a_file_are_checked_like_paths_given_inline(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            listed = pathlib.Path(d, "paths.txt")
+            listed.write_text(f"{CODE}\n{TEST}\n", encoding="utf-8")
+            body = pathlib.Path(d, "body.md")
+            body.write_text(REVIEWED, encoding="utf-8")
+            self.assertEqual(scope.main(["--paths-file", str(listed), "--pr-body", str(body)]), 1)
+            listed.write_text(f"{CODE}\n", encoding="utf-8")
+            self.assertEqual(scope.main(["--paths-file", str(listed), "--pr-body", str(body)]), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -694,6 +694,8 @@ async function commandDoctor() {
   }
   // the runner's setup makes each worktree's Python with uv (FD-003)
   if ((runner.setupCommands ?? []).some((c) => /^uv\s/.test(c)) && (await run('uv', ['--version'])).code !== 0) problems.push("uv: not found; the runner's setup creates each worktree's .venv with it (https://docs.astral.sh/uv/)");
+  // every push runs CI locally in Docker, and the pre-push hook refuses one without it (FD-012)
+  if ((await run('docker', ['info', '--format', '{{.ServerVersion}}'])).code !== 0) problems.push('docker: not running; the pre-push hook runs CI locally in Docker and refuses a push without it (start Docker Desktop)');
   const ssh = await run('ssh', ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', 'git@github.com']);
   const sshLogin = /Hi ([\w-]+)!/.exec(`${ssh.stdout}${ssh.stderr}`)?.[1];
   if (sshLogin && founders.includes(sshLogin)) console.log(`note: an SSH key here authenticates as ${sshLogin}; an agent program could push branches as that account, though not approve or merge`);

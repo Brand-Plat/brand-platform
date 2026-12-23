@@ -264,6 +264,61 @@ test('pre-push runs the same documentation checks as CI, in the same order', () 
   assert.deepEqual(fromCi.map((c) => c.split(' ')[0]), DOC_CHECKS, 'the scratch repository stubs every check the hook runs');
 });
 
+function localCiRepo(extraBin = {}) {
+  const ctx = scratch();
+  writeFileSync(path.join(ctx.dir, 'pnpm-workspace.yaml'), 'packages: []\n');
+  mkdirSync(path.join(ctx.dir, 'tools/ci-local'), { recursive: true });
+  writeFileSync(path.join(ctx.dir, 'tools/ci-local/run.mjs'), 'console.error("LOCAL CI RAN");\n');
+  const bin = toolBin({ pnpm: '#!/bin/sh\necho "pnpm $1 ran" >&2\n', ...extraBin });
+  const head = commitObject(ctx, { signed: true, parent: commitObject(ctx, { signed: true }) });
+  const line = (sha, branch = 'feat/t0-041-reserve') => `refs/heads/${branch} ${sha} refs/heads/${branch} ${ZERO}\n`;
+  const push = (sha, env = {}, input = line(sha)) => spawnSync(WINDOWS ? path.join(path.dirname(GIT), '..', 'bin', 'sh.exe') : '/bin/sh', ['.githooks/pre-push', 'origin', 'https://example.test/repo.git'], { cwd: ctx.dir, encoding: 'utf8', env: { ...hookEnv(bin, ctx.dir), ...env }, input });
+  return { ctx, bin, head, push, line };
+}
+
+test('pre-push refuses a branch push that cannot run all of CI locally, instead of running typecheck and tests (FD-012)', () => {
+  const { ctx, bin, head, push } = localCiRepo();
+  try {
+    const other = push(head);
+    assert.notEqual(other.status, 0);
+    assert.match(other.stderr, /local CI runs on the checked-out commit, and this push is another one/);
+    ctx.git('checkout', '-q', head);
+    const noDocker = push(head);
+    assert.notEqual(noDocker.status, 0);
+    assert.match(noDocker.stderr, /Docker is not running, so CI cannot run locally/);
+    assert.doesNotMatch(noDocker.stderr, /pnpm (typecheck|test) ran/, 'no fallback that a missed warning lets through');
+    const skipped = push(head, { CI_LOCAL_SKIP: '1' });
+    assert.equal(skipped.status, 0, skipped.stderr);
+    assert.match(skipped.stderr, /CI_LOCAL_SKIP=1, so only typecheck and tests run/);
+    assert.match(skipped.stderr, /pnpm test ran/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('pre-push runs all of CI locally when the push is the checked-out commit and Docker runs (FD-004, FD-012)', () => {
+  const { ctx, bin, head, push } = localCiRepo({ docker: '#!/bin/sh\nexit 0\n' });
+  try {
+    ctx.git('checkout', '-q', head);
+    const result = push(head);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /LOCAL CI RAN/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('pre-push takes a commit that already passed local CI without Docker, and two branches on the checked-out commit (FD-012)', () => {
+  const { ctx, bin, head, push, line } = localCiRepo();
+  try {
+    ctx.git('checkout', '-q', head);
+    const twoBranches = push(head, { CI_LOCAL_SKIP: '1' }, line(head) + line(head, 'feat/t0-041-other'));
+    assert.equal(twoBranches.status, 0, twoBranches.stderr);
+    const passes = path.join(ctx.dir, '.git', 'ci-local');
+    mkdirSync(passes, { recursive: true });
+    writeFileSync(path.join(passes, `${head}.pass`), '');
+    const cached = push(head);
+    assert.equal(cached.status, 0, cached.stderr);
+    assert.match(cached.stderr, /CI already passed locally/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
 test('pre-push reports, and passes, before the workspace exists', () => {
   const ctx = scratch(); const bin = toolBin();
   try {

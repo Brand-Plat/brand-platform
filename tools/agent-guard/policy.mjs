@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { mergesPullRequest, simpleCommands } from "./merge-rule.mjs";
+import { HEREDOC, mergesPullRequest, programCalls, simpleCommands } from "./merge-rule.mjs";
 // The one guard policy for every agent harness (Claude Code, Codex, Antigravity). Pure functions only:
 // tools/agent-guard/hook.mjs turns each harness's event into a call here and the answer into that
 // harness's output. Hooks are a guardrail, not the boundary: required CI checks and the rulesets on main
@@ -49,6 +49,9 @@ export function decideCommand(rawCommand) {
   if (/\bgit\b[^|;&\n]*\bpush\b[^|;&\n]*(\s--force(?!-with-lease)\b|\s-[a-zA-Z]*f[a-zA-Z]*(\s|$)|\s\+\S)/.test(bare)) {
     return deny("Force-push rewrites shared history. Use a new commit, or ask the repository owner.");
   }
+  if (setsLocalCiSkip(rawCommand)) {
+    return deny("CI_LOCAL_SKIP lets a person push without local CI; agents never set it. Start Docker so the pre-push hook runs CI, or ask the founder (factory/DECISIONS.md FD-012).");
+  }
   if (writesGitOutput(rawCommand)) {
     return deny("This would write git's output to a file (--output, a redirect, or a $ or backtick expansion that could become either). Read the output instead; a judging stage changes nothing.");
   }
@@ -77,6 +80,63 @@ export function decideCommand(rawCommand) {
     if (decision) return { ...decision, reason: `The command writes ${target}. ${decision.reason}` };
   }
   return null;
+}
+
+const PR_TEXT_FLAGS = { "-t": "title", "--title": "title", "-b": "body", "--body": "body", "-F": "bodyFile", "--body-file": "bodyFile", "-R": "repo", "--repo": "repo", "-H": "head", "--head": "head", "-B": "base", "--base": "base" };
+// the other flags of gh pr create and gh pr edit that take a value, so their value is never read as the pull request number (https://cli.github.com/manual/gh_pr_edit)
+const PR_OTHER_VALUE_FLAGS = new Set(["-a", "--assignee", "-l", "--label", "-m", "--milestone", "-p", "--project", "-r", "--reviewer", "-T", "--template", "--recover", "--add-assignee", "--add-label", "--add-project", "--add-reviewer", "--remove-assignee", "--remove-label", "--remove-project", "--remove-reviewer"]);
+
+/**
+ * The pull request text each `gh pr create` (or `new`) or `gh pr edit` in a command would send, so the hook can run
+ * CI's own title, body and scope checks on it first (factory/DECISIONS.md FD-012). An edit that sets neither a title
+ * nor a body is left out. Fields not given are null; `dir` is the last `cd` before it; `fill` is set when gh would
+ * write text the command does not give.
+ */
+export function pullRequestWrites(rawCommand, { powershell = false } = {}) {
+  const heredocs = new Map([...rawCommand.matchAll(HEREDOC)].map((m) => [m[2], m[4]]));
+  const writes = [];
+  for (const { program, args, dir } of programCalls(rawCommand, { powershell })) {
+    if (program !== "gh") continue;
+    const pr = { action: null, number: null, title: null, body: null, bodyFile: null, repo: null, head: null, base: null, fill: false, dir };
+    let i = 0;
+    for (; i < args.length && args[i] !== "pr"; i += 1) if (args[i] === "-R" || args[i] === "--repo") pr.repo = args[++i] ?? "";
+    if (args[i] !== "pr") continue;
+    const rest = args.slice(i + 1);
+    let k = 0;
+    while (k < rest.length && /^-/.test(rest[k])) {
+      if (/^(-R|--repo)$/.test(rest[k])) pr.repo = rest[k + 1] ?? "";
+      k += /^(-R|--repo)$/.test(rest[k]) ? 2 : 1;
+    }
+    const sub = rest[k];
+    if (!["create", "new", "edit"].includes(sub)) continue;
+    pr.action = sub === "edit" ? "edit" : "create";
+    const words = rest.slice(k + 1);
+    for (let n = 0; n < words.length; n += 1) {
+      const w = words[n];
+      const long = /^(--[\w-]+)=(.*)$/s.exec(w);
+      const short = /^(-[tbFRHB])(=?)(.+)$/s.exec(w);
+      const [flag, inline] = long ? [long[1], long[2]] : short ? [short[1], short[3]] : [w, undefined];
+      if (flag in PR_TEXT_FLAGS) pr[PR_TEXT_FLAGS[flag]] = inline ?? words[++n] ?? "";
+      else if (PR_OTHER_VALUE_FLAGS.has(flag)) { if (inline === undefined) n += 1; }
+      else if (/^--fill/.test(flag)) pr.fill = true;
+      else if (!/^-/.test(w) && pr.action === "edit" && pr.number === null) pr.number = w;
+    }
+    if (pr.fill && pr.title !== null && (pr.body !== null || pr.bodyFile !== null)) pr.fill = false;
+    // --body "$(cat <<'EOF' ... EOF)": the text gh is given is the heredoc's (FD-012)
+    const fromHeredoc = /^\$\(\s*cat\s+<<-?\s*(\w+)\s*\)$/.exec(pr.body ?? "");
+    if (fromHeredoc && heredocs.has(fromHeredoc[1])) pr.body = heredocs.get(fromHeredoc[1]);
+    pr.writesBodyFile = pr.bodyFile !== null && new RegExp(`(>|\\btee\\b|Out-File|Set-Content|Add-Content)[^|;&]*${path.basename(pr.bodyFile).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i").test(rawCommand);
+    if (pr.action === "create" || pr.title !== null || pr.body !== null || pr.bodyFile !== null) writes.push(pr);
+  }
+  return writes;
+}
+
+/** True when a command sets CI_LOCAL_SKIP, the pre-push override only a person may use (factory/DECISIONS.md FD-012). */
+export function setsLocalCiSkip(rawCommand) {
+  if (/SetEnvironmentVariable\s*\(\s*["']CI_LOCAL_SKIP/i.test(rawCommand) || /\$env:CI_LOCAL_SKIP\s*=/i.test(rawCommand)) return true;
+  const SETTERS = new Set(["export", "set", "setx", "declare", "typeset", "local", "readonly", "set-item", "new-item", "sv", "set-variable"]);
+  return [false, true].some((powershell) => programCalls(rawCommand, { powershell }).some(({ program, args, assigns }) =>
+    assigns.some((a) => a.startsWith("CI_LOCAL_SKIP=")) || (SETTERS.has(program) && args.some((a) => /^(-\w+\s+)?(env:)?CI_LOCAL_SKIP(=|$)/i.test(a)))));
 }
 
 const GIT_OUTPUT_COMMANDS = new Set(["diff", "show", "log", "format-patch", "range-diff", "whatchanged", "diff-tree", "diff-index", "diff-files"]);

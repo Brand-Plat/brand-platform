@@ -157,6 +157,8 @@ const UNREACHABLE = /^(fatal|error): (unable to access|RPC failed|the remote end
 // the pre-push hook's own line that it found no Python to run its checks with: the worktree's setup, not the change
 // (.githooks/pre-push; runs T0-027 3b0d94ed and S-001, FD-003)
 const HOOK_CANNOT_RUN = /^pre-push: python3 is not installed/m;
+// the pre-push hook's line that Docker is down, so CI cannot run locally: the machine, not the change (FD-012)
+const NO_DOCKER = /^pre-push: Docker is not running/m;
 
 /**
  * publish: pushes as the agent account, opens or updates the pull request, and waits for CI on the head. GitHub being
@@ -173,6 +175,7 @@ export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv,
   const push = await sys.run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'push', '-u', 'origin', `HEAD:refs/heads/${branch}`], { cwd, env: ghEnv });
   if (push.code !== 0 && UNREACHABLE.test(push.stderr)) return machineProblem(`the push did not reach GitHub: ${push.stderr.trim().slice(-300)}`, { sha });
   if (push.code !== 0 && HOOK_CANNOT_RUN.test(push.stderr)) return machineProblem("the pre-push hook found no Python in the worktree; run the runner's setup (uv venv and uv pip install -r tools/requirements.txt) in it", { sha });
+  if (push.code !== 0 && NO_DOCKER.test(push.stderr)) return machineProblem('the pre-push hook needs Docker to run CI locally, and Docker is not running; start Docker Desktop', { sha });
   if (push.code !== 0) return { outcome: 'fail', sha, reason: 'the push was refused', log: push.stderr };
   if (!number) {
     // a spike's pull request is a draft, which GitHub will not merge or queue (factory/DECISIONS.md, FD-001 item 11)

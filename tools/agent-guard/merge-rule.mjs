@@ -12,8 +12,12 @@ const WRAPPERS = new Set(["sudo", "env", "command", "builtin", "exec", "time", "
 const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish", "pwsh", "powershell", "cmd"]);
 const HTTP = new Set(["curl", "wget", "http", "https", "invoke-restmethod", "invoke-webrequest", "irm", "iwr"]);
 
-/** Splits a command into simple commands (arrays of words, quotes removed), plus nested commands. */
-export function simpleCommands(input, depth = 0) {
+/**
+ * Splits a command into simple commands (arrays of words, quotes removed), plus nested commands. In a double-quoted
+ * string a backslash escapes only $, `, ", \ and a newline, as in bash. `literalBackslash` reads a backslash as an
+ * ordinary character, as PowerShell does (factory/DECISIONS.md FD-012).
+ */
+export function simpleCommands(input, depth = 0, { literalBackslash = false } = {}) {
   const commands = [];
   const nested = [];
   let words = [], word = "", inWord = false;
@@ -28,7 +32,7 @@ export function simpleCommands(input, depth = 0) {
     } else if (ch === '"') {
       let j = i + 1;
       for (; j < input.length && input[j] !== '"'; j++) {
-        if (input[j] === "\\" && j + 1 < input.length) { word += input[++j]; continue; }
+        if (!literalBackslash && input[j] === "\\" && j + 1 < input.length && '$`"\\\n'.includes(input[j + 1])) { word += input[++j]; continue; }
         if (input[j] === "$" && input[j + 1] === "(") {
           const close = matching(input, j + 1);
           nested.push(input.slice(j + 2, close)); word += input.slice(j, close + 1); j = close; continue;
@@ -41,7 +45,8 @@ export function simpleCommands(input, depth = 0) {
         word += input[j];
       }
       inWord = true; i = j;
-    } else if (ch === "\\" && i + 1 < input.length) {
+    } else if (!literalBackslash && ch === "\\" && i + 1 < input.length) {
+      if (input[i + 1] === "\n") { i++; endWord(); continue; }
       word += input[++i]; inWord = true;
     } else if (ch === "$" && input[i + 1] === "(") {
       const close = matching(input, i + 1);
@@ -59,7 +64,7 @@ export function simpleCommands(input, depth = 0) {
     }
   }
   endCommand();
-  if (depth < 4) for (const n of nested) commands.push(...simpleCommands(n, depth + 1));
+  if (depth < 4) for (const n of nested) commands.push(...simpleCommands(n, depth + 1, { literalBackslash }));
   else if (nested.length) commands.push(STDIN_TOO_DEEP);
   return commands;
 }
@@ -124,10 +129,17 @@ function shellPayload(program, args) {
   return { kind: "stdin" };
 }
 
-function mergesIn(words, depth, ctx) {
-  if (words === STDIN_TOO_DEEP) return true;
+/**
+ * A simple command with its environment assignments, redirects and wrappers (sudo, env, timeout, nohup...) taken off:
+ * { program, args, assigns }, where `assigns` holds every NAME=value that applies to it (factory/DECISIONS.md FD-012).
+ */
+export function unwrap(words) {
+  const assigns = [];
   for (;;) {
-    while (words.length && (/^\w+=/.test(words[0]) || /^\d*[<>]/.test(words[0]))) words = words.slice(1);
+    while (words.length && (/^\w+=/.test(words[0]) || /^\d*[<>]/.test(words[0]))) {
+      if (/^\w+=/.test(words[0])) assigns.push(words[0]);
+      words = words.slice(1);
+    }
     const name = words.length ? programName(words[0]) : "";
     if (name === "timeout") {
       words = words.slice(1);
@@ -140,9 +152,40 @@ function mergesIn(words, depth, ctx) {
     const takesValue = WRAPPER_VALUE_FLAGS[name];
     while (words.length && /^-/.test(words[0])) words = words.slice(takesValue?.test(words[0]) ? 2 : 1);
   }
-  if (!words.length) return false;
-  const program = programName(words[0]);
-  const args = words.slice(1);
+  return { program: words.length ? programName(words[0]) : "", args: words.slice(1), assigns };
+}
+
+const CD = new Set(["cd", "chdir", "pushd", "set-location", "sl"]);
+
+/**
+ * Every program a command runs, as { program, args, assigns, dir }: wrappers taken off, `bash -c` and `pwsh -Command`
+ * payloads and eval opened up, and `dir` the last `cd` target before it, so a check can work where the program runs.
+ * `powershell` reads backticks as escapes and backslashes as plain characters (factory/DECISIONS.md FD-012).
+ */
+export function programCalls(command, { powershell = false } = {}, depth = 0, dir = null) {
+  let text = command.replace(HEREDOC, "<<$2$3");
+  if (powershell) text = text.replace(/`\r?\n/g, " ").replace(/`(.)/g, "$1");
+  const out = [];
+  for (const words of simpleCommands(text, depth, { literalBackslash: powershell })) {
+    if (words === STDIN_TOO_DEEP) continue;
+    const call = unwrap(words);
+    if (!call.program) continue;
+    if (CD.has(call.program)) {
+      dir = call.args.find((a) => !/^-/.test(a)) ?? dir;
+      continue;
+    }
+    const payload = SHELLS.has(call.program) ? shellPayload(call.program, call.args) : null;
+    if (payload?.kind === "inspect" && depth < 4) out.push(...programCalls(payload.text, { powershell: call.program === "pwsh" || call.program === "powershell" }, depth + 1, dir));
+    else if (EVALUATORS.has(call.program) && depth < 4) out.push(...programCalls(call.args.join(" "), { powershell }, depth + 1, dir));
+    out.push({ ...call, dir });
+  }
+  return out;
+}
+
+function mergesIn(words, depth, ctx) {
+  if (words === STDIN_TOO_DEEP) return true;
+  const { program, args } = unwrap(words);
+  if (!program) return false;
   const nested = (text) => depth >= 4 || mergesPullRequest(text, depth + 1);
   if (EVALUATORS.has(program)) {
     const k = program === "function" ? args.indexOf("{") : -1;
@@ -208,7 +251,7 @@ function mergesIn(words, depth, ctx) {
   return false;
 }
 
-const HEREDOC = /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n([\s\S]*?)\n\s*\2(?=\n|$)/g;
+export const HEREDOC = /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n([\s\S]*?)\n\s*\2(?=\n|$)/g;
 
 function substitutions(text) {
   const found = [];
