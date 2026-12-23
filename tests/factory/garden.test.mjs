@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { findingLines, gardenPrompt, gardenReport, projectFolder, proseFiles, recordSkillEvals, usageOf } from '../../tools/factory/garden.mjs';
+import { findingLines, gardenPrompt, gardenReport, projectFolder, proseFiles, recordSkillEvals, reportText, usageOf } from '../../tools/factory/garden.mjs';
+import { driftIn } from '../../tools/skill-evals.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const use = (name, input) => JSON.stringify({ message: { content: [{ type: 'tool_use', name, input }] } });
@@ -40,6 +41,14 @@ describe('gardening', () => {
     assert.deepEqual(r.neverUsed, ['.claude/skills/b/SKILL.md']);
     assert.deepEqual(r.prose.map((p) => p.used), [1, 0, 3]);
     assert.equal(r.totalBytes, 22);
+  });
+
+  it('lists the trigger cases that fail on main too, so a model change is gardened, not forgotten (FD-011)', () => {
+    const failing = { runs: 3, passes: 0, got: ['none'] };
+    const record = { cases: { 'it-3': { ...failing, base: { runs: 10, passes: 1, got: ['none'] } }, 'qd-2': { ...failing, base: { runs: 10, passes: 10, got: ['query-design'] } }, 'ut-1': { runs: 3, passes: 3, got: ['unit-test-design'] } } };
+    const r = gardenReport({ prose: [], usage: [], findings: [], sessions: 0, days: 7, drift: driftIn(record) });
+    assert.deepEqual(r.drift, ['it-3'], 'a case only the branch fails is the change\'s, not drift');
+    assert.match(reportText(r), /## Trigger cases that fail on main too \(1\)\n\n- it-3: reword the description/);
   });
 
   it('keeps finding lines that cite a file and line, without verdicts or list marks', () => {

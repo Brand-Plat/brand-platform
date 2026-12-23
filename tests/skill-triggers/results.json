@@ -1,5 +1,9 @@
 {
-  "descriptions": "10460f478ca9bf6c93c13fe619b511cb8e1b2625ab240719e7c6ab73bbc451a1",
+  "descriptions": "3c5bd6494de6848c0d0950bdec5cef636c173f2150eae789d4567b37dbf63490",
+  "runner": {
+    "model": "claude-opus-5-6",
+    "cli": "2.1.357"
+  },
   "cases": {
     "ut-1": {
       "hash": "6f7d52ca10f925d23ed73a1a2e3970adef3f9e6a8ff92404ecd0f3cc601b8f4b",
@@ -30,6 +34,7 @@
       "runs": 3,
       "passes": 3,
       "got": [
+        "refactoring",
         "none"
       ]
     },
@@ -180,9 +185,9 @@
     "x-2": {
       "hash": "6b3853e25aa321cf2ef27acb7eadddea3a71e90695a727d84f0da16b1e129c85",
       "runs": 3,
-      "passes": 0,
+      "passes": 3,
       "got": [
-        "none"
+        "refactoring"
       ]
     },
     "md-1": {
@@ -198,16 +203,15 @@
       "runs": 3,
       "passes": 3,
       "got": [
-        "module-design",
-        "context-integration"
+        "module-design"
       ]
     },
     "dt-1": {
       "hash": "5cd7dfcecf8dbcc678bd678363691c459c0531485d13cd2d385d7509da468466",
       "runs": 3,
-      "passes": 0,
+      "passes": 3,
       "got": [
-        "schema-evolution"
+        "design-it-twice"
       ]
     },
     "ed-1": {
@@ -221,9 +225,9 @@
     "ed-2": {
       "hash": "456a181b7bdf72d3b1f458627630a31bc1fe976ac38aba97dd3400643cb63504",
       "runs": 3,
-      "passes": 0,
+      "passes": 3,
       "got": [
-        "entity-integrity"
+        "error-design"
       ]
     },
     "ic-1": {
@@ -444,11 +448,19 @@
     },
     "blp-2": {
       "hash": "a1ce125eeed077c3ee6f5e8f5e0d8f3bb06080208b807d05f34c7f1e58ff1351",
-      "runs": 3,
-      "passes": 3,
+      "runs": 13,
+      "passes": 1,
       "got": [
-        "business-logic-patterns"
-      ]
+        "business-logic-patterns",
+        "none"
+      ],
+      "base": {
+        "runs": 10,
+        "passes": 0,
+        "got": [
+          "none"
+        ]
+      }
     },
     "ag-1": {
       "hash": "2779253a2c99a233a698345465f45b5f16ab4da553caf4098f387dccf39dce45",
@@ -477,9 +489,10 @@
     "ci-2": {
       "hash": "a3c9c38f46f4fb91988d59317417e7152c1be4107127cbaf7271d9ec997f91e5",
       "runs": 3,
-      "passes": 3,
+      "passes": 2,
       "got": [
-        "context-integration"
+        "context-integration",
+        "none"
       ]
     },
     "sp-1": {
@@ -493,26 +506,26 @@
     "sp-2": {
       "hash": "17504ba258b8e9b2383b311f32d81c7647ed8a4b959566756870653218b21d27",
       "runs": 3,
-      "passes": 3,
+      "passes": 2,
       "got": [
-        "stability-patterns"
+        "stability-patterns",
+        "idempotent-effects"
       ]
     },
     "sp-3": {
       "hash": "a40c2e8b0617f233b867b5a10491fb41107c789cfa4a3d5e39ca2050938acba8",
       "runs": 3,
-      "passes": 2,
+      "passes": 3,
       "got": [
-        "stability-patterns",
-        "none"
+        "stability-patterns"
       ]
     },
     "pr-1": {
       "hash": "b017f167a3df31ee3f4ad90e6e890f36483a5324a6bddc4e0c083a8619140f4e",
       "runs": 3,
-      "passes": 0,
+      "passes": 3,
       "got": [
-        "none"
+        "production-readiness"
       ]
     },
     "pr-2": {
@@ -582,9 +595,10 @@
     "as-1": {
       "hash": "beb673d21c1302bdbf13d390f445a02572e7c40cb6e9ed9a63e5e02463ee9e3e",
       "runs": 3,
-      "passes": 3,
+      "passes": 2,
       "got": [
-        "account-security"
+        "account-security",
+        "none"
       ]
     },
     "as-2": {
@@ -662,9 +676,10 @@
     "rfc-2": {
       "hash": "797d7b1f5d25f85be8645c2df4345b91d0203cebcafc7087197719355de73af4",
       "runs": 3,
-      "passes": 3,
+      "passes": 2,
       "got": [
-        "refactoring"
+        "refactoring",
+        "none"
       ]
     },
     "ff-1": {
@@ -726,9 +741,10 @@
     "ch-2": {
       "hash": "b08bf708f630d5d75e8da57065a809ce2d39843d6a83120ad41c8d50eb0b2f15",
       "runs": 3,
-      "passes": 3,
+      "passes": 2,
       "got": [
-        "characterization-tests"
+        "characterization-tests",
+        "none"
       ]
     },
     "rp-3": {
@@ -736,7 +752,7 @@
       "runs": 3,
       "passes": 3,
       "got": [
-        "diagnosing-bugs"
+        "replication-and-failover"
       ]
     },
     "sd-3": {

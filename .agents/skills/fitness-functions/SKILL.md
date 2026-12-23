@@ -1,6 +1,6 @@
 ---
 name: fitness-functions
-description: Use when adding or changing a gate in docs/testing/quality-gates.yaml, an architecture test, a CI check, a threshold, exclusion or blocking setting; when writing an ADR; when a review finding keeps recurring; when a gate fails and you are tempted to relax it; or when deciding how to prove an architectural rule (boundaries, compatibility, performance, recovery, security) holds.
+description: Use when deciding how to enforce or prove an architectural rule automatically (module boundaries, compatibility, performance, recovery, security); when adding or changing a gate in the quality-gate catalogue, an architecture test, a CI check, a threshold, exclusion or blocking setting; when writing an ADR; when a review finding keeps recurring; or when a gate fails and you are tempted to relax it.
 ---
 
 # Fitness functions

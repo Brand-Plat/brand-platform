@@ -1,6 +1,6 @@
 ---
 name: factory-loops
-description: Use when adding or changing a factory stage, worker, scorer, gate wiring, transition or automation in factory/, when designing a loop or scheduled run that acts without the founder watching, when a run keeps retrying or passes while the work is wrong, or when deciding what a run may do on its own.
+description: Use when adding or changing a factory stage, worker, scorer, gate wiring, transition or automation in the software factory, when designing a loop or scheduled run that acts without the founder watching, when a run keeps retrying or passes while the work is wrong, or when deciding what a run may do on its own.
 ---
 
 # Factory loops

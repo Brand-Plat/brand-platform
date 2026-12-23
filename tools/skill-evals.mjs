@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Which skill trigger cases a change must be evaluated on, and whether the committed record covers it (factory/DECISIONS.md FD-008).
+// Which skill trigger cases a change must be evaluated on, and whether the committed record covers it (factory/DECISIONS.md FD-008, FD-011).
 //   node tools/skill-evals.mjs --since REF    fail when the change needs a trigger eval that tests/skill-triggers/results.json lacks
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -10,6 +10,29 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const RECORD = 'tests/skill-triggers/results.json';
 export const CASES = 'tests/skill-triggers/cases.json';
 export const REPEAT = 3;
+/** Runs of a failing case on each side when it is compared with the base in the same session (FD-011). */
+export const PAIRED = 10;
+/** A failing case blocks only when the base does better by more than this chance of it being noise (FD-011). */
+export const SIGNIFICANCE = 0.05;
+
+const choose = (n, k) => {
+  let c = 1;
+  for (let i = 1; i <= k; i += 1) c = (c * (n - k + i)) / i;
+  return c;
+};
+
+/**
+ * The one-sided Fisher exact test: the chance that the base does at least this much better than the branch if both
+ * had the same pass rate. Small means the change made the case worse (FD-011).
+ */
+export function worseByChance(branch, base) {
+  const total = branch.runs + base.runs;
+  const passed = branch.passes + base.passes;
+  const all = choose(total, base.runs);
+  let p = 0;
+  for (let k = base.passes; k <= Math.min(passed, base.runs); k += 1) p += (choose(passed, k) * choose(total - passed, base.runs - k)) / all;
+  return Math.min(1, p);
+}
 const SKILLS = '.claude/skills';
 
 const sha = (text) => createHash('sha256').update(text.replace(/\r\n/g, '\n')).digest('hex');
@@ -26,9 +49,14 @@ export const caseHash = (c) => sha(JSON.stringify({ prompt: c.prompt, expect: c.
 /** A case passes when most of its repeated runs picked a skill it accepts. */
 export const passes = (r) => Boolean(r) && r.passes * 2 > r.runs;
 
+/** The `terminal_reason` of a run that ended by itself: an answer, or the turn cap while still looking (FD-011). */
+const VERDICT_ENDS = new Set(['completed', 'max_turns']);
+
 /**
  * What one `claude -p --output-format stream-json` event says about a trigger run: the skill it loaded, that it ended
- * without one, that it failed to run (an error, a usage limit, an overloaded API), or nothing yet (null).
+ * without one, that it failed to run, or nothing yet (null). The CLI says how a run ended in `terminal_reason`
+ * (`completed`, `max_turns`, `api_error`); the text of an answer is never read, so an answer that discusses rate
+ * limits is still a verdict (FD-011). A CLI without `terminal_reason` falls back to `is_error`.
  */
 export function judge(event) {
   if (event.type === 'assistant') {
@@ -36,10 +64,12 @@ export function judge(event) {
     return call ? { invoked: String(call.input?.skill ?? '').replace(/^.*:/, ''), note: 'skill' } : null;
   }
   if (event.type !== 'result') return null;
-  const outage = /^API Error|usage limit|rate limit|overloaded/i.test(String(event.result ?? ''));
-  if (outage || (event.is_error && event.subtype !== 'error_max_turns')) return { invoked: null, note: 'error' };
-  return { invoked: 'none', note: 'result' };
+  const ended = event.terminal_reason ? VERDICT_ENDS.has(event.terminal_reason) : !event.is_error || event.subtype === 'error_max_turns';
+  return ended ? { invoked: 'none', note: 'result' } : { invoked: null, note: 'error' };
 }
+
+/** The model and CLI a run used, from its `system` `init` event, or null for any other event (FD-011). */
+export const runner = (event) => (event.type === 'system' && event.subtype === 'init' ? { model: event.model ?? null, cli: event.claude_code_version ?? null } : null);
 
 /** A case's runs as the record keeps them: only runs that ran count, and errors, timeouts and crashes are counted apart. */
 export function tally(runs, expect) {
@@ -92,14 +122,33 @@ export function checkEvals(before, after) {
   if (!record) return [`${RECORD} is missing; ${run} (FD-008)`];
   const problems = [];
   if (need.all && record.descriptions !== need.descriptions) problems.push(`a skill description changed, so every trigger case must run again; ${run} (FD-008)`);
+  if (!record.runner?.model || !record.runner?.cli) problems.push(`${RECORD} does not say which model and CLI made it; ${run} (FD-011)`);
   const failedBefore = new Set(Object.entries(recordOf(before)?.cases ?? {}).filter(([, r]) => !passes(r)).map(([id]) => id));
   for (const c of need.cases) {
     const r = record.cases?.[c.id];
     if (!r || r.hash !== caseHash(c) || r.runs < REPEAT) problems.push(`${c.id}: no record of ${REPEAT} runs of this case as it is now; ${run} (FD-008)`);
-    else if (!passes(r) && !failedBefore.has(c.id))
-      problems.push(`${c.id}: picked ${r.got.join(', ')} instead of ${c.expect.join(' or ')} in ${r.runs - r.passes} of ${r.runs} runs; reword the descriptions so the prompt reaches its skill, never edit the case to match (FD-008)`);
+    else if (passes(r) || failedBefore.has(c.id)) continue;
+    else if (!r.base || r.base.runs < PAIRED)
+      problems.push(`${c.id}: fails on the branch, with no run on the base in the same session to compare; ${run} (FD-011)`);
+    else if (regressed(r))
+      problems.push(`${c.id}: picked ${r.got.join(', ')} instead of ${c.expect.join(' or ')} in ${r.runs - r.passes} of ${r.runs} runs, where the base passed ${r.base.passes} of ${r.base.runs} in the same session (p = ${worseByChance(r, r.base).toFixed(3)}); reword the descriptions so the prompt reaches its skill, never edit the case to match (FD-008)`);
   }
   return problems;
+}
+
+/** A failing case whose base did better in the same session by more than chance: the change made it worse (FD-011). */
+const regressed = (r) => passes(r.base) && worseByChance(r, r.base) < SIGNIFICANCE;
+
+/** A failing case the base did no better on: the model is unsure of the prompt either way, so not the change (FD-011). */
+const failsOnBoth = (r) => Boolean(r) && !passes(r) && r.base?.runs >= PAIRED && !regressed(r);
+
+/** Cases a record shows failing on the branch without the base doing better: the model or CLI moved, not a change (FD-011). */
+export const driftIn = (record) => Object.entries(record?.cases ?? {}).filter(([, r]) => failsOnBoth(r)).map(([id]) => id);
+
+/** The needed cases of a change that fail on both sides, so they are not the change's fault (FD-011). */
+export function drifted(before, after) {
+  const record = recordOf(after);
+  return evalsNeeded(before, after).cases.filter((c) => record?.cases?.[c.id]?.hash === caseHash(c) && failsOnBoth(record.cases[c.id])).map((c) => c.id);
 }
 
 function main(argv) {
@@ -117,8 +166,12 @@ function main(argv) {
     console.error(`--since ${ref}: no such commit; fetch it first (FD-008)`);
     return 2;
   }
-  const problems = checkEvals(tree(root, base), tree(root, null));
+  const before = tree(root, base);
+  const after = tree(root, null);
+  const problems = checkEvals(before, after);
   for (const p of problems) console.error(p);
+  const drift = drifted(before, after);
+  if (drift.length) console.log(`fail on the base too, so not this change (the weekly gardening run reviews them): ${drift.join(', ')}`);
   console.log(problems.length ? `skill evals: ${problems.length} problem(s)` : 'skill evals OK');
   return problems.length ? 1 : 0;
 }

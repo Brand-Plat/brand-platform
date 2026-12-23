@@ -654,7 +654,7 @@ gates:
     proof: runs in the pre-commit hook and the agent stop hook once `pnpm install` has run (since T0-010); T0-027 adds it to CI
     source: docs/testing/test-quality-rules.md
   - id: G-059
-    gate: Rule register and agent skills are consistent - every rule names its source, its enforcing gate or review checklist and its skills; every skill has a valid header and a project binding
+    gate: Rule register and agent skills are consistent - every rule names its source, its enforcing gate or review checklist and its skills; every skill has a valid header, a description that names no repository path (FD-011) and a project binding
     tool: tools/check_rules.py
     command: python3 -I tools/check_rules.py
     when: [pr]
@@ -662,7 +662,7 @@ gates:
     owner: T0-026
     status: exists
     ci_job: docs-gate
-    proof: tools/test_check_rules.py (unknown gate, unknown test-quality check, missing skill, rule with no enforcement, skill without a project binding)
+    proof: tools/test_check_rules.py (unknown gate, unknown test-quality check, missing skill, rule with no enforcement, skill without a project binding, a description that names a repository path)
     fix: "Give the rule its source and its enforcing gate or review check, or fix the skill the message names."
     source: docs/process/rule-register.md
   - id: G-060
@@ -882,7 +882,7 @@ gates:
     fix: "Fix the gardening, variant or model behaviour the failing test names. A test changes only with the factory decision that changed the behaviour."
     source: factory/DECISIONS.md
   - id: G-078
-    gate: Skill trigger evals - a change to a skill description or a trigger case comes with tests/skill-triggers/results.json recording three runs of every case it affects (every case when a description changed), and no case that passed before now fails (FD-008)
+    gate: Skill trigger evals - a change to a skill description or a trigger case comes with tests/skill-triggers/results.json recording three runs of every case it affects (every case when a description changed) and the model and CLI that ran them, and no case fails where the base did better in the same session by more than chance (FD-008, FD-011)
     tool: tools/skill-evals.mjs
     command: node tools/skill-evals.mjs --since HEAD^1
     when: [pr]
@@ -890,8 +890,8 @@ gates:
     owner: FD-008
     status: exists
     ci_job: tools-gate
-    proof: tests/skill-evals/skill-evals.test.mjs (a changed description with no record, a stale record and a newly failing case; a changed case run once); tests/factory/garden.test.mjs (a gardening change to a description records and commits its eval)
-    fix: record the eval the change needs (node tools/run-skill-triggers.mjs --record --for-change origin/main) and commit tests/skill-triggers/results.json; when a case that passed now fails, change the description that took its prompt, never the case's expect
+    proof: tests/skill-evals/skill-evals.test.mjs (a changed description with no record, a stale record and a newly failing case; a changed case run once; a failing case with no base runs, failing on both sides, a coin-flip case, the Fisher test, a record with no runner; judging real CLI result events); tests/factory/garden.test.mjs (a gardening change to a description records and commits its eval; drift is reported)
+    fix: record the eval the change needs (node tools/run-skill-triggers.mjs --record --for-change origin/main) and commit tests/skill-triggers/results.json; if a run is stopped, run the same command again to continue; when a case fails where the base did better in the same session, change the description that took its prompt, never the case's expect
     source: factory/DECISIONS.md
   - id: G-079
     gate: Factory state chart - docs/process/factory-statechart.md is the state diagram generated from factory/factory.yaml's stages, edges and founder gates, so a change to the flow is reviewed as a picture (FD-009)

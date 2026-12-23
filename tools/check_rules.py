@@ -148,6 +148,16 @@ def check_rules(rules: list[dict], root: Path) -> list[str]:
     return problems
 
 
+def repo_paths(text: str, root: Path) -> list[str]:
+    """Tokens of `text` that are paths in the repository: their first segment is a top-level file or folder."""
+    top = {p.name for p in root.iterdir()} if root.is_dir() else set()
+    found = []
+    for token in re.findall(r"[\w.-]+/[\w./-]*", text):
+        if token.split("/")[0] in top:
+            found.append(token.rstrip(".,;"))
+    return found
+
+
 def check_skills(rules: list[dict], root: Path) -> list[str]:
     problems: list[str] = []
     by_id = {str(r.get("id")): r for r in rules}
@@ -169,6 +179,9 @@ def check_skills(rules: list[dict], root: Path) -> list[str]:
             problems.append(f"{name}: description must start with 'Use when' so it triggers on the situation")
         if len(description) > MAX_DESCRIPTION:
             problems.append(f"{name}: description is longer than {MAX_DESCRIPTION} characters")
+        for path in repo_paths(description, root):
+            problems.append(f"{name}: description names the repository path {path}; say the situation instead and keep "
+                            "the path in the body, so moving a file never changes which skill a prompt picks (FD-011)")
         if len(body.splitlines()) > MAX_BODY_LINES:
             problems.append(f"{name}: SKILL.md is longer than {MAX_BODY_LINES} lines; move detail into references/")
         if not re.search(r"^## Project binding\s*$", body, re.M):
