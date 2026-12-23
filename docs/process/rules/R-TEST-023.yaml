@@ -1,0 +1,6 @@
+id: R-TEST-023
+rule: Delete a test whose cost exceeds its value; a test must score on regression protection, resistance to refactoring, fast feedback and maintainability, and a zero in any one makes it worthless.
+source: Khorikov ch. 1 and 4
+enforcement: {kind: review, checklist: "Would this test fail only when behaviour breaks, and would it survive a refactor that keeps behaviour?"}
+stage: "0"
+skills: [test-audit-refactor, unit-test-design]

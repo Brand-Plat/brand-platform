@@ -1,0 +1,6 @@
+id: R-API-011
+rule: "A keyed request is deduplicated: the same key and the same request return the stored response, the same key with a different request is IDEMPOTENCY_KEY_REUSED, and keys expire after a recorded period."
+source: "Geewax ch. 26; docs/api/API_GUIDELINES.md (idempotency)"
+enforcement: {kind: review, checklist: "Does the route store the response by key, compare a request fingerprint, and reject a reused key with a different request?"}
+stage: "0"
+skills: [api-operations]

@@ -1,0 +1,6 @@
+id: R-TEST-022
+rule: Database tests run on the production database engine, clean leftover data at the start of the test, run sequentially, and give each arrange, act and assert section its own transaction or unit of work.
+source: Khorikov ch. 10
+enforcement: {kind: gate, gate: G-032}
+stage: "0"
+skills: [integration-testing]

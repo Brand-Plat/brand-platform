@@ -1,0 +1,12 @@
+id: G-059
+gate: Rule register and agent skills are consistent - every rule names its source, its enforcing gate or review checklist and its skills; every skill has a valid header, a description that names no repository path (FD-011) and a project binding
+tool: tools/check_rules.py
+command: python3 -I tools/check_rules.py
+when: [pr]
+blocking: "yes"
+owner: T0-026
+status: exists
+ci_job: docs-gate
+proof: tools/test_check_rules.py (unknown gate, unknown test-quality check, missing skill, rule with no enforcement, skill without a project binding, a description that names a repository path)
+fix: "Give the rule its source and its enforcing gate or review check, or fix the skill the message names."
+source: docs/process/rules/README.md

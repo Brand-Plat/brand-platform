@@ -1,0 +1,6 @@
+id: R-UI-001
+rule: "Storefront and back-office screens have no critical or serious axe violations: semantic elements first, an accessible name on every control, labels on every input, keyboard reachable with visible focus, and ARIA only where no element fits."
+source: "Osmani: accessibility-engineering, frontend-ui-engineering; ADR-0032"
+enforcement: {kind: gate, gate: G-036}
+stage: "0"
+skills: [storefront-ui]

@@ -1,0 +1,6 @@
+id: R-PERF-003
+rule: "A performance claim (a speedup, a regression, a budget or load result) is reported only with at least five alternating runs per side, the median and range, the error count, proof the measured work happened, both sides configured like production, and the limiting resource named; otherwise it is reported as inconclusive."
+source: "pstack: benchmark-checklist, principle-explain-the-number"
+enforcement: {kind: review, checklist: "Is a performance number reported without repeated alternating runs, range, error count, proof the work ran, or the limiter?"}
+stage: "0"
+skills: [web-performance]

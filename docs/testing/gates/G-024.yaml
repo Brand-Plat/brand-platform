@@ -1,0 +1,12 @@
+id: G-024
+gate: Roles and permissions are consistent
+tool: tools/check_roles.py
+command: python3 -I tools/check_roles.py
+when: [pr]
+blocking: "yes"
+owner: T0-012
+status: exists
+ci_job: docs-gate
+proof: runs against docs/architecture/ROLE_PERMISSION_MATRIX.md
+fix: "Fix the role or permission entry the message names in the owning document first, then its consumers (docs/process/authority.md)."
+source: docs/architecture/ROLE_PERMISSION_MATRIX.md

@@ -1,0 +1,12 @@
+id: G-026
+gate: Gate catalogue is consistent with the task files and the test-infrastructure commands
+tool: tools/check_gates.py
+command: python3 -I tools/check_gates.py
+when: [pr]
+blocking: "yes"
+owner: T0-026
+status: exists
+ci_job: docs-gate
+proof: tools/test_check_gates.py
+fix: "Make the gate entry match what exists by correcting its command, owner, job or proof, or by adding the proof test it names."
+source: docs/testing/gates/README.md

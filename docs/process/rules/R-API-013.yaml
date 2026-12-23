@@ -1,0 +1,6 @@
+id: R-API-013
+rule: "Business records are never hard-deleted through the API: deletion is a status (ARCHIVED, CANCELLED, INACTIVE) that reads still resolve, privacy erasure follows the erasure workflow, and deleting business records by criteria needs an ADR; technical tables with a stated retention (idempotency keys, processed inbox rows, published outbox rows) are purged by age without one."
+source: "Geewax ch. 19 and 25; docs/architecture/DATA_CONVENTIONS.md"
+enforcement: {kind: review, checklist: "Does any new DELETE remove a business record, or delete many records by criteria, instead of changing a status?"}
+stage: "0"
+skills: [api-operations]

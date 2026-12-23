@@ -42,13 +42,13 @@ function scratch() {
   git('config', 'user.name', 'Test');
   git('config', 'commit.gpgsign', 'false');
   mkdirSync(path.join(dir, 'tools'), { recursive: true });
-  for (const f of ['check_commit.py', 'check-hygiene.mjs', 'sync-agent-skills.mjs']) cpSync(path.join(REPO, 'tools', f), path.join(dir, 'tools', f));
+  for (const f of ['check_commit.py', 'catalogue.py', 'check-hygiene.mjs', 'sync-agent-skills.mjs']) cpSync(path.join(REPO, 'tools', f), path.join(dir, 'tools', f));
   cpSync(path.join(REPO, 'tools', 'tasks', 'load.py'), path.join(dir, 'tools', 'tasks', 'load.py'));
   writeFileSync(path.join(dir, 'tools/check-test-quality.mjs'), '');
   for (const f of DOC_CHECKS) writeFileSync(path.join(dir, 'tools', f), `print("${f} ran")\n`);
   cpSync(path.join(REPO, '.githooks'), path.join(dir, '.githooks'), { recursive: true });
   mkdirSync(path.join(dir, 'docs/product'), { recursive: true });
-  writeFileSync(path.join(dir, 'docs/product/TASKS.md'), '| ID | Task |\n|---|---|\n| T0-041 | Inventory |\n');
+  writeFileSync(path.join(dir, 'docs/product/tasks.yaml'), 'tasks:\n- id: T0-041\n  title: Inventory\n');
   // the copied tools are the base, so pre-commit reads only the comments a test stages (factory/DECISIONS.md FD-006)
   git('add', '-A');
   git('commit', '-q', '-m', 'base');

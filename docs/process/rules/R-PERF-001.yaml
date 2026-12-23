@@ -1,0 +1,6 @@
+id: R-PERF-001
+rule: "A change to the home, product or bag page keeps the storefront performance budgets of docs/testing/TESTING_GUIDE.md (early interaction, hydration, images); budgets only tighten."
+source: "docs/testing/TESTING_GUIDE.md (Storefront performance)"
+enforcement: {kind: gate, gate: G-040}
+stage: "0"
+skills: [web-performance]

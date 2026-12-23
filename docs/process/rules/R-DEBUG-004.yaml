@@ -1,0 +1,6 @@
+id: R-DEBUG-004
+rule: "A bug is fixed at the first place the system went wrong, not where the symptom showed; a guard counts as a fix only when the state it handles is legitimate; when no test seam reaches the real bug pattern, that gap is recorded as a finding with a task."
+source: "pstack: principle-fix-root-causes; Pocock: diagnosing-bugs"
+enforcement: {kind: review, checklist: "Does the fix add a guard where the symptom appeared instead of fixing the state where it went wrong?"}
+stage: "0"
+skills: [diagnosing-bugs]

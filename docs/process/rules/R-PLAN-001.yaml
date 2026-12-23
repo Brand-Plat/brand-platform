@@ -1,0 +1,6 @@
+id: R-PLAN-001
+rule: "Before a plan reaches the founder_plan gate, fresh-context readers that never saw the planning conversation review it: one reads only the plan and flags undefined terms, unstated assumptions and gaps; one reads the plan with the code and docs and flags proofs that would not catch the change (a command that does not build or run the changed part), missing files and decisions left to the implementer."
+source: "elephant-goldfish-model: agents (comprehension, implementation_readiness, zoom_out)"
+enforcement: {kind: review, checklist: "Was the plan read by a fresh-context reader for assumptions, and by one with the code for proofs that would not catch the change?"}
+stage: "0"
+skills: [plan-review]

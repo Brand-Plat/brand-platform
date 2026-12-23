@@ -1,0 +1,6 @@
+id: R-API-012
+rule: "An action that is costly or hard to undo (bulk price or stock edits, promotions, risk rules, payout batches, purges) offers a dry run that validates the request and reports its effect without changing anything."
+source: "Geewax ch. 19 and 27"
+enforcement: {kind: review, checklist: "Does the new costly or hard-to-undo action have a dry run that reports its effect and changes nothing?"}
+stage: "0"
+skills: [api-operations]

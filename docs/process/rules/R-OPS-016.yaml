@@ -1,0 +1,6 @@
+id: R-OPS-016
+rule: "Each degradation mode is exercised by failure injection in staging before the stage gate and on the drill calendar, with a written report; fault injection in production needs an ADR."
+source: "Nygard ch. 17; docs/architecture/RELIABILITY_AND_DR.md (drills)"
+enforcement: {kind: review, checklist: "Has each degradation mode the change relies on been exercised by failure injection in staging, with a report?"}
+stage: "A"
+skills: [production-readiness]

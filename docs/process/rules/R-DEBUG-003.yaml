@@ -1,0 +1,6 @@
+id: R-DEBUG-003
+rule: "Temporary debug output carries one unique tag per session so it can be found and removed before commit, never prints personal data or secrets, and captured requests, logs and traces are redacted before they are shown or stored."
+source: "Pocock: diagnosing-bugs; docs/security/PRIVACY_AND_RETENTION.md"
+enforcement: {kind: review, checklist: "Does the diff leave tagged or untagged debug output behind, or show unredacted captured data?"}
+stage: "0"
+skills: [diagnosing-bugs]

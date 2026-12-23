@@ -1,0 +1,6 @@
+id: R-DESIGN-016
+rule: "A design review names each problem by its symptom (change amplification, cognitive load or an unknown unknown) and by its red flag, and reports it as should-fix only when it breaks an R-DESIGN rule or would make a named next change harder, otherwise as a nit."
+source: "Ousterhout ch. 2 and the summary of red flags"
+enforcement: {kind: review, checklist: "Does the review record which red flags it checked, and name the symptom and flag for each design finding?"}
+stage: "0"
+skills: [design-review]

@@ -1,0 +1,6 @@
+id: R-OBS-007
+rule: "Each service level in RELIABILITY_AND_DR.md becomes an SLO with an SLI measured from telemetry as good events over valid events, a rolling window and an error budget, and an exhausted budget pauses risky releases until it recovers."
+source: "Majors ch. 12 and 13; docs/architecture/RELIABILITY_AND_DR.md"
+enforcement: {kind: review, checklist: "Is each service level the change touches measured as good over valid events with a window and an error budget?"}
+stage: "A"
+skills: [slo-alerting]

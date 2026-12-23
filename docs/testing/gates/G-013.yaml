@@ -1,0 +1,12 @@
+id: G-013
+gate: Unused files, exports and dependencies; unlisted dependencies
+tool: Knip
+command: pnpm knip
+when: [pr]
+blocking: "yes"
+owner: T0-010
+status: exists
+ci_job: workspace-gate
+proof: fixtures with an unused export, an unused file and an unlisted import fail
+fix: "Delete the unused file, export or dependency, or add the missing dependency to the package that imports it; never add an ignore entry."
+source: docs/adr/0033-code-quality-gates-for-agent-written-code.md

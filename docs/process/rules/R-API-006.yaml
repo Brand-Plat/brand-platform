@@ -1,0 +1,6 @@
+id: R-API-006
+rule: "Model relationships deliberately: a one-to-one part with its own access rules or change rate is a singleton sub-resource that is read and updated but never created or deleted; a many-to-many relation with its own data is an association resource; other modules' resources are referenced by id."
+source: "Geewax ch. 12, 13, 14 and 15"
+enforcement: {kind: review, checklist: "Is each new relationship a singleton sub-resource, an association resource or an id reference, chosen for its access and change pattern?"}
+stage: "0"
+skills: [api-resource-design]

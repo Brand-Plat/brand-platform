@@ -1,0 +1,6 @@
+id: R-API-002
+rule: "Standard methods behave the same on every resource: GET is safe and changes nothing, list returns items and nextCursor, create returns the created resource, PATCH changes only the fields sent, and none has side effects on other resources beyond what the contract states."
+source: "Geewax ch. 7"
+enforcement: {kind: review, checklist: "Does any new GET change state, or any standard method behave differently from the same method on other resources?"}
+stage: "0"
+skills: [api-resource-design]

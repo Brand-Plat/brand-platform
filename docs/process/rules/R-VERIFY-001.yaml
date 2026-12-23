@@ -1,0 +1,6 @@
+id: R-VERIFY-001
+rule: "A user-visible change is done only when it has been driven in the running app through the real user path (never internal setters or test-only routes), with evidence of the action, the resulting screen or response, and its side effects: rows written, outbox events, provider sandbox calls."
+source: "pstack: create-verification-skill, principle-prove-it-works; factory/stages/e2e.md"
+enforcement: {kind: review, checklist: "Is there evidence that the user-visible change was driven through the real user path, including its side effects?"}
+stage: "0"
+skills: [app-verification]

@@ -1,0 +1,6 @@
+id: R-EVO-009
+rule: "Decide at the last responsible moment within the stage's horizon: decide what the current stage needs, keep later stages compatible, and record a revisit trigger instead of designing for stages beyond."
+source: "Ford ch. 7; docs/STAGES.md; ADR template (revisit trigger)"
+enforcement: {kind: review, checklist: "Does the design commit to something a later stage should decide, and does the ADR record a revisit trigger?"}
+stage: "0"
+skills: [evolutionary-change]

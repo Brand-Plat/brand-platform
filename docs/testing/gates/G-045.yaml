@@ -1,0 +1,10 @@
+id: G-045
+gate: Known vulnerabilities in the lockfile
+tool: OSV-Scanner with an offline database
+command: osv-scanner scan source --lockfile pnpm-lock.yaml --offline
+when: [pr, nightly, release]
+blocking: "yes"
+owner: T0-019
+status: planned
+proof: a fixture lockfile with a known vulnerable version fails
+source: docs/security/SUPPLY_CHAIN.md

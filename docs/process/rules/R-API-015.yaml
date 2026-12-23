@@ -1,0 +1,6 @@
+id: R-API-015
+rule: "Every error code's catalogue entry says whether retrying helps; transient failures carry Retry-After, and our clients retry automatically only safe or keyed requests, with capped backoff and jitter."
+source: "Geewax ch. 29; docs/api/ERROR_CODES.md"
+enforcement: {kind: review, checklist: "Does each new code state whether it is retryable, and do client retries apply only to safe or keyed requests with backoff?"}
+stage: "0"
+skills: [api-operations]

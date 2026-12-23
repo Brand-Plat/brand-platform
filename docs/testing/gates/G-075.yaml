@@ -1,0 +1,12 @@
+id: G-075
+gate: Personal data never in logs or errors - a log call or a new error under apps/ or packages/ that carries a value named for personal data or a secret, a whole request, body, row or user, or a spread fails
+tool: tools/check-log-fields.mjs
+command: pnpm check:log-fields
+when: [pr]
+blocking: "yes"
+owner: T0-018
+status: exists
+ci_job: workspace-gate
+proof: tests/log-fields/log-fields.test.mjs (each leak shape fails, named safe fields and string literals pass, tests and fixtures are skipped)
+fix: "Log or throw an id or a code instead of the personal value; never add the field to an allowlist."
+source: docs/security/SECURITY_COMPLIANCE.md

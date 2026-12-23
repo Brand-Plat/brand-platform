@@ -1,0 +1,6 @@
+id: R-DESIGN-012
+rule: "A comment says what the code cannot (why, units, boundaries, invariants, non-obvious constraints); delete a comment that repeats the code, and write a decision that spans modules once, in its owning document, and link to it."
+source: "Ousterhout ch. 13 and 16"
+enforcement: {kind: review, checklist: "Does every new comment add information the code does not show, and is each cross-module decision written in one owning document?"}
+stage: "0"
+skills: [interface-comments, design-review]

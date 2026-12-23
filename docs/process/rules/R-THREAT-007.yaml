@@ -1,0 +1,6 @@
+id: R-THREAT-007
+rule: "Account flows do not reveal whether an account exists: OTP challenges, staff sign-in and recovery answer the same way, in about the same time, for known and unknown identifiers."
+source: "Shostack ch. 14"
+enforcement: {kind: review, checklist: "Can a caller tell from a response, error or timing whether a phone number or staff email has an account?"}
+stage: "0"
+skills: [account-security]

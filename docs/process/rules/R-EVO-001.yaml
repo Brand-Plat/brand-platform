@@ -1,0 +1,6 @@
+id: R-EVO-001
+rule: "Each architectural characteristic the project depends on (module boundaries, contract compatibility, security, performance budgets, recovery, data integrity) has a fitness function: a gate in docs/testing/quality-gates.yaml with tool, trigger, blocking, owner and a proof fixture that shows it can fail."
+source: "Ford ch. 2 and 4; docs/testing/quality-gates.yaml"
+enforcement: {kind: review, checklist: "Does the change introduce or rely on an architectural characteristic that no gate checks, or add a gate without a failing proof fixture?"}
+stage: "0"
+skills: [fitness-functions]

@@ -1,0 +1,6 @@
+id: R-LOOP-001
+rule: "Every factory stage, loop or automation has a done condition a machine can decide (a command's exit status, a verdict line, a reconciliation), stated together with what the run must not do to reach it: change the acceptance criteria, tests, fixtures, gates or thresholds that judge it."
+source: "ECC: loop-design-check; factory/factory.yaml"
+enforcement: {kind: review, checklist: "Does the stage or loop have a machine-decidable done condition and a stated boundary that stops it from editing what judges it?"}
+stage: "0"
+skills: [factory-loops]

@@ -1,0 +1,6 @@
+id: R-OPS-013
+rule: "One signed image is promoted through every environment and environments differ only in configuration; code never branches on the environment name outside the documented environment guards."
+source: "Nygard ch. 8 and 13; docs/architecture/ENVIRONMENTS.md"
+enforcement: {kind: review, checklist: "Does any code branch on the environment name, or would any environment need a different build, outside the documented guards?"}
+stage: "0"
+skills: [production-readiness]

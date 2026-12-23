@@ -1,18 +1,18 @@
 """Quality-gate catalogue checker and generator. Run from the repository root:
 
     python3 -I tools/check_gates.py            # verify
-    python3 -I tools/check_gates.py --write    # regenerate docs/testing/QUALITY_GATES.md
+    python3 -I tools/check_gates.py --write    # build docs/testing/QUALITY_GATES.md, a view that is not committed
     python3 -I tools/check_gates.py --require-installed    # after pnpm install: every pnpm exec command must resolve
 
-Checks on docs/testing/quality-gates.yaml:
-1. every gate has the required fields with valid values; ids match G-NNN and are unique;
-2. every owner is a task in docs/product/tasks.yaml, or for a factory gate a decision in factory/DECISIONS.md
+Checks on docs/testing/gates/, one file per gate (factory/decisions/FD-010.md):
+1. every gate has the required fields with valid values; ids match G-NNN and name their files;
+2. every owner is a task in docs/product/tasks.yaml, or for a factory gate a decision in factory/decisions/
    (factory work is not in the platform's backlog, FD-003 item 6);
 3. a gate whose status is "exists" names a file that exists in the repository, or runs `pnpm <script>` for a script
    of the root package.json or `pnpm exec <tool>` for one of its dev dependencies;
 4. a gate that blocks has a non-empty proof, and replacedBy names a gate that exists;
 5. every `pnpm` command in the command table of docs/testing/TEST_INFRASTRUCTURE.md section 1 is in the catalogue;
-6. docs/testing/QUALITY_GATES.md equals the table generated from the catalogue;
+6. (retired: the table in docs/testing/QUALITY_GATES.md is built, never committed, FD-010);
 7. a gate that exists and runs on pull requests names its job in .github/workflows/ci.yml (ci_job), that job
    runs the gate's command and the aggregate `gates` job needs it; a planned gate names no job;
 8. a gate that exists says in `fix` how to fix the cause when it fails, and the fix never recommends getting past the
@@ -26,9 +26,10 @@ from pathlib import Path
 import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent / "tasks"))
 import load as backlog  # noqa: E402  the shared loader for docs/product/tasks.yaml
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import catalogue  # noqa: E402  one file per gate, rule and decision (FD-010)
 
 ROOT = Path(__file__).resolve().parent.parent
-CATALOGUE = Path("docs/testing/quality-gates.yaml")
 OUTPUT = Path("docs/testing/QUALITY_GATES.md")
 INFRA = Path("docs/testing/TEST_INFRASTRUCTURE.md")
 
@@ -66,15 +67,11 @@ def task_ids(root: Path) -> set[str]:
 
 
 def decision_ids(root: Path) -> set[str]:
-    path = root / "factory/DECISIONS.md"
-    return set(re.findall(r"^## (FD-\d{3}):", path.read_text(encoding="utf-8"), re.M)) if path.is_file() else set()
+    return catalogue.decision_ids(root)
 
 
 def load(root: Path) -> list[dict]:
-    data = yaml.safe_load((root / CATALOGUE).read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or not isinstance(data.get("gates"), list):
-        raise SystemExit("quality-gates.yaml must contain a top-level list named gates")
-    return data["gates"]
+    return catalogue.gates(root)
 
 
 def check_gates(gates: list[dict], root: Path, require_installed: bool = False) -> list[str]:
@@ -115,7 +112,7 @@ def check_gates(gates: list[dict], root: Path, require_installed: bool = False) 
         owner = str(gate.get("owner", ""))
         if DECISION_ID.match(owner):
             if owner not in decisions:
-                errors.append(f"{label}: owner {owner} is not a decision in factory/DECISIONS.md")
+                errors.append(f"{label}: owner {owner} is not a decision in factory/decisions/")
         elif not TASK_ID.match(owner):
             errors.append(f"{label}: owner {owner!r} is not a task id or a factory decision")
         elif owner not in tasks:
@@ -269,8 +266,8 @@ def render(gates: list[dict]) -> str:
     lines = [
         "# Quality gates",
         "",
-        "Generated from [quality-gates.yaml](quality-gates.yaml) by `python3 -I tools/check_gates.py --write`. Do not edit by hand: "
-        "change the YAML, regenerate, and commit both files. `python3 -I tools/check_gates.py` fails when this file is out of date.",
+        "Built from [gates/](gates/), one file per gate, by `python3 -I tools/build_views.py`. It is not committed: "
+        "edit the gate's file, never this table (factory/decisions/FD-010.md).",
         "",
         "Stage: `[0]`. One table of every automated check: what it protects, the tool that decides, when it runs, whether it blocks, "
         "and the task that owns it. **Status `exists`** means the command runs from the repository today; **`planned`** means the owning "
@@ -297,7 +294,7 @@ def render(gates: list[dict]) -> str:
         f"{total} gates; {blocking} block; {exists} exist today and {total - exists} are planned.",
         "",
         "## Rules",
-        "1. A new check is a new row. A check that is not in this table is not a gate and may not be cited as one.",
+        "1. A new check is a new file in gates/. A check that is not in the catalogue is not a gate and may not be cited as one.",
         "2. A gate may be made advisory only with a note that says why and an owner task that makes it blocking; it is never silently skipped.",
         "3. A command that cannot run (missing tool or service) fails with a message; it does not pass (TEST_INFRASTRUCTURE.md section 1).",
         "4. The aggregate pull-request job (`gates`, G-057) waits for every job that runs an existing pull-request gate, and the ruleset on main "
@@ -327,9 +324,6 @@ def main(argv: list[str]) -> int:
         target.write_text(text, encoding="utf-8", newline="\n")
         print(f"wrote {OUTPUT} ({len(gates)} gates)")
         return 0
-    if not target.exists() or target.read_text(encoding="utf-8") != text:
-        print(f"ERROR {OUTPUT} is out of date: run python3 -I tools/check_gates.py --write")
-        return 1
     print(f"quality gates OK: {len(gates)} gates")
     return 0
 

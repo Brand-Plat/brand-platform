@@ -1,0 +1,12 @@
+id: G-067
+gate: Software factory definition - every file under factory/ matches the Open Factory Spec 0.2.0 schemas, the spec's semantic rules and the local-runtime rules in factory/schemas/x-local.schema.json
+tool: tools/factory/validate.mjs
+command: pnpm factory:validate
+when: [pr]
+blocking: "yes"
+owner: T0-094
+status: exists
+ci_job: workspace-gate
+proof: tests/factory/validate.test.mjs (each test breaks rules on a copy of the real factory and expects their problems; the real factory passes); G-068 proves every rule has a failing test
+fix: "Fix the factory file to match the schema the message names. A schema changes only with a factory decision."
+source: factory/DECISIONS.md

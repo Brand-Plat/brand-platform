@@ -1,0 +1,6 @@
+id: R-DESIGN-007
+rule: "Before adding an internal error or special case, try to define it out of existence by choosing semantics under which the case is normal (an idempotent operation, an empty result, a clamped range)."
+source: "Ousterhout ch. 10"
+enforcement: {kind: review, checklist: "Could any new internal error or special-case branch disappear under semantics that make the case normal, without hiding something a caller must act on?"}
+stage: "0"
+skills: [error-design]

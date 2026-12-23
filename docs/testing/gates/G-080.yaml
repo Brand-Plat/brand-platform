@@ -1,0 +1,12 @@
+id: G-080
+gate: Views build - every view made from the catalogues and the backlog (QUALITY_GATES.md, rule-register.md, TASKS.md, current-status.md, TRACEABILITY.md) builds, so the views every session starts with are never broken though they are not committed (FD-010)
+tool: tools/build_views.py
+command: python3 -I tools/build_views.py
+when: [pr]
+blocking: "yes"
+owner: FD-010
+status: exists
+ci_job: docs-gate
+proof: tools/test_build_views.py (a builder that fails makes the gate fail and names it; every view has a builder)
+fix: "Fix the source the failing builder names (a gate or rule file, or docs/product/tasks.yaml), then run python3 -I tools/build_views.py again; never commit a view."
+source: factory/decisions/FD-010.md

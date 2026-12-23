@@ -1,0 +1,6 @@
+id: R-SQL-010
+rule: "A stored file is referenced by one row that owns its lifecycle; failed uploads, deletes and restores are reconciled so no row points at a missing object and no object is left without a row."
+source: "Karwin ch. 12; docs/architecture/MEDIA.md"
+enforcement: {kind: review, checklist: "If the upload, the row insert or the delete fails halfway, or a backup is restored, what finds and repairs the mismatch between rows and objects?"}
+stage: "A"
+skills: [schema-design]

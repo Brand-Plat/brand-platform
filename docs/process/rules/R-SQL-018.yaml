@@ -1,0 +1,6 @@
+id: R-SQL-018
+rule: "Never ORDER BY random() over a large table; choose from a bounded candidate set or a precomputed list."
+source: "Karwin ch. 16"
+enforcement: {kind: review, checklist: "Does any query sort a large or growing table by random() to pick rows?"}
+stage: "A"
+skills: [query-design]

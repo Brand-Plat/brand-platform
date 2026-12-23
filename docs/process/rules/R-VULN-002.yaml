@@ -1,0 +1,6 @@
+id: R-VULN-002
+rule: "Severity is given only to a finding shown by a source path and a local test or fixture; it cannot exceed the demonstrated impact (critical: unauthenticated takeover or full data access; high: an explicit control fully defeated; medium: a limited boundary violation; low: minor disclosure); a finding that depends on deployment facts the repository does not show is recorded as needs-validation without a severity."
+source: "Cloudflare security-audit-skill: SKILL.md (Separate priority from certainty)"
+enforcement: {kind: review, checklist: "Is a severity given to an unshown finding, or set higher than the demonstrated impact?"}
+stage: "0"
+skills: [vulnerability-review]

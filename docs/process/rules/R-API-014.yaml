@@ -1,0 +1,6 @@
+id: R-API-014
+rule: "Rules, terms, templates and rates are revisioned: an active revision is never edited, a change creates a new revision with its effective time, and every record that used one stores the revision it used."
+source: "Geewax ch. 28; docs/api/contracts/attribution-and-creator-payouts.md"
+enforcement: {kind: review, checklist: "Can an active rule, term, template or rate revision be edited in place, and do records store the revision they used?"}
+stage: "0"
+skills: [api-operations]

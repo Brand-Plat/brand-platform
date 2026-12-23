@@ -1,0 +1,6 @@
+id: R-PROOF-004
+rule: "A gate that exists says in its catalogue entry how to fix the cause when it fails, and the verify stage and pnpm run gate print that fix beside the failure; the fix never recommends getting past the gate."
+source: "factory/DECISIONS.md FD-007"
+enforcement: {kind: gate, gate: G-026}
+stage: "0"
+skills: [fitness-functions, mistake-proofing]

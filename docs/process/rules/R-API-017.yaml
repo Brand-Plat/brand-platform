@@ -1,0 +1,6 @@
+id: R-API-017
+rule: "Analytics intake is write-only: it accepts events without returning a resource, deduplicates by event id, and is never read back through the API."
+source: "Geewax ch. 20; docs/api/contracts/core-customer.md"
+enforcement: {kind: review, checklist: "Does the intake route return or expose the events it accepted, or skip deduplication by event id?"}
+stage: "A"
+skills: [api-operations]

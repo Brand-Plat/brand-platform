@@ -1,0 +1,10 @@
+id: G-033
+gate: Replay and failure-injection tests for changed money, stock, payment or webhook code
+tool: Vitest with provider fakes
+command: pnpm test:replay
+when: [pr]
+blocking: "yes"
+owner: T0-043
+status: planned
+proof: duplicate, late and out-of-order webhook fixtures
+source: docs/testing/TEST_INFRASTRUCTURE.md

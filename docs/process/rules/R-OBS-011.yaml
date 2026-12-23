@@ -1,0 +1,6 @@
+id: R-OBS-011
+rule: "When volume forces sampling, routine successes are sampled while every error, slow request and money-path event is kept, and each kept event records its sample rate so counts stay correct."
+source: "Majors ch. 17"
+enforcement: {kind: review, checklist: "Does the sampling keep all errors, slow requests and money-path events, and record the rate on each kept event?"}
+stage: "C"
+skills: [slo-alerting]

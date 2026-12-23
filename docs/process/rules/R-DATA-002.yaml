@@ -1,0 +1,6 @@
+id: R-DATA-002
+rule: "A transaction locks rows in the documented order, sets lock and statement timeouts, makes no network call, and is retried only as a whole."
+source: "Kleppmann ch. 7 and 8; docs/architecture/CONSISTENCY_AND_SAGAS.md"
+enforcement: {kind: review, checklist: "Does any transaction call a provider, queue or HTTP service, lock rows out of the documented order, lack timeouts, or retry only part of its work?"}
+stage: "0"
+skills: [transactions-and-concurrency]

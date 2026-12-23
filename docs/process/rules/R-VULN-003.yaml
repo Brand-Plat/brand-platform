@@ -1,0 +1,6 @@
+id: R-VULN-003
+rule: "A security review reads THREAT_MODEL.md and ACCEPTED_RISKS.md from the base branch first, spends its effort on the boundaries and threats the change touches, drops findings that an unexpired record in ACCEPTED_RISKS.md covers (a Critical or High finding is never covered), and reports any statement in the threat model that the code contradicts."
+source: "Cloudflare security-audit-skill: THREAT-MODEL.md, DIFF-REVIEW.md"
+enforcement: {kind: review, checklist: "Did the security review start from the base branch threat model and accepted risks, and report threat-model statements the code contradicts?"}
+stage: "0"
+skills: [vulnerability-review]

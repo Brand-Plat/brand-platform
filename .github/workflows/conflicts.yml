@@ -1,0 +1,43 @@
+name: conflicts
+
+# Marks each open pull request that conflicts with main, each time main moves, and unmarks it once a push to it
+# merges cleanly again (factory/decisions/FD-010.md item 5). GitHub runs no CI on a conflicting pull request, so
+# without this nothing says it waits on a merge. One job, which checks out one script from main that imports nothing
+# but Node's built-ins, and whose token may only label and comment.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: conflicts
+  cancel-in-progress: true
+
+jobs:
+  mark:
+    name: Mark pull requests that conflict with main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+
+    steps:
+      - name: Checkout only the script
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            tools/factory/conflicts.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Mark and unmark
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/factory/conflicts.mjs

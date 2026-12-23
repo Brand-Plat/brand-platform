@@ -1,0 +1,6 @@
+id: R-DESIGN-003
+rule: "Make the common call simple; a module decides or defaults what it can itself, and never makes every caller supply an option that only a few callers vary."
+source: "Ousterhout ch. 4, 5 and 8"
+enforcement: {kind: review, checklist: "Must a typical caller pass anything, such as a flag, a setting or a step to call first, that the module could decide or default itself?"}
+stage: "0"
+skills: [module-design, design-review]

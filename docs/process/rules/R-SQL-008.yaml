@@ -1,0 +1,6 @@
+id: R-SQL-008
+rule: "No real or double precision column or value for anything summed or compared exactly (money, quantities, rates); money is bigint santim and rates are integer basis points."
+source: "Karwin ch. 10; docs/architecture/DATA_CONVENTIONS.md"
+enforcement: {kind: review, checklist: "Does any column, cast or literal use floating point for money, a quantity or a rate?"}
+stage: "0"
+skills: [schema-design]

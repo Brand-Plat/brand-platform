@@ -1,0 +1,6 @@
+id: R-SEC-008
+rule: "Limits that bound abuse or loss (quantities, amounts, counts and rates per period, step-up thresholds) are part of the domain model and enforced there, not only in the interface or request schema."
+source: "Deogun ch. 2 and 8"
+enforcement: {kind: review, checklist: "Would a direct call to the facade, skipping the UI and request schema, accept a negative, zero or extreme quantity or amount?"}
+stage: "0"
+skills: [entity-integrity]

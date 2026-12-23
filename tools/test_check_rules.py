@@ -8,7 +8,6 @@ SPEC = importlib.util.spec_from_file_location("check_rules", Path(__file__).reso
 cr = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(cr)
 
-GATES = "gates:\n  - id: G-058\n  - id: G-034\n"
 TQ = "export const RULES = {\n  'TQ-001': { title: 'a', suppressible: false },\n  'TQ-002': { title: 'b', suppressible: false },\n}\n"
 SKILL = "---\nname: demo\ndescription: Use when writing a demo.\n---\n# Demo\nFollow R-TEST-001 and R-TEST-002.\n## By stage\n| Stage | Apply |\n|---|---|\n| [0] | the demo |\n## Project binding\nSee docs/testing/TESTING_GUIDE.md.\n"
 
@@ -26,7 +25,9 @@ class CheckRules(unittest.TestCase):
         self.root = Path(self.tmp.name)
         (self.root / "docs/testing").mkdir(parents=True)
         (self.root / "tools").mkdir()
-        (self.root / "docs/testing/quality-gates.yaml").write_text(GATES, encoding="utf-8")
+        (self.root / "docs/testing/gates").mkdir()
+        for gid in ("G-058", "G-034"):
+            (self.root / f"docs/testing/gates/{gid}.yaml").write_text(f"id: {gid}\n", encoding="utf-8")
         (self.root / "tools/check-test-quality.mjs").write_text(TQ, encoding="utf-8")
         self.skill("demo", SKILL)
 

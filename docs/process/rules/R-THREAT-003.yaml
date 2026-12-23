@@ -1,0 +1,6 @@
+id: R-THREAT-003
+rule: "A money, stock, promotion, return, stored-value or attribution feature is modelled against the abusive customer and the compromised staff account as attack trees, and each leaf gets a control or a gap row."
+source: "Shostack ch. 4 and 5; docs/security/THREAT_MODEL.md (actors)"
+enforcement: {kind: review, checklist: "Has the feature been walked from the abusive customer's and the compromised staff account's point of view, with each way to gain money or stock covered?"}
+stage: "0"
+skills: [threat-modeling]

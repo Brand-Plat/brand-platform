@@ -14,7 +14,7 @@ Deterministic: code runs this stage, not an agent (factory/DECISIONS.md). The fo
 
 The runtime reads the workflow's `FACTORY-MERGE-RESULT` line and writes `merge.json` in the run record directory:
 - `commit`: a head, check or verdict problem sends the task back to `implement`, through every check again.
-- `behind`: the runtime asks GitHub to merge `main` into the branch, and the new head goes through every check.
+- `behind`: the runtime asks GitHub to merge `main` into the branch, and the new head goes through every check. If GitHub cannot, because the branch conflicts with `main`, the runtime starts that merge in the worktree and returns to `implement` to resolve it (factory/decisions/FD-010.md item 5).
 - `founder`, `setup` or `blocked`: the run waits at `merge` for the founder.
 
 A spike is never merged (FD-001 item 11). `founder_merge` does not open, and nothing is posted or dispatched. The stage checks that the reviewed commit is the head and that the pull request is still open, then writes `merge.json` with `spike: true`. A spike pull request that was merged anyway, or closed, leaves the run waiting for the founder; one GitHub cannot show pauses the run as a machine problem.

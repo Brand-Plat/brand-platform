@@ -8,8 +8,8 @@ A path must match a pattern in .github/CODEOWNERS when it is:
   - an agent instruction file (AGENTS.md or CLAUDE.md anywhere), or under docs/process/, .claude/, .codex/ or .agents/,
     except the skills in .claude/skills/ and .agents/skills/, whose SKILL.md front matter may hold only name and
     description;
-  - one of the files in CONFIG (the gate catalogue, the Definition of Done, the Python tool requirements);
-  - check code or configuration named in a gate's tool, command or proof in docs/testing/quality-gates.yaml, or in
+  - a file in CONFIG, or under a folder in it (the gate catalogue, the Definition of Done, the Python tool requirements);
+  - check code or configuration named in a gate's tool, command or proof in docs/testing/gates/, or in
     a `run:` step of a workflow in .github/workflows/.
 What a check runs against, such as a spec or a contract, is the data it checks, not the check, so it is not
 required here.
@@ -24,8 +24,10 @@ import subprocess
 import sys
 
 import yaml
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import catalogue  # noqa: E402  one file per gate, rule and decision (FD-010)
 
-CONFIG = ["docs/testing/quality-gates.yaml", "docs/testing/DEFINITION_OF_DONE.md", "docs/testing/test-quality-rules.md", "tools/requirements.txt"]
+CONFIG = ["docs/testing/gates/", "docs/testing/DEFINITION_OF_DONE.md", "docs/testing/test-quality-rules.md", "tools/requirements.txt"]
 ROOT_ALLOWED = {"README.md", ".gitmessage"}
 CHECK_ROOTS = ("tools/", "tests/", ".github/", ".githooks/", "packages/config-ts/", "factory/")
 INSTRUCTION_DIRS = ("docs/process/", "factory/", ".claude/", ".codex/", ".agents/")
@@ -109,8 +111,7 @@ def required(root: pathlib.Path, files: list[str]) -> dict[str, str]:
     """Each path that must be owned, with the reason."""
     file_set = set(files)
     need: dict[str, str] = {}
-    catalogue = yaml.safe_load((root / "docs/testing/quality-gates.yaml").read_text(encoding="utf-8"))
-    for gate in catalogue.get("gates", []):
+    for gate in catalogue.gates(root):
         for field in ("tool", "command", "proof"):
             for path in named_paths(str(gate.get(field) or ""), file_set):
                 need.setdefault(path, f"{gate['id']} {field}")
@@ -128,8 +129,8 @@ def required(root: pathlib.Path, files: list[str]) -> dict[str, str]:
             need.setdefault(f, "check code")
         elif "/" not in f and f not in ROOT_ALLOWED:
             need.setdefault(f, "repository root configuration")
-    for f in CONFIG:
-        if f in file_set:
+    for f in files:
+        if any(f == c or (c.endswith("/") and f.startswith(c)) for c in CONFIG):
             need.setdefault(f, "check configuration")
     return need
 

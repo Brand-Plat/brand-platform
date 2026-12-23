@@ -1,0 +1,6 @@
+id: R-DATA-007
+rule: "Every external effect and every message handler is idempotent under redelivery, keyed by one operation id created at the origin and carried end to end (idempotency key, provider reference, eventId with consumer name)."
+source: "Kleppmann ch. 11 and 12"
+enforcement: {kind: review, checklist: "If each request, webhook, job and event in the diff arrived twice, or after a crash mid-way, would the effect still happen exactly once, and which id makes it so?"}
+stage: "0"
+skills: [idempotent-effects]

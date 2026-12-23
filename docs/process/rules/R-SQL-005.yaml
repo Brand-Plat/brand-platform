@@ -1,0 +1,6 @@
+id: R-SQL-005
+rule: "Values staff manage (labels, rates, ordering, zones) live in rows of a table; a CHECK list holds only states the code's state machine knows, and changing it follows expand/contract."
+source: "Karwin ch. 11; docs/architecture/DATA_CONVENTIONS.md"
+enforcement: {kind: review, checklist: "Is any value list in a CHECK constraint something staff would want to change without a migration?"}
+stage: "0"
+skills: [schema-design]

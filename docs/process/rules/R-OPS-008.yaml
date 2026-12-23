@@ -1,0 +1,6 @@
+id: R-OPS-008
+rule: "Retries are capped with exponential backoff and jitter and only for idempotent calls; scheduled jobs are jittered, and a cache expiry never sends every caller to the source at once."
+source: "Nygard ch. 4 (dogpile) and 5; docs/architecture/CONSISTENCY_AND_SAGAS.md §8"
+enforcement: {kind: review, checklist: "Are retries capped, jittered and only on idempotent calls, and can many callers or schedules hit the same source at the same moment?"}
+stage: "0"
+skills: [stability-patterns]

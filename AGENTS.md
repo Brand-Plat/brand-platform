@@ -32,4 +32,4 @@ The current stage is 0 (walking skeleton; docs/STAGES.md). Build only items tagg
 `docs/process/authority.md` decides. Fix the owning document first, then its consumers, in the same change.
 
 ## Checks
-Run the gates in docs/testing/quality-gates.yaml that apply to your change; at least `python3 -I tools/check_docs.py`. Fix a failing hook; never skip it.
+Run the gates in docs/testing/gates/ that apply to your change; at least `python3 -I tools/check_docs.py`. Fix a failing hook; never skip it.

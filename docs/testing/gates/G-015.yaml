@@ -1,0 +1,12 @@
+id: G-015
+gate: Module and layer boundaries - domain purity, facade-only cross-module imports, no upward imports, no frontend import of server code, no unlisted module, and VAT computed only in packages/domain-et
+tool: tools/test-arch.mjs
+command: pnpm test:arch
+when: [pr]
+blocking: "yes"
+owner: T0-011
+status: exists
+ci_job: workspace-gate
+proof: tests/fixtures/arch/violations (one fixture per rule; tests/arch/test-arch.test.mjs checks each fails with its rule and tests/fixtures/arch/ok passes)
+fix: "Move the code to the module or layer that owns it, or call the other module through its facade; never import across the boundary."
+source: docs/testing/TEST_INFRASTRUCTURE.md

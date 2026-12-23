@@ -1,0 +1,12 @@
+id: G-005
+gate: Hygiene - task-ID TODOs, commented-out code, new comments without a URL or document id (FD-006), suppressions, undeclared imports, dependency register, exotic dependency sources, runtime-version drift
+tool: tools/check-hygiene.mjs
+command: node tools/check-hygiene.mjs
+when: [hook, pr]
+blocking: "yes"
+owner: T0-018
+status: exists
+ci_job: tools-gate
+proof: tests/hygiene/check-hygiene.test.mjs
+fix: "Do what the printed line says. Delete commented-out code, name a task in each TODO, remove a lint or type override and fix what it hid, declare the import, and give each new comment its source or delete it."
+source: docs/adr/0033-code-quality-gates-for-agent-written-code.md

@@ -1,0 +1,10 @@
+id: G-044
+gate: Secrets in the pull request and in full history
+tool: gitleaks
+command: gitleaks git --redact
+when: [pr, nightly, release]
+blocking: "yes"
+owner: T0-025
+status: planned
+proof: a planted token in a pull request fails
+source: docs/security/SUPPLY_CHAIN.md

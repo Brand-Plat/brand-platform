@@ -1,0 +1,6 @@
+id: R-DESIGN-011
+rule: "Every export of a module facade or shared package has an interface comment, written before its implementation, that states what it does, the meaning and units of its inputs and results, its side effects and its errors, and nothing about how it works."
+source: "Ousterhout ch. 13 and 15"
+enforcement: {kind: review, checklist: "Does each new or changed export have an interface comment covering behaviour, units, side effects and errors, with no implementation detail?"}
+stage: "0"
+skills: [interface-comments, design-review]

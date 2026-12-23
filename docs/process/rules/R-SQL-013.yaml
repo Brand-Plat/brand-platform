@@ -1,0 +1,6 @@
+id: R-SQL-013
+rule: "Every selected column is grouped, aggregated or functionally dependent on the group, and a result that needs unrelated aggregates is built from separate queries or subqueries, not one join that multiplies rows."
+source: "Karwin ch. 15 and 18"
+enforcement: {kind: review, checklist: "Could any join multiply rows before a SUM or COUNT, or any grouped query return a value from an arbitrary row?"}
+stage: "0"
+skills: [query-design]

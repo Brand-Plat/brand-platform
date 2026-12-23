@@ -65,3 +65,10 @@ graphify-out/
 
 # Turborepo's local task cache, written by every `pnpm test` or `pnpm build`
 .turbo/
+
+# views built from the catalogues and the backlog by tools/build_views.py, never committed (factory/decisions/FD-010.md)
+/docs/testing/QUALITY_GATES.md
+/docs/process/rule-register.md
+/docs/product/TASKS.md
+/docs/process/current-status.md
+/docs/product/TRACEABILITY.md

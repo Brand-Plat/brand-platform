@@ -1,0 +1,10 @@
+id: G-058
+gate: Test quality ratchet - assertion-free, snapshot, tautological, any-cast, focused and unexplained skipped tests fail; interaction assertions, mocks of our own modules, uncontrolled time and branching in test bodies may not increase
+tool: tools/check-test-quality.mjs
+command: node tools/check-test-quality.mjs
+when: [hook, pr]
+blocking: "yes"
+owner: T0-027
+status: planned
+proof: runs in the pre-commit hook and the agent stop hook once `pnpm install` has run (since T0-010); T0-027 adds it to CI
+source: docs/testing/test-quality-rules.md

@@ -1,0 +1,6 @@
+id: R-TEST-001
+rule: No focused tests (.only) are committed.
+source: docs/testing/TESTING_GUIDE.md
+enforcement: {kind: gate, gate: G-058, check: TQ-001}
+stage: "0"
+skills: [unit-test-design]

@@ -1,0 +1,6 @@
+id: R-TEST-006
+rule: Tests use the same typed API as production code; no any-casts to reach into the system under test.
+source: Khorikov ch. 11
+enforcement: {kind: gate, gate: G-058, check: TQ-006}
+stage: "0"
+skills: [unit-test-design, test-audit-refactor]

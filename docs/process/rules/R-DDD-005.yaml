@@ -1,0 +1,6 @@
+id: R-DDD-005
+rule: "Keep aggregates small: an aggregate holds only the data its invariants need to be strongly consistent; anything that may be eventually consistent lives in another aggregate updated by events."
+source: "Khononov ch. 6"
+enforcement: {kind: review, checklist: "Does any aggregate load or lock data its invariants do not need to be consistent in the same transaction?"}
+stage: "0"
+skills: [aggregate-design]

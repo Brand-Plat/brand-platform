@@ -1,0 +1,6 @@
+id: R-REF-006
+rule: "Refactor in small named steps from the catalogue (rename, extract or inline function, change function declaration, move function, replace primitive with object, split phase), each leaving the code working; a rewrite is not a refactoring."
+source: "Fowler ch. 2 and 5 to 11"
+enforcement: {kind: review, checklist: "Is the refactoring a sequence of small named steps, each green, rather than a rewrite?"}
+stage: "0"
+skills: [refactoring]

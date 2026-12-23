@@ -1,0 +1,6 @@
+id: R-THREAT-010
+rule: "A customer-owned resource is read or changed only with the owner taken from the session and filtered in the query; another customer's resource and a missing one get the same 404."
+source: "Shostack ch. 13; docs/security/THREAT_MODEL.md (TM-006)"
+enforcement: {kind: review, checklist: "Does any new query on customer data take the owner from the request instead of the session, or answer differently for another customer's resource than for a missing one?"}
+stage: "0"
+skills: [account-security]

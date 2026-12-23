@@ -1,6 +1,6 @@
-"""Generate docs/product/TASKS.md (the task index) and docs/process/current-status.md from docs/product/tasks.yaml.
-Run: python3 -I tools/tasks/render.py           write both files
-     python3 -I tools/tasks/render.py --check   exit 1 when either file is stale (also run by check.py)"""
+"""Build docs/product/TASKS.md (the task index) and docs/process/current-status.md from docs/product/tasks.yaml.
+Both are views, never committed (factory/decisions/FD-010.md); tools/build_views.py builds every view.
+Run: python3 -I tools/tasks/render.py           write both files"""
 
 import collections, pathlib, sys
 
@@ -61,25 +61,12 @@ def outputs(root, tasks):
     return {INDEX: render_index(tasks), STATUS: render_status(tasks, next_task.current_stage(root))}
 
 
-def stale(root, tasks):
-    errs = []
-    for path, text in outputs(root, tasks).items():
-        f = pathlib.Path(root) / path
-        if not f.exists() or f.read_text(encoding="utf-8") != text:
-            errs.append(f"{path} is stale: run python3 -I tools/tasks/render.py")
-    return errs
-
-
 def main(argv, root="."):
     tasks = load.load(root)
     errs = load.validate(tasks)
     if errs:
         print("\n".join(errs))
         return 1
-    if "--check" in argv:
-        errs = stale(root, tasks)
-        print("\n".join(errs) if errs else "generated task files are fresh")
-        return 1 if errs else 0
     for path, text in outputs(root, tasks).items():
         (pathlib.Path(root) / path).write_text(text, encoding="utf-8", newline="\n")
     return 0

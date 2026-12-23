@@ -1,0 +1,12 @@
+id: G-031
+gate: Money known-answer vectors
+tool: node --test
+command: node --test tests/money/money.test.mjs
+when: [pr]
+blocking: "yes"
+owner: T0-020
+status: exists
+ci_job: tools-gate
+proof: tests/money/money.test.mjs
+fix: "Fix the money arithmetic. The vectors are the spec's known answers and never change to fit the code."
+source: docs/testing/TESTING_GUIDE.md

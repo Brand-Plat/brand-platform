@@ -1,0 +1,10 @@
+id: G-042
+gate: Environment guards and example file completeness
+tool: configuration module tests
+command: pnpm test --filter config
+when: [pr]
+blocking: "yes"
+owner: T0-015
+status: planned
+proof: production boot with a mock provider mode fails; an undeclared variable in the example file fails
+source: docs/architecture/ENVIRONMENTS.md

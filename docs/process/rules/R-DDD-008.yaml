@@ -1,0 +1,6 @@
+id: R-DDD-008
+rule: "A module's facade and its catalogue events are its published language: designed for their consumers, evolved additively, and the only things another module depends on; shared code across modules is limited to owned packages under packages/."
+source: "Khononov ch. 4; docs/architecture/ARCHITECTURE.md"
+enforcement: {kind: review, checklist: "Does any module depend on another module's internals, types or tables, or on shared code outside an owned package?"}
+stage: "0"
+skills: [context-integration]

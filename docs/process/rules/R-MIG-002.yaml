@@ -1,0 +1,6 @@
+id: R-MIG-002
+rule: "Each migration states the code versions that run against it, and during the deploy the previous code version keeps working against the new schema; a contract migration is preceded by a recorded check that no row and no code path uses the old shape."
+source: "caveman: migration; docs/architecture/MIGRATIONS.md (Deploy order)"
+enforcement: {kind: review, checklist: "Would the previous code version break against this migration, or does a contract migration lack the recorded check that the old shape is unused?"}
+stage: "0"
+skills: [writing-migrations]

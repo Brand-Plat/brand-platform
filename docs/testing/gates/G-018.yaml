@@ -1,0 +1,10 @@
+id: G-018
+gate: Error catalogue generation and meaning changes
+tool: pnpm generate:errors
+command: pnpm generate:errors
+when: [pr]
+blocking: "yes"
+owner: T0-021
+status: planned
+proof: tests/fixtures/errors
+source: docs/testing/TEST_INFRASTRUCTURE.md

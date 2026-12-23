@@ -1,0 +1,6 @@
+id: R-DESIGN-008
+rule: "Never mask, swallow or define away an outcome a caller, a customer or a reconciliation must act on; payment, ledger, stock, fiscal and delivery outcomes and every catalogue error code stay explicit."
+source: "Ousterhout ch. 10; docs/api/ERROR_CODES.md"
+enforcement: {kind: review, checklist: "Does any catch, default or fallback in the diff hide a failure that a caller, a customer or a reconciliation needs to see?"}
+stage: "0"
+skills: [error-design, design-review]

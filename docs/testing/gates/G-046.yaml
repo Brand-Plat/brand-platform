@@ -1,0 +1,10 @@
+id: G-046
+gate: Dependency licences against the allow-list
+tool: pnpm licenses with an allow-list script
+command: pnpm check:licences
+when: [pr, release]
+blocking: "yes"
+owner: T0-019
+status: planned
+proof: a fixture dependency with a disallowed licence fails
+source: docs/security/SUPPLY_CHAIN.md

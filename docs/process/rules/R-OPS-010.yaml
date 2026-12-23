@@ -1,0 +1,6 @@
+id: R-OPS-010
+rule: "Each entrypoint has a liveness check (the process runs, no dependency) and a readiness check (it can serve: database, required config and secrets, schema at the expected version); detail such as version, pool and breaker state is internal only, never on a public URL."
+source: "Nygard ch. 7, 8 and 9; docs/architecture/HOSTING_AND_DEPLOYMENT.md"
+enforcement: {kind: review, checklist: "Does readiness reflect whether the process can really serve, and is health detail kept off every public URL?"}
+stage: "0"
+skills: [production-readiness]

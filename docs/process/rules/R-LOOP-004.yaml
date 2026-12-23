@@ -1,0 +1,6 @@
+id: R-LOOP-004
+rule: "The factory's stages and transitions are drawn as a state chart generated from factory/factory.yaml, kept current by a check, so a change to the flow is reviewed from the chart's diff."
+source: "factory/DECISIONS.md FD-009"
+enforcement: {kind: gate, gate: G-079}
+stage: "0"
+skills: [factory-loops]

@@ -1,0 +1,10 @@
+id: G-028
+gate: Generated database types match the migrations
+tool: kysely-codegen
+command: pnpm db:codegen
+when: [pr]
+blocking: "yes"
+owner: T0-023
+status: planned
+proof: a migration without regenerated types leaves a diff and fails
+source: docs/testing/TEST_INFRASTRUCTURE.md

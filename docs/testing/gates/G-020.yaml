@@ -1,0 +1,10 @@
+id: G-020
+gate: OpenAPI style and naming rules
+tool: Spectral
+command: pnpm exec spectral lint --ruleset tools/lint/spectral.naming.yaml
+when: [pr]
+blocking: "yes"
+owner: T0-022
+status: planned
+proof: an OpenAPI fixture with a snake_case property fails
+source: docs/adr/0030-naming-conventions-camelcase-json-snake-case-database.md

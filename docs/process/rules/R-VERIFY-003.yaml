@@ -1,0 +1,6 @@
+id: R-VERIFY-003
+rule: "E2e journeys and verification scripts find elements by role and accessible name, label, route or a data attribute, never by coordinates, CSS position or tab order; a journey whose seed precondition is missing fails and records why, and is never weakened to pass."
+source: "pstack: create-verification-skill; Osmani: browser-testing-with-devtools"
+enforcement: {kind: review, checklist: "Does a journey use coordinates, positional selectors or tab order, or was a journey weakened to pass?"}
+stage: "0"
+skills: [app-verification]

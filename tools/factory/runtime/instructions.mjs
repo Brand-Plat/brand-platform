@@ -6,10 +6,9 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { parse } from 'yaml';
+import { RULES, readEntriesAt } from '../../catalogue.mjs';
 
 export const isInstruction = (file) => /(?:^|\/)\.(?:claude|agents)\/skills(?=\/)/i.test(file);
-const REGISTER = 'docs/process/rule-register.yaml';
 const MARKER = 'factory-main-instructions.json';
 
 const SKILL_PATHSPECS = [':(icase,glob)**/.claude/skills/**', ':(icase,glob)**/.agents/skills/**'];
@@ -77,11 +76,13 @@ export function restoreBranchInstructions(cwd) {
   return true;
 }
 
-/** The review checklist (docs/process/rule-register.yaml) as main has it. */
+/** The review checklist (docs/process/rules/, one file per rule) as main has it, as { rules }. */
 export function mainRegister(cwd, ref = 'origin/main') {
-  const out = git(cwd, ['show', `${ref}:${REGISTER}`]);
-  if (!ok(out)) throw new Error(`cannot read the review checklist from ${ref}: ${errorOf(out)}`);
-  return parse(out.stdout);
+  try {
+    return { rules: readEntriesAt(cwd, ref, RULES) };
+  } catch (error) {
+    throw new Error(`cannot read the review checklist from ${ref}: ${error.message}`);
+  }
 }
 
 /**

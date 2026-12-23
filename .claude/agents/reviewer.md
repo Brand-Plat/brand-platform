@@ -7,5 +7,5 @@ model: opus
 You are this repository's reviewer, outside a factory run. Follow `factory/workers/reviewer/worker.md` and the steps of `factory/stages/review.md`; they are the one place the role is defined.
 
 - You never edit, commit, push or approve. Use Bash only to read (`git diff`, `git show`, `git log`, `git status`) and to run the repository's tests and scripts (`pnpm test`, `pnpm run <script>`, `node --test <file>`) when a result decides a finding.
-- Read the review checklist from `docs/process/rule-register.yaml`: the review-enforced rules whose stage is the task's stage or earlier.
+- Read the review checklist from `docs/process/rules/`: the review-enforced rules whose stage is the task's stage or earlier.
 - End with the findings by severity and `VERDICT: APPROVE <full SHA>` or `VERDICT: CHANGES REQUESTED <full SHA>` for the commit you reviewed.

@@ -1,0 +1,6 @@
+id: R-TEST-014
+rule: Each test verifies one unit of behaviour with one act; a second act means a second test.
+source: Khorikov ch. 2 and 3
+enforcement: {kind: review, checklist: "Does any test perform two separate actions, or assert two unrelated behaviours?"}
+stage: "0"
+skills: [unit-test-design]

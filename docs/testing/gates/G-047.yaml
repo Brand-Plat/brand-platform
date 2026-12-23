@@ -1,0 +1,11 @@
+id: G-047
+gate: Registry signatures of installed packages
+tool: pnpm audit signatures
+command: pnpm audit signatures
+when: [nightly]
+blocking: "no"
+owner: T0-019
+status: planned
+proof: the pinned pnpm 12.29.0 has the command (ADR-0045); T0-019 schedules the nightly run
+source: docs/security/SUPPLY_CHAIN.md
+note: advisory until the first clean nightly run (T0-019)

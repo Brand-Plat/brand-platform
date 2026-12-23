@@ -1,0 +1,6 @@
+id: R-EVO-003
+rule: "A review rule that is broken again and again, or a finding that names a mechanical check, becomes a gate task; review is kept for judgement that cannot be automated."
+source: "Ford ch. 4"
+enforcement: {kind: review, checklist: "Is this finding one a tool could catch, and if so is there a task to add the gate?"}
+stage: "0"
+skills: [fitness-functions, mistake-proofing]

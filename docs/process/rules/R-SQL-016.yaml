@@ -1,0 +1,6 @@
+id: R-SQL-016
+rule: "A database call that fails, or a write that changes no row when it should change one, is an error the caller sees; SQL lives only in the module's infra repositories, is versioned and tested like other code, and domain code never receives a query builder or a row."
+source: "Karwin ch. 23, 24 and 25; docs/architecture/ARCHITECTURE.md"
+enforcement: {kind: review, checklist: "Is every affected-row count that matters checked, and does any SQL or row object live outside the module's infra layer?"}
+stage: "0"
+skills: [query-design]

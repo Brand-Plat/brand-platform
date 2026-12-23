@@ -1,0 +1,6 @@
+id: R-DATA-004
+rule: "An aggregate edited from data read in an earlier request is updated by compare-and-set on its version column; a version mismatch is a conflict returned to the caller, never a silent overwrite."
+source: "Kleppmann ch. 7; docs/architecture/DATA_CONVENTIONS.md"
+enforcement: {kind: review, checklist: "Can a staff edit or a client update overwrite a change made after its data was read, without a version check?"}
+stage: "0"
+skills: [transactions-and-concurrency]

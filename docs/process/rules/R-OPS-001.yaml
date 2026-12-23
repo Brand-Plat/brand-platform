@@ -1,0 +1,6 @@
+id: R-OPS-001
+rule: "Every call across a process boundary (provider, Redis, internal HTTP, object store) and every database statement has an explicit timeout from the documented policy; no library default is relied on."
+source: "Nygard ch. 4 and 5; docs/architecture/CONSISTENCY_AND_SAGAS.md §8"
+enforcement: {kind: review, checklist: "Does every new outbound call, connection and database statement set a timeout from the documented policy?"}
+stage: "0"
+skills: [stability-patterns]

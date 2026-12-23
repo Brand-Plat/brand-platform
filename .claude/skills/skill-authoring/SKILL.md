@@ -9,7 +9,7 @@ A skill is an instruction an agent reads cold, mid-task, chosen by its descripti
 
 ## The format here
 
-`tools/check_rules.py` enforces it (G-059): frontmatter with only `name` (the directory name) and `description`; a description that starts with "Use when", at most 600 characters, with no colon followed by a space; at most 400 body lines; a `## By stage` table with a row for the stage of every rule it teaches; a `## Project binding` section. Every rule the skill names is in [rule-register.yaml](../../../docs/process/rule-register.yaml) with this skill on it, and every rule listing the skill is named in it. After editing, run `node tools/sync-agent-skills.mjs` to mirror `.agents/skills`.
+`tools/check_rules.py` enforces it (G-059): frontmatter with only `name` (the directory name) and `description`; a description that starts with "Use when", at most 600 characters, with no colon followed by a space; at most 400 body lines; a `## By stage` table with a row for the stage of every rule it teaches; a `## Project binding` section. Every rule the skill names is in [rules/](../../../docs/process/rules/README.md) with this skill on it, and every rule listing the skill is named in it. After editing, run `node tools/sync-agent-skills.mjs` to mirror `.agents/skills`.
 
 ## Write the description for the trigger
 
@@ -48,5 +48,5 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 ## Project binding
 
 - Checker and mirror: `tools/check_rules.py`, `tools/sync-agent-skills.mjs`; trigger runner: `tools/run-skill-triggers.mjs`; cases: [cases.json](../../../tests/skill-triggers/cases.json).
-- Rules: [rule-register.yaml](../../../docs/process/rule-register.yaml). Stages: [STAGES.md](../../../docs/STAGES.md).
+- Rules: [rules/](../../../docs/process/rules/README.md). Stages: [STAGES.md](../../../docs/STAGES.md).
 - When prose should become a check: `mistake-proofing`. Reporting test results: `completion-evidence`.

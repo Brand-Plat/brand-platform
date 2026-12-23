@@ -1,0 +1,6 @@
+id: R-API-008
+rule: "Work that cannot finish well within the request timeout returns 202 with a resource the client can poll for status, result or problem (or a pending stateCode from the catalogue); a request is never held open for background work."
+source: "Geewax ch. 10 and 11; docs/api/ERROR_CODES.md (pending states)"
+enforcement: {kind: review, checklist: "Can the new route take longer than its timeout, and if so does it return 202 with something the client can poll?"}
+stage: "0"
+skills: [api-operations]

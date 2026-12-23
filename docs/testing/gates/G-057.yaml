@@ -1,0 +1,12 @@
+id: G-057
+gate: Aggregate pull request job that the branch protection requires
+tool: CI workflow
+command: .github/workflows/ci.yml (job gates)
+when: [pr]
+blocking: "yes"
+owner: T0-012
+status: exists
+ci_job: gates
+proof: a deliberately bad pull request is blocked by each gate that runs on pr (T0-012 acceptance)
+fix: "Fix the job it lists as failed; this gate only collects the others."
+source: docs/testing/TEST_INFRASTRUCTURE.md

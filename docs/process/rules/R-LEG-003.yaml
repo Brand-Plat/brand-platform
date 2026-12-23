@@ -1,0 +1,6 @@
+id: R-LEG-003
+rule: "Dependencies are broken only with techniques that move code toward the target design and that production callers also use: pass the dependency or value in, extract a pure function, extract a port with an adapter, adapt a parameter to our own type. Test-only subclass-and-override, static setters, exported internals and mocks of our own modules are not used."
+source: "Feathers ch. 4 and 25; R-TEST-009; R-TEST-016"
+enforcement: {kind: review, checklist: "Does any dependency-breaking edit exist only for a test (a setter, an override hook, an export, a mock of our own module)?"}
+stage: "0"
+skills: [legacy-code]

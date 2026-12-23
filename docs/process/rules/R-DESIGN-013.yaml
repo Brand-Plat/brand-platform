@@ -1,0 +1,6 @@
+id: R-DESIGN-013
+rule: "Names are precise and consistent; one name for each concept everywhere, never one name for two concepts, the domain's own words; a name that is hard to choose is a design problem to fix, not a naming problem."
+source: "Ousterhout ch. 14 and 17; docs/architecture/NAMING_CONVENTIONS.md"
+enforcement: {kind: review, checklist: "Does each new name say precisely what it holds, and does it mean the same thing wherever the same word appears?"}
+stage: "0"
+skills: [naming-and-obviousness, design-review]

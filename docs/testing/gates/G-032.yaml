@@ -1,0 +1,10 @@
+id: G-032
+gate: Integration tests against real PostgreSQL and Redis
+tool: Vitest with Testcontainers
+command: pnpm test:int
+when: [pr]
+blocking: "yes"
+owner: T0-148
+status: planned
+proof: a repository test that violates a database constraint fails
+source: docs/testing/TEST_INFRASTRUCTURE.md

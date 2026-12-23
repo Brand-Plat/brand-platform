@@ -1,0 +1,6 @@
+id: R-TEST-021
+rule: Cover edge cases with unit tests; an integration test covers one happy path and the cases a unit test cannot reach.
+source: Khorikov ch. 8
+enforcement: {kind: review, checklist: "Is any edge case covered only by a slow test that a unit test could cover?"}
+stage: "0"
+skills: [integration-testing, unit-test-design]

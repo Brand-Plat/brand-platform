@@ -1,0 +1,6 @@
+id: R-SEC-015
+rule: "Tests of validation and domain primitives cover normal, boundary, invalid and extreme input, including very long strings, unusual Unicode, valid Ethiopic script and injection payloads."
+source: "Deogun ch. 8; AGENTS.md (Ethiopic input)"
+enforcement: {kind: review, checklist: "Do the tests for each new input include boundary, invalid and extreme cases, and show that valid Ethiopic text is accepted?"}
+stage: "0"
+skills: [security-tests, domain-primitives]

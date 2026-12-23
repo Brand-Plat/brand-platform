@@ -1,0 +1,6 @@
+id: R-LEG-008
+rule: "Characterization tests sit at a pinch point found from an effect sketch: the narrowest place where every effect of the planned change can be observed."
+source: "Feathers ch. 11 and 12"
+enforcement: {kind: review, checklist: "Would these characterization tests see every effect of the planned change, and are they at one narrow point rather than spread across internals?"}
+stage: "0"
+skills: [characterization-tests]

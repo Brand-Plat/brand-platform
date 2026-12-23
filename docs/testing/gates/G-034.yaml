@@ -1,0 +1,12 @@
+id: G-034
+gate: Coverage floors by area
+tool: "@vitest/coverage-v8"
+command: pnpm test:coverage
+when: [pr]
+blocking: "yes"
+owner: T0-027
+status: exists
+ci_job: workspace-gate
+proof: removing a test from the strict zone drops coverage below the floor and fails
+fix: "Add tests for the behaviour the report shows uncovered; never lower a floor."
+source: docs/adr/0032-test-strategy-vitest-playwright-maestro-fast-check-stryker.md

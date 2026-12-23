@@ -1,18 +1,18 @@
 """Rule-register and agent-skill checker and generator. Run from the repository root:
 
     python3 -I tools/check_rules.py            # verify
-    python3 -I tools/check_rules.py --write    # regenerate docs/process/rule-register.md
+    python3 -I tools/check_rules.py --write    # build docs/process/rule-register.md, a view that is not committed
 
-Checks on docs/process/rule-register.yaml and .claude/skills:
+Checks on docs/process/rules/, one file per rule (factory/decisions/FD-010.md), and .claude/skills:
 1. every rule has the required fields with valid values; ids match R-AREA-NNN and are unique;
-2. a gate-enforced rule names a gate that exists in docs/testing/quality-gates.yaml; a check id must exist in
+2. a gate-enforced rule names a gate that exists in docs/testing/gates/; a check id must exist in
    tools/check-test-quality.mjs and every check in that file is claimed by exactly one rule;
 3. a review-enforced rule carries a checklist question;
 4. every skill a rule names exists, has a valid header, a project binding and names each of its rules;
 5. every skill names only rules that exist and lists itself on each rule it names, and has at least one rule;
 6. every skill has a '## By stage' table, rows tagged [0], [A] .. [E], with at least one row for the stage of
    each of its rules, so an agent applies the rows up to the task's stage and keeps later rows compatible only;
-7. docs/process/rule-register.md equals the table generated from the register.
+7. (retired: the table in docs/process/rule-register.md is built, never committed, FD-010).
 """
 import re
 import subprocess
@@ -20,11 +20,11 @@ import sys
 from pathlib import Path
 
 import yaml
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import catalogue  # noqa: E402  one file per gate, rule and decision (FD-010)
 
 ROOT = Path(__file__).resolve().parent.parent
-REGISTER = Path("docs/process/rule-register.yaml")
 OUTPUT = Path("docs/process/rule-register.md")
-GATES = Path("docs/testing/quality-gates.yaml")
 TQ_SOURCE = Path("tools/check-test-quality.mjs")
 SKILLS = Path(".claude/skills")
 
@@ -41,15 +41,11 @@ LINK = re.compile(r"\]\((references/[^)#\s]+)")
 
 
 def load_register(root: Path) -> list[dict]:
-    data = yaml.safe_load((root / REGISTER).read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or not isinstance(data.get("rules"), list):
-        raise SystemExit("rule-register.yaml must contain a top-level list named rules")
-    return data["rules"]
+    return catalogue.rules(root)
 
 
 def gate_ids(root: Path) -> set[str]:
-    data = yaml.safe_load((root / GATES).read_text(encoding="utf-8"))
-    return {gate["id"] for gate in data["gates"]}
+    return {gate["id"] for gate in catalogue.gates(root)}
 
 
 def implemented_checks(root: Path) -> set[str]:
@@ -223,7 +219,7 @@ def render(rules: list[dict]) -> str:
     lines = [
         "# Rule register",
         "",
-        "Generated from [rule-register.yaml](rule-register.yaml) by `python3 -I tools/check_rules.py --write`. Do not edit by hand: change the YAML, regenerate, and commit both files. `python3 -I tools/check_rules.py` fails when this file is out of date.",
+        "Built from [rules/](rules/), one file per rule, by `python3 -I tools/build_views.py`. It is not committed: edit the rule's file, never this table (factory/decisions/FD-010.md).",
         "",
         "Every rule an agent must follow, where it comes from, and what enforces it. **Gate** means a check in [QUALITY_GATES.md](../testing/QUALITY_GATES.md) fails the pull request. **Review** means no tool can decide, so the independent review agent must answer the checklist question and record the answer. A rule with no enforcement is not a rule, and a new book's rules are added here, never only in a skill.",
         "",
@@ -255,8 +251,6 @@ def main(argv: list[str]) -> int:
         (ROOT / OUTPUT).write_text(expected, encoding="utf-8", newline="\n")
         print(f"wrote {OUTPUT}")
         return 0
-    if not problems and (ROOT / OUTPUT).read_text(encoding="utf-8") != expected:
-        problems.append(f"{OUTPUT} is out of date; run python3 -I tools/check_rules.py --write")
     if problems:
         print("\n".join(problems), file=sys.stderr)
         return 1

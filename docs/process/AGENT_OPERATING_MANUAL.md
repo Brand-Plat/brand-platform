@@ -1,6 +1,6 @@
 # Agent operating manual
 
-What the checks cannot do for you. Everything a tool enforces is in [quality-gates.yaml](../testing/quality-gates.yaml); this page names the tool and does not repeat its rules.
+What the checks cannot do for you. Everything a tool enforces is in [gates/](../testing/gates/README.md); this page names the tool and does not repeat its rules.
 
 ## Roles
 Each role is a separate session with fresh context. The founder runs them from T3 Code, which starts Claude Code, Codex and Antigravity threads side by side and chooses the model for each thread. The order of the work and each role's instructions are the software factory: the blueprint in [factory/factory.yaml](../../factory/factory.yaml) and one `worker.md` per role (factory/DECISIONS.md).

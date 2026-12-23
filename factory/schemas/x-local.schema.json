@@ -13,7 +13,7 @@
       "properties": {
         "skills": { "$ref": "#/$defs/path", "description": "Directory holding the skills every worker can use." },
         "backlog": { "$ref": "#/$defs/path", "description": "The task backlog the foreman takes tasks from." },
-        "gates": { "const": "docs/testing/quality-gates.yaml", "description": "The quality-gate catalogue the verify stage runs." },
+        "gates": { "const": "docs/testing/gates", "description": "The quality-gate catalogue the verify stage runs: one file per gate (FD-010)." },
         "sensitivePaths": { "const": ".github/CODEOWNERS", "description": "CODEOWNERS file; a covered path opens the founder gates." },
         "runRecords": { "$ref": "#/$defs/path", "description": "Git-ignored directory for run records." },
         "loopLimit": { "type": "integer", "minimum": 1, "maximum": 5, "description": "Returns to implement before the foreman stops and asks the founder." },

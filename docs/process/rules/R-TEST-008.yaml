@@ -1,0 +1,6 @@
+id: R-TEST-008
+rule: Expected values are literals written in the test, never the same expression or constant the production code uses.
+source: Khorikov ch. 9
+enforcement: {kind: gate, gate: G-058, check: TQ-008}
+stage: "0"
+skills: [unit-test-design, characterization-tests]

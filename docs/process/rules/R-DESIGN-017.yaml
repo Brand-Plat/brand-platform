@@ -1,0 +1,6 @@
+id: R-DESIGN-017
+rule: "A code comment links a URL or cites the document that decides it (a task, requirement, rule, gate, decision or ADR id, or a docs/ path); a doc comment on an export and a tool directive are the exceptions. Fix a workaround's cause instead of explaining it, and make a rule a check instead of a comment."
+source: "factory/DECISIONS.md FD-006"
+enforcement: {kind: gate, gate: G-005}
+stage: "0"
+skills: [interface-comments]

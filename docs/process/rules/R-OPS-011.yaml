@@ -1,0 +1,6 @@
+id: R-OPS-011
+rule: "Processes start and stop gracefully: ready only after warm-up, and on SIGTERM they stop taking work, finish or release in-flight requests and jobs within a deadline, and a job killed midway is resumed safely."
+source: "Nygard ch. 5 (let it crash) and 13"
+enforcement: {kind: review, checklist: "What happens to in-flight requests and jobs when the process gets SIGTERM or is killed, and is that safe?"}
+stage: "0"
+skills: [production-readiness]

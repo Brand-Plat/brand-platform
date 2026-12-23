@@ -1,0 +1,12 @@
+id: G-029
+gate: Database integrity (journal balance, append-only, refund bound, partitions, naming)
+tool: tests/sql/run.sh
+command: tests/sql/run.sh
+when: [pr]
+blocking: "yes"
+owner: T0-023
+status: exists
+ci_job: sql-gate
+proof: tests/sql/stage0_integrity.test.sql
+fix: "Fix the migration or SQL so the invariant holds; never loosen the integrity test."
+source: docs/architecture/MIGRATIONS.md

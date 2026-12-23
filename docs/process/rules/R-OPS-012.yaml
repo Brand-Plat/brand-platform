@@ -1,0 +1,6 @@
+id: R-OPS-012
+rule: "Every release can run beside the previous one and be rolled back by redeploying the previous tag: code works with the schema before and after its expand migration, and contract steps ship in a later release."
+source: "Nygard ch. 13 and 14; docs/architecture/ENVIRONMENTS.md; docs/architecture/MIGRATIONS.md"
+enforcement: {kind: review, checklist: "If the previous release kept running beside this one, or this one were rolled back, would either break?"}
+stage: "0"
+skills: [production-readiness]

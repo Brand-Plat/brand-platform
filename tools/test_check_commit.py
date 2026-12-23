@@ -8,7 +8,7 @@ SPEC = importlib.util.spec_from_file_location("check_commit", Path(__file__).res
 cc = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(cc)
 
-TASKS = "| ID | Task |\n|---|---|\n| T0-041 | Inventory |\n| T0-019 | Supply chain |\n| T0-012 | Docs CI |\n"
+TASKS = "tasks:\n- id: T0-041\n  title: Inventory\n- id: T0-019\n  title: Supply chain\n- id: T0-012\n  title: Docs CI\n"
 SPEC_MD = "| INV-001 | Stock never negative |\n| INV-002 | Reservation expiry |\n"
 GOOD = "feat(inventory): reserve stock with a ttl\n\nWhy this exists.\n\nTask: T0-041\nReq: INV-001, INV-002\n"
 MODULE_FILE = "apps/server/src/modules/inventory/domain/reserve.ts"
@@ -19,11 +19,11 @@ class CheckCommit(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         (self.root / "docs/product").mkdir(parents=True)
-        (self.root / "docs/product/TASKS.md").write_text(TASKS, encoding="utf-8")
+        (self.root / "docs/product/tasks.yaml").write_text(TASKS, encoding="utf-8")
         (self.root / "docs/modules/inventory").mkdir(parents=True)
         (self.root / "docs/modules/inventory/SPEC.md").write_text(SPEC_MD, encoding="utf-8")
-        (self.root / "factory").mkdir()
-        (self.root / "factory/DECISIONS.md").write_text("# Decisions\n\n## FD-003: The inner loop\n\nSee FD-009.\n", encoding="utf-8")
+        (self.root / "factory/decisions").mkdir(parents=True)
+        (self.root / "factory/decisions/FD-003.md").write_text("# FD-003: The inner loop\n\nSee FD-009.\n", encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -63,9 +63,9 @@ class CheckCommit(unittest.TestCase):
         self.assertEqual(cc.check_pr("feat(factory): check before handing off", "Why.\n\nTask: FD-003\n",
                                      "feat/fd-003-inner-loop", ["tools/factory/run.mjs"], self.root), [])
 
-    def test_a_factory_decision_must_exist_as_a_heading(self):
+    def test_a_factory_decision_must_exist_as_a_file(self):
         errors = self.msg("feat(factory): x\n\nTask: FD-009\n")
-        self.assertTrue(any("FD-009" in e and "decision heading" in e for e in errors), errors)
+        self.assertTrue(any("FD-009" in e and "decision file factory/decisions/FD-009.md" in e for e in errors), errors)
         self.assertTrue(cc.check_branch("feat/fd-009-x", self.root))
 
     def test_a_factory_decision_never_covers_platform_code(self):
@@ -134,6 +134,17 @@ class CheckCommit(unittest.TestCase):
     def test_pr_branch_must_match_task(self):
         errors = self.pr(branch="docs/t0-041-workflow")
         self.assertTrue(any("branch names T0-041" in e for e in errors))
+
+    def test_a_pull_request_merges_into_main(self):
+        self.assertEqual(cc.check_pr("docs(repo): add engineering workflow", "Task: T0-012\n", "docs/t0-012-workflow", [], self.root, "main"), [])
+        errors = cc.check_pr("docs(repo): add engineering workflow", "Task: T0-012\n", "docs/t0-012-workflow", [], self.root, "feat/t0-041-stock")
+        self.assertTrue(any("base is feat/t0-041-stock" in e and "rebase the branch onto origin/main" in e for e in errors), errors)
+
+    def test_each_commit_on_a_pull_request_names_its_branch_task(self):
+        self.assertEqual(cc.check_message(GOOD, [MODULE_FILE], self.root, "feat/t0-041-reserve"), [])
+        errors = cc.check_message(GOOD, [MODULE_FILE], self.root, "feat/t0-012-docs")
+        self.assertTrue(any("names Task T0-041" in e and "branch is for T0-012" in e for e in errors), errors)
+        self.assertEqual(cc.check_message(GOOD, [MODULE_FILE], self.root), [], "a commit hook has no branch to compare")
 
     def test_pr_branch_format(self):
         self.assertTrue(any("branch" in e for e in self.pr(branch="my-feature")))

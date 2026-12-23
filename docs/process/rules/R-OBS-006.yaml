@@ -1,0 +1,6 @@
+id: R-OBS-006
+rule: "Telemetry never blocks or fails a request: it is sent asynchronously through bounded buffers that drop on overflow, through the collector, never straight from code to a vendor."
+source: "Majors ch. 18; docs/architecture/RELIABILITY_AND_DR.md (observability down)"
+enforcement: {kind: review, checklist: "Could a slow or failed telemetry backend slow down or fail a request or job?"}
+stage: "0"
+skills: [instrumentation]

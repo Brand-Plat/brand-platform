@@ -1,0 +1,6 @@
+id: R-TEST-011
+rule: A test asserts the actual value; toBeDefined and toBeTruthy alone prove almost nothing.
+source: Khorikov ch. 4
+enforcement: {kind: gate, gate: G-058, check: TQ-011}
+stage: "0"
+skills: [unit-test-design, test-audit-refactor]

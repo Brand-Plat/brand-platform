@@ -1,0 +1,6 @@
+id: R-DEBUG-002
+rule: "A repro is shrunk until every remaining part is needed, and three to five falsifiable hypotheses, each with the observation that would refute it, are written down before code is changed; probes change one thing at a time."
+source: "Pocock: diagnosing-bugs; pstack: principle-attack-the-premise"
+enforcement: {kind: review, checklist: "Does the fix note show a minimised repro and the hypotheses that were tested and refuted?"}
+stage: "0"
+skills: [diagnosing-bugs]

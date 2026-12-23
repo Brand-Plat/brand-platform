@@ -1,0 +1,6 @@
+id: R-VERIFY-004
+rule: "Each surface keeps a journey map: every user journey with how a user reaches it and the end state that proves it works; a change to a journey updates its entry, and a verification that drives one entry point is incomplete when the map lists others."
+source: "pstack: create-verification-skill, maintain-verification-skill"
+enforcement: {kind: review, checklist: "Does the change alter a user journey without updating its journey map entry?"}
+stage: "0"
+skills: [app-verification]

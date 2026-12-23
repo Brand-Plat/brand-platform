@@ -83,6 +83,15 @@ class NamingGates(unittest.TestCase):
             errs = cn.check_file_names(root)
             self.assertEqual(len(errs), 3, errs)
 
+    def test_catalogue_entries_are_named_by_their_id(self):
+        # FD-010 item 1: docs/testing/gates/G-NNN.yaml and docs/process/rules/R-AREA-NNN.yaml
+        with tempfile.TemporaryDirectory() as d:
+            good = {"docs/testing/gates/G-061.yaml": "", "docs/process/rules/R-API-001.yaml": "", "docs/testing/gates/README.md": ""}
+            self.assertEqual(cn.check_file_names(make(d, **good)), [])
+        with tempfile.TemporaryDirectory() as d:
+            errs = cn.check_file_names(make(d, **{"docs/testing/gates/g-061.yaml": "", "docs/process/rules/R-API-1.yaml": "", "docs/product/G-061.yaml": ""}))
+            self.assertEqual(len(errs), 3, errs)
+
     def test_env_example(self):
         with tempfile.TemporaryDirectory() as d:
             root = make(d, **{".env.example": "OPENBAO_ADDR=x\ndatabaseUrl=y\n"})

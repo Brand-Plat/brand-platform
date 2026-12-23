@@ -1,0 +1,12 @@
+id: G-062
+gate: Read order and routing bundles - every path in context-routing-manifest.yaml exists, no bundle loads an absent folder, and every read-whole bundle (each module measured) fits the 8000-token context budget
+tool: tools/icm_walk_test.py
+command: python3 -I tools/icm_walk_test.py --strict-budget
+when: [pr]
+blocking: "yes"
+owner: T0-012
+status: exists
+ci_job: docs-gate
+proof: tools/test_icm_walk_test.py (a missing path, a missing lookup document and an over-budget module that is not the first of its type all fail; the live repository passes strictly)
+fix: "Fix the path or bundle the message names in docs/process/context-routing-manifest.yaml, or trim the bundle back under its budget."
+source: docs/process/context-routing-manifest.yaml

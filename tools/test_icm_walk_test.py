@@ -25,6 +25,26 @@ class TestIcmWalkTest(unittest.TestCase):
             self.assertFalse(ok)
             self.assertIn("fail: Missing SCREEN_API_MATRIX.md", msg)
 
+    def test_an_unbuilt_view_is_not_a_missing_file(self) -> None:
+        # views are built on each checkout, never committed, so a fresh one has none (factory/decisions/FD-010.md item 2)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "AGENTS.md").write_text("# Root\n", encoding="utf-8")
+            (root / "docs" / "process").mkdir(parents=True)
+            (root / "docs" / "process" / "context-routing-manifest.yaml").write_text(
+                "task_types:\n"
+                "  demo:\n"
+                "    minimal_documents:\n"
+                "    - AGENTS.md\n"
+                "    - docs/process/current-status.md\n"
+                "    - docs/process/not-a-view.md\n"
+                "    lookup_documents:\n"
+                "    - docs/testing/QUALITY_GATES.md\n",
+                encoding="utf-8",
+            )
+            errs, _, _ = icm.run_walk_test(root, max_tokens=8000, strict_budget=False)
+            self.assertEqual(errs, ["[task:demo] Bundle references missing path: docs/process/not-a-view.md"])
+
     def test_gate_missing_or_malformed_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             step_dir = pathlib.Path(tmp) / "02_missing"

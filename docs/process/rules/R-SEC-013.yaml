@@ -1,0 +1,6 @@
+id: R-SEC-013
+rule: "Secrets and credentials are rotated on a schedule and on suspicion, and hosts are rebuilt from images rather than repaired by hand (rotate, repave, repair)."
+source: "Deogun ch. 10; docs/security/PRIVACY_AND_RETENTION.md"
+enforcement: {kind: review, checklist: "Does the change add a secret or host without a rotation procedure, or a fix applied by hand to a running host?"}
+stage: "A"
+skills: [sensitive-data]

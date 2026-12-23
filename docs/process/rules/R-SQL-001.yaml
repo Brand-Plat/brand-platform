@@ -1,0 +1,6 @@
+id: R-SQL-001
+rule: "A multi-valued attribute gets a dependent or intersection table, never a delimited string, an array of ids or numbered columns (tag1, tag2); arrays are allowed only in derived documents."
+source: "Karwin ch. 2 and 8"
+enforcement: {kind: review, checklist: "Does any new column hold several values (a list in a string, an array of ids, or numbered columns) in a system-of-record table?"}
+stage: "0"
+skills: [schema-design]

@@ -1,0 +1,6 @@
+id: R-REF-010
+rule: "Refactor for clarity first and optimise only after a measurement shows where the time goes; a performance change records the measurement before and after."
+source: "Fowler ch. 2"
+enforcement: {kind: review, checklist: "Is the optimisation backed by a measurement before and after, rather than a guess?"}
+stage: "0"
+skills: [refactoring]

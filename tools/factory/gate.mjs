@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Runs gates from docs/testing/quality-gates.yaml by id, the way the factory's verify stage does, so a reviewer can
+// Runs gates from docs/testing/gates/ by id, the way the factory's verify stage does, so a reviewer can
 // prove a finding about a check with the one command form it may use (`pnpm run <script>`) and the right Python.
 //   pnpm run gate                  list the gates this runs
 //   pnpm run gate G-025 [G-062]    run them in order; the exit code is 1 if any fails
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readGates } from '../catalogue.mjs';
 import { run, shell } from './runtime/processes.mjs';
 import { resolvePython } from './runtime/python.mjs';
 import { localGates, withPython } from './runtime/stages.mjs';
@@ -13,15 +13,15 @@ import { localGates, withPython } from './runtime/stages.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 /** The gates the ids name, or why they cannot run here. */
-export function pickGates(gatesYaml, ids) {
-  const gates = localGates(gatesYaml);
+export function pickGates(catalogue, ids) {
+  const gates = localGates(catalogue);
   const unknown = ids.filter((id) => !gates.some((g) => g.id === id));
   if (unknown.length) return { problem: `${unknown.join(', ')}: not a gate that runs on a checkout; 'pnpm run gate' lists them` };
   return { gates: ids.map((id) => gates.find((g) => g.id === id)) };
 }
 
 async function main(ids) {
-  const catalogue = readFileSync(path.join(ROOT, 'docs/testing/quality-gates.yaml'), 'utf8');
+  const catalogue = readGates(ROOT);
   if (!ids.length) {
     for (const g of localGates(catalogue)) console.log(`${g.id}  ${g.command}`);
     return 0;

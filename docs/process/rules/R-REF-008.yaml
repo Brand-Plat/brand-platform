@@ -1,0 +1,6 @@
+id: R-REF-008
+rule: "Fix code smells with the project's patterns: primitive obsession and data clumps become domain primitives, repeated switches on a status become the state object, long parameter lists become a named command, flag arguments become separate functions, a query that modifies is split, and speculative generality is deleted."
+source: "Fowler ch. 3, 10 and 11"
+enforcement: {kind: review, checklist: "Does a smell the diff touches get the project's fix, or a new workaround beside it?"}
+stage: "0"
+skills: [refactoring]

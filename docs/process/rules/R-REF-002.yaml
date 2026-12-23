@@ -1,0 +1,6 @@
+id: R-REF-002
+rule: "Tidy first only when it makes the next behaviour change easier and costs little next to it; tidy after when the change showed a better structure and the area will change again soon; record bigger tidyings as a later task; leave code that will not change alone."
+source: "Beck ch. 21"
+enforcement: {kind: review, checklist: "Does each tidying serve a behaviour change in this task or the next one, and is it small next to that change?"}
+stage: "0"
+skills: [tidying]

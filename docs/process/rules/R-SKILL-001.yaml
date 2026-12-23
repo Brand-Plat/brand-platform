@@ -1,0 +1,6 @@
+id: R-SKILL-001
+rule: "A new or changed skill is tested before it is relied on: a trigger case for each situation it should fire on, a case for the nearest neighbouring skill that should stay silent, and, for a skill that changes behaviour, a baseline run of the same scenario without the skill that shows the mistake it prevents."
+source: "superpowers: writing-skills; Anthropic: skill-creator"
+enforcement: {kind: review, checklist: "Does the new or changed skill have positive and neighbour trigger cases, and evidence of the mistake it prevents?"}
+stage: "0"
+skills: [skill-authoring]

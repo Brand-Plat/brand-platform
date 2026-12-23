@@ -1,0 +1,6 @@
+id: R-THREAT-009
+rule: "Every sensitive action checks the session's trust at the server (LIMITED sessions, step-up thresholds, staff permission and network), and sessions are revoked when a sign-in factor, device trust or role changes."
+source: "Shostack ch. 14; docs/architecture/IDENTITY_AND_SESSIONS.md"
+enforcement: {kind: review, checklist: "Does the new sensitive action check session trust on the server, and are sessions revoked when factors, devices or roles change?"}
+stage: "0"
+skills: [account-security]

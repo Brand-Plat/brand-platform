@@ -1,0 +1,12 @@
+id: G-066
+gate: Public-repository references - no tracked prototype folder, and no tracked file names a prototype path, an old governance id, the archived context folder or the real retailer's name outside the reasons listed in the tool
+tool: tools/gf_ready.py
+command: python3 -I tools/gf_ready.py --references
+when: [pr]
+blocking: "yes"
+owner: T0-012
+status: exists
+ci_job: docs-gate
+proof: tools/test_gf_ready.py (each kind fails outside its allowance; an allowance covers only its own kind; the live tree passes)
+fix: "Remove the prototype path or old name from the tracked file, or stop tracking the prototype folder."
+source: docs/process/authority.md

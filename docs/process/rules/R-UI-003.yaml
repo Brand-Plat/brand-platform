@@ -1,0 +1,6 @@
+id: R-UI-003
+rule: "Money is shown in the MONEY_AND_ROUNDING.md display format (ETB 2,355 or ETB 2,355.50) by one shared function, never formatted inside a component; times in East Africa Time from Africa/Addis_Ababa with Gregorian dates, the interface text is English, every free-text input accepts Ethiopic script, and layouts survive long Ethiopic and English names."
+source: "docs/ethiopia/MONEY_AND_ROUNDING.md; docs/ethiopia/CALENDAR_CLOCK_ET.md; docs/modules/content/SPEC.md"
+enforcement: {kind: review, checklist: "Does the screen format money, time or dates by hand, reject Ethiopic input, or break on a long name?"}
+stage: "0"
+skills: [storefront-ui]

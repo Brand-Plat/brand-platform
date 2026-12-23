@@ -1,0 +1,10 @@
+id: G-037
+gate: Mobile end-to-end flows
+tool: Maestro
+command: maestro test tests/e2e-mobile
+when: [stageGate]
+blocking: "yes"
+owner: S-009
+status: planned
+proof: decided with the build service in S-009; Stage B
+source: docs/adr/0032-test-strategy-vitest-playwright-maestro-fast-check-stryker.md

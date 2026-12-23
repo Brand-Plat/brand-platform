@@ -1,0 +1,6 @@
+id: R-EVO-006
+rule: "Strong coupling stays local: agreement on meaning, position, order of execution, timing or shared values stays inside a module; across modules only names and types are shared, through facades, contracts and events."
+source: "Ford ch. 5 (connascence)"
+enforcement: {kind: review, checklist: "Must two modules agree on a magic value, argument position, call order or timing that no contract names?"}
+stage: "0"
+skills: [evolutionary-change]

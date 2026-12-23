@@ -1,0 +1,6 @@
+id: R-DATA-013
+rule: "A field or value an installed mobile app reads or sends is retired only after the app version gate blocks every version that uses it."
+source: "Kleppmann ch. 4; docs/adr/0034-joint-mobile-release-versioning-and-platform-headers.md"
+enforcement: {kind: review, checklist: "Does the change remove or redefine anything a still-supported mobile app version reads or sends?"}
+stage: "B"
+skills: [schema-evolution]

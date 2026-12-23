@@ -1,0 +1,6 @@
+id: R-VERIFY-002
+rule: "A verification run launches the app to a usable state from empty data (migrations and synthetic seed), runs a doctor check before driving (right commit, port owned by this run, seed loaded, sandbox providers), and cleans up only what it started while keeping the evidence."
+source: "pstack: create-verification-skill"
+enforcement: {kind: review, checklist: "Did the verification run start from empty data, confirm it drove the right build, and keep its evidence after cleanup?"}
+stage: "0"
+skills: [app-verification]

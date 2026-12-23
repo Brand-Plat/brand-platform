@@ -1,0 +1,6 @@
+id: R-DATA-017
+rule: "A cache has an owner, a key that includes everything its value depends on, an invalidation event or a short expiry, and defined behaviour when it is down; no cache sits in front of checkout, stock decisions or money."
+source: "Kleppmann ch. 12; docs/architecture/SCALING.md; docs/architecture/RELIABILITY_AND_DR.md"
+enforcement: {kind: review, checklist: "For each cache in the diff, what invalidates it, what happens when it is down, and does it sit in front of checkout, stock or money?"}
+stage: "0"
+skills: [derived-data]

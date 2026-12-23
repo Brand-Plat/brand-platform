@@ -1,0 +1,6 @@
+id: R-OPS-009
+rule: "No CPU-heavy or synchronous blocking work runs on the Node event loop of the request path (image processing, PDF rendering, large JSON, synchronous hashing or file I/O); it goes to a worker job or an asynchronous API."
+source: "Nygard ch. 4 (blocked threads)"
+enforcement: {kind: review, checklist: "Does any request handler do CPU-heavy or synchronous blocking work that would stall every other request on the process?"}
+stage: "0"
+skills: [stability-patterns]

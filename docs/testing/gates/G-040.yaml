@@ -1,0 +1,10 @@
+id: G-040
+gate: Storefront performance budgets - interaction within 200 ms at 4x CPU, hydration and image budgets on the home page, product page and bag (docs/testing/TESTING_GUIDE.md, "Storefront performance")
+tool: build output check
+command: pnpm check:budgets
+when: [pr]
+blocking: "yes"
+owner: T0-059
+status: planned
+proof: a fixture page over the budget fails
+source: docs/testing/TEST_INFRASTRUCTURE.md

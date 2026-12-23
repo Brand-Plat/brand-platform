@@ -1,0 +1,12 @@
+id: G-071
+gate: Factory metrics - the report counts each agent launch of a run once, a resumed session by what its total rose by, its returns, founder and machine stops and graders, reads live and archived run records, reports an unreadable one, and gives the revert rate of main; the benchmark's entries are the merges they name and replays compare by variant (FD-003)
+tool: tests/factory/metrics.test.mjs
+command: node --test tests/factory/metrics.test.mjs tests/factory/bench.test.mjs
+when: [pr]
+blocking: "yes"
+owner: T0-141
+status: exists
+ci_job: workspace-gate
+proof: tests/factory/metrics.test.mjs (a record that repeats a launch on resume, a resumed session's growing total, an unreadable record, and a git history with one revert in three commits); tests/factory/bench.test.mjs (a wrong benchmark entry, replays of two variants, and a replay scored with its merge's tests)
+fix: "Fix the metrics behaviour the failing test names. A test changes only with the factory decision that changed the behaviour."
+source: factory/DECISIONS.md

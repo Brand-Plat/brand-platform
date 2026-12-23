@@ -1,0 +1,6 @@
+id: R-LEG-006
+rule: "Code that is mostly calls to a library or an API is split into a thin wrapper over the calls and the code that decides; the deciding code is tested without the library, and the wrapper only by integration or end-to-end tests."
+source: "Feathers ch. 14 and 15"
+enforcement: {kind: review, checklist: "Is decision logic still tangled with library or fetch calls in the code being changed?"}
+stage: "0"
+skills: [legacy-code]

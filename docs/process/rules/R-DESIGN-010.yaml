@@ -1,0 +1,6 @@
+id: R-DESIGN-010
+rule: "A plan that adds or changes a facade, a contract, a table or an event shape sketches at least two substantially different designs and records why the chosen one is simpler for its callers."
+source: "Ousterhout ch. 11"
+enforcement: {kind: review, checklist: "Does the plan show a second, materially different design and say why the chosen one is simpler for callers?"}
+stage: "0"
+skills: [design-it-twice]

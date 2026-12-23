@@ -1,0 +1,10 @@
+id: G-049
+gate: Deploy agent verifies image signature and SBOM attestation before start
+tool: cosign verify in the deploy agent
+command: deploy agent
+when: [deploy]
+blocking: "yes"
+owner: T0-050
+status: planned
+proof: an unsigned image does not start in staging
+source: docs/security/SUPPLY_CHAIN.md

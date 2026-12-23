@@ -1,0 +1,6 @@
+id: R-DATA-015
+rule: "Failover plans and runbooks state which committed writes can be lost and how orders, payments and ledger entries after the last replicated position are found and repaired; reporting and analytics never run on the primary's hot path."
+source: "Kleppmann ch. 5 and 9; docs/architecture/RELIABILITY_AND_DR.md"
+enforcement: {kind: review, checklist: "Does the change say what a failover can lose, how that loss is found and repaired, and keep heavy reads off the primary?"}
+stage: "A"
+skills: [replication-and-failover]

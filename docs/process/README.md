@@ -13,8 +13,8 @@ This index is **navigation-only** and does not define workflow policy, status, o
 | [PLANNING_METHOD.md](PLANNING_METHOD.md) | Current — canonical | Platform backlog and stage-gate planning method |
 | [current-status.md](current-status.md) | Current — canonical | Current project status, canonical backlogs, and next executable task |
 | [authority.md](authority.md) | Current — canonical | Machine-readable authority, precedence, and document-class registry |
-| [rule-register.yaml](rule-register.yaml) | Current — canonical | Every engineering rule agents must follow, its source book or document, and the gate or review checklist that enforces it |
-| [rule-register.md](rule-register.md) | Generated | Generated projection of `rule-register.yaml` (`python3 -I tools/check_rules.py --write`) |
+| [rules/](rules/README.md) | Current — canonical | Every engineering rule agents must follow, its source book or document, and the gate or review checklist that enforces it |
+| [rule-register.md](rule-register.md) | Generated | Built from `rules/` by `python3 -I tools/build_views.py`; not committed |
 
 ## Verification and historical records
 

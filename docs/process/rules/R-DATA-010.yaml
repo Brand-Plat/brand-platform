@@ -1,0 +1,6 @@
+id: R-DATA-010
+rule: "Never order, deduplicate or decide freshness by wall-clock time from different machines; use the entity version, a database sequence or the operation id, and treat a client or device timestamp as data."
+source: "Kleppmann ch. 8"
+enforcement: {kind: review, checklist: "Does any code compare timestamps written by different machines or devices to decide order, freshness or which write wins?"}
+stage: "0"
+skills: [idempotent-effects]

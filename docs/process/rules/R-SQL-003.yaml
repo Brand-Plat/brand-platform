@@ -1,0 +1,6 @@
+id: R-SQL-003
+rule: "Do not build a generic attribute-value table or a dual-purpose reference (a type column plus an id column whose target table depends on it); model subtypes as columns or tables, keep display-only attributes in JSONB validated against a schema, and give each reference its own column and constraint. Append-only log and envelope tables (the outbox, the audit log, stock movements) may record a type and id with no foreign key, with a CHECK on the type where its set is closed."
+source: "Karwin ch. 6 and 7"
+enforcement: {kind: review, checklist: "Does the diff add an entity-attribute-value table or a column whose meaning depends on a type column beside it?"}
+stage: "0"
+skills: [schema-design]

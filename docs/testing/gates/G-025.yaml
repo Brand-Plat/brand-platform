@@ -1,0 +1,12 @@
+id: G-025
+gate: Documentation consistency (links, IDs, ADR index, counts), and the catalogues kept one file per entry with no view committed (FD-010)
+tool: tools/check_docs.py
+command: python3 -I tools/check_docs.py
+when: [pr]
+blocking: "yes"
+owner: T0-012
+status: exists
+ci_job: docs-gate
+proof: tools/test_check_docs.py; tools/test_catalogue.py (a decision appended to factory/DECISIONS.md, a retired single-file catalogue, a misnamed or headless decision file and a committed view each fail)
+fix: "Fix the link, id or count in the document the message names. When two documents disagree, fix the owning one first (docs/process/authority.md)."
+source: docs/testing/TEST_INFRASTRUCTURE.md

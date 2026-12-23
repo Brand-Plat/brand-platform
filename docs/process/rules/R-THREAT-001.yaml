@@ -1,0 +1,6 @@
+id: R-THREAT-001
+rule: "A change that adds or alters a trust boundary, entrypoint, provider, data store, upload, URL-taking field, staff power or money movement updates docs/security/THREAT_MODEL.md in the same task: the boundary it crosses, STRIDE for each element on it, and a row per threat with its control, status, task and test."
+source: "Shostack ch. 1, 2 and 3; docs/security/THREAT_MODEL.md"
+enforcement: {kind: review, checklist: "Does the change add or alter a boundary, entrypoint, provider, store, upload, URL field, staff power or money movement without new or updated threat-model rows?"}
+stage: "0"
+skills: [threat-modeling]

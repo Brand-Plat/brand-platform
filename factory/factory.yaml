@@ -34,7 +34,7 @@ hooks:
 x-local:
   skills: .claude/skills
   backlog: docs/product/tasks.yaml
-  gates: docs/testing/quality-gates.yaml
+  gates: docs/testing/gates
   sensitivePaths: .github/CODEOWNERS
   runRecords: .factory/runs
   loopLimit: 3

@@ -1,0 +1,6 @@
+id: R-API-007
+rule: "A resource is polymorphic only when clients list several kinds together; the kind is an enum field clients must tolerate unknown values of, and kind-specific fields are optional and documented per kind."
+source: "Geewax ch. 16"
+enforcement: {kind: review, checklist: "Is the new polymorphic resource needed because kinds are listed together, and do clients tolerate an unknown kind?"}
+stage: "0"
+skills: [api-resource-design]

@@ -1,0 +1,6 @@
+id: R-LEG-005
+rule: "A scratch refactoring done to understand code is thrown away and never merged; what was learned goes into the task notes, the effect sketch or the baseline documents."
+source: "Feathers ch. 16"
+enforcement: {kind: review, checklist: "Does the pull request carry exploratory restructuring that was meant to be thrown away?"}
+stage: "0"
+skills: [legacy-code]

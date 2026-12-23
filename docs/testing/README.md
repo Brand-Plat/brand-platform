@@ -9,8 +9,8 @@ This index is **navigation-only** and does not define test policy, quality gates
 | [TESTING_GUIDE.md](TESTING_GUIDE.md) | Current — canonical | Test lanes, fixtures, conformance suites, and verification procedure |
 | [DEFINITION_OF_DONE.md](DEFINITION_OF_DONE.md) | Current — canonical | Per-task and per-pull-request completion checklist |
 | [TEST_INFRASTRUCTURE.md](TEST_INFRASTRUCTURE.md) | Current — canonical | Test infrastructure, runners, and command catalogue |
-| [quality-gates.yaml](quality-gates.yaml) | Current — canonical | Machine-readable register of every automated quality gate and its status |
-| [QUALITY_GATES.md](QUALITY_GATES.md) | Generated | Generated catalogue of the quality gates (`python3 -I tools/check_gates.py --write`) |
+| [gates/](gates/README.md) | Current — canonical | Machine-readable register of every automated quality gate and its status |
+| [QUALITY_GATES.md](QUALITY_GATES.md) | Generated | Built from `gates/` by `python3 -I tools/build_views.py`; not committed |
 | [test-quality-rules.md](test-quality-rules.md) | Current — canonical | Gate G-058: mechanical test-quality checks, the ratchet baseline and how to suppress a judgment rule |
 
 ## Verification records

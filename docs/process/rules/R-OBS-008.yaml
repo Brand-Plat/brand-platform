@@ -1,0 +1,6 @@
+id: R-OBS-008
+rule: "Pages fire only on symptoms customers feel (SLO burn over a short and a long window) or on invariants that must never break (stock below zero, ledger imbalance, aged UNKNOWN payments, dead letters); cause-based signals such as CPU or one instance are dashboards or tickets."
+source: "Majors ch. 12 and 13; docs/architecture/OBSERVABILITY.md (alerts)"
+enforcement: {kind: review, checklist: "Does any new page fire on a cause rather than a customer-felt symptom or a broken invariant?"}
+stage: "A"
+skills: [slo-alerting]

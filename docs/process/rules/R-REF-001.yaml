@@ -1,0 +1,6 @@
+id: R-REF-001
+rule: "Structure changes and behaviour changes are separate: a structure-only change (tidying or refactoring) is its own pull request with type refactor and changes no test expectation; a feature pull request may tidy only code it then changes, and lists those tidyings in its body."
+source: "Beck ch. 16 and 23; docs/process/ENGINEERING_WORKFLOW.md (squash merge)"
+enforcement: {kind: review, checklist: "Does a refactor pull request change behaviour or a test expectation, or does a feature pull request tidy code it does not then change without listing it?"}
+stage: "0"
+skills: [tidying]

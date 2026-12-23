@@ -1,0 +1,6 @@
+id: R-LOOP-002
+rule: "The judge of a run is independent of the builder (another worker in a fresh context, or a deterministic check), every loop has a retry cap after which it stops and hands over to the founder, and merge, money, migration and permission decisions stay with a human."
+source: "ECC: loop-design-check; Pocock: software-factory"
+enforcement: {kind: review, checklist: "Is any loop judged by the worker that built it, missing a retry cap, or allowed to decide a merge, money, migration or permission change on its own?"}
+stage: "0"
+skills: [factory-loops]

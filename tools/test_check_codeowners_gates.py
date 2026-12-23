@@ -8,11 +8,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import check_codeowners_gates as owners  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-GATES = """gates:
-  - id: G-031
-    tool: tests/money/money.test.mjs
-    command: node --test tests/money/money.test.mjs
-    proof: runs against docs/architecture/MONEY.md
+GATE = "docs/testing/gates/G-031.yaml"
+GATES = """id: G-031
+tool: tests/money/money.test.mjs
+command: node --test tests/money/money.test.mjs
+proof: runs against docs/architecture/MONEY.md
 """
 CI = """jobs:
   tools:
@@ -26,10 +26,10 @@ FILES = ["tests/money/money.test.mjs", "tests/sql/run.sh", "docs/architecture/MO
 def repo(codeowners: str) -> list[str]:
     with tempfile.TemporaryDirectory() as d:
         root = pathlib.Path(d)
-        for rel, text in {"docs/testing/quality-gates.yaml": GATES, ".github/workflows/ci.yml": CI, ".github/CODEOWNERS": codeowners}.items():
+        for rel, text in {GATE: GATES, ".github/workflows/ci.yml": CI, ".github/CODEOWNERS": codeowners}.items():
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             (root / rel).write_text(text, encoding="utf-8")
-        return owners.check(root, FILES + ["docs/testing/quality-gates.yaml", ".github/workflows/ci.yml", ".github/CODEOWNERS"])
+        return owners.check(root, FILES + [GATE, ".github/workflows/ci.yml", ".github/CODEOWNERS"])
 
 
 ALL = "/tests/ @o\n/.github/ @o\n/docs/testing/ @o\n**/AGENTS.md @o\n/CLAUDE.md @o\n/factory/ @o\n/.gitleaks.toml @o\n/eslint.config.mjs @o\n/packages/config-ts/ @o\n/tools/ @o\n/docs/process/ @o\n"
@@ -77,7 +77,7 @@ class Required(unittest.TestCase):
         self.assertEqual(sorted(e.split(":")[0] for e in errors), ["eslint.config.mjs", "packages/config-ts/base.json", "tools/new-check.mjs"])
 
     def test_the_gate_catalogue_must_be_owned(self):
-        self.assertEqual([e.split(":")[0] for e in repo(ALL.replace("/docs/testing/ @o\n", ""))], ["docs/testing/quality-gates.yaml"])
+        self.assertEqual([e.split(":")[0] for e in repo(ALL.replace("/docs/testing/ @o\n", ""))], [GATE])
 
     def test_the_process_docs_must_be_owned(self):
         self.assertEqual([e.split(":")[0] for e in repo(ALL.replace("/docs/process/ @o\n", ""))], ["docs/process/ENGINEERING_WORKFLOW.md"])
@@ -93,10 +93,10 @@ class Required(unittest.TestCase):
     def check_with(self, extra: dict[str, str], codeowners: str = ALL) -> list[str]:
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)
-            for rel, text in {"docs/testing/quality-gates.yaml": GATES, ".github/workflows/ci.yml": CI, ".github/CODEOWNERS": codeowners, **extra}.items():
+            for rel, text in {GATE: GATES, ".github/workflows/ci.yml": CI, ".github/CODEOWNERS": codeowners, **extra}.items():
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 (root / rel).write_text(text, encoding="utf-8")
-            return owners.check(root, FILES + list(extra) + ["docs/testing/quality-gates.yaml", ".github/workflows/ci.yml", ".github/CODEOWNERS"])
+            return owners.check(root, FILES + list(extra) + [GATE, ".github/workflows/ci.yml", ".github/CODEOWNERS"])
 
     def test_a_plain_skill_is_not_required(self):
         skill = "---\nname: x\ndescription: How to test.\n---\nBody.\n"

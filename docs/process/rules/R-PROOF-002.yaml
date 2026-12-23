@@ -1,0 +1,6 @@
+id: R-PROOF-002
+rule: "A new check that encodes a lesson is proven on a real past instance of the mistake: its fixture reproduces the actual commit, finding or correction, and the check fails on it before it passes on the fixed code."
+source: "pstack: correct"
+enforcement: {kind: review, checklist: "Is the new check's failing fixture taken from a real past instance of the mistake?"}
+stage: "0"
+skills: [mistake-proofing]

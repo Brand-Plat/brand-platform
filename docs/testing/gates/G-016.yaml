@@ -1,0 +1,10 @@
+id: G-016
+gate: Stage tags present and not later than the current stage
+tool: pnpm check:stages
+command: pnpm check:stages
+when: [pr]
+blocking: "yes"
+owner: T0-004
+status: planned
+proof: tests/fixtures/stages
+source: docs/testing/TEST_INFRASTRUCTURE.md

@@ -1,0 +1,6 @@
+id: R-BLAST-002
+rule: "The search for what a change breaks goes past the callers grep finds: readers of the same contract, event or job payload, column, config key or flag; the storefront, back office and mobile clients; rows and events written by older versions; and timing (transactions, retries, the outbox relay, the sweeper)."
+source: "pstack: blast-radius"
+enforcement: {kind: review, checklist: "Did the review check readers of the changed payload, column, key or flag beyond direct callers, including stored data from older versions?"}
+stage: "0"
+skills: [blast-radius]

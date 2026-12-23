@@ -1,0 +1,6 @@
+id: R-EVO-004
+rule: "A fitness function is never weakened to let a change through: a failing gate is fixed in the code, and changing a gate's threshold, scope or blocking is its own code-owned pull request with a written reason."
+source: "Ford ch. 4; docs/testing/quality-gates.yaml (agent guard)"
+enforcement: {kind: review, checklist: "Does the diff lower a threshold, widen an exclusion or make a gate non-blocking in the same pull request as the change it lets through?"}
+stage: "0"
+skills: [fitness-functions, web-performance]

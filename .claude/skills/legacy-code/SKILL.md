@@ -77,5 +77,5 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 ## Project binding
 
 - Storefront import and audit: T0-017, T0-001 (`docs/baseline/`), T0-049 and TA-009 in [tasks.yaml](../../../docs/product/tasks.yaml). Squash-merge and PR-splitting rules: [ENGINEERING_WORKFLOW.md](../../../docs/process/ENGINEERING_WORKFLOW.md).
-- Test rules the techniques must respect: [test-quality-rules.md](../../../docs/testing/test-quality-rules.md) (TQ-004, TQ-009) and [rule-register.yaml](../../../docs/process/rule-register.yaml) (R-TEST-009, R-TEST-016).
+- Test rules the techniques must respect: [test-quality-rules.md](../../../docs/testing/test-quality-rules.md) (TQ-004, TQ-009) and [rules/](../../../docs/process/rules/README.md) (R-TEST-009, R-TEST-016).
 - Pinning the behaviour: `characterization-tests`. Target design: `testable-design`, `module-design`. What may be faked: `test-doubles-boundaries`. Steps after the tests exist: `tidying`, `refactoring`.

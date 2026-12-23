@@ -1,0 +1,6 @@
+id: R-TEST-017
+rule: Prefer output-based tests, then state-based, and use communication-based tests last.
+source: Khorikov ch. 6
+enforcement: {kind: review, checklist: "Could this behaviour be asserted on a return value or resulting state instead of on a call?"}
+stage: "0"
+skills: [unit-test-design, testable-design]

@@ -1,0 +1,6 @@
+id: R-OPS-015
+rule: "Load tests model real traffic: sessions that browse, search and check out in a realistic mix, crawlers and bots, campaign spikes, slow mobile clients and client retries, not one endpoint in isolation."
+source: "Nygard ch. 15; docs/STAGES.md (stage-gate load test)"
+enforcement: {kind: review, checklist: "Does the load test mix realistic sessions, bots, spikes, slow clients and retries, rather than hammering one route?"}
+stage: "A"
+skills: [production-readiness]

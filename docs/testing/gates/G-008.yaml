@@ -1,0 +1,13 @@
+id: G-008
+gate: Format, lint, naming and complexity limits over the repository
+tool: Biome
+command: pnpm exec biome ci
+when: [pr]
+blocking: "yes"
+owner: T0-010
+status: exists
+ci_job: workspace-gate
+proof: fixtures above, a function over the cognitive-complexity limit in every strict-zone path, and a function over 50 lines (tests/scaffold/gates.test.mjs)
+fix: "Run pnpm exec biome check --write for format. For a lint, naming or complexity finding, change the code (rename it, split the long function); never add a biome-ignore or raise a limit."
+source: docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
+note: covers apps/, packages/ and the root configuration files until T0-093 widens it to every file

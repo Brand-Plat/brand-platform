@@ -1,0 +1,6 @@
+id: R-BLAST-004
+rule: "Review feedback is checked against the code before it is applied: a finding that is wrong for this codebase is answered with the evidence (the test or the line that shows it), a suggestion outside the task's scope becomes a backlog note rather than code, and a finding is never agreed to without being verified."
+source: "superpowers: receiving-code-review"
+enforcement: {kind: review, checklist: "Did the implementer apply a finding without verifying it, or add scope a finding suggested beyond the task?"}
+stage: "0"
+skills: [blast-radius]

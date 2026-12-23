@@ -1,0 +1,13 @@
+id: G-022
+gate: Contract documents are consistent (until generated OpenAPI exists)
+tool: tools/check_contracts.py
+command: python3 -I tools/check_contracts.py
+when: [pr]
+blocking: "yes"
+owner: T0-012
+status: exists
+ci_job: docs-gate
+proof: runs against docs/api/contracts; fails on a renamed field
+fix: "Fix the contract entry the message names in the owning document first, then its consumers (docs/process/authority.md)."
+source: docs/testing/TEST_INFRASTRUCTURE.md
+replacedBy: G-021

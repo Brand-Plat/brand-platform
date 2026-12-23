@@ -1,0 +1,6 @@
+id: R-SEC-002
+rule: "Validate untrusted input in order (origin, size, lexical content, syntax, then semantics), stop at the first failure, and check length before any regular expression or parser runs."
+source: "Deogun ch. 4 and 8"
+enforcement: {kind: review, checklist: "Is input size limited before any regular expression, parser or database lookup runs on it, and are the checks in the cheap-to-expensive order?"}
+stage: "0"
+skills: [domain-primitives]

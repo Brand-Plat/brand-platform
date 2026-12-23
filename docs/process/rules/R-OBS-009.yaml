@@ -1,0 +1,6 @@
+id: R-OBS-009
+rule: "Every alert is actionable: it names its severity from the incident policy, links a runbook and says what to check first; an alert that is ignored twice is fixed or deleted."
+source: "Majors ch. 12; docs/ops/incidents/README.md"
+enforcement: {kind: review, checklist: "Does each new alert state its severity, link a runbook and say the first check?"}
+stage: "A"
+skills: [slo-alerting]

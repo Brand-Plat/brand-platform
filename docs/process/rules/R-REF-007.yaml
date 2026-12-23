@@ -1,0 +1,6 @@
+id: R-REF-007
+rule: "Extract a function when it names a concept or hides a decision behind a simpler interface, not to make functions short; inline a shallow function whose interface says no less than its body."
+source: "Fowler ch. 6; Ousterhout ch. 4 and 9 (wins clashes)"
+enforcement: {kind: review, checklist: "Does any extracted function only shorten its caller without naming a concept, or pass straight through?"}
+stage: "0"
+skills: [refactoring]

@@ -1,0 +1,6 @@
+id: R-TEST-002
+rule: A skipped or todo test names a task id; a flaky test is quarantined within one day, never retried until green.
+source: docs/testing/TESTING_GUIDE.md
+enforcement: {kind: gate, gate: G-058, check: TQ-002}
+stage: "0"
+skills: [unit-test-design, test-audit-refactor]

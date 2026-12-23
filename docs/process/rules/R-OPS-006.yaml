@@ -1,0 +1,6 @@
+id: R-OPS-006
+rule: "Under saturation the system sheds load early: it rejects with a rate-limit or unavailable response and Retry-After rather than accept work that will time out, and campaign mode switches off heavy features before checkout degrades."
+source: "Nygard ch. 4 and 5; docs/architecture/SCALING.md"
+enforcement: {kind: review, checklist: "When the queue, pool or a dependency saturates, does the new path reject early with Retry-After, and is a heavy feature behind the campaign-mode flags?"}
+stage: "A"
+skills: [stability-patterns]

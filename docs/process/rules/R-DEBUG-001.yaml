@@ -1,0 +1,6 @@
+id: R-DEBUG-001
+rule: "Before reasoning about the cause of a bug, build one command that goes red on the reported symptom (a test at the seam that reaches it, an HTTP script, a Playwright script, or a replay of a captured and redacted payload) and show it running; if none can be built, say what was tried and ask for the missing artifact or access."
+source: "Pocock: diagnosing-bugs"
+enforcement: {kind: review, checklist: "Was the bug fixed without a command that first showed the reported symptom failing?"}
+stage: "0"
+skills: [diagnosing-bugs]

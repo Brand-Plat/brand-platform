@@ -1,0 +1,6 @@
+id: R-API-010
+rule: "List routes use an opaque cursor clients never build or decode, a deterministic sort with ties broken by id, the shared limit default and maximum, no total count unless the contract states one, and filters only as typed query parameters the contract lists, never an expression or column name from the client."
+source: "Geewax ch. 21 and 22; docs/api/contracts/README.md"
+enforcement: {kind: review, checklist: "Is the cursor opaque, the sort deterministic with an id tie-break, the limit the shared one, and every filter a typed parameter from the contract?"}
+stage: "0"
+skills: [api-operations]

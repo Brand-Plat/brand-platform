@@ -1,0 +1,6 @@
+id: R-API-016
+rule: "Imports and exports are asynchronous jobs: files move through signed object-store URLs with a size limit, imports are validated row by row with a report, and personal-data exports are permissioned, logged and expire."
+source: "Geewax ch. 23"
+enforcement: {kind: review, checklist: "Is the import or export a polled job with a size limit, a row report, and logged, expiring access for personal data?"}
+stage: "A"
+skills: [api-operations]

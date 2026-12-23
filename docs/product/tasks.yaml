@@ -77,7 +77,7 @@ tasks:
   status: planned
   depends:
   - T0-010
-  description: 'CI pipeline for the workspace: typecheck, lint, tests, architecture tests, contract tests, stage and trace checks, Squawk, OpenAPI lint (including `tools/lint/spectral.naming.yaml`), naming gates (`tools/check_naming.py`, `tools/lint-names.mjs`, `tests/sql/naming.test.sql`). Every gate that exists gets a job the `gates` job waits for, and its ci_job in quality-gates.yaml. Secret, dependency and licence scanning are T0-025 and T0-019; mutation testing is T0-074'
+  description: 'CI pipeline for the workspace: typecheck, lint, tests, architecture tests, contract tests, stage and trace checks, Squawk, OpenAPI lint (including `tools/lint/spectral.naming.yaml`), naming gates (`tools/check_naming.py`, `tools/lint-names.mjs`, `tests/sql/naming.test.sql`). Every gate that exists gets a job the `gates` job waits for, and its ci_job in the gate catalogue (docs/testing/gates/). Secret, dependency and licence scanning are T0-025 and T0-019; mutation testing is T0-074'
   acceptance: A deliberately bad pull request is blocked by each gate this task adds; `python3 -I tools/check_gates.py` passes with every existing pull-request gate naming its CI job
   verification: '`python3 -I tools/check_gates.py` exits 0, and each sample pull request in `docs/testing/VERIFICATION_LOG.md` is blocked by the gate it targets'
 - id: T0-074
@@ -226,7 +226,7 @@ tasks:
   title: 'Gate catalogue in CI: run `python3 -I tools/check_gates.py` as a pull-request gate'
   status: planned
   depends: []
-  description: 'Gate catalogue in CI. `python3 -I tools/check_gates.py` already runs in the docs-gate job, which the required `gates` job waits for; what is left is to prove each negative case and record it: keep `docs/testing/quality-gates.yaml` and the generated `QUALITY_GATES.md` in step with every new check'
+  description: 'Gate catalogue in CI. `python3 -I tools/check_gates.py` already runs in the docs-gate job, which the required `gates` job waits for; what is left is to prove each negative case and record it: keep `docs/testing/gates/` and the generated `QUALITY_GATES.md` in step with every new check'
   acceptance: A new gate without a task owner, a planned gate marked as existing, or a stale generated table fails the check
   verification: '`python3 -I tools/test_check_gates.py` passes, including a gate without a task owner, a planned gate marked as existing and a stale generated table; the CI run that shows docs-gate running check_gates is recorded in docs/testing/VERIFICATION_LOG.md'
 - id: T0-027
@@ -486,7 +486,7 @@ tasks:
   - T0-012
   - T0-027
   depends_note: 'Retired 2026-12-14 (founder): Gate metadata for a CI job of the earlier repository.'
-  description: 'Bring gate `G-040` up to date: `docs/testing/quality-gates.yaml` lists `pnpm check:budgets` as `planned`, but CI runs it on every pull request'
+  description: 'Bring gate `G-040` up to date: `docs/testing/gates/` lists `pnpm check:budgets` as `planned`, but CI runs it on every pull request'
   acceptance: '`G-040` states what the command checks, its real status and its proof; `QUALITY_GATES.md` regenerated'
   verification: '`python3 -I tools/check_gates.py`'
 - id: T0-051
@@ -2779,11 +2779,11 @@ tasks:
   title: Software design skills (Ousterhout)
   status: done
   depends: []
-  description: 'Documentation only. Add the R-DESIGN rules from Ousterhout, A Philosophy of Software Design, to docs/process/rule-register.yaml, and six agent skills in `.claude/skills` that teach them: `module-design` (ch. 4 to 9), `design-it-twice` (ch. 11), `error-design` (ch. 10), `interface-comments` (ch. 12, 13 and 15), `naming-and-obviousness` (ch. 14, 17 and 18) and `design-review` (ch. 2, 3, 16 and the red flags). The planner, implementer and reviewer workers name the skills they load. The book''s case for long-term design investment is read as investment in interface quality inside the task''s scope, never as abstraction for a later stage (AGENTS.md); its case against test-first development (ch. 19) is not adopted.'
+  description: 'Documentation only. Add the R-DESIGN rules from Ousterhout, A Philosophy of Software Design, to docs/process/rules/, and six agent skills in `.claude/skills` that teach them: `module-design` (ch. 4 to 9), `design-it-twice` (ch. 11), `error-design` (ch. 10), `interface-comments` (ch. 12, 13 and 15), `naming-and-obviousness` (ch. 14, 17 and 18) and `design-review` (ch. 2, 3, 16 and the red flags). The planner, implementer and reviewer workers name the skills they load. The book''s case for long-term design investment is read as investment in interface quality inside the task''s scope, never as abstraction for a later stage (AGENTS.md); its case against test-first development (ch. 19) is not adopted.'
   acceptance: 'Every R-DESIGN rule names its source chapter, a review checklist question and a skill; each skill names each of its rules and has a project binding; the mirror in `.agents/skills` matches; tests/skill-triggers/cases.json has a positive case for each new skill'
   verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids md-1,md-2,dt-1,ed-1,ed-2,ic-1,nm-1,dr-1,dr-neg-1` and records the result in docs/testing/VERIFICATION_LOG.md'
   requirements:
-  - docs/process/rule-register.yaml
+  - docs/process/rules/README.md
 - id: T0-100
   kind: task
   stage: '0'
@@ -2791,12 +2791,12 @@ tasks:
   status: done
   depends:
   - T0-099
-  description: 'Documentation and tooling. Every skill in `.claude/skills` carries a `## By stage` table with one row per stage tag, saying what applies at that stage; agents apply the rows up to the task''s stage (never later than `CURRENT_STAGE` in docs/STAGES.md) and read later rows only to keep interfaces compatible. A rule''s `stage` in docs/process/rule-register.yaml is the stage it applies from, and the reviewer answers its checklist only from then. `tools/check_rules.py` fails a skill with no `By stage` table, or with no row for the stage of a rule it teaches. The planner, implementer and reviewer workers apply the rows by stage.'
+  description: 'Documentation and tooling. Every skill in `.claude/skills` carries a `## By stage` table with one row per stage tag, saying what applies at that stage; agents apply the rows up to the task''s stage (never later than `CURRENT_STAGE` in docs/STAGES.md) and read later rows only to keep interfaces compatible. A rule''s `stage` in docs/process/rules/ is the stage it applies from, and the reviewer answers its checklist only from then. `tools/check_rules.py` fails a skill with no `By stage` table, or with no row for the stage of a rule it teaches. The planner, implementer and reviewer workers apply the rows by stage.'
   acceptance: 'Every skill has a `By stage` table with a row for the stage of each of its rules; a fixture skill without the table, or missing a row for a later-stage rule, fails the checker'
   verification: '`python3 -I tools/test_check_rules.py` and `python3 -I tools/check_rules.py` exit 0'
   requirements:
   - docs/STAGES.md
-  - docs/process/rule-register.yaml
+  - docs/process/rules/README.md
 - id: T0-101
   kind: task
   stage: '0'
@@ -2804,11 +2804,11 @@ tasks:
   status: done
   depends:
   - T0-100
-  description: 'Documentation only. Add the R-DATA rules from Kleppmann, Designing Data-Intensive Applications (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and five skills that teach them across every stage: `transactions-and-concurrency` (ch. 7 to 9), `idempotent-effects` (ch. 8, 11 and 12), `schema-evolution` (ch. 4), `replication-and-failover` (ch. 5 and 9) and `derived-data` (ch. 3, 10 to 12). The skills apply the decisions already made in CONSISTENCY_AND_SAGAS.md, EVENTS.md, DATA_CONVENTIONS.md, MIGRATIONS.md, SEARCH.md, SCALING.md and RELIABILITY_AND_DR.md and add no new product rule.'
+  description: 'Documentation only. Add the R-DATA rules from Kleppmann, Designing Data-Intensive Applications (1st edition), to docs/process/rules/, each tagged with the stage it applies from, and five skills that teach them across every stage: `transactions-and-concurrency` (ch. 7 to 9), `idempotent-effects` (ch. 8, 11 and 12), `schema-evolution` (ch. 4), `replication-and-failover` (ch. 5 and 9) and `derived-data` (ch. 3, 10 to 12). The skills apply the decisions already made in CONSISTENCY_AND_SAGAS.md, EVENTS.md, DATA_CONVENTIONS.md, MIGRATIONS.md, SEARCH.md, SCALING.md and RELIABILITY_AND_DR.md and add no new product rule.'
   acceptance: 'Every R-DATA rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
   verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids tc-1,tc-2,ie-1,ie-2,se-1,se-2,rf-1,dd-1,dd-2,dd-neg-1` and records the result in docs/testing/VERIFICATION_LOG.md'
   requirements:
-  - docs/process/rule-register.yaml
+  - docs/process/rules/README.md
   - docs/architecture/CONSISTENCY_AND_SAGAS.md
 - id: T0-102
   kind: task
@@ -2817,11 +2817,11 @@ tasks:
   status: done
   depends:
   - T0-100
-  description: 'Documentation only. Add the R-SQL rules from Karwin, SQL Antipatterns (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `schema-design` (ch. 2 to 12, 20 and 22) and `query-design` (ch. 13 to 19, 21, 23 to 25). Where the book differs from DATA_CONVENTIONS.md (NUMERIC money, lookup tables for statuses, files in BLOBs, foreign keys everywhere), the project''s decision stands and the skills say so.'
+  description: 'Documentation only. Add the R-SQL rules from Karwin, SQL Antipatterns (1st edition), to docs/process/rules/, each tagged with the stage it applies from, and two skills that teach them across every stage: `schema-design` (ch. 2 to 12, 20 and 22) and `query-design` (ch. 13 to 19, 21, 23 to 25). Where the book differs from DATA_CONVENTIONS.md (NUMERIC money, lookup tables for statuses, files in BLOBs, foreign keys everywhere), the project''s decision stands and the skills say so.'
   acceptance: 'Every R-SQL rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
   verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids sd-1,sd-2,qd-1,qd-2,qd-3` and records the result in docs/testing/VERIFICATION_LOG.md'
   requirements:
-  - docs/process/rule-register.yaml
+  - docs/process/rules/README.md
   - docs/architecture/DATA_CONVENTIONS.md
 - id: T0-103
   kind: task
@@ -2830,11 +2830,11 @@ tasks:
   status: done
   depends:
   - T0-100
-  description: 'Documentation only. Add the R-SEC rules from Deogun, Johnsson and Sawano, Secure by Design (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and four skills that teach them across every stage: `domain-primitives` (ch. 4, 5 and 12), `entity-integrity` (ch. 2, 6 and 7), `sensitive-data` (ch. 5, 9, 10, 12 and 13) and `security-tests` (ch. 8). The controls stay owned by docs/security; the skills are the code design that makes them hold, and add no new control.'
+  description: 'Documentation only. Add the R-SEC rules from Deogun, Johnsson and Sawano, Secure by Design (1st edition), to docs/process/rules/, each tagged with the stage it applies from, and four skills that teach them across every stage: `domain-primitives` (ch. 4, 5 and 12), `entity-integrity` (ch. 2, 6 and 7), `sensitive-data` (ch. 5, 9, 10, 12 and 13) and `security-tests` (ch. 8). The controls stay owned by docs/security; the skills are the code design that makes them hold, and add no new control.'
   acceptance: 'Every R-SEC rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
   verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids dp-1,dp-2,ei-1,ei-2,sdt-1,sdt-2,st-1` and records the result in docs/testing/VERIFICATION_LOG.md'
   requirements:
-  - docs/process/rule-register.yaml
+  - docs/process/rules/README.md
   - docs/security/SECURITY_COMPLIANCE.md
 - id: T0-104
   kind: task
@@ -2843,11 +2843,11 @@ tasks:
   status: done
   depends:
   - T0-100
-  description: 'Documentation only. Add the R-DDD rules from Khononov, Learning Domain-Driven Design (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and three skills that teach them across every stage: `business-logic-patterns` (ch. 1, 5, 6, 7, 10 and 11), `aggregate-design` (ch. 6, 7 and 9) and `context-integration` (ch. 3, 4, 9, 11, 14 and 16). Module boundaries stay owned by docs/architecture and the ADRs; the skills change no boundary.'
+  description: 'Documentation only. Add the R-DDD rules from Khononov, Learning Domain-Driven Design (1st edition), to docs/process/rules/, each tagged with the stage it applies from, and three skills that teach them across every stage: `business-logic-patterns` (ch. 1, 5, 6, 7, 10 and 11), `aggregate-design` (ch. 6, 7 and 9) and `context-integration` (ch. 3, 4, 9, 11, 14 and 16). Module boundaries stay owned by docs/architecture and the ADRs; the skills change no boundary.'
   acceptance: 'Every R-DDD rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
   verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids blp-1,blp-2,ag-1,ag-2,ci-1,ci-2` and records the result in docs/testing/VERIFICATION_LOG.md'
   requirements:
-  - docs/process/rule-register.yaml
+  - docs/process/rules/README.md
   - docs/architecture/ARCHITECTURE.md
 - id: T0-105
   kind: task
@@ -2856,11 +2856,11 @@ tasks:
   status: done
   depends:
   - T0-100
-  description: 'Documentation only. Add the R-OPS rules from Nygard, Release It! (2nd edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `stability-patterns` (ch. 4 and 5) and `production-readiness` (ch. 7 to 10, 13 to 15 and 17). Service levels, degradation modes, drills and the delivery pipeline stay owned by docs/architecture; the skills add no new target.'
+  description: 'Documentation only. Add the R-OPS rules from Nygard, Release It! (2nd edition), to docs/process/rules/, each tagged with the stage it applies from, and two skills that teach them across every stage: `stability-patterns` (ch. 4 and 5) and `production-readiness` (ch. 7 to 10, 13 to 15 and 17). Service levels, degradation modes, drills and the delivery pipeline stay owned by docs/architecture; the skills add no new target.'
   acceptance: 'Every R-OPS rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
   verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids sp-1,sp-2,sp-3,pr-1,pr-2` and records the result in docs/testing/VERIFICATION_LOG.md'
   requirements:
-  - docs/process/rule-register.yaml
+  - docs/process/rules/README.md
   - docs/architecture/RELIABILITY_AND_DR.md
 - id: T0-106
   kind: task
@@ -2869,11 +2869,11 @@ tasks:
   status: done
   depends:
   - T0-100
-  description: 'Documentation only. Add the R-API rules from Geewax, API Design Patterns (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `api-resource-design` (ch. 3 to 9 and 12 to 16) and `api-operations` (ch. 10, 11, 18 to 23 and 25 to 29). docs/api/API_GUIDELINES.md and the contract files win every conflict with the book. Also corrects `schema-evolution`, which said the docs leave strict request parsing open; contracts/README.md decides it. Adds shared rule 7 (partial updates) to docs/api/contracts/README.md, matching every existing PATCH contract.'
+  description: 'Documentation only. Add the R-API rules from Geewax, API Design Patterns (1st edition), to docs/process/rules/, each tagged with the stage it applies from, and two skills that teach them across every stage: `api-resource-design` (ch. 3 to 9 and 12 to 16) and `api-operations` (ch. 10, 11, 18 to 23 and 25 to 29). docs/api/API_GUIDELINES.md and the contract files win every conflict with the book. Also corrects `schema-evolution`, which said the docs leave strict request parsing open; contracts/README.md decides it. Adds shared rule 7 (partial updates) to docs/api/contracts/README.md, matching every existing PATCH contract.'
   acceptance: 'Every R-API rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
   verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids ar-1,ar-2,ao-1,ao-2,ao-3` and records the result in docs/testing/VERIFICATION_LOG.md'
   requirements:
-  - docs/process/rule-register.yaml
+  - docs/process/rules/README.md
   - docs/api/API_GUIDELINES.md
   - docs/api/contracts/README.md
 - id: T0-107
@@ -2883,11 +2883,11 @@ tasks:
   status: done
   depends:
   - T0-100
-  description: 'Documentation only. Add the R-THREAT rules from Shostack, Threat Modeling: Designing for Security (2014), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `threat-modeling` (ch. 1 to 10 and 17) and `account-security` (ch. 13 to 16). docs/security/THREAT_MODEL.md stays the model and founder-owned; the skills say when and how a change adds to it, and accept no risk.'
+  description: 'Documentation only. Add the R-THREAT rules from Shostack, Threat Modeling: Designing for Security (2014), to docs/process/rules/, each tagged with the stage it applies from, and two skills that teach them across every stage: `threat-modeling` (ch. 1 to 10 and 17) and `account-security` (ch. 13 to 16). docs/security/THREAT_MODEL.md stays the model and founder-owned; the skills say when and how a change adds to it, and accept no risk.'
   acceptance: 'Every R-THREAT rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
   verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids tmo-1,tmo-2,as-1,as-2,as-3` and records the result in docs/testing/VERIFICATION_LOG.md'
   requirements:
-  - docs/process/rule-register.yaml
+  - docs/process/rules/README.md
   - docs/security/THREAT_MODEL.md
 - id: T0-108
   kind: task
@@ -2896,11 +2896,11 @@ tasks:
   status: done
   depends:
   - T0-100
-  description: 'Documentation only. Add the R-OBS rules from Majors, Fong-Jones and Miranda, Observability Engineering (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `instrumentation` (ch. 5 to 8, 11, 14 and 18) and `slo-alerting` (ch. 8 to 10, 12, 13 and 17). The stack, metric names, log fields, alerts and service levels stay owned by docs/architecture; the book''s wide events map to log fields and span attributes because our metric and Loki labels stay low-cardinality.'
+  description: 'Documentation only. Add the R-OBS rules from Majors, Fong-Jones and Miranda, Observability Engineering (1st edition), to docs/process/rules/, each tagged with the stage it applies from, and two skills that teach them across every stage: `instrumentation` (ch. 5 to 8, 11, 14 and 18) and `slo-alerting` (ch. 8 to 10, 12, 13 and 17). The stack, metric names, log fields, alerts and service levels stay owned by docs/architecture; the book''s wide events map to log fields and span attributes because our metric and Loki labels stay low-cardinality.'
   acceptance: 'Every R-OBS rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
   verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids in-1,in-2,sa-1,sa-2` and records the result in docs/testing/VERIFICATION_LOG.md'
   requirements:
-  - docs/process/rule-register.yaml
+  - docs/process/rules/README.md
   - docs/architecture/OBSERVABILITY.md
 - id: T0-109
   kind: task
@@ -2909,11 +2909,11 @@ tasks:
   status: done
   depends:
   - T0-100
-  description: 'Documentation only. Add the R-REF rules from Beck, Tidy First? (1st edition), and Fowler, Refactoring (2nd edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `tidying` (Beck ch. 1 to 32) and `refactoring` (Fowler ch. 1 to 11). Ousterhout wins clashes on function size. Also adds `core.outbox.trace_parent` (W3C traceparent) to DATA_SCHEMA.md and the trace-context rules to EVENTS.md and OBSERVABILITY.md, so a trace runs from the request through the outbox into the job; T0-033 tests it.'
+  description: 'Documentation only. Add the R-REF rules from Beck, Tidy First? (1st edition), and Fowler, Refactoring (2nd edition), to docs/process/rules/, each tagged with the stage it applies from, and two skills that teach them across every stage: `tidying` (Beck ch. 1 to 32) and `refactoring` (Fowler ch. 1 to 11). Ousterhout wins clashes on function size. Also adds `core.outbox.trace_parent` (W3C traceparent) to DATA_SCHEMA.md and the trace-context rules to EVENTS.md and OBSERVABILITY.md, so a trace runs from the request through the outbox into the job; T0-033 tests it.'
   acceptance: 'Every R-REF rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill; core.outbox has trace_parent and EVENTS.md says how it is written, relayed and consumed'
   verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py`, `python3 -I tools/check_docs.py` and `python3 -I tools/check_naming.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids ty-1,ty-2,rfc-1,rfc-2` and records the result in docs/testing/VERIFICATION_LOG.md'
   requirements:
-  - docs/process/rule-register.yaml
+  - docs/process/rules/README.md
   - docs/process/ENGINEERING_WORKFLOW.md
   - docs/architecture/EVENTS.md
 - id: T0-110
@@ -2923,12 +2923,12 @@ tasks:
   status: done
   depends:
   - T0-100
-  description: 'Documentation only. Add the R-EVO rules from Ford, Parsons, Kua and Sadalage, Building Evolutionary Architectures (2nd edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `fitness-functions` (ch. 2 and 4) and `evolutionary-change` (ch. 3 and 5 to 8). docs/testing/quality-gates.yaml stays the catalogue of fitness functions; the skills add no gate.'
+  description: 'Documentation only. Add the R-EVO rules from Ford, Parsons, Kua and Sadalage, Building Evolutionary Architectures (2nd edition), to docs/process/rules/, each tagged with the stage it applies from, and two skills that teach them across every stage: `fitness-functions` (ch. 2 and 4) and `evolutionary-change` (ch. 3 and 5 to 8). docs/testing/gates/ stays the catalogue of fitness functions; the skills add no gate.'
   acceptance: 'Every R-EVO rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
   verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py`, `python3 -I tools/check_docs.py` and `python3 -I tools/check_naming.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids ff-1,ff-2,ev-1,ev-2` and records the result in docs/testing/VERIFICATION_LOG.md'
   requirements:
-  - docs/process/rule-register.yaml
-  - docs/testing/quality-gates.yaml
+  - docs/process/rules/README.md
+  - docs/testing/gates/README.md
 - id: T0-111
   kind: task
   stage: '0'
@@ -2936,11 +2936,11 @@ tasks:
   status: done
   depends:
   - T0-100
-  description: 'Documentation only. Add the R-LEG rules from Feathers, Working Effectively with Legacy Code (1st edition), to docs/process/rule-register.yaml, each tagged with the stage it applies from, and two skills that teach them across every stage: `legacy-code` (ch. 2, 4, 6, 14 to 16, 22, 23 and 25) and `characterization-tests` (ch. 11 to 13). Dependency-breaking techniques are limited to those that respect R-TEST-009 and R-TEST-016. Also adds CFG-010 (every flag has a kind; a release flag names its owner and removal task) and CFG-011 (stale release flags are reported) to the config spec, with the catalogue, schema, contract and test titles.'
+  description: 'Documentation only. Add the R-LEG rules from Feathers, Working Effectively with Legacy Code (1st edition), to docs/process/rules/, each tagged with the stage it applies from, and two skills that teach them across every stage: `legacy-code` (ch. 2, 4, 6, 14 to 16, 22, 23 and 25) and `characterization-tests` (ch. 11 to 13). Dependency-breaking techniques are limited to those that respect R-TEST-009 and R-TEST-016. Also adds CFG-010 (every flag has a kind; a release flag names its owner and removal task) and CFG-011 (stale release flags are reported) to the config spec, with the catalogue, schema, contract and test titles.'
   acceptance: 'Every R-LEG rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill; CFG-010 and CFG-011 have test titles in docs/modules/config/TESTS.md and owner tasks T0-036 and TA-026'
   verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py`, `python3 -I tools/check_docs.py`, `python3 -I tools/check_contracts.py` and `python3 -I tools/check_naming.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids lg-1,lg-2,ch-1,ch-2` and records the result in docs/testing/VERIFICATION_LOG.md'
   requirements:
-  - docs/process/rule-register.yaml
+  - docs/process/rules/README.md
   - CFG-010..011
 - id: T0-112
   kind: task
@@ -2966,7 +2966,7 @@ tasks:
   acceptance: 'A review missing an injected rule id fails the merge gate; rules_for.py has failing and passing fixtures; the reviewer worker, design-review skill and review stage give the same rule'
   verification: '`node --test tests/factory/runtime.test.mjs` and `python3 -I tools/test_rules_for.py` exit 0'
   requirements:
-  - docs/process/rule-register.yaml
+  - docs/process/rules/README.md
   - docs/process/ENGINEERING_WORKFLOW.md
 - id: T0-114
   kind: task
@@ -3003,7 +3003,7 @@ tasks:
   acceptance: 'findings.mjs reports a fixture rule failed three times; the handoff lists the proposal; the severity decision is recorded in factory/DECISIONS.md'
   verification: '`node --test tests/factory/findings.test.mjs` exits 0'
   requirements:
-  - docs/process/rule-register.yaml
+  - docs/process/rules/README.md
   - factory/DECISIONS.md
 - id: T0-117
   kind: task
@@ -3038,11 +3038,11 @@ tasks:
   depends:
   - T0-100
   description: 'Audit F1, F12 and D14. Add tools/check_skill_refs.py: requirement ids cited by a skill exist and their stage matches the By stage row that cites them; section references resolve; table and column names in skill SQL exist in the DATA_SCHEMA DDL; error codes are in the catalogue; config keys and flag kinds match CONFIG_CATALOGUE.md; links resolve. Extend check_rules.py so every skill has By stage rows for CURRENT_STAGE and the next stage, and add skill review to the stage-gate checklist.'
-  acceptance: 'Fixtures with a wrong column, a wrong flag kind and a dead requirement id fail; the gate is in quality-gates.yaml with status exists'
+  acceptance: 'Fixtures with a wrong column, a wrong flag kind and a dead requirement id fail; the gate is in the gate catalogue (docs/testing/gates/) with status exists'
   verification: '`python3 -I tools/check_skill_refs.py` and `python3 -I tools/test_check_skill_refs.py` exit 0'
   requirements:
-  - docs/testing/quality-gates.yaml
-  - docs/process/rule-register.yaml
+  - docs/testing/gates/README.md
+  - docs/process/rules/README.md
 - id: T0-120
   kind: task
   stage: '0'
@@ -3064,11 +3064,11 @@ tasks:
   depends:
   - T0-010
   description: 'Audit F7, F9 and F10. Lint rules for R-THREAT-011 (Math.random and plain equality on token, code or hash values), R-SEC-010 (logging request bodies, rows or error causes), R-SEC-006 (writing a request body straight into a query), R-OPS-001 (fetch without a signal), R-OPS-009 (synchronous file and hashing calls in request code) and strict parsing in event, job or webhook consumers. Extend check_events.py to refuse technical event names (R-DDD-006) with an allow-list, and check_contracts.py to require cursor and limit on every list route (R-API-010). Move each promoted rule to kind gate in the register.'
-  acceptance: 'Each new check has a failing fixture; the promoted rules name their gate in rule-register.yaml'
+  acceptance: 'Each new check has a failing fixture; the promoted rules name their gate in the rule register (docs/process/rules/)'
   verification: '`pnpm lint`, `python3 -I tools/check_events.py`, `python3 -I tools/check_contracts.py` and `python3 -I tools/check_rules.py` exit 0'
   requirements:
-  - docs/process/rule-register.yaml
-  - docs/testing/quality-gates.yaml
+  - docs/process/rules/README.md
+  - docs/testing/gates/README.md
 - id: T0-122
   kind: task
   stage: '0'
@@ -3127,11 +3127,11 @@ tasks:
   status: done
   depends:
   - T0-100
-  description: 'Documentation only. Adapt seven skills, in our own words and in the stage-aware format, from three MIT-licensed agent-skill repositories read on 2026-12-16 (Lauren Tan''s pstack in cursor/plugins at ddb8f8d, Matt Pocock''s skills at 0cf239c, Addy Osmani''s agent-skills at 57d90c8): `formal-models`, `mistake-proofing`, `blast-radius`, `app-verification`, `storefront-ui`, `web-performance` and `diagnosing-bugs`, with the R-MODEL, R-PROOF, R-BLAST, R-VERIFY, R-UI, R-PERF and R-DEBUG rules in docs/process/rule-register.yaml. Where a source disagrees with our docs (tests first, expand and contract, founder gates), our docs win.'
+  description: 'Documentation only. Adapt seven skills, in our own words and in the stage-aware format, from three MIT-licensed agent-skill repositories read on 2026-12-16 (Lauren Tan''s pstack in cursor/plugins at ddb8f8d, Matt Pocock''s skills at 0cf239c, Addy Osmani''s agent-skills at 57d90c8): `formal-models`, `mistake-proofing`, `blast-radius`, `app-verification`, `storefront-ui`, `web-performance` and `diagnosing-bugs`, with the R-MODEL, R-PROOF, R-BLAST, R-VERIFY, R-UI, R-PERF and R-DEBUG rules in docs/process/rules/. Where a source disagrees with our docs (tests first, expand and contract, founder gates), our docs win.'
   acceptance: 'Every new rule names its source repository and skill, its stage, and a gate or review checklist question; each skill has a `By stage` row for each rule it teaches and a `Project binding` section; tests/skill-triggers/cases.json has a positive case for each new skill'
   verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py`, `python3 -I tools/check_docs.py` and `python3 -I tools/check_naming.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids fm-1,mp-1,br-1,av-1,su-1,wp-1,db-1` and records the result in docs/testing/VERIFICATION_LOG.md'
   requirements:
-  - docs/process/rule-register.yaml
+  - docs/process/rules/README.md
 - id: T0-127
   kind: task
   stage: '0'
@@ -3155,11 +3155,11 @@ tasks:
   status: done
   depends:
   - T0-126
-  description: 'Documentation only. Adapt six skills, in our own words and in the stage-aware format, from agent-skill repositories read on 2026-12-16: `vulnerability-review` (Cloudflare security-audit-skill, MIT; attack classes from SnailSploit claude-red, MIT), `factory-loops` (Affaan Mustafa''s ECC, MIT), `completion-evidence` (Jesse Vincent''s superpowers and Julius Brussee''s caveman, MIT), `skill-authoring` (superpowers; Anthropic skill-creator, Apache-2.0), `writing-migrations` (ECC and caveman) and `plan-review` (Google elephant-goldfish-model, Apache-2.0), with the R-VULN, R-LOOP, R-DONE, R-SKILL, R-MIG and R-PLAN rules and R-BLAST-004 in docs/process/rule-register.yaml. Repositories reviewed and not adopted: graphify, ponytail, headroom, the rest of caveman, ECC and claude-red. Our docs win where a source disagrees.'
+  description: 'Documentation only. Adapt six skills, in our own words and in the stage-aware format, from agent-skill repositories read on 2026-12-16: `vulnerability-review` (Cloudflare security-audit-skill, MIT; attack classes from SnailSploit claude-red, MIT), `factory-loops` (Affaan Mustafa''s ECC, MIT), `completion-evidence` (Jesse Vincent''s superpowers and Julius Brussee''s caveman, MIT), `skill-authoring` (superpowers; Anthropic skill-creator, Apache-2.0), `writing-migrations` (ECC and caveman) and `plan-review` (Google elephant-goldfish-model, Apache-2.0), with the R-VULN, R-LOOP, R-DONE, R-SKILL, R-MIG and R-PLAN rules and R-BLAST-004 in docs/process/rules/. Repositories reviewed and not adopted: graphify, ponytail, headroom, the rest of caveman, ECC and claude-red. Our docs win where a source disagrees.'
   acceptance: 'Every new rule names its source repository and skill, its stage, and a review checklist question; each skill has a `By stage` row for each rule it teaches and a `Project binding` section; tests/skill-triggers/cases.json has a positive case for each new skill'
   verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py`, `python3 -I tools/check_docs.py` and `python3 -I tools/check_naming.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids vr-1,fl-1,ce-1,sk-1,wm-1,pv-1` and records the result in docs/testing/VERIFICATION_LOG.md'
   requirements:
-  - docs/process/rule-register.yaml
+  - docs/process/rules/README.md
 - id: T0-129
   kind: task
   stage: '0'
@@ -3257,7 +3257,7 @@ tasks:
   acceptance: '`pnpm factory:mutate --since <ref>` skips only when no changed path is one of its inputs (the validator, its tests, every file they mirror, the mutation scripts, the CI workflow, .gitattributes, package.json, the lockfile and the pnpm configuration), and runs when any is changed, deleted, moved away or added below an input directory, whatever characters its name has, or when git cannot list the change; CI passes the base commit on a pull request into main and runs the full check otherwise; each case has a test'
   verification: '`node --test tests/factory/mutate.test.mjs`, `pnpm factory:mutate` and `python3 -I tools/check_gates.py` exit 0. Human: the founder approves the change to G-068 by merging the pull request'
   requirements:
-  - docs/testing/quality-gates.yaml
+  - docs/testing/gates/README.md
 - id: T0-136
   kind: task
   stage: '0'
@@ -3266,8 +3266,8 @@ tasks:
   depends:
   - T0-095
   - T0-134
-  description: 'From the factory audit of 2026-12-17 (fix 5). Every judge loads skills from the worktree it judges, and the review checklist was read from the branch''s docs/process/rule-register.yaml, so a change that weakens a skill or the checklist was reviewed by its own weaker rules, and a plain skill merges after the two reviews (factory/DECISIONS.md item 8). The founder chose, on 2026-12-18, that the judges work by main''s skills, so skills still merge without the founder.'
-  acceptance: 'Before the planner, the test audit, both reviews, e2e and every grader, the runtime puts main''s skill files into the worktree without touching the index, in .claude/skills and .agents/skills at the root or below any folder and in any case, a skill the branch changed, deleted or added included, and refuses as a machine problem while a skill folder holds an uncommitted, untracked or ignored file, and puts the branch''s back afterwards, on a pass, a failure, a crash or a stop; the implementer works on the branch''s; a swap a killed run left is undone when the run starts again; a swap that cannot be made pauses the stage as a machine problem with no agent launched; the review checklist is read from main''s docs/process/rule-register.yaml; the planner, each judge and each grader are told the skills on disk are main''s and how to read the branch''s; a git command that fails or whose output is cut short refuses the swap.'
+  description: 'From the factory audit of 2026-12-17 (fix 5). Every judge loads skills from the worktree it judges, and the review checklist was read from the branch''s docs/process/rules/, so a change that weakens a skill or the checklist was reviewed by its own weaker rules, and a plain skill merges after the two reviews (factory/DECISIONS.md item 8). The founder chose, on 2026-12-18, that the judges work by main''s skills, so skills still merge without the founder.'
+  acceptance: 'Before the planner, the test audit, both reviews, e2e and every grader, the runtime puts main''s skill files into the worktree without touching the index, in .claude/skills and .agents/skills at the root or below any folder and in any case, a skill the branch changed, deleted or added included, and refuses as a machine problem while a skill folder holds an uncommitted, untracked or ignored file, and puts the branch''s back afterwards, on a pass, a failure, a crash or a stop; the implementer works on the branch''s; a swap a killed run left is undone when the run starts again; a swap that cannot be made pauses the stage as a machine problem with no agent launched; the review checklist is read from main''s docs/process/rules/; the planner, each judge and each grader are told the skills on disk are main''s and how to read the branch''s; a git command that fails or whose output is cut short refuses the swap.'
   verification: '`node --test tests/factory/instructions.test.mjs tests/factory/runtime.test.mjs` exits 0. Human: the founder approves the change to factory/DECISIONS.md item 5 by merging the pull request'
   requirements:
   - factory/DECISIONS.md
@@ -3598,7 +3598,7 @@ tasks:
   acceptance: 'A fixture that calls useEffect in a storefront component fails the lint with a message naming the replacement; the same call in the shared hooks directory passes; the storefront''s existing uses are moved there or removed'
   verification: '`pnpm exec biome ci`, or the new check, exits 1 on the fixture and 0 on the repository. Human: the founder approves the shared hooks directory'
   requirements:
-  - docs/testing/quality-gates.yaml
+  - docs/testing/gates/README.md
 - id: T0-165
   kind: task
   stage: '0'
@@ -3611,7 +3611,7 @@ tasks:
   acceptance: 'pnpm test:arch fails a fixture where a *.client.tsx file imports a *.server.ts file, and passes the storefront once its files are named'
   verification: '`pnpm test:arch` exits 1 on the fixture and 0 on the repository'
   requirements:
-  - docs/testing/quality-gates.yaml
+  - docs/testing/gates/README.md
 - id: T0-166
   kind: task
   stage: '0'

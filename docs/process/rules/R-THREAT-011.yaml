@@ -1,0 +1,6 @@
+id: R-THREAT-011
+rule: "Cryptography uses vetted primitives only: the platform CSPRNG for codes and tokens, argon2id for staff passwords, keyed HMAC for OTP codes and lookup hashes, constant-time comparison for secrets, and keys from OpenBao; never Math.random, a custom scheme or home-made encryption."
+source: "Shostack ch. 16; docs/modules/identity/SPEC.md (IDN-014)"
+enforcement: {kind: review, checklist: "Does any new code generate a secret without the CSPRNG, compare one without constant time, or build its own cryptographic scheme?"}
+stage: "0"
+skills: [account-security]

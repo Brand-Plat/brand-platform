@@ -1,0 +1,10 @@
+id: G-048
+gate: SBOM generated, image signed, attestation attached
+tool: Syft and cosign
+command: release job
+when: [release]
+blocking: "yes"
+owner: T0-019
+status: planned
+proof: an image without a signature is refused by the deploy agent (T0-050)
+source: docs/security/SUPPLY_CHAIN.md

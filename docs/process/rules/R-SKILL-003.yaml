@@ -1,0 +1,6 @@
+id: R-SKILL-003
+rule: "A change to a skill description or a trigger case is evaluated before it merges: three runs of every case it affects, every case when a description changed, recorded in tests/skill-triggers/results.json with the model and CLI that ran them, with no case failing where the base did better in the same session by more than chance."
+source: "factory/DECISIONS.md FD-008, FD-011"
+enforcement: {kind: gate, gate: G-078}
+stage: "0"
+skills: [skill-authoring]

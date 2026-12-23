@@ -1,0 +1,6 @@
+id: R-DONE-001
+rule: "A claim that work is done, fixed or passing is made only with the output of the command that proves it, run in this session at the current commit: tests with their counts, the gate's exit status, the original symptom now passing, the diff showing the change; a previous run, a subagent's report or 'should pass' does not count."
+source: "superpowers: verification-before-completion; caveman: verify-and-stop"
+enforcement: {kind: review, checklist: "Does a done, fixed or passing claim rest on a run at the current commit, or only on an earlier run or a report?"}
+stage: "0"
+skills: [completion-evidence]

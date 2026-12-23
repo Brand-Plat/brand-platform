@@ -1,0 +1,6 @@
+id: R-MODEL-001
+rule: "A flow where concurrent actors share money or stock state (reservation, payment confirmation, the reservation sweeper, refunds, gift-card and store-credit redemption) has its invariant checked by exhaustive exploration, not only by example tests: a fast-check model-based test against real PostgreSQL, and for a change to the flow's design, a model checked over every ordering of its steps."
+source: "pstack: create-formal-verification-skill, statechart; docs/testing/TESTING_GUIDE.md (Required invariants); ADR-0032"
+enforcement: {kind: review, checklist: "Does the change touch a shared money or stock flow without an exhaustive check (model-based test or model) of the invariant it relies on?"}
+stage: "0"
+skills: [formal-models]

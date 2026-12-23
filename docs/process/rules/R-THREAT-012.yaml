@@ -1,0 +1,6 @@
+id: R-THREAT-012
+rule: "Security prompts are specific and rare: staff confirmations and approvals show the exact effect and amount, customer security notices say what happened and what to do, and nothing routine trains people to click through a warning."
+source: "Shostack ch. 15"
+enforcement: {kind: review, checklist: "Does a new confirmation, approval or security notice state the exact effect, or is it a generic warning people will learn to ignore?"}
+stage: "0"
+skills: [account-security]

@@ -1,0 +1,6 @@
+id: R-DDD-001
+rule: "A plan for a module's business logic names the module's subdomain type (core, supporting or generic) from docs/product/COMPANY.md and the module spec, and a generic capability is integrated behind a seam, never built in-house."
+source: "Khononov ch. 1 and 10"
+enforcement: {kind: review, checklist: "Does the plan say whether the module is core, supporting or generic, and does it build anything a provider behind a seam should supply?"}
+stage: "0"
+skills: [business-logic-patterns]

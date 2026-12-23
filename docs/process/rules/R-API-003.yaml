@@ -1,0 +1,6 @@
+id: R-API-003
+rule: "PATCH leaves an absent field unchanged, clears a field only with null where its type is nullable, replaces an array whole, never addresses array items by position, and its request schema holds only fields the caller may change."
+source: "Geewax ch. 8; docs/api/contracts/README.md (partial updates)"
+enforcement: {kind: review, checklist: "Does the PATCH treat absent, null and arrays as the rule says, and does its schema exclude fields the caller may not change?"}
+stage: "0"
+skills: [api-resource-design]

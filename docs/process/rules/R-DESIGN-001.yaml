@@ -1,0 +1,6 @@
+id: R-DESIGN-001
+rule: "A module's facade is much simpler than what it hides; export only what a current caller uses, and keep storage, provider, format and algorithm choices inside the module."
+source: "Ousterhout ch. 4 and 5"
+enforcement: {kind: review, checklist: "Is every new export used by a caller, and is each facade function clearly simpler to use than the code behind it?"}
+stage: "0"
+skills: [module-design, design-review]

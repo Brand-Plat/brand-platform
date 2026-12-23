@@ -1,0 +1,6 @@
+id: R-DDD-011
+rule: "Analytical data is shaped and owned by the module that owns the source data: change capture and the columnar store follow a documented, versioned dataset per module, and no pipeline invents meaning from another module's tables."
+source: "Khononov ch. 16; docs/modules/analytics-events/SPEC.md (ANL-008)"
+enforcement: {kind: review, checklist: "Is each analytical dataset documented and versioned by the module that owns the source data?"}
+stage: "C"
+skills: [context-integration]

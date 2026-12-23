@@ -1,0 +1,6 @@
+id: R-SEC-007
+rule: "An entity's lifecycle transitions live in one state object or function in the domain, every legal and illegal transition is tested, and other methods ask it before acting."
+source: "Deogun ch. 7; docs/architecture/STATE_MACHINES.md"
+enforcement: {kind: review, checklist: "Is every status change made through the one transition function, and is each illegal transition tested as refused?"}
+stage: "0"
+skills: [entity-integrity]

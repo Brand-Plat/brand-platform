@@ -1,0 +1,6 @@
+id: R-DDD-004
+rule: "An aggregate is the consistency boundary: its invariants hold within one transaction, it changes only through its commands, and it references other aggregates by id; a transaction changes one aggregate unless an ADR names the coordinator, as ADR-0035 does for checkout and ADR-0048 does for payment confirmation and the reservation sweeper."
+source: "Khononov ch. 6; docs/adr/0035-checkout-transaction-coordinator-and-caller-owned-transaction.md"
+enforcement: {kind: review, checklist: "Does any transaction change several aggregates without an ADR-named coordinator, or does any aggregate hold another aggregate's object instead of its id?"}
+stage: "0"
+skills: [aggregate-design]

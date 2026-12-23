@@ -34,10 +34,10 @@ This guide explains how to run the repository's documentation, contract, event, 
    - `python3 -I tools/check_contracts.py` — validates [`docs/api/API_SURFACE.md`](../api/API_SURFACE.md) against `docs/api/contracts/*.md` and `error-catalogue.yaml`.
    - `python3 -I tools/check_events.py` — validates [`docs/architecture/EVENTS.md`](../architecture/EVENTS.md) against [`docs/architecture/EVENT_SCHEMAS.md`](../architecture/EVENT_SCHEMAS.md) and module specs.
    - `python3 -I tools/check_roles.py` — validates [`docs/architecture/ROLE_PERMISSION_MATRIX.md`](../architecture/ROLE_PERMISSION_MATRIX.md) against [`docs/architecture/sql/seed_roles_permissions.sql`](../architecture/sql/seed_roles_permissions.sql).
-   - `python3 -I tools/check_gates.py` — validates [`docs/testing/quality-gates.yaml`](../testing/quality-gates.yaml) and [`docs/testing/QUALITY_GATES.md`](../testing/QUALITY_GATES.md).
+   - `python3 -I tools/check_gates.py` — validates [`docs/testing/gates/`](../testing/gates/README.md), one file per gate.
    - `node tools/check-hygiene.mjs` and `node tools/lint-names.mjs` — validates `TODO` task IDs, dependency register hygiene, and file/folder naming.
 3. **Regenerate and inspect the requirement-to-task traceability seed:**
-   - `python3 -I tools/trace_seed.py` parses `docs/modules/*/SPEC.md` and `docs/product/tasks.yaml` and writes [`docs/product/TRACEABILITY.md`](../product/TRACEABILITY.md).
+   - `python3 -I tools/trace_seed.py` parses `docs/modules/*/SPEC.md` and `docs/product/tasks.yaml` and writes [`docs/product/TRACEABILITY.md`](../product/TRACEABILITY.md), which is built, not committed; `python3 -I tools/build_views.py` builds it with the other views.
    - Review `git diff docs/product/TRACEABILITY.md` before committing generated changes.
 4. **Target traceability and stage-lint commands (Stage 0 targets `T0-003`, `T0-004`):**
    - `pnpm check:trace` — **Stage 0 target (`T0-003`)**: full bidirectional trace graph (`requirement ↔ screen ↔ API ↔ tables ↔ events ↔ tests ↔ tasks`) with orphan reporting.
@@ -54,8 +54,7 @@ python3 -I tools/check_events.py
 python3 -I tools/check_roles.py
 python3 -I tools/check_gates.py
 python3 -I tools/check_naming.py
-python3 -I tools/trace_seed.py
-git diff --exit-code docs/product/TRACEABILITY.md docs/testing/QUALITY_GATES.md
+python3 -I tools/build_views.py
 ```
 
 Expected result: every command exits `0` with `doc checks OK` and matching counts.

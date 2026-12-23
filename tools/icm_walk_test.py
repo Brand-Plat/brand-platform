@@ -25,6 +25,9 @@ from typing import Any
 
 import yaml
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from build_views import VIEWS  # noqa: E402  built on each checkout, never committed (factory/decisions/FD-010.md item 2)
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MANIFEST_PATH = pathlib.Path("docs/process/context-routing-manifest.yaml")
 AGENTS_PATH = pathlib.Path("AGENTS.md")
@@ -53,7 +56,7 @@ def check_markdown_links(root: pathlib.Path, rel_file: pathlib.Path) -> list[str
         if "<" in target or ">" in target:
             continue
         resolved = (full.parent / target).resolve()
-        if not resolved.exists():
+        if not resolved.exists() and not any(resolved == (root / v).resolve() for v in VIEWS):
             errors.append(f"{rel_file.as_posix()}: broken link '{target}'")
     return errors
 
@@ -73,7 +76,7 @@ def _measure_bundle(root: pathlib.Path, paths: list[str]) -> tuple[int, list[str
         if "<module>" in norm:
             continue
         target = root / norm
-        if not target.exists():
+        if not target.exists() and norm not in VIEWS:
             errors.append(f"Bundle references missing path: {norm}")
             continue
         if target.is_file():
@@ -84,7 +87,7 @@ def _measure_bundle(root: pathlib.Path, paths: list[str]) -> tuple[int, list[str
 def _check_lookup(root: pathlib.Path, spec: dict) -> list[str]:
     """Lookup documents are searched by id or heading when needed, never read whole, so they do not count
     towards the budget; they must still exist."""
-    return [f"Lookup document missing: {p}" for p in (spec.get("lookup_documents") or []) if not (root / p).is_file()]
+    return [f"Lookup document missing: {p}" for p in (spec.get("lookup_documents") or []) if not (root / p).is_file() and p not in VIEWS]
 
 
 def run_walk_test(

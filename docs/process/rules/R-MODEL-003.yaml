@@ -1,0 +1,6 @@
+id: R-MODEL-003
+rule: "A counterexample is a finding: it is reported as a numbered sequence of steps in the code's words, and the property, the bounds or the model is never weakened to make the check pass; every result states its bounds and assumptions."
+source: "pstack: create-formal-verification-skill, statechart"
+enforcement: {kind: review, checklist: "Was a property, bound or model step loosened in the same change that made the check pass, or is a result reported without its bounds?"}
+stage: "0"
+skills: [formal-models]

@@ -1,0 +1,12 @@
+id: G-010
+gate: Type-aware rules on money and state code (floating and misused promises, unnecessary conditions, unsafe any)
+tool: typescript-eslint strictTypeChecked
+command: pnpm lint:strict
+when: [pr]
+blocking: "yes"
+owner: T0-010
+status: exists
+ci_job: workspace-gate
+proof: fixtures with a floating promise, a misused promise and an any cast inside the zone fail; the same code outside the zone is not linted
+fix: "Await or handle the promise, delete the condition the types prove constant, and give an unsafe any a real type where it enters."
+source: docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
