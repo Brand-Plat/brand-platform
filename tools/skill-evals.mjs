@@ -127,20 +127,67 @@ export function checkEvals(before, after) {
   for (const c of need.cases) {
     const r = record.cases?.[c.id];
     if (!r || r.hash !== caseHash(c) || r.runs < REPEAT) problems.push(`${c.id}: no record of ${REPEAT} runs of this case as it is now; ${run} (FD-008)`);
-    else if (passes(r) || failedBefore.has(c.id)) continue;
-    else if (!r.base || r.base.runs < PAIRED)
-      problems.push(`${c.id}: fails on the branch, with no run on the base in the same session to compare; ${run} (FD-011)`);
-    else if (regressed(r))
+    else if (passes(r)) continue;
+    else if (!compared(r)) {
+      if (!failedBefore.has(c.id)) problems.push(`${c.id}: fails on the branch, with no run on the base in the same session to compare; ${run} (FD-011)`);
+    } else if (regressed(r))
       problems.push(`${c.id}: picked ${r.got.join(', ')} instead of ${c.expect.join(' or ')} in ${r.runs - r.passes} of ${r.runs} runs, where the base passed ${r.base.passes} of ${r.base.runs} in the same session (p = ${worseByChance(r, r.base).toFixed(3)}); reword the descriptions so the prompt reaches its skill, never edit the case to match (FD-008)`);
   }
   return problems;
 }
 
+/** A failing case with its paired runs: PAIRED more on the branch and PAIRED on the base, in the same session (FD-011). */
+const compared = (r) => r.base?.runs >= PAIRED && r.runs >= REPEAT + PAIRED;
+
 /** A failing case whose base did better in the same session by more than chance: the change made it worse (FD-011). */
 const regressed = (r) => passes(r.base) && worseByChance(r, r.base) < SIGNIFICANCE;
 
 /** A failing case the base did no better on: the model is unsure of the prompt either way, so not the change (FD-011). */
-const failsOnBoth = (r) => Boolean(r) && !passes(r) && r.base?.runs >= PAIRED && !regressed(r);
+const failsOnBoth = (r) => Boolean(r) && !passes(r) && compared(r) && !regressed(r);
+
+const runsOf = (runs, id, phase, onBase) => runs.filter((r) => r.id === id && r.phase === phase && r.onBase === onBase);
+
+/** How many runs of a case an eval session has in a phase ('main' or 'paired') on one side (FD-011). */
+export const countRuns = (runs, id, phase, onBase) => runsOf(runs, id, phase, onBase).length;
+
+/**
+ * What an eval session still lacks, from the runs that ran (FD-011): `short` cases have fewer than `repeat` main runs,
+ * so they are neither passing nor failing yet; `failing` cases have all their main runs and fail; `unpaired` failing
+ * cases lack PAIRED paired runs on the branch or on the base.
+ */
+export function evalProgress(chosen, runs, repeat = REPEAT) {
+  const short = chosen.filter((c) => countRuns(runs, c.id, 'main', false) < repeat);
+  const failing = chosen.filter((c) => !short.includes(c) && !passes(tally(runsOf(runs, c.id, 'main', false), c.expect)));
+  const unpaired = failing.filter((c) => countRuns(runs, c.id, 'paired', false) < PAIRED || countRuns(runs, c.id, 'paired', true) < PAIRED);
+  return { short, failing, unpaired };
+}
+
+/**
+ * The record an eval session may write, or the problem that stops it (FD-011). `saved` is the committed record,
+ * `chosen` the cases this session ran, `need` what the change needs (null without --for-change), `runs` every run that
+ * ran with its `phase`, `onBase` and `runner`. The descriptions hash is stamped only when every case in scope ran
+ * here, so an `--ids` rerun never passes for a full eval, and runs of two models or CLIs are never mixed.
+ */
+export function nextRecord({ saved = {}, cases, chosen, need, runs, descriptions, repeat = REPEAT }) {
+  const { short, unpaired } = evalProgress(chosen, runs, repeat);
+  if (short.length || unpaired.length) return { problem: `${short.length + unpaired.length} case(s) lack runs (${[...short, ...unpaired].map((c) => c.id).join(', ')})` };
+  const used = [...new Set(runs.map((r) => JSON.stringify(r.runner ?? null)))];
+  if (used.length !== 1 || used[0] === 'null') return { problem: `the runs came from ${used.length === 1 ? 'an unnamed model' : `more than one model or CLI (${used.join(' and ')})`}` };
+  const runner = JSON.parse(used[0]);
+  const scope = need ? need.cases : cases;
+  const stamp = (!need || need.all) && scope.every((c) => chosen.some((x) => x.id === c.id));
+  if (!stamp && saved.runner && JSON.stringify(saved.runner) !== used[0])
+    return { problem: `the record was made by ${JSON.stringify(saved.runner)} and this session by ${used[0]}; run every case again, without --ids` };
+  const entries = { ...(saved.cases ?? {}) };
+  for (const c of chosen) {
+    const branch = tally(runs.filter((r) => r.id === c.id && !r.onBase), c.expect);
+    const onBase = runsOf(runs, c.id, 'paired', true);
+    const base = onBase.length ? (({ runs, passes, got }) => ({ base: { runs, passes, got } }))(tally(onBase, c.expect)) : {};
+    entries[c.id] = { hash: caseHash(c), runs: branch.runs, passes: branch.passes, got: branch.got, ...base };
+  }
+  const kept = stamp ? Object.fromEntries(cases.filter((c) => entries[c.id]).map((c) => [c.id, entries[c.id]])) : entries;
+  return { record: { descriptions: stamp ? descriptions : saved.descriptions, runner, cases: kept }, stamped: stamp };
+}
 
 /** Cases a record shows failing on the branch without the base doing better: the model or CLI moved, not a change (FD-011). */
 export const driftIn = (record) => Object.entries(record?.cases ?? {}).filter(([, r]) => failsOnBoth(r)).map(([id]) => id);

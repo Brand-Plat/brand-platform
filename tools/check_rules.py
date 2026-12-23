@@ -148,12 +148,19 @@ def check_rules(rules: list[dict], root: Path) -> list[str]:
     return problems
 
 
+# Top-level folders the architecture plans before they exist: apps/storefront and apps/server (ADR 0001,
+# docs/architecture/NAMING_CONVENTIONS.md) and infra/ (ADR 0033), so creating one never fails an unrelated change.
+PLANNED_TOP = {"apps", "infra"}
+
+
 def repo_paths(text: str, root: Path) -> list[str]:
-    """Tokens of `text` that are paths in the repository: their first segment is a top-level file or folder."""
-    top = {p.name for p in root.iterdir()} if root.is_dir() else set()
+    """Tokens of `text` that are paths in the repository: their first segment, after any `./`, is a top-level file or
+    folder, or one the architecture plans."""
+    top = ({p.name for p in root.iterdir()} if root.is_dir() else set()) | PLANNED_TOP
     found = []
     for token in re.findall(r"[\w.-]+/[\w./-]*", text):
-        if token.split("/")[0] in top:
+        first = token.removeprefix("./").split("/")[0]
+        if first in top:
             found.append(token.rstrip(".,;"))
     return found
 

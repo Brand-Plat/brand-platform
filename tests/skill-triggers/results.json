@@ -449,7 +449,7 @@
     "blp-2": {
       "hash": "a1ce125eeed077c3ee6f5e8f5e0d8f3bb06080208b807d05f34c7f1e58ff1351",
       "runs": 13,
-      "passes": 1,
+      "passes": 5,
       "got": [
         "business-logic-patterns",
         "none"

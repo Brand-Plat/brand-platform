@@ -61,7 +61,7 @@ graphify-out/
 
 # factory run records (factory/DECISIONS.md)
 .factory/runs/
-.factory/skill-triggers-progress.json
+.factory/skill-triggers-progress-*
 
 # Turborepo's local task cache, written by every `pnpm test` or `pnpm build`
 .turbo/

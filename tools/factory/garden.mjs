@@ -127,7 +127,7 @@ export function reportText(r) {
   lines.push(`## Skills no agent loaded (${r.neverUsed.length})`, '', ...(r.neverUsed.length ? r.neverUsed.map((p) => `- \`${p}\``) : ['None.']), '');
   lines.push(`## Review and test-audit findings (${r.findings.length})`, '', ...(r.findings.length ? r.findings.map((f) => `- ${f.run}/${f.file}: ${f.line}`) : ['None.']), '');
   const drift = r.drift ?? [];
-  lines.push(`## Trigger cases that fail on main too (${drift.length})`, '', ...(drift.length ? drift.map((id) => `- ${id}: reword the description its prompt should reach under the current model; never edit the case to match (FD-011)`) : ['None.']), '');
+  lines.push(`## Trigger cases main does no better on (${drift.length})`, '', ...(drift.length ? drift.map((id) => `- ${id}: reword the description its prompt should reach under the current model; never edit the case to match (FD-011)`) : ['None.']), '');
   return lines.join('\n');
 }
 
