@@ -57,7 +57,8 @@ export async function runTask({ blueprint, task, ports, resume }) {
     const edge = def.edges.find((e) => e.outcome === result.outcome);
     if (!edge) return stop(ports, ctx, stage, `stage '${stage}' has no edge for outcome '${result.outcome}'${because(result)}`);
     if (result.outcome !== 'pass') {
-      const signature = def.deterministic && result.kind !== 'behind' ? failureSignature(stage, result) : undefined;
+      // main moving is not the change failing again: a second conflict, even in the same file, is new work (FD-010 item 5)
+      const signature = def.deterministic && !['behind', 'conflict'].includes(result.kind) ? failureSignature(stage, result) : undefined;
       if (signature && ctx.lastFailure?.signature === signature) return stop(ports, ctx, stage, `${stage} failed the same way twice in a row (${result.reason}); another attempt would not be progress`);
       result.signature = signature;
       ctx.returns += 1;

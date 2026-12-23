@@ -1,5 +1,5 @@
 id: G-064
-gate: Backlog - docs/product/tasks.yaml matches its schema, ids are unique, dependencies exist and form no cycle, no task is done while a dependency is not, every open task of the current stage meets the Definition of Ready (owner, approver, acceptance, runnable verification, requirements, a dependency on the task that creates its verification command, back-office screens owned by their register stage), and the generated task index and current status are fresh
+gate: Backlog - docs/product/tasks.yaml matches its schema, ids are unique, dependencies exist and form no cycle, no task is done while a dependency is not, every open task of the current stage meets the Definition of Ready (owner, approver, acceptance, runnable verification, requirements, a dependency on the task that creates its verification command, back-office screens owned by their register stage); the task index and current status are views built from it, never committed (FD-010)
 tool: tools/tasks/check.py
 command: python3 -I tools/tasks/check.py
 when: [pr]

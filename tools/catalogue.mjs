@@ -31,7 +31,8 @@ function collect(dir, files, read) {
 /** Every entry in a catalogue folder of a checkout, sorted by id. */
 export function readEntries(root, dir) {
   const full = path.join(root, dir);
-  if (!existsSync(full)) throw new Error(`${dir} is missing`);
+  // a branch made before FD-010 still has the single-file catalogues; merging main brings the folders
+  if (!existsSync(full)) throw new Error(`${dir} is missing; a branch made before factory/decisions/FD-010.md needs origin/main merged into it`);
   return collect(dir, readdirSync(full).sort(), (name) => readFileSync(path.join(full, name), 'utf8'));
 }
 

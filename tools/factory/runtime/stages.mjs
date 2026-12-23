@@ -178,7 +178,10 @@ export async function conflictWithMain(sys, { cwd, ghEnv, sha }) {
   if (tree.code === 0) return undefined;
   if (tree.code !== 1) return machineProblem(`git merge-tree could not compare the branch with main: ${tree.stderr.trim().slice(-300)}`, { sha });
   const files = tree.stdout.split(/\r?\n/).slice(1).filter(Boolean);
-  await sys.run('git', ['merge', '--no-edit', 'origin/main'], { cwd });
+  const merging = await sys.run('git', ['merge', '--no-edit', 'origin/main'], { cwd });
+  // git refuses to start when local changes or untracked files are in the way; then nothing is left to resolve (FD-010)
+  if ((await sys.run('git', ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd })).code !== 0)
+    return machineProblem(`the branch conflicts with main in ${files.join(', ')}, and git could not start merging main into the worktree: ${`${merging.stdout}${merging.stderr}`.trim().slice(-300)}`, { sha });
   return {
     outcome: 'fail',
     kind: 'conflict',
@@ -213,10 +216,11 @@ export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv,
     if (made.code !== 0) return machineProblem(`the pull request could not be opened: ${made.stderr.trim().slice(-300)}`, { sha });
     number = Number(/\/pull\/(\d+)/.exec(made.stdout)?.[1]);
   }
-  const checks = await waitForChecks(sys, { cwd, env: ghEnv, repo, sha, pr: number, timeoutMs: checksTimeoutMs });
+  const checks = await waitForChecks(sys, { cwd, env: ghEnv, repo, sha, pr: number, timeoutMs: checksTimeoutMs, conflict: () => conflictWithMain(sys, { cwd, ghEnv, sha }) });
   writeFileSync(path.join(recordDir, 'publish.json'), `${JSON.stringify({ pr: number, sha, checks }, null, 2)}\n`);
   // main moved while the checks ran, and the pull request now conflicts with it (FD-010 item 5)
-  if (checks.some((c) => c.name === 'conflict')) return { ...((await conflictWithMain(sys, { cwd, ghEnv, sha })) ?? { outcome: 'fail', kind: 'conflict', sha, reason: `GitHub reports that pull request #${number} conflicts with main` }), pr: number };
+  const conflicted = checks.find((c) => c.name === 'conflict');
+  if (conflicted) return { ...conflicted.result, pr: number };
   if (checks.some((c) => c.name === 'timeout')) return machineProblem(`the checks on ${sha} did not finish in time`, { sha, pr: number });
   const bad = checks.filter((c) => !['success', 'skipped', 'neutral'].includes(c.conclusion));
   if (!checks.some((c) => c.name === 'gates' && c.conclusion === 'success')) bad.push({ name: 'gates', conclusion: 'not success' });
@@ -228,12 +232,16 @@ export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv,
  * of every name has completed; then returns those newest runs. `gates` needs every other job, so it appears last, and
  * a run cancelled by a later one on the same commit leaves a failed `gates` until the later run's `gates` exists.
  */
-export async function waitForChecks(sys, { cwd, env, repo, sha, pr, pollMs = 20000, timeoutMs = 3600000 }) {
+export async function waitForChecks(sys, { cwd, env, repo, sha, pr, conflict, pollMs = 20000, timeoutMs = 3600000 }) {
   const until = Date.now() + timeoutMs;
   for (;;) {
-    // GitHub runs no CI on a pull request that conflicts with main, so its checks would never come (FD-010 item 5)
-    if (pr && (await sys.run('gh', ['pr', 'view', String(pr), '--repo', repo, '--json', 'mergeable', '--jq', '.mergeable'], { cwd, env })).stdout.trim() === 'CONFLICTING')
-      return [{ name: 'conflict', status: 'completed', conclusion: 'action_required' }];
+    // GitHub runs no CI on a pull request that conflicts with main, so its checks would never come (FD-010 item 5).
+    // Its answer can be stale just after a push, so `conflict` confirms it in git; when git says the head merges, the
+    // wait goes on.
+    if (pr && conflict && (await sys.run('gh', ['pr', 'view', String(pr), '--repo', repo, '--json', 'mergeable', '--jq', '.mergeable'], { cwd, env })).stdout.trim() === 'CONFLICTING') {
+      const found = await conflict();
+      if (found) return [{ name: 'conflict', status: 'completed', conclusion: 'action_required', result: found }];
+    }
     const out = await sys.run('gh', ['api', '--paginate', `repos/${repo}/commits/${sha}/check-runs?per_page=100`, '--jq', '.check_runs[] | {id, name, status, conclusion}'], { cwd, env });
     const runs = latestRuns(out.code === 0 ? out.stdout.split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)) : []);
     const active = await sys.run('gh', ['run', 'list', '--repo', repo, '--commit', sha, '--json', 'status', '--jq', '[.[] | select(.status != "completed")] | length'], { cwd, env });
@@ -272,6 +280,9 @@ export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch,
   const wait = { cwd, env: ghEnv, repo, pr, ...(queueTimeoutMs !== undefined ? { timeoutMs: queueTimeoutMs } : {}) };
   // a run that resumes while its pull request is already in the merge queue only waits for it (T0-154)
   if ((await queueState(sys, wait)).queued) return queueOutcome(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch }, await waitForQueue(sys, wait));
+  // main moved after publish: factory-merge could not queue a pull request that conflicts with it (FD-010 item 5)
+  const conflict = await conflictWithMain(sys, { cwd, ghEnv, sha });
+  if (conflict) return record(recordDir, conflict);
   const comment = verdictComment(sha, verdicts, runId);
   await sys.run('gh', ['pr', 'comment', String(pr), '--repo', repo, '--body', comment], { cwd, env: ghEnv });
   const started = new Date().toISOString();
@@ -394,6 +405,10 @@ export async function founderMergeGate(sys, { cwd, repo, ghEnv, taskId, pr, foun
   if (state.mergeCommit) return { opened: true, answer: 'approved', files };
   const asked = state.reviews.filter((r) => founders.includes(r.author?.login) && r.state === 'CHANGES_REQUESTED' && r.commit?.oid === state.head);
   if (asked.length) return { opened: true, answer: 'revise', note: asked.at(-1).body, files };
+  // the founder cannot merge a pull request that conflicts with main, so the run resolves it first (FD-010 item 5);
+  // the note says it is the runtime's, not the founder's
+  const conflict = await conflictWithMain(sys, { cwd, ghEnv, sha: state.head });
+  if (conflict?.kind === 'conflict') return { opened: true, answer: 'revise', note: `not the founder's answer: ${conflict.reason}`, files };
   return { opened: true, answer: 'waiting', files };
 }
 

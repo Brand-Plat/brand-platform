@@ -33,13 +33,20 @@ export function buildViews(root) {
   return false;
 }
 
-/** What the hook prints: the views are built, then the status file is read. */
+/**
+ * What the hook prints: the views are built, then the status file is read. When no Python could build them, it says
+ * so, since a status file left by an earlier build may no longer be current (FD-010).
+ */
 export function startSession(root, build = buildViews) {
-  build(root);
+  const built = build(root);
   const file = path.join(root, STATUS);
-  return sessionContext(existsSync(file) ? readFileSync(file, 'utf8') : '');
+  const context = sessionContext(existsSync(file) ? readFileSync(file, 'utf8') : '');
+  if (built) return context;
+  return `The views could not be built (python3 -I tools/build_views.py failed), so ${STATUS} and the other views may be missing or out of date; run it before relying on them.\n${context ? `\n${context}` : ''}`;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // --build: only build the views, failing when none could be built; the factory runner's setup runs this (FD-010)
+  if (process.argv.includes('--build')) process.exit(buildViews(ROOT) ? 0 : 1);
   process.stdout.write(startSession(ROOT));
 }

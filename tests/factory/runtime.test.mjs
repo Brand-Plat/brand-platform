@@ -160,6 +160,10 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     const behind = { outcome: 'fail', kind: 'behind', reason: 'the branch was behind main' };
     const moving = stubPorts({ merge: [behind, { ...behind }] });
     assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports: moving.ports })).status, 'end');
+    // main moving twice into the same file (docs/product/tasks.yaml, which platform pull requests share) is new work (FD-010 item 5)
+    const conflict = { outcome: 'fail', kind: 'conflict', files: ['docs/product/tasks.yaml'], reason: 'the branch conflicts with main in docs/product/tasks.yaml' };
+    const twice = stubPorts({ publish: [conflict, { ...conflict }] });
+    assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports: twice.ports })).status, 'end');
     assert.equal(failureSignature('verify', { reason: `x ${SHA}` }), failureSignature('verify', { reason: `x ${OTHER}` }));
   });
 
@@ -574,13 +578,29 @@ describe('the local merge stage', () => {
     assert.deepEqual(mergeResult('FACTORY-MERGE-RESULT: ok a\nFACTORY-MERGE-RESULT: setup b c'), { kind: 'setup', detail: 'b c' });
   });
 
+  it('a pull request that conflicts with main by the time it is merged goes back to implement, and nothing is dispatched (FD-010 item 5)', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-merge-'));
+    const s = sys(SHA, { state: 'OPEN' }, '');
+    const run = s.run.bind(s);
+    s.run = async (cmd, args) => (cmd === 'git' && args[0] === 'merge-tree' ? { code: 1, stdout: 'abc\nfactory/factory.yaml\n', stderr: '' } : run(cmd, args));
+    const result = await merge(s, { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, branch: 'feat/t0-001-x', verdicts: {}, runId: 'r' });
+    rmSync(dir, { recursive: true, force: true });
+    assert.deepEqual([result.outcome, result.kind, result.files], ['fail', 'conflict', ['factory/factory.yaml']]);
+    assert.ok(!s.calls.some((c) => c.includes('workflow run') || c.startsWith('gh pr comment')), 'no verdicts posted and no merge dispatched');
+  });
+
   it('a dropped pull request that GitHub cannot update because it conflicts goes back to implement with the merge started (FD-010 item 5)', async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-merge-'));
     const s = sys(SHA, { state: 'OPEN' }, 'FACTORY-MERGE-RESULT: behind the branch is behind main\n');
     const run = s.run.bind(s);
+    // the head merged into main when the stage began; factory-merge then found the branch behind, and main's newer commits conflict with it (FD-010)
+    let updating = false;
     s.run = async (cmd, args) => {
-      if (cmd === 'gh' && args.some((a) => a.endsWith('/update-branch'))) return { code: 1, stdout: '', stderr: 'gh: merge conflict between base and head (HTTP 422)' };
-      if (cmd === 'git' && args[0] === 'merge-tree') return { code: 1, stdout: 'abc\nfactory/DECISIONS.md\n', stderr: '' };
+      if (cmd === 'gh' && args.some((a) => a.endsWith('/update-branch'))) {
+        updating = true;
+        return { code: 1, stdout: '', stderr: 'gh: merge conflict between base and head (HTTP 422)' };
+      }
+      if (cmd === 'git' && args[0] === 'merge-tree') return updating ? { code: 1, stdout: 'abc\nfactory/DECISIONS.md\n', stderr: '' } : { code: 0, stdout: 'abc\n', stderr: '' };
       return run(cmd, args);
     };
     const result = await merge(s, { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, branch: 'feat/t0-001-x', verdicts: {}, runId: 'r' });
@@ -588,6 +608,7 @@ describe('the local merge stage', () => {
     rmSync(dir, { recursive: true, force: true });
     assert.deepEqual([result.outcome, result.kind, result.files], ['fail', 'conflict', ['factory/DECISIONS.md']], 'not left waiting for the founder');
     assert.equal(recorded.kind, 'conflict');
+    assert.ok(updating, 'GitHub was asked to update the branch first');
     assert.ok(s.calls.includes('git merge --no-edit origin/main'));
   });
 
@@ -689,6 +710,19 @@ describe('the local merge stage', () => {
     assert.deepEqual((await founderMergeGate(make(asked), input)).note, 'rename it');
     const stale = { headRefOid: SHA, reviews: [{ author: { login: 'f' }, state: 'CHANGES_REQUESTED', commit: { oid: OTHER } }] };
     assert.equal((await founderMergeGate(make(stale), input)).answer, 'waiting', 'a change request on an older commit does not count');
+    // FD-010 item 5: the founder cannot merge a pull request that conflicts with main, so the run goes back to resolve it
+    const conflicting = make({ headRefOid: SHA, reviews: [] });
+    const plain = conflicting.run;
+    const calls = [];
+    conflicting.run = async (cmd, args) => {
+      calls.push([cmd, ...args].join(' '));
+      if (cmd === 'git' && args[0] === 'merge-tree') return { code: 1, stdout: 'abc\ndocs/product/tasks.yaml\n', stderr: '' };
+      return plain(cmd, args);
+    };
+    const back = await founderMergeGate(conflicting, input);
+    assert.equal(back.answer, 'revise');
+    assert.match(back.note, /^not the founder's answer: the branch conflicts with main in docs\/product\/tasks\.yaml/);
+    assert.ok(calls.includes('git merge --no-edit origin/main'));
   });
 
   it('reads the provider that really reviewed, and puts it in the pull request body', () => {
@@ -1960,6 +1994,20 @@ describe('machine problems, the run lock and stopping', () => {
     assert.match(back.reason, /conflicts with main in factory\/DECISIONS\.md, docs\/testing\/gates\/G-061\.yaml.*git commit to finish the merge.*Never rebase/s);
     assert.ok(conflicting.calls.includes('git merge --no-edit origin/main'), 'the runtime starts the merge, so the implementer only resolves it');
     assert.ok(!conflicting.calls.some((c) => c.includes(' push ')), 'a conflicting branch is not pushed: GitHub would run no CI on it');
+
+    // GitHub's answer can lag a push: git says the head merges, so the wait goes on and the checks decide (FD-010)
+    const lagging = stub({ 'pr view': { stdout: 'CONFLICTING\n' } });
+    const passed = await publish(lagging, { ...input, checksTimeoutMs: 60000 });
+    assert.deepEqual([passed.outcome, passed.pr], ['pass', 7], 'a stale CONFLICTING is not a conflict');
+    assert.ok(!lagging.calls.some((c) => c.startsWith('git merge --no-edit')));
+
+    // git refusing to start the merge (a local change in the way) leaves nothing to resolve: a machine problem (FD-010)
+    const refused = stub({ 'merge-tree': { code: 1, stdout: 'abc\nnotes.md\n' }, merge: { code: 1, stderr: 'error: Your local changes to the following files would be overwritten by merge' } });
+    const plainRun = refused.run.bind(refused);
+    refused.run = async (cmd, args) => (cmd === 'git' && args.includes('MERGE_HEAD') ? { code: 1, stdout: '', stderr: '' } : plainRun(cmd, args));
+    const notStarted = await conflictWithMain(refused, input);
+    assert.equal(notStarted.outcome, 'waiting');
+    assert.match(notStarted.reason, /^machine problem: the branch conflicts with main in notes\.md, and git could not start merging main into the worktree: error: Your local changes/);
 
     const broken = await conflictWithMain(stub({ 'merge-tree': { code: 128, stderr: 'fatal: not a valid object name origin/main' } }), input);
     assert.deepEqual([broken.outcome, /^machine problem: git merge-tree/.test(broken.reason)], ['waiting', true], 'git failing is not a conflict');

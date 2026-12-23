@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -32,10 +33,36 @@ test('a session builds the views before it reads the status file, which is never
     built.push(dir);
     mkdirSync(path.join(dir, 'docs/process'), { recursive: true });
     writeFileSync(path.join(dir, 'docs/process/current-status.md'), '<!-- generated -->\n\n# Current status\n\n- **Next ready task:** T0-001\n');
+    return true;
   });
   assert.deepEqual(built, [root]);
-  assert.match(context, /Next ready task:\*\* T0-001/);
-  assert.equal(startSession(mkdtempSync(path.join(tmpdir(), 'session-start-')), () => {}), '', 'no view built: the session starts with no status');
+  assert.match(context, /^Project status .*Next ready task:\*\* T0-001/s);
+  assert.doesNotMatch(context, /could not be built/);
+  assert.equal(startSession(mkdtempSync(path.join(tmpdir(), 'session-start-')), () => true), '', 'no status file: the session starts with no status');
+  // a build that fails says so, before a status file an earlier build left, which may be stale (FD-010)
+  const stale = startSession(root, () => false);
+  assert.match(stale, /^The views could not be built \(python3 -I tools\/build_views\.py failed\)/);
+  assert.match(stale, /Next ready task:\*\* T0-001/);
+  assert.match(startSession(mkdtempSync(path.join(tmpdir(), 'session-start-')), () => false), /^The views could not be built/);
+});
+
+test('session-start --build runs tools/build_views.py and fails when it fails (FD-010)', (t) => {
+  // a copy of the hook beside a stand-in build_views.py, so the test needs only a Python on PATH, not PyYAML (FD-010)
+  const copy = mkdtempSync(path.join(tmpdir(), 'session-build-'));
+  t.after(() => rmSync(copy, { recursive: true, force: true }));
+  mkdirSync(path.join(copy, 'tools/hooks'), { recursive: true });
+  writeFileSync(path.join(copy, 'tools/hooks/session-start.mjs'), readFileSync(path.join(ROOT, 'tools/hooks/session-start.mjs')));
+  const build = (exit) => {
+    writeFileSync(path.join(copy, 'tools/build_views.py'), `open("built", "w").write("yes")\nraise SystemExit(${exit})\n`);
+    rmSync(path.join(copy, 'built'), { force: true });
+    return spawnSync(process.execPath, [path.join(copy, 'tools/hooks/session-start.mjs'), '--build'], { cwd: copy, encoding: 'utf8' });
+  };
+  const ok = build(0);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.ok(existsSync(path.join(copy, 'built')), 'it ran tools/build_views.py');
+  assert.equal(build(3).status, 1, 'a build that fails fails the setup step');
+  rmSync(path.join(copy, 'tools/build_views.py'));
+  assert.equal(spawnSync(process.execPath, [path.join(copy, 'tools/hooks/session-start.mjs'), '--build'], { cwd: copy, encoding: 'utf8' }).status, 1, 'no build_views.py: it fails');
 });
 
 test('only a source or config file inside the repository is checked after an edit', () => {

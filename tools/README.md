@@ -5,7 +5,7 @@ Repository-local documentation and planning utilities.
 | Tool | Purpose |
 |---|---|
 | `check_docs.py` | Validates document authority coverage against `docs/process/authority.md`, relative links and anchors, forbidden capability terms, error codes, requirement identifiers, config keys, the ADR index, stated counts and stage, that named tools exist, retired paths, and LF line endings. |
-| `tasks/` | The backlog tools: `load.py` (schema and shared loader), `check.py` (rules and freshness), `render.py` (writes the task index and current status), `next.py` (prints exactly one next task). Tests: `tasks/test_tasks.py`. |
+| `tasks/` | The backlog tools: `load.py` (schema and shared loader), `check.py` (the backlog's rules), `render.py` (builds the task index and current status views, never committed), `next.py` (prints exactly one next task). Tests: `tasks/test_tasks.py`. |
 | `check_adr_immutable.py` | Fails when the Context, Decision or Consequences section of an accepted ADR changed against a base ref (`--base origin/main`). |
 | `icm_walk_test.py` | Checks that every path in `docs/process/context-routing-manifest.yaml` exists and reports each bundle's size against the context budget. |
 | `trace_seed.py` | Regenerates the requirement-to-task traceability seed from module specifications and task files. |
@@ -48,4 +48,4 @@ node tools/check-tsconfig.mjs
 node --test "tests/**/*.test.mjs"
 ```
 
-`trace_seed.py` writes `docs/product/TRACEABILITY.md`. Review generated changes before committing them.
+`trace_seed.py` builds `docs/product/TRACEABILITY.md`, a view that is never committed (factory/decisions/FD-010.md).

@@ -15,7 +15,8 @@ function github(answers) {
       const nodes = answers.length > 1 ? answers.shift() : answers[0];
       return { status: 200, json: async () => ({ data: { repository: { pullRequests: { nodes } } } }) };
     }
-    return { status: init.method === 'DELETE' ? 200 : init.method === 'POST' && url.endsWith('/labels') && !url.includes('/issues/') ? 201 : 200, json: async () => ({}) };
+    const created = init.method === 'POST' && (url.endsWith('/comments') || (url.endsWith('/labels') && !url.includes('/issues/')));
+    return { status: created ? 201 : 200, json: async () => ({}) };
   };
   return { calls, fetch };
 }
@@ -55,7 +56,7 @@ describe('conflict marks on open pull requests', () => {
       [7, 8],
     );
     const writes = gh.calls.filter((c) => c.path !== '/graphql').map((c) => `${c.method} ${c.path}`);
-    assert.deepEqual(writes, ['POST /repos/o/r/labels', 'POST /repos/o/r/issues/7/labels', 'POST /repos/o/r/issues/7/comments', `DELETE /repos/o/r/issues/8/labels/${LABEL}`]);
+    assert.deepEqual(writes, ['POST /repos/o/r/labels', 'POST /repos/o/r/issues/7/comments', 'POST /repos/o/r/issues/7/labels', `DELETE /repos/o/r/issues/8/labels/${LABEL}`], 'the comment before the label');
     assert.ok(gh.calls.every((c) => c.auth === 'Bearer t'));
   });
 
@@ -71,11 +72,22 @@ describe('conflict marks on open pull requests', () => {
     const gh = github([[pr(7, 'CONFLICTING')]]);
     const refusing = async (url, init) => (url.includes('/issues/7/labels') ? { status: 403, json: async () => ({}) } : gh.fetch(url, init));
     await assert.rejects(main({ env, fetch: refusing, sleep: async () => {}, log: () => {} }), /#7 could not be marked: HTTP 403/);
+    // a comment that fails leaves no label, so the next run tries again (FD-010)
+    const calls = [];
+    const silent = async (url, init) => {
+      calls.push(`${init.method} ${url}`);
+      return url.endsWith('/issues/7/comments') ? { status: 500, json: async () => ({}) } : gh.fetch(url, init);
+    };
+    await assert.rejects(main({ env, fetch: silent, sleep: async () => {}, log: () => {} }), /#7 could not be told: HTTP 500/);
+    assert.ok(!calls.some((c) => c.includes('/issues/7/labels')));
   });
 
-  it('runs from main with a token that may only label and comment, each time main moves', () => {
+  it('runs from main each time main moves and on a schedule, never on a pull request, whose checks it would join', () => {
     const workflow = readFileSync(new URL('../../.github/workflows/conflicts.yml', import.meta.url), 'utf8');
-    assert.match(workflow, /push:\n {4}branches: \[main\]/);
+    const on = workflow.slice(workflow.indexOf('\non:'), workflow.indexOf('\npermissions:'));
+    assert.match(on, /push:\n {4}branches: \[main\]/);
+    assert.match(on, /schedule:/);
+    assert.doesNotMatch(on, /pull_request/);
     assert.match(workflow, /ref: main/);
     assert.match(workflow, /permissions:\n {6}contents: read\n {6}pull-requests: write\n {6}issues: write\n/);
     assert.match(workflow, /run: node tools\/factory\/conflicts\.mjs/);

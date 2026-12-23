@@ -1,15 +1,19 @@
 name: conflicts
 
-# Marks each open pull request that conflicts with main, each time main moves, and unmarks it once a push to it
-# merges cleanly again (factory/decisions/FD-010.md item 5). GitHub runs no CI on a conflicting pull request, so
-# without this nothing says it waits on a merge. One job, which checks out one script from main that imports nothing
-# but Node's built-ins, and whose token may only label and comment.
+# Marks each open pull request that conflicts with main each time main moves, and unmarks one that merges cleanly
+# again, then or at the next half-hour run (factory/decisions/FD-010.md item 5). GitHub runs no CI on a conflicting
+# pull request, so without this nothing says it waits on a merge. One job, which checks out one script from main that
+# imports nothing but Node's built-ins. Its token can write pull requests and issues and nothing else; the script only
+# labels and comments.
+# It never runs on a pull request: a run there would leave a check on its head, and a cancelled one would block the
+# factory's publish and merge, which require every check green.
 
 on:
   push:
     branches: [main]
-  pull_request:
-    types: [synchronize, reopened]
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
 
 permissions: {}
 

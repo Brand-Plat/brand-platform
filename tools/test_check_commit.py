@@ -138,7 +138,7 @@ class CheckCommit(unittest.TestCase):
     def test_a_pull_request_merges_into_main(self):
         self.assertEqual(cc.check_pr("docs(repo): add engineering workflow", "Task: T0-012\n", "docs/t0-012-workflow", [], self.root, "main"), [])
         errors = cc.check_pr("docs(repo): add engineering workflow", "Task: T0-012\n", "docs/t0-012-workflow", [], self.root, "feat/t0-041-stock")
-        self.assertTrue(any("base is feat/t0-041-stock" in e and "rebase the branch onto origin/main" in e for e in errors), errors)
+        self.assertTrue(any("base is feat/t0-041-stock" in e and "merge origin/main" in e and "never rebase" in e for e in errors), errors)
 
     def test_each_commit_on_a_pull_request_names_its_branch_task(self):
         self.assertEqual(cc.check_message(GOOD, [MODULE_FILE], self.root, "feat/t0-041-reserve"), [])

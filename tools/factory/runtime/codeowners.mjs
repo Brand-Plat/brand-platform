@@ -42,7 +42,7 @@ export function ownedPatterns(codeowners) {
 export const isOwned = (patterns, file) => patterns.some((p) => p.test(file));
 
 const TASKS = 'docs/product/tasks.yaml';
-// generated from tasks.yaml; G-064 fails CI when they are not
+// views built from tasks.yaml and never committed; G-025 fails a pull request that commits one (FD-010)
 const GENERATED = ['docs/product/TASKS.md', 'docs/process/current-status.md'];
 
 const TASK_START = /^- id: (\S+)\s*$/;

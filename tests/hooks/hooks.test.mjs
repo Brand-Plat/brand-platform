@@ -82,6 +82,49 @@ test('commit-msg rejects an unknown task and a bad subject', () => {
   } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
 });
 
+// FD-010 item 5: the factory merges origin/main into a conflicting branch, and the implementer commits that merge.
+// Its staged paths are main's (here, module code), so the hook checks it as main's own commits were checked.
+function conflictWithMain(ctx, branchMain = 'refs/remotes/origin/main') {
+  writeFileSync(path.join(ctx.dir, 'notes.md'), 'base\n');
+  ctx.git('add', '-A');
+  ctx.git('commit', '-q', '--no-verify', '-m', 'notes');
+  ctx.git('checkout', '-q', '-b', 'chore/fd-010-x');
+  writeFileSync(path.join(ctx.dir, 'notes.md'), 'branch\n');
+  ctx.git('commit', '-q', '--no-verify', '-am', 'branch side');
+  ctx.git('checkout', '-q', 'main');
+  writeFileSync(path.join(ctx.dir, 'notes.md'), 'main\n');
+  mkdirSync(path.join(ctx.dir, 'packages/inventory/src'), { recursive: true });
+  writeFileSync(path.join(ctx.dir, 'packages/inventory/src/index.ts'), 'export const stock = 1;\n');
+  ctx.git('add', '-A');
+  ctx.git('commit', '-q', '--no-verify', '-m', 'main side');
+  ctx.git('update-ref', branchMain, 'main');
+  ctx.git('checkout', '-q', 'chore/fd-010-x');
+  const merging = ctx.git('merge', '--no-edit', branchMain === 'refs/remotes/origin/main' ? 'origin/main' : branchMain);
+  assert.notEqual(merging.status, 0, 'the merge stops at the conflict');
+  writeFileSync(path.join(ctx.dir, 'notes.md'), 'branch and main\n');
+  ctx.git('add', 'notes.md');
+}
+
+test('commit-msg lets the merge of origin/main that resolves a conflict through, with git\'s own message (FD-010)', () => {
+  const ctx = scratch(); const bin = toolBin({ gitleaks: '#!/bin/sh\nexit 0\n' });
+  try {
+    conflictWithMain(ctx);
+    const result = spawnSync(GIT, ['commit', '--no-edit'], { cwd: ctx.dir, encoding: 'utf8', env: hookEnv(bin, ctx.dir) });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.equal(ctx.git('rev-list', '--count', '--merges', 'HEAD').stdout.trim(), '1');
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
+test('commit-msg still checks a merge of a branch that is not main (FD-010)', () => {
+  const ctx = scratch(); const bin = toolBin({ gitleaks: '#!/bin/sh\nexit 0\n' });
+  try {
+    conflictWithMain(ctx, 'refs/heads/other');
+    const result = spawnSync(GIT, ['commit', '--no-edit'], { cwd: ctx.dir, encoding: 'utf8', env: hookEnv(bin, ctx.dir) });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr + result.stdout, /subject must look like/);
+  } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
+});
+
 test('a correct commit goes through when the tools exist', () => {
   const ctx = scratch(); const bin = toolBin({ gitleaks: '#!/bin/sh\nexit 0\n' });
   try {

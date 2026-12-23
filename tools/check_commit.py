@@ -178,9 +178,26 @@ def check_pr(title: str, body: str, branch: str, paths: list[str], root: Path, b
     if match and trailers.get("Task") and match.group("task") != trailers["Task"].lower():
         errors.append(f"branch names {match.group('task').upper()} but the Task trailer says {trailers['Task']}")
     if base is not None and base != "main":
-        errors.append(f"the pull request's base is {base}; every pull request merges into main, so rebase the branch onto "
-                      "origin/main and change the base to main (factory/decisions/FD-010.md)")
+        errors.append(f"the pull request's base is {base}; every pull request merges into main, so merge origin/main "
+                      "into the branch and change the base to main; never rebase a pushed branch (factory/decisions/FD-010.md)")
     return errors
+
+
+def concludes_main_merge() -> bool:
+    """Whether this commit finishes merging origin/main into the branch: git holds MERGE_HEAD, and it is main.
+
+    Such a commit brings in what main already merged, so its paths are main's, not the branch's task's, and CI checks
+    only a pull request's own commits (git rev-list --no-merges). The factory starts this merge to resolve a conflict
+    with main (factory/decisions/FD-010.md item 5); a pushed branch is never rebased.
+    """
+    head = subprocess.run(["git", "rev-parse", "-q", "--verify", "MERGE_HEAD"], capture_output=True, text=True, check=False)
+    if head.returncode != 0:
+        return False
+    heads = head.stdout.split()
+    return bool(heads) and all(
+        subprocess.run(["git", "merge-base", "--is-ancestor", h, "refs/remotes/origin/main"], capture_output=True, check=False).returncode == 0
+        for h in heads
+    )
 
 
 def staged_paths() -> list[str]:
@@ -207,6 +224,9 @@ def main(argv: list[str]) -> int:
         paths = staged_paths()
     if args.paths:
         paths = [line.strip() for line in Path(args.paths).read_text(encoding="utf-8").splitlines() if line.strip()]
+    if args.message and args.staged_paths and concludes_main_merge():
+        print("commit format: a merge of origin/main, checked as main's own commits were (FD-010)")
+        return 0
     if args.message:
         errors = check_message(Path(args.message).read_text(encoding="utf-8"), paths, root, args.branch)
     elif args.pr_title is not None and args.pr_body and args.branch:

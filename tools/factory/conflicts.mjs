@@ -1,6 +1,6 @@
 // Marks every open pull request that conflicts with main, and unmarks it once it merges again (factory/decisions/FD-010.md item 5).
 // GitHub runs no CI on a pull request that conflicts with its base, so without a mark nothing says it is waiting on a merge.
-// .github/workflows/conflicts.yml runs it each time main moves. It imports nothing but Node's built-ins.
+// .github/workflows/conflicts.yml runs it each time main moves and every half hour, never on a pull request. It imports nothing but Node's built-ins.
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 
@@ -52,9 +52,11 @@ export async function main({ env = process.env, fetch = globalThis.fetch, sleep 
   if (actions.some((a) => a.add)) await api('POST', `/repos/${repo}/labels`, { name: LABEL, color: 'b60205', description: 'Conflicts with main; merge main into the branch (FD-010)' });
   for (const a of actions) {
     if (a.add) {
+      // the comment first: a label that is set stops the next run from commenting, so a lost comment would never come (FD-010)
+      const said = await api('POST', `/repos/${repo}/issues/${a.number}/comments`, { body: a.comment });
+      if (said.status !== 201) throw new Error(`#${a.number} could not be told: HTTP ${said.status}`);
       const added = await api('POST', `/repos/${repo}/issues/${a.number}/labels`, { labels: [LABEL] });
       if (added.status !== 200) throw new Error(`#${a.number} could not be marked: HTTP ${added.status}`);
-      await api('POST', `/repos/${repo}/issues/${a.number}/comments`, { body: a.comment });
       log(`#${a.number}: conflicts with main, marked`);
     }
     if (a.remove) {
