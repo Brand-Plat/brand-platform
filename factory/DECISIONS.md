@@ -182,7 +182,7 @@ After FD-003, the founder asked for the rest of the 2026-12-20 audit to be appli
 3. **CI on this machine first.**
    - `pnpm ci:local` runs every job of `.github/workflows/ci.yml` in an Ubuntu 24.04 container with CI's pinned Node and pnpm, on the pull request's merge with `main` cloned to each checkout's `fetch-depth`, with its services. The image is pinned by digest.
    - A step, key, action or expression it cannot run as GitHub does is refused, not skipped. G-076 plans the real workflow on every pull request, so the mirror cannot drift.
-   - The pre-push hook runs it when Docker is up and records a pass per commit.
+   - The pre-push hook runs it and records a pass per commit. Without Docker, a branch push is refused (FD-012).
    - WSL Ubuntu was the first choice, but it lacks sudo-free packages and Docker integration, so the container is the runner and WSL is optional.
 4. **Security** (Anthropic's guide to securing coding agents):
    - the guard hook fails closed (`onFailure: block`);
@@ -347,3 +347,27 @@ In her talk "All Code Is Slop (Except Mine)" (https://www.youtube.com/watch?v=O_
 
 ### Revisit trigger
 When run records show an implementer repeating a gate failure after reading its fix. Then that gate's fix, or its check's messages, need rewording.
+
+## FD-012: A push runs all of CI locally, and an agent's pull request text is checked before it is sent
+**Status:** Accepted (founder, 2026-12-23).
+
+### Context
+Pull request #94 went red on GitHub for its description: its first line was `Task: FD-011 (factory/DECISIONS.md)`, and CI's pull-request job accepts only the id. Two things let it through:
+- Docker was not running. The pre-push hook printed one warning, ran only typecheck and tests, and let the push go. The agent reported that local CI had passed when it had not run.
+- The agent opened and edited the pull request by hand with `gh pr create` and `gh pr edit`. The factory's publish stage runs CI's title, body and scope checks before it sends a pull request (T0-152); a hand-made one had nothing.
+
+### Decision
+1. **A branch push that cannot run all of CI locally is refused** (`.githooks/pre-push`). When `tools/ci-local/run.mjs` exists, the push must be the checked-out commit and Docker must run. There is no fallback to typecheck and tests, because a warning is easy to miss.
+   - A person who must push without Docker sets `CI_LOCAL_SKIP=1` for that one push; typecheck and tests still run, and CI on GitHub runs the rest. The agent guard refuses any command that sets it.
+   - A push of only a deletion or a tag runs no local CI, as before.
+2. **The agent guard runs CI's pull-request checks on every `gh pr create` and `gh pr edit` that sends a title or body** (`tools/agent-guard/hook.mjs`, G-061). It runs `tools/check_commit.py` and `tools/check_pr_scope.py` with the inputs CI gives them: the title, the body, the head branch and the files the branch changes. An edit is checked against the pull request's current title and branch. A failure refuses the command with the checks' errors.
+   - Text it cannot check is refused: `--fill`, a body from stdin, or a body file named through a shell variable.
+
+### Consequences
+- A description that would fail CI's pull-request job never reaches GitHub from an agent. A person's own `gh` commands are not guarded, as the guard only sees agents' commands.
+- Pushing needs Docker Desktop running. A machine without Docker pushes only with `CI_LOCAL_SKIP=1`, set by a person.
+- Each guarded `gh pr` command costs about a second, and an edit also reads the pull request from GitHub.
+- The guard does not see a `gh` command hidden inside `bash -c` or a script; it is a guardrail, and CI's pull-request job stays the boundary.
+
+### Revisit trigger
+When a pull request goes red on its title or body again, or when Docker is the reason a person sets `CI_LOCAL_SKIP` more than once a month.

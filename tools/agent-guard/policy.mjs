@@ -49,6 +49,9 @@ export function decideCommand(rawCommand) {
   if (/\bgit\b[^|;&\n]*\bpush\b[^|;&\n]*(\s--force(?!-with-lease)\b|\s-[a-zA-Z]*f[a-zA-Z]*(\s|$)|\s\+\S)/.test(bare)) {
     return deny("Force-push rewrites shared history. Use a new commit, or ask the repository owner.");
   }
+  if (/\bCI_LOCAL_SKIP\b/.test(bare)) {
+    return deny("CI_LOCAL_SKIP lets a person push without local CI; agents never set it. Start Docker so the pre-push hook runs CI, or ask the founder (factory/DECISIONS.md FD-012).");
+  }
   if (writesGitOutput(rawCommand)) {
     return deny("This would write git's output to a file (--output, a redirect, or a $ or backtick expansion that could become either). Read the output instead; a judging stage changes nothing.");
   }
@@ -77,6 +80,32 @@ export function decideCommand(rawCommand) {
     if (decision) return { ...decision, reason: `The command writes ${target}. ${decision.reason}` };
   }
   return null;
+}
+
+const PR_VALUE_FLAGS = { "-t": "title", "--title": "title", "-b": "body", "--body": "body", "-F": "bodyFile", "--body-file": "bodyFile", "-R": "repo", "--repo": "repo", "-H": "head", "--head": "head", "-B": "base", "--base": "base" };
+
+/**
+ * The pull request text each `gh pr create` or `gh pr edit` in a command would send, so the hook can run CI's own
+ * title, body and scope checks on it first (factory/DECISIONS.md FD-012). An edit that sets neither a title nor a body
+ * is left out. Fields not given are null; `fill` is set when gh would write the text itself.
+ */
+export function pullRequestWrites(rawCommand) {
+  const writes = [];
+  for (const words of simpleCommands(stripHeredocs(rawCommand))) {
+    const at = words.indexOf("gh");
+    if (at === -1 || words.slice(0, at).some((w) => !/^\w+=/.test(w)) || words[at + 1] !== "pr" || !["create", "edit"].includes(words[at + 2])) continue;
+    const rest = words.slice(at + 3);
+    const pr = { action: words[at + 2], number: null, title: null, body: null, bodyFile: null, repo: null, head: null, base: null, fill: false };
+    if (pr.action === "edit" && rest[0] && !rest[0].startsWith("-")) pr.number = rest.shift();
+    for (let i = 0; i < rest.length; i += 1) {
+      const eq = rest[i].startsWith("--") ? rest[i].indexOf("=") : -1;
+      const flag = eq === -1 ? rest[i] : rest[i].slice(0, eq);
+      if (flag in PR_VALUE_FLAGS) pr[PR_VALUE_FLAGS[flag]] = eq === -1 ? (rest[++i] ?? "") : rest[i].slice(eq + 1);
+      else if (flag.startsWith("--fill")) pr.fill = true;
+    }
+    if (pr.action === "create" || pr.title !== null || pr.body !== null || pr.bodyFile !== null) writes.push(pr);
+  }
+  return writes;
 }
 
 const GIT_OUTPUT_COMMANDS = new Set(["diff", "show", "log", "format-patch", "range-diff", "whatchanged", "diff-tree", "diff-index", "diff-files"]);

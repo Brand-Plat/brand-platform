@@ -678,7 +678,7 @@ gates:
     fix: "Edit skills only under .claude/skills, then run node tools/sync-agent-skills.mjs to copy them to .agents/skills."
     source: docs/process/rule-register.md
   - id: G-061
-    gate: Agent guard - for Claude Code, Codex and Antigravity alike, commands that bypass the gates and edits or shell writes to generated or protected files are refused (in Claude Code, also when a skill runs the command as it loads), a hook that cannot read its event refuses instead of letting the action through, and a failing test-quality gate stops the agent finishing
+    gate: Agent guard - for Claude Code, Codex and Antigravity alike, commands that bypass the gates and edits or shell writes to generated or protected files are refused (in Claude Code, also when a skill runs the command as it loads), a hook that cannot read its event refuses instead of letting the action through, a failing test-quality gate stops the agent finishing, and a pull request title or body an agent sends is refused when CI's pull-request checks would fail it (FD-012)
     tool: tools/agent-guard/hook.mjs
     command: node --test tests/agent-guard/guard.test.mjs
     when: [pr]
@@ -686,7 +686,7 @@ gates:
     owner: T0-027
     status: exists
     ci_job: tools-gate
-    proof: tests/agent-guard/guard.test.mjs (one trigger and one near-miss per rule; each harness's event shape and output through the real command line, including Claude Code's skill commands; unreadable and incomplete events are denied)
+    proof: tests/agent-guard/guard.test.mjs (one trigger and one near-miss per rule; each harness's event shape and output through the real command line, including Claude Code's skill commands; unreadable and incomplete events are denied; the pull request text check and the person-only CI_LOCAL_SKIP); tests/hooks/hooks.test.mjs (a branch push that cannot run local CI is refused, FD-012)
     fix: "Fix the guard so the command or edit the failing test names is refused again."
     source: docs/process/AGENT_OPERATING_MANUAL.md
   - id: G-062

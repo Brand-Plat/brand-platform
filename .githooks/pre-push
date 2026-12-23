@@ -1,6 +1,6 @@
 #!/bin/sh
 # pre-push hook: the branch name rule, commit signatures, the quick checks of CI's tools and documentation jobs, then
-# all of CI in a local container (pnpm ci:local), or typecheck and tests when that cannot run.
+# all of CI in a local container (pnpm ci:local). A push that cannot run it is refused (factory/DECISIONS.md FD-012).
 set -eu
 root=$(git rev-parse --show-toplevel)
 cd "$root"
@@ -70,12 +70,15 @@ for check in check_docs.py check_contracts.py check_events.py check_roles.py che
   quick "tools/$check" "$python" -I tools/$check
 done
 
-# The whole of CI, run on this machine (pnpm ci:local, factory/DECISIONS.md FD-004): when the push is the checked-out
-# commit and Docker runs, every CI job runs on its merge into origin/main, unless that commit already passed. Without
-# Docker, or for another commit, typecheck and tests stand in.
+# The whole of CI, run on this machine (pnpm ci:local, factory/DECISIONS.md FD-004): every CI job runs on the push's
+# merge into origin/main, unless that commit already passed. A branch push that cannot run it is refused, because a
+# warning that only typecheck and tests ran was missed and a pull request went red (FD-012). A person who must push
+# without Docker sets CI_LOCAL_SKIP=1 for that one push; agents never do, and the agent guard refuses it.
 head_now=$(git rev-parse --verify -q HEAD || true)
 git_dir=$(git rev-parse --git-common-dir)
-if [ -n "$head_now" ] && [ -f tools/ci-local/run.mjs ] && [ "$(echo $heads)" = "$head_now" ] && docker info >/dev/null 2>&1; then
+if [ -n "$heads" ] && [ -f tools/ci-local/run.mjs ] && [ "${CI_LOCAL_SKIP:-}" != 1 ]; then
+  [ "$(echo $heads)" = "$head_now" ] || { echo "pre-push: local CI runs on the checked-out commit, and this push is another one; check out the branch you push, then push again (factory/DECISIONS.md FD-012)" >&2; exit 1; }
+  docker info >/dev/null 2>&1 || { echo "pre-push: Docker is not running, so CI cannot run locally (pnpm ci:local); start Docker Desktop, then push again. A person who must push without it sets CI_LOCAL_SKIP=1 for that push; agents never do (factory/DECISIONS.md FD-012)" >&2; exit 1; }
   if [ -f "$git_dir/ci-local/$head_now.pass" ]; then
     echo "pre-push: CI already passed locally for $head_now (pnpm ci:local)" >&2
   else
@@ -83,7 +86,7 @@ if [ -n "$head_now" ] && [ -f tools/ci-local/run.mjs ] && [ "$(echo $heads)" = "
   fi
 elif [ -f pnpm-workspace.yaml ]; then
   command -v pnpm >/dev/null 2>&1 || { echo "pre-push: pnpm is not installed" >&2; exit 1; }
-  [ -f tools/ci-local/run.mjs ] && echo "pre-push: Docker is not running or the push is not the checked-out commit, so only typecheck and tests run; pnpm ci:local runs all of CI" >&2
+  [ "${CI_LOCAL_SKIP:-}" = 1 ] && [ -n "$heads" ] && echo "pre-push: CI_LOCAL_SKIP=1, so only typecheck and tests run; CI on GitHub runs the rest (factory/DECISIONS.md FD-012)" >&2
   pnpm typecheck && pnpm test
 else
   echo "pre-push: no pnpm workspace yet (T0-010); typecheck and tests are not run" >&2

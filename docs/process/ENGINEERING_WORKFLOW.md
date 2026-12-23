@@ -99,7 +99,7 @@ Plain scripts, no hook framework, so the hooks run before any dependency is inst
 |---|---|---|
 | `commit-msg` | `tools/check_commit.py --message "$1" --staged-paths` | format, trailers or unknown task ID |
 | `pre-commit` | `tools/check-hygiene.mjs --staged`; `gitleaks git --pre-commit --staged --redact`; `biome check --staged` | a hygiene finding, a secret, a Biome error. A missing tool is an error, never a skip. |
-| `pre-push` | the branch name rule of section 2 on every branch pushed; a signature on every pushed commit no remote branch has (section 7); hygiene and CI's documentation checks on the working tree (T0-144); then `pnpm typecheck` and `pnpm test` on the workspace | a failure, naming the check |
+| `pre-push` | the branch name rule of section 2 on every branch pushed; a signature on every pushed commit no remote branch has (section 7); hygiene and CI's documentation checks on the working tree (T0-144); then all of CI in a local container (`pnpm ci:local`), and a branch push that cannot run it, without Docker or for another commit than the checked-out one, is refused; only a person may set `CI_LOCAL_SKIP=1` to run typecheck and tests instead (factory/DECISIONS.md FD-012) | a failure, naming the check |
 
 The hook files are committed executable (`git update-index --chmod=+x .githooks/*`), because Linux and macOS checkouts refuse to run a hook without the executable bit. `--no-verify` is not a workflow. CI repeats every hook check, so skipping a hook only moves the failure to the pull request. Hooks installed by `pnpm install` run a `prepare` script that sets `core.hooksPath` (T0-018).
 
