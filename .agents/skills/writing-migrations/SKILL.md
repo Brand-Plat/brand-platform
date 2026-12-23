@@ -1,6 +1,6 @@
 ---
 name: writing-migrations
-description: Use when writing a database migration file under packages/db, choosing its expand, migrate or contract phase, writing a backfill job, renaming or retyping a column, adding a NOT NULL, constraint or index to a live table, planning the deploy order of a schema change, or deciding when a contract migration may run.
+description: Use when writing a database migration file, choosing its expand, migrate or contract phase, writing a backfill job, renaming or retyping a column, adding a NOT NULL, constraint or index to a live table, planning the deploy order of a schema change, or deciding when a contract migration may run.
 ---
 
 # Writing migrations
@@ -41,5 +41,6 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 ## Project binding
 
+- Migration files live under `packages/db` once T0-023 scaffolds it.
 - Rules and enforcement: [MIGRATIONS.md](../../../docs/architecture/MIGRATIONS.md); guide: [creating-a-migration.md](../../../docs/guides/creating-a-migration.md); ledger: [migration-ledger.md](../../../docs/architecture/migration-ledger.md); schema: [DATA_SCHEMA.md](../../../docs/architecture/DATA_SCHEMA.md); conventions: [DATA_CONVENTIONS.md](../../../docs/architecture/DATA_CONVENTIONS.md).
 - Timeouts: [CONFIG_CATALOGUE.md](../../../docs/product/CONFIG_CATALOGUE.md). Table design: `schema-design`. Compatibility: `schema-evolution`. Locks and transactions: `transactions-and-concurrency`.

@@ -1,6 +1,6 @@
 ---
 name: threat-modeling
-description: Use when planning a feature that pays, credits or rewards people (creator referral codes and commission, promotions, gift cards, store credit, returns, refunds), or when planning or reviewing a change that adds or alters an entrypoint, webhook, provider, data store, upload, URL field, staff permission, money or stock movement or data flow; when updating docs/security/THREAT_MODEL.md; when starting a new stage's features; or when asked what could go wrong with a design.
+description: Use when planning a feature that pays, credits or rewards people (creator referral codes and commission, promotions, gift cards, store credit, returns, refunds), or when planning or reviewing a change that adds or alters an entrypoint, webhook, provider, data store, upload, URL field, staff permission, money or stock movement or data flow; when updating the threat model; when starting a new stage's features; or when asked what could go wrong with a design.
 ---
 
 # Threat modeling

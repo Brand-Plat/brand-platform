@@ -104,6 +104,15 @@ class CheckRules(unittest.TestCase):
         self.skill("demo", SKILL.replace("Use when writing a demo.", "A demo skill."))
         self.assertTrue(any("Use when" in p for p in cr.check_skills(self.good_rules(), self.root)))
 
+    def test_a_description_names_situations_not_repository_paths(self):
+        for path in ("docs/testing/TESTING_GUIDE.md", "tools/", ".claude/skills", "./docs/x.md", "apps/web"):
+            with self.subTest(path=path):
+                self.skill("demo", SKILL.replace("Use when writing a demo.", f"Use when writing a demo in {path}."))
+                errors = cr.check_skills(self.good_rules(), self.root)
+                self.assertTrue(any(f"names the repository path {path}" in e for e in errors), errors)
+        self.skill("demo", SKILL.replace("Use when writing a demo.", "Use when a demo mocks next/headers or try/catch and I/O."))
+        self.assertFalse(any("repository path" in e for e in cr.check_skills(self.good_rules(), self.root)), "words and imports are not paths")
+
     def test_skill_name_must_match_directory(self):
         self.skill("demo", SKILL.replace("name: demo", "name: other"))
         self.assertTrue(any("directory name" in p for p in cr.check_skills(self.good_rules(), self.root)))

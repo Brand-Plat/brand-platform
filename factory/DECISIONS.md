@@ -347,3 +347,41 @@ In her talk "All Code Is Slop (Except Mine)" (https://www.youtube.com/watch?v=O_
 
 ### Revisit trigger
 When run records show an implementer repeating a gate failure after reading its fix. Then that gate's fix, or its check's messages, need rewording.
+
+## FD-011: A trigger eval compares the change with its base in the same session, and descriptions name no paths
+
+Status: Accepted (founder, 2026-12-23)
+Stage: 0
+Owner: Repository owner
+Tasks: none; factory work names this decision (FD-003 item 6).
+
+### Context
+FD-008's gate compared a branch's runs with a record made earlier, on a model and CLI the record did not name. On 2026-12-23 the default model was claude-opus-5-6 on CLI 2.1.357. Cases the record had passing 3 of 3 then picked no skill on main's own unchanged skills. So a branch that moved one file path in one description failed G-078 on cases it never touched. One full eval is 318 runs, about $57 at $0.18 a run, and three were spent on that branch without telling the change from the drift.
+
+Two more causes made it worse:
+- Seven descriptions named repository paths (`packages/db`, `docs/testing/quality-gates.yaml`, `.claude/skills`), so moving a file changed a description and forced a full eval.
+- The runner called a result an outage when its text contained "rate limit", "usage limit" or "overloaded". blp-2 asks about an SMS retry service, so its answers always matched, and the case never recorded.
+
+### Decision
+1. **A failing case is compared with the base in the same session.** With `--for-change`, the runner runs each case three times on the branch. It then runs every case that fails ten more times on the branch and ten times on the base, side by side in a temporary worktree, and records the base's runs beside the branch's. G-078 fails a case only when the base passed it in that session and a one-sided Fisher exact test puts the chance that the gap is noise below 0.05. With 13 runs against 10, a coin-flip case does not block, and a skill that stopped firing does. The comparison decides every failing case it covers, including one the old record already showed failing; an old failure is waved through only when there is no base run to compare. A case that fails on both is drift: the gate lists it, and the weekly gardening report (FD-004) asks for its description to be reworded.
+2. **The record names the model and CLI that made it.** The runner reads them from each run's `init` event. G-078 refuses a record without them, so a stale baseline shows.
+3. **A description names the situation, never a repository path** (R-SKILL-004). `tools/check_rules.py` (G-059) refuses a token whose first segment is a top-level folder of the repository. The seven descriptions now say the situation, and their bodies keep the paths.
+4. **A run is judged by how the CLI says it ended, never by the text of its answer.** `terminal_reason` `completed` or `max_turns` is a verdict; anything else, such as `api_error`, is not. A CLI without `terminal_reason` falls back to `is_error`. The tests use result events captured from CLI 2.1.357: an answer, the turn cap, and a 404 API error.
+5. **The runner cleans up after itself.** On Windows it stops a run's whole process tree, since the CLI runs under `cmd` and killing the shell alone left `claude` holding the base worktree open. Removing the worktree retries, and on failure it warns instead of crashing before the record is written. `--ids` narrows a `--for-change` run, so a few cases can be rerun cheaply. Every run that ran is saved as it finishes, with the model and CLI that made it, to a progress file for that set of cases, and the same command continues from there. A run stopped for memory loses only the runs in flight, and a narrow rerun never touches a larger eval's progress. `--minutes N` stops after N minutes, so the eval can run in chunks.
+   - The record is written only when the session has every run it needs, the paired runs included. A case with no runs is not failing, so an outage never starts the paired phase.
+   - Only a session that ran every case in scope stamps the descriptions hash, so an `--ids` rerun never passes for a full eval.
+   - Runs of two models or CLIs are never written together. A narrow rerun is refused when the record was made by another model.
+   - These rules live in `nextRecord` and `evalProgress` in `tools/skill-evals.mjs`, which the tests check without running `claude`.
+6. **The base runs in a folder named like the branch's.** Claude sees the folder it runs in. On the same commit, a base folder named `skill-triggers-base-*` passed ci-2 and blp-2 in 12 of 12 runs, and a neutral one in 2 of 12 (runs made by hand to find the cause, so not in the record). The base worktree is made beside the branch's, under the branch folder's name plus a random suffix. The runner refuses to record from a folder with skill, trigger or eval as a part of its name. A Ctrl-C stops the runs and removes the base worktree.
+
+### Consequences
+- A change that breaks nothing costs one full eval plus a few reruns. Each failing case costs twenty more runs, so ten failing cases add about $36.
+- A model update no longer blocks unrelated pull requests. It shows as drift until gardening rewords the descriptions.
+- Moving a file never changes a description.
+- The first paired results were wrong, because the base folder's name primed the model: every base run passed. One fitness-functions rewording was blamed on that evidence. The description now leads with the situation, deciding how to enforce or prove an architectural rule, and ff-2 passed 8 of 8 on the branch in runs made outside the record, then 3 of 3 in the full eval.
+- Some cases are coin flips on both sides; blp-2 passed 1 of 13 on the branch and 0 of 10 on main. Gardening rewords those, never the gate.
+- A usage-limit result is assumed to end with a `terminal_reason` other than `completed`. That is not yet seen on a real one; if one ends as `completed`, it would count as a verdict.
+
+### Revisit trigger
+When drift cases stay on the gardening report for two weeks, or when a usage-limit run is recorded as a verdict.
+
