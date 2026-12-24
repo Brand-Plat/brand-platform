@@ -160,12 +160,13 @@ function versionCheck(uses, inputs, repo) {
   return [`have="$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')"`, `[ "$have" = "${want}" ] || { echo "ci-local image has Python $have, the workflow wants ${want}"; exit 1; }`];
 }
 
-function checkoutLines(base, depth) {
+// ref: the commit under test, one ref per commit so two pushes from worktrees of one repository never share it (FD-013)
+function checkoutLines(base, depth, ref) {
   const merge = [
     'git init -q "$1" && cd "$1"',
     'git remote add origin /src.git',
     "git config remote.origin.fetch '+refs/remotes/origin/*:refs/remotes/origin/*'",
-    "git fetch -q origin '+refs/remotes/origin/*:refs/remotes/origin/*' '+refs/ci-local/head:refs/ci-local/head'",
+    `{ git fetch -q origin '+refs/remotes/origin/*:refs/remotes/origin/*' '+${ref}:refs/ci-local/head' || { echo "ci-local could not fetch ${ref} from the repository; another run may have removed it"; exit 1; }; }`,
     `git checkout -q --detach "origin/${base}"`,
     'git -c user.name=ci-local -c user.email=ci-local@example.invalid merge -q --no-ff --no-edit refs/ci-local/head'
       + ' || { echo "the branch does not merge cleanly into origin/' + base + '; GitHub would not run CI"; exit 1; }',
@@ -217,7 +218,7 @@ export function planJobs(workflow, context, repo, dependent = false) {
         if (uses === 'actions/checkout') {
           const depth = Number(step.with?.['fetch-depth'] ?? 1);
           if (!Number.isInteger(depth) || depth < 0) throw new Error(`ci-local cannot read fetch-depth ${step.with['fetch-depth']} (job ${id})`);
-          lines.push(...checkoutLines(context['github.base_ref'], depth));
+          lines.push(...checkoutLines(context['github.base_ref'], depth, context.__ref ?? 'refs/ci-local/head'));
           checkedOut = true;
         } else {
           lines.push('(', ...versionCheck(uses, step.with ?? {}, repo), `) || exit 1`);
