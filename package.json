@@ -22,6 +22,7 @@
     "test:arch": "node tools/test-arch.mjs",
     "check:log-fields": "node tools/check-log-fields.mjs",
     "ci:local": "node tools/ci-local/run.mjs",
+    "ci:timings": "node tools/ci-timings.mjs",
     "lint": "biome ci && node tools/lint-names.mjs && pnpm lint:strict",
     "lint:strict": "eslint --max-warnings 0",
     "format": "biome format --write",

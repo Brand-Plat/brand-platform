@@ -6,17 +6,20 @@
 //   node tools/factory/mutate.mjs [--jobs N] [--since REF]
 // With --since, it runs only if a file it reads changed between REF and HEAD (tools/factory/mutate-inputs.mjs). If git
 // cannot answer, it runs. CI passes the base of a pull request into main; anything else runs it all.
-// Each mutant runs in its own copy of the files the tests read, so the working tree is never changed.
+// Each mutant runs in its own copy of the files the tests read, so the working tree is never changed. Its run stops at
+// the first failed assertion, which already settles that the rule is caught (FD-014).
 import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MIRRORED, skipReason, TESTS, VALIDATOR } from './mutate-inputs.mjs';
+import { EXISTING, MIRRORED, skipReason, TESTS, VALIDATOR } from './mutate-inputs.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SITE = 'problems.push(';
 const DISABLED = '(() => {})(';
+// how the TAP reporter writes the error of a test that failed an assertion (FD-014)
+const FAILED_ASSERTION = /^\s+code: 'ERR_ASSERTION'$/m;
 // the validator has at least this many rules; fewer means a refactor hid them from this check (G-068).
 // Raise it with each new rule.
 const MIN_SITES = 79;
@@ -41,7 +44,7 @@ function mirror(validator) {
     mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     cpSync(path.join(ROOT, rel), path.join(dir, rel), { recursive: true });
   }
-  mkdirSync(path.join(dir, '.claude/skills'), { recursive: true });
+  for (const rel of EXISTING) mkdirSync(path.join(dir, rel), { recursive: true });
   writeFileSync(path.join(dir, VALIDATOR), validator);
   live.add(dir);
   symlinkSync(path.join(ROOT, 'node_modules'), path.join(dir, 'node_modules'), 'junction');
@@ -51,15 +54,26 @@ function mirror(validator) {
 function runTests(validator) {
   const dir = mirror(validator);
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, ['--test', '--test-reporter=tap', TESTS], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
+    // the file itself, not `node --test`, so there is one process to stop; its fixtures go in the mutant's folder, so a
+    // stopped run leaves none behind (FD-014)
+    const temp = path.join(dir, '.tmp');
+    mkdirSync(temp);
+    const child = spawn(process.execPath, ['--test-reporter=tap', TESTS], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp } });
     let output = '';
-    child.stdout.on('data', (chunk) => (output += chunk));
+    let stopped = false;
+    child.stdout.on('data', (chunk) => {
+      output += chunk;
+      if (!stopped && FAILED_ASSERTION.test(output)) {
+        stopped = true;
+        child.kill('SIGKILL');
+      }
+    });
     child.stderr.on('data', (chunk) => (output += chunk));
     child.on('close', (code) => {
       unlinkSync(path.join(dir, 'node_modules'));
-      rmSync(dir, { recursive: true, force: true });
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       live.delete(dir);
-      resolve(code === 0 ? 'passed' : /ERR_ASSERTION/.test(output) ? 'caught' : 'crashed');
+      resolve(code === 0 ? 'passed' : FAILED_ASSERTION.test(output) ? 'caught' : 'crashed');
     });
   });
 }

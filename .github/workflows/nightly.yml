@@ -19,6 +19,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          # the factory benchmark's test reads the merge commits it names, as in ci.yml's workspace-gate (FD-014)
+          fetch-depth: 0
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
@@ -47,3 +50,32 @@ jobs:
           FC_PROFILE: nightly
           FC_SEED: ${{ github.run_number }}
         run: pnpm test
+
+  # The night's result and the last day's CI waits, on one issue labelled ci-health that closes itself (FD-015). Like
+  # conflicts.yml, it checks out one script that imports nothing but Node's built-ins, so no package runs near its token.
+  ci-health:
+    name: Report a failed night and CI over its time budget
+    needs: property-tests
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+
+    steps:
+      - name: Checkout only the script
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/ci-timings.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Measure CI and update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NIGHTLY_TESTS: ${{ needs.property-tests.result }}
+        run: node tools/ci-timings.mjs --hours 24 --issue

@@ -1,9 +1,8 @@
 name: CI
 
+# No run on a push to main: the merge queue ran every job on that exact commit, and main takes no other
+# (.github/rulesets/main.json, factory/decisions/FD-015.md).
 on:
-  push:
-    branches:
-      - main
   pull_request:
     # edited: the pull request body carries Built-by, Reviewed-by and Review-context (tools/check_pr_scope.py)
     types: [opened, synchronize, reopened, edited]
@@ -125,37 +124,18 @@ jobs:
           pnpm knip
           pnpm jscpd
 
-      - name: Every gate above fails on its fixture
-        run: node --test tests/scaffold/gates.test.mjs
-
-      - name: The software factory definition is valid, and each validator rule fails on its fixture (G-067)
-        run: |
-          pnpm factory:validate
-          node --test tests/factory/validate.test.mjs
+      # their tests, and those of every other tool, ran in `pnpm test` above (tools/check_gates.py, FD-015)
+      - name: The software factory definition is valid (G-067)
+        run: pnpm factory:validate
       - name: The factory state chart is the blueprint's (G-079)
-        run: |
-          node tools/factory/statechart.mjs
-          node --test tests/factory/statechart.test.mjs
-      - name: The factory runtime and its GitHub merge stage pass their acceptance cases (G-070)
-        run: node --test tests/factory/runtime.test.mjs tests/factory/instructions.test.mjs
-      - name: The factory metrics report reads every run record once (G-071)
-        run: node --test tests/factory/metrics.test.mjs tests/factory/bench.test.mjs
-      - name: The merged-work sample picks pull requests from main's history and prints the checklist (G-072)
-        run: node --test tests/factory/sample.test.mjs
-      - name: The factory watch page is local, read-only and shows no tool result (G-073)
-        run: node --test tests/factory/watch.test.mjs
-      - name: The local CI mirror plans every job of this workflow (G-076)
-        run: node --test tests/ci-local/plan.test.mjs tests/ci-local/run.test.mjs
-      - name: Factory gardening, benchmark variants and the engine model (G-077)
-        run: node --test tests/factory/garden.test.mjs tests/factory/variants.test.mjs tests/factory/models.test.mjs
+        run: node tools/factory/statechart.mjs
 
-      # On a pull request into main it runs only if a file it reads changed since main, which a push ran in full; a
-      # pull request into another branch, a push to main, a merge queue and a dispatch run it all
+      # On a pull request into main it runs only if a file it reads changed since main, which the merge queue ran
+      # in full; a pull request into another branch, a merge queue and a dispatch run it all
       - name: Every factory validator rule has a test that fails without it (G-068)
         env:
           BASE_SHA: ${{ github.base_ref == 'main' && github.event.pull_request.base.sha || '' }}
         run: |
-          node --test tests/factory/mutate.test.mjs
           if [ -n "$BASE_SHA" ] && git fetch --quiet --depth=1 origin "$BASE_SHA"; then
             pnpm factory:mutate --since "$BASE_SHA"
           else

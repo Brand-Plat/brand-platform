@@ -49,6 +49,19 @@ test('G-030: the nightly workflow runs pnpm test with the nightly property profi
   for (const name of ['FC_PROFILE', 'FC_SEED']) assert.ok(settings.includes(`'${name}'`), `property.ts reads ${name}`);
 });
 
+test('G-030: every workflow job that runs pnpm test checks out full history, which the benchmark test reads (FD-014)', () => {
+  let found = 0;
+  for (const file of ['ci.yml', 'nightly.yml']) {
+    for (const [id, job] of Object.entries(parse(read(`.github/workflows/${file}`)).jobs)) {
+      if (!job.steps?.some((step) => /(^|\n)\s*pnpm test\s*($|\n)/.test(step.run ?? ''))) continue;
+      found++;
+      const checkout = job.steps.find((step) => step.uses?.startsWith('actions/checkout@'));
+      assert.equal(checkout?.with?.['fetch-depth'], 0, `${file} ${id}`);
+    }
+  }
+  assert.equal(found, 2);
+});
+
 test('T0-027: TECH_STACK.md and TEST_INFRASTRUCTURE.md name the test-support package that exists', () => {
   const manifest = JSON.parse(read('packages/test-support/package.json'));
   assert.equal(manifest.name, '@repo/test-support');

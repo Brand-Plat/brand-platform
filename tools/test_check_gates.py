@@ -185,6 +185,22 @@ class CheckGates(unittest.TestCase):
         for head in ("pnpm lint:strict", "pnpm test:arch", "pnpm jscpd"):
             self.assertEqual(cg.check_ci([{**gate, "command": head}], self.root), [])
 
+    def test_a_job_that_runs_pnpm_test_runs_every_test_file_but_the_stryker_proof(self):
+        (self.root / ".github/workflows").mkdir(parents=True, exist_ok=True)
+        gate = {**GATE, "status": "exists", "when": ["pr"], "ci_job": "ws"}
+
+        def ci(run, command):
+            (self.root / ".github/workflows/ci.yml").write_text(
+                f"jobs:\n  ws:\n    steps:\n      - run: {run}\n  gates:\n    needs: [ws]\n    steps:\n      - run: echo\n", encoding="utf-8")
+            return cg.check_ci([{**gate, "command": command}], self.root)
+
+        for command in ("node --test tests/factory/a.test.mjs tests/b.test.mjs", "python3 -I tools/tasks/test_tasks.py"):
+            self.assertEqual(ci("pnpm test", command), [])
+        for path in ("tests/test-stack/stryker.test.mjs", "tests/sql/run.sh", "tools/factory/statechart.mjs"):
+            self.assertEqual(ci("pnpm test", f"node {path}"), [f"G-001: ci_job ws does not run {path}"])
+        for run in ("pnpm test:coverage", "pnpm test -- money"):
+            self.assertEqual(ci(run, "node --test tests/b.test.mjs"), ["G-001: ci_job ws does not run tests/b.test.mjs"])
+
     def test_planned_gate_names_no_job_and_only_advisory_hook_gates_need_none(self):
         self.assertEqual(self.ci({**GATE, "ci_job": "docs"}), ["G-001: a planned gate does not run in CI yet, so it names no ci_job"])
         hook = {**GATE, "status": "exists", "when": ["hook"], "command": "python3 -I tools/real.py"}

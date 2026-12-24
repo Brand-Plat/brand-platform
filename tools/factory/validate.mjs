@@ -38,14 +38,20 @@ const PIPELINE = [
 const RETURNS_TO_IMPLEMENT = ['verify', 'publish', 'audit-tests', 'review', 'e2e', 'merge'];
 const PLACEHOLDER = /\b(FILE|TITLE|NAME)\b|--staged|^\.github\//;
 
-function readJson(file) {
-  return JSON.parse(readFileSync(file, 'utf8'));
-}
+// compiled schemas by the text of every schema file: one process that validates many copies of a factory compiles each
+// set once, which is most of a validation's time on Linux (FD-014)
+const compiled = new Map();
 
 function compile(root) {
+  const files = readdirSync(path.join(root, SPEC)).filter((n) => n.endsWith('.schema.json')).sort();
+  const texts = [...files.map((file) => [file, path.join(root, SPEC, file)]), ['x-local.schema.json', path.join(root, 'factory/schemas/x-local.schema.json')]]
+    .map(([name, file]) => [name, readFileSync(file, 'utf8')]);
+  const key = JSON.stringify(texts);
+  const known = compiled.get(key);
+  if (known) return known;
   const ajv = new Ajv2020({ allErrors: true, strict: true, strictTypes: false, strictRequired: false, allowUnionTypes: true });
-  for (const file of readdirSync(path.join(root, SPEC)).filter((n) => n.endsWith('.schema.json')).sort()) ajv.addSchema(readJson(path.join(root, SPEC, file)), `${BASE}${file}`);
-  ajv.addSchema(readJson(path.join(root, 'factory/schemas/x-local.schema.json')), `${BASE}x-local.schema.json`);
+  for (const [name, text] of texts) ajv.addSchema(JSON.parse(text), `${BASE}${name}`);
+  compiled.set(key, ajv);
   return ajv;
 }
 

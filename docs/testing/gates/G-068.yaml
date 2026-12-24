@@ -1,5 +1,5 @@
 id: G-068
-gate: Factory validator mutation check - deleting any single rule's report (problems.push) from tools/factory/validate.mjs makes a tests/factory/validate.test.mjs assertion fail; weakened conditions are not tried. On a pull request into main CI runs it only when a file it reads changed since the base (--since, tools/factory/mutate-inputs.mjs); a push to main, any other pull request and a local run check everything
+gate: Factory validator mutation check - deleting any single rule's report (problems.push) from tools/factory/validate.mjs makes a tests/factory/validate.test.mjs assertion fail; weakened conditions are not tried. On a pull request into main CI runs it only when a file it reads changed since the base (--since, tools/factory/mutate-inputs.mjs); the merge queue, any other pull request and pnpm factory:mutate without --since check everything
 tool: tools/factory/mutate.mjs
 command: pnpm factory:mutate
 when: [pr]
