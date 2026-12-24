@@ -14,7 +14,8 @@ Checks on docs/testing/gates/, one file per gate (factory/decisions/FD-010.md):
 5. every `pnpm` command in the command table of docs/testing/TEST_INFRASTRUCTURE.md section 1 is in the catalogue;
 6. (retired: the table in docs/testing/QUALITY_GATES.md is built, never committed, FD-010);
 7. a gate that exists and runs on pull requests names its job in .github/workflows/ci.yml (ci_job), that job
-   runs the gate's command and the aggregate `gates` job needs it; a planned gate names no job;
+   runs the gate's command and the aggregate `gates` job needs it; a planned gate names no job. A test file that
+   `pnpm test` runs counts as run in a job that runs `pnpm test` (FD-015);
 8. a gate that exists says in `fix` how to fix the cause when it fails, and the fix never recommends getting past the
    gate (skipping, disabling, ignoring or relaxing it) except to forbid it after "never" (factory/DECISIONS.md FD-007).
 """
@@ -208,6 +209,15 @@ def pnpm_errors(heads: list[str], root: Path, require_installed: bool = False) -
     return errors
 
 
+def in_pnpm_test(token: str) -> bool:
+    """True for a test file `pnpm test` runs: every tests/**/*.test.mjs except stryker.test.mjs, and every
+    tools/**/test_*.py (STEPS in tools/test/run-tests.mjs, which tests/test-stack/pnpm-test.test.mjs holds to this)."""
+    name = token.rsplit("/", 1)[-1]
+    if token.startswith("tests/"):
+        return name.endswith(".test.mjs") and name != "stryker.test.mjs"
+    return token.startswith("tools/") and name.startswith("test_") and name.endswith(".py")
+
+
 def check_ci(gates: list[dict], root: Path) -> list[str]:
     """Every existing pull-request gate runs in CI, in a job the required `gates` job waits for. A blocking gate
     that runs as a git hook counts too: a hook can be skipped locally, so CI must repeat it."""
@@ -233,7 +243,11 @@ def check_ci(gates: list[dict], root: Path) -> list[str]:
         if job != "gates" and job not in needs:
             errors.append(f"{label}: ci_job {job} is not required by the gates job")
         runs = "\n".join(str(step.get("run", "")) for step in jobs[job].get("steps", []))
+        # with a filter, `pnpm test -- <name>` runs only Vitest (tools/test/run-tests.mjs, FD-015)
+        all_tests = any(c.split() == ["pnpm", "test"] for c in re.split(r"&&|\|\||[;|\n]", runs))
         for token in str(gate.get("command", "")).split():
+            if all_tests and in_pnpm_test(token):
+                continue
             if PATH_TOKEN.match(token) and token != WORKFLOW.as_posix() and token not in runs:
                 errors.append(f"{label}: ci_job {job} does not run {token}")
         for head in pnpm_heads(str(gate.get("command", ""))):

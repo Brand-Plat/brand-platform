@@ -41,6 +41,15 @@ describe('ci-local plan', () => {
     assert.equal(jobs.find((j) => j.id === 'sql-gate').services[0].health, 'pg_isready -U postgres');
   });
 
+  it('runs on no push to main only while the ruleset lets nothing reach main but the merge queue (FD-015)', () => {
+    const { on } = YAML.parse(read('.github/workflows/ci.yml'));
+    const ruleset = JSON.parse(read('.github/rulesets/main.json'));
+    const rule = (type) => ruleset.rules.find((r) => r.type === type);
+    const guarded = 'merge_group' in on && ruleset.enforcement === 'active' && ruleset.bypass_actors.length === 0 && rule('merge_queue')
+      && rule('required_status_checks').parameters.required_status_checks.some((c) => c.context === 'gates');
+    assert.ok(on.push || guarded, 'a push to main needs its own CI run again');
+  });
+
   it('the gates job sees the results of the jobs it needs, and runs when one failed', () => {
     const workflow = YAML.parse(read('.github/workflows/ci.yml'));
     const gates = planJobs(workflow, CONTEXT, REPO).find((j) => j.id === 'gates');
