@@ -16,7 +16,8 @@ name: External review
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    # once per pull request, not on every push, to stay inside the model key's monthly credit; reopen it for another review
+    types: [opened, reopened, ready_for_review]
 
 permissions: {}
 
@@ -27,6 +28,8 @@ concurrency:
 env:
   # Newest release at least three days old, the age gate of SUPPLY_CHAIN.md. Raise it by hand, by pull request.
   OCR_VERSION: 1.14.11
+  # Input and output tokens one review may use; past it OCR posts what it has and says the review is partial.
+  OCR_TOKEN_BUDGET: 1000000
 
 jobs:
   review:
@@ -79,7 +82,7 @@ jobs:
           base="$(git merge-base "origin/$BASE_REF" "$HEAD_SHA")"
           mkdir -p ocr-out
           set +e
-          ocr review --from "$base" --to "$HEAD_SHA" --audience agent --format json > ocr-out/result.json 2> ocr-out/stderr.log
+          ocr review --from "$base" --to "$HEAD_SHA" --audience agent --format json --max-tokens-budget "$OCR_TOKEN_BUDGET" > ocr-out/result.json 2> ocr-out/stderr.log
           code=$?
           set -e
           echo "$code" > ocr-out/exit-code
