@@ -121,9 +121,21 @@ export const FALLBACK_REVIEWER = 'claude-code';
 
 export const DEEP_FILES = 5;
 
-/** Whether a change is reviewed at all: only a deep one is, by the final model at extra-high effort (founder decision, 2026-12-18). */
+/** Whether a change is deep, so its review runs at extra-high effort (founder decision, 2026-12-18). */
 export function isDeep({ sensitive = [], files = [] }) {
   return sensitive.length > 0 || files.filter((f) => !f.startsWith('docs/')).length >= DEEP_FILES;
+}
+
+const ADR = /^docs\/adr\/\d{4}-[^/]+\.md$/;
+
+/** Whether a change is reviewed at all: a deep one is, and so is any that touches an ADR (founder decisions, 2026-12-18 and 2026-12-24). */
+export function needsReview({ sensitive = [], files = [] }) {
+  return isDeep({ sensitive, files }) || files.some((f) => ADR.test(f));
+}
+
+/** What the pull request says in `Reviewed-by:`: the reviewer's provider, or none when the change gets no review. */
+export function reviewerOf({ sensitive, files, provider }) {
+  return needsReview({ sensitive, files }) ? provider : 'none';
 }
 
 /**
@@ -214,7 +226,7 @@ const VERDICTS = { APPROVE: 'pass', PASS: 'pass', 'NO-APP': 'pass', 'CHANGES REQ
 
 // The verdicts each judgement stage may end with (factory/stages/<stage>.md): a review approves, a test audit passes.
 // NO-APP and SHALLOW are not an agent's verdicts: the runtime records them itself, when no app exists (hasApp) and
-// when a change is not deep (isDeep), so no agent is launched.
+// when a change needs no review (needsReview), so no agent is launched.
 export const STAGE_VERDICTS = {
   'audit-tests': ['PASS', 'FAIL'],
   review: ['APPROVE', 'CHANGES REQUESTED'],

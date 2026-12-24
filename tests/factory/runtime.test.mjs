@@ -16,7 +16,7 @@ import { askedOfFounder, benchBlueprint, benchFlag, benchRun, isTaskId, setupMar
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { addUsage, makeAgentStage, noCommitQuestion } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
-import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, tokensOf, isDeep, stageModel, hasApp, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf, ownCosts } from '../../tools/factory/runtime/harness.mjs';
+import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, tokensOf, isDeep, stageModel, hasApp, needsReview, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, reviewerOf, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf, ownCosts } from '../../tools/factory/runtime/harness.mjs';
 import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
 import { StopRequested } from '../../tools/factory/runtime/processes.mjs';
 import { resolvePython } from '../../tools/factory/runtime/python.mjs';
@@ -755,6 +755,7 @@ describe('the local merge stage', () => {
     assert.equal(isDeep({ files: ['a', 'b', 'c', 'd', 'e'] }), true);
     assert.equal(isDeep({ files: ['a', 'b', 'c', 'd', 'docs/e.md', 'docs/f.md'] }), false, 'documents do not make a change deep');
     assert.equal(isDeep({}), false);
+    assert.equal(isDeep({ files: ['docs/adr/0057-x.md'] }), false, 'an ADR is reviewed, but it is not deep');
     const tiers = { quick: 'claude-sonnet-5-5', final: 'claude-opus-5-5' };
     assert.deepEqual(stageModel({ tier: 'quick', tiers, deep: false }), { model: 'claude-sonnet-5-5', effort: 'high' });
     assert.deepEqual(stageModel({ tier: 'quick', tiers, deep: true }), { model: 'claude-sonnet-5-5', effort: 'high' }, 'the quick model stays at high effort');
@@ -1685,6 +1686,27 @@ describe('agent stages', () => {
     const r2 = await none.agent('review', 'reviewer', ctx());
     assert.equal(r2.outcome, 'waiting');
     assert.match(r2.reason, /^machine problem: no review panel member gave a verdict: reviewer 1 \(claude-code, claude-opus-5-5\): claude-code exited 1/);
+  });
+
+  it('a change needs a review when it is deep or touches an ADR, however small (founder decision, 2026-12-24)', () => {
+    assert.equal(needsReview({ sensitive: ['payments'], files: ['a'] }), true);
+    assert.equal(needsReview({ files: ['a', 'b', 'c', 'd', 'e'] }), true);
+    assert.equal(needsReview({ files: ['docs/adr/0057-new-decision.md'] }), true);
+    assert.equal(needsReview({ files: ['a', 'docs/adr/0004-old-decision.md'] }), true);
+    assert.equal(needsReview({ files: ['docs/adr/README.md', 'docs/guides/updating-an-adr.md', 'docs/x.md'] }), false, 'documents about ADRs are not ADRs');
+    assert.equal(needsReview({}), false);
+  });
+
+  it('the pull request names a reviewer exactly when the change gets a review', () => {
+    assert.equal(reviewerOf({ files: ['docs/adr/0057-new-decision.md'], provider: 'openai' }), 'openai');
+    assert.equal(reviewerOf({ sensitive: ['payments'], files: ['a'], provider: 'openai' }), 'openai');
+    assert.equal(reviewerOf({ files: ['a', 'docs/x.md'], provider: 'openai' }), 'none');
+  });
+
+  it('the panel reviews a change that holds only an ADR', async () => {
+    const w = world(() => ({ text: approve() }), { panels: PANEL, sensitive: [], changed: ['docs/adr/0057-new-decision.md'] });
+    const result = await w.agent('review', 'reviewer', ctx());
+    assert.deepEqual([result.verdict, w.launches.filter((l) => l.stage === 'review').length], ['APPROVE', 3]);
   });
 
   it('a change that is not deep is still not reviewed by a panel', async () => {

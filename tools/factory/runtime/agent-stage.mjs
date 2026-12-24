@@ -1,7 +1,7 @@
 // One agent stage of a factory run (factory/DECISIONS.md item 5): what an agent is given, how it is launched, and
 // how its result becomes an outcome. git, the agent launcher and the run record are ports, so the same code runs
 // real harnesses in tools/factory/run.mjs and stubs in tests/factory/runtime.test.mjs.
-import { BUILDERS, chooseHarness, CHECK_STAGES, DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, isDeep, normalizePlan, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, SCORE, scorerPrompt, stageModel, stagePrompt, taskStage } from './harness.mjs';
+import { BUILDERS, chooseHarness, CHECK_STAGES, DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, isDeep, needsReview, normalizePlan, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, SCORE, scorerPrompt, stageModel, stagePrompt, taskStage } from './harness.mjs';
 import { isSha, machineProblem, worktreeGone } from './stages.mjs';
 
 /**
@@ -251,13 +251,13 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       records.save('e2e.md', `No runnable app exists under apps/ (no apps/<name>/package.json); the runtime recorded this without an agent.\n\nVERDICT: NO-APP ${sha}\n`);
       return { outcome: 'pass', verdict: 'NO-APP', reason: 'no app under apps/' };
     }
-    // only a deep change is reviewed (founder decision, 2026-12-18, factory/DECISIONS.md item 8): whether it is deep is
-    // a fact the runtime reads from the changed files, so on any other change no agent is launched
+    // only a deep change or an ADR is reviewed (founder decisions, factory/DECISIONS.md item 5): which one it is, is a
+    // fact the runtime reads from the changed files, so on any other change no agent is launched
     if (stage === 'review') {
       const files = await git.changedFiles();
-      if (!isDeep({ sensitive: await ports.sensitiveModules(files), files })) {
-        records.save('review.md', `The change touches no money, sign-in, privacy or migration path and fewer than ${DEEP_FILES} files outside docs/, so it is not deep and no agent reviewed it; it merges on the gates, the test audit and its evidence (factory/DECISIONS.md item 8).\n\nVERDICT: SHALLOW ${sha}\n`);
-        return { outcome: 'pass', verdict: 'SHALLOW', reason: 'not a deep change: no review' };
+      if (!needsReview({ sensitive: await ports.sensitiveModules(files), files })) {
+        records.save('review.md', `The change touches no money, sign-in, privacy or migration path, no ADR and fewer than ${DEEP_FILES} files outside docs/, so no agent reviewed it; it merges on the gates, the test audit and its evidence (factory/DECISIONS.md item 5).\n\nVERDICT: SHALLOW ${sha}\n`);
+        return { outcome: 'pass', verdict: 'SHALLOW', reason: 'neither a deep change nor an ADR: no review' };
       }
       if (panels.review?.length) return runPanel(stage, worker, ctx, sha, panels.review);
     }

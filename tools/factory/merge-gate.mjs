@@ -6,7 +6,7 @@
 //   - every check run on that SHA has finished green, and the `gates` check succeeded;
 //   - the pull request author's verdict comment records, for that SHA, audit-tests PASS, review APPROVE or SHALLOW, and
 //     e2e PASS or NO-APP; SHALLOW, no review, holds only for a change with fewer than DEEP_FILES files outside docs/
-//     (a money, sign-in, privacy or migration path is code-owned, so it never reaches this step without the founder);
+//     (a money, sign-in, privacy or migration path, or an ADR, is code-owned, so it never reaches this step without the founder);
 //   - no changed file needs the founder (CODEOWNERS on main, with the status-only backlog exception).
 // When every rule holds it exits 0, and the next step (tools/factory/land.mjs) merges; otherwise the job stops.
 // It fails closed: anything it cannot read refuses the merge.
