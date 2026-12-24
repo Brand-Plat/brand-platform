@@ -38,7 +38,7 @@ An agent never adds a package from memory. Before `pnpm add`:
 | Schedule | One run per week, early Monday (East Africa Time); security updates are raised as soon as they are known |
 | Age gate | `minimumReleaseAge` equal to pnpm's, and `internalChecksFilter: "strict"` so no branch is created for an update that has not passed the age check (Verified: both options exist) |
 | Grouping | One runtime dependency per pull request ("scheduled one-at-a-time upgrades", TECH_STACK.md). Repository tooling (Biome, Vitest, Playwright, types) may be grouped weekly. |
-| Merging | No automerge. Every update goes through the full gate set and `agent-review`; updates to money, authentication, cryptography, database drivers and framework majors also get founder review |
+| Merging | No automerge. Every update goes through the full gate set; runtime-dependency majors and anything in the strict zone also get `agent-review` ([ENGINEERING_WORKFLOW.md](../process/ENGINEERING_WORKFLOW.md) section 4); updates to money, authentication, cryptography, database drivers and framework majors also get founder review |
 | Actions and images | `helpers:pinGitHubActionDigests` pins every GitHub Action to a commit digest (Verified); base images are pinned by digest and updated by Renovate the same way |
 | Commit format | Branch prefix `deps/`; commit type `build(deps)`; body carries `Task: T0-019`. Renovate's `commitBody` option supplies the trailer (an option of that name exists; the exact template is confirmed in T0-019) |
 | Majors | A major version is an upgrade task with its own task ID, a changelog reading and a rollback note, never a bot pull request merged unread |

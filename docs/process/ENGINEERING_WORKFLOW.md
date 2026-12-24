@@ -107,12 +107,12 @@ The hook files are committed executable (`git update-index --chmod=+x .githooks/
 1. Read the task file, requirement IDs and module `SPEC.md`; write acceptance tests first (AGENTS.md).
 2. Branch `type/t0-xxx-slug` from an up-to-date `main`.
 3. Implement the smallest change; run the verification commands from the task.
-4. Open the pull request from the template; paste verification output; for a deep change, request `agent-review`.
+4. Open the pull request from the template; paste verification output; request `agent-review` if section 4 requires it.
 5. Fix findings; push. The founder reviews and merges anything touching `.github/CODEOWNERS` paths; the factory's `factory-merge` workflow squash-merges the rest once the reviewed commit is green, a change to only the `status` of its own task file included (factory/DECISIONS.md).
 6. The release job tags and deploys to staging (ENVIRONMENTS.md); promotion to production is a separate, human-triggered step.
 
 ## 10. Open items
-- The `agent-review` check is a convention until a runner posts it; T0-018 specifies the posting step and T0-012 wires it. Until then the reviewer pastes the result into the PR and the founder confirms it before merging.
+- Until T0-018 specifies and T0-012 wires the posting of `agent-review`, the reviewer pastes the result into the PR and the founder confirms it before merging.
 
 ## 11. ADR and RFC proposal review and acceptance
 Architecture decisions and RFCs follow the lifecycle and metadata rules in [`docs/adr/README.md`](../adr/README.md) and `adr_rfc_governance_policy` in [`docs/process/authority.md`](authority.md):
