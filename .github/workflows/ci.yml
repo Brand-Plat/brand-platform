@@ -119,6 +119,8 @@ jobs:
         run: pnpm test:arch
       - name: Personal data never in logs or errors (G-075)
         run: pnpm check:log-fields
+      - name: Test quality ratchet (G-058)
+        run: node tools/check-test-quality.mjs
 
       - name: Unused code and duplication (G-013, G-014)
         run: |
