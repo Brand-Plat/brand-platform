@@ -296,7 +296,7 @@ function checkPipeline(ctx, stages) {
     const type = workers.get(worker)?.data.harness?.type ?? factory.workerDefaults?.harness?.type;
     if (type && type !== 'claude-code') problems.push(`${file}: /blueprint/stages/${stage}: its worker ${worker} runs on ${type}, but a tiered stage runs on Claude Code`);
   }
-  if (local('review').onlyWhenDeep !== true) problems.push(`${file}: /blueprint/stages/review: x-local.onlyWhenDeep must be true: only a deep change or an ADR is reviewed (factory/DECISIONS.md, FD-001 item 5)`);
+  if (local('review').onlyWhenDeep !== true) problems.push(`${file}: /blueprint/stages/review: x-local.onlyWhenDeep must be true: only a change that needs a review gets one (factory/DECISIONS.md, FD-001 item 5)`);
   if (local('e2e').requiresApp !== true) problems.push(`${file}: /blueprint/stages/e2e: x-local.requiresApp must be true`);
   const gate = (stage, name, opens, paths) => {
     const value = top[stage]?.gates?.[name]?.['x-local'];

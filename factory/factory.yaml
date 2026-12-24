@@ -3,7 +3,7 @@
 # through Claude Code, Codex and Antigravity. `pnpm factory:validate` checks this file and every file under factory/.
 schemaVersion: "0.2.0"
 name: brand-platform
-description: Builds the platform one task at a time, from plan to merge, with deterministic checks first and an agent review only of a deep change or an ADR.
+description: Builds the platform one task at a time, from plan to merge, with deterministic checks first and an agent review only of a change that needs one.
 codeForges:
   - github
 repositories:
@@ -148,7 +148,7 @@ blueprint:
           x-local: { outcome: pass }
     review:
       worker: reviewer
-      description: On a deep change or an ADR only, one fresh session reviews the diff against the task, the spec and the Definition of Done, for one exact commit. On any other change the runtime records that no review was needed (factory/DECISIONS.md, FD-001 item 5).
+      description: Only on a deep change, an ADR or a dependency update that needs it, one fresh session reviews the diff against the task, the spec and the Definition of Done, for one exact commit. On any other change the runtime records that no review was needed (factory/DECISIONS.md, FD-001 item 5).
       inputs: The task, the plan, the diff, the verify results, the test audit's findings and e2e's results, but not the builder's reasoning.
       outputs: 'VERDICT: APPROVE or VERDICT: CHANGES REQUESTED for one commit SHA, with findings by severity; VERDICT: SHALLOW, written by the runtime, on a change that needs no review.'
       prompt:

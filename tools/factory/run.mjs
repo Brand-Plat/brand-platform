@@ -19,6 +19,7 @@ import { parse } from 'yaml';
 import { readTasksAt } from '../catalogue.mjs';
 import { compileBlueprint, INTERRUPTED, runTask, STOPPED } from './runtime/engine.mjs';
 import { makeAgentStage } from './runtime/agent-stage.mjs';
+import { dependencyUpdates } from './runtime/dependencies.mjs';
 import { agentEnv, chooseHarness, finalMessage, harnessArgs, hasApp, ownCosts, pendingLaunch, readPlan, reviewerOf, runProcess, saveStageFile, stageLimits, tokensOf, usageOf } from './runtime/harness.mjs';
 import { judgeInstructions } from './runtime/instructions.mjs';
 import { hideTracked } from './runtime/hide.mjs';
@@ -500,9 +501,9 @@ async function runLocked(taskId, loaded, variant) {
 
   const pullRequestFor = async (ctx, verified) => {
     const plan = ctx.plan ?? readPlan(readIf(path.join(recordDir, 'plan.md')) ?? '', task.id).plan;
-    // only a deep change or an ADR is reviewed (factory/DECISIONS.md item 5), so only its body names a reviewer
+    // only a change that needs a review gets one (factory/DECISIONS.md item 5), so only its body names a reviewer
     const files = await changedFiles(sys, cwd);
-    const reviewer = reviewerOf({ sensitive: await sensitiveModules(python, cwd, files), files, provider: harnesses[chooseHarness({ worker: workers.reviewer })].provider });
+    const reviewer = reviewerOf({ sensitive: await sensitiveModules(python, cwd, files), files, dependencies: await dependencyUpdates(sys, cwd, files), provider: harnesses[chooseHarness({ worker: workers.reviewer })].provider });
     const body = prBody({ task, plan, verified, builder: harnesses[builderType].provider, reviewer });
     return { title: plan?.title ?? `feat(repo): ${task.title.toLowerCase()}`, body, branch };
   };
@@ -524,6 +525,7 @@ async function runLocked(taskId, loaded, variant) {
       records: { read: (name) => readIf(path.join(recordDir, name)), save: (name, text) => saveStageFile(recordDir, name, text) },
       hasApp: () => hasApp(cwd),
       sensitiveModules: (files) => sensitiveModules(python, cwd, files),
+      dependencyUpdates: (files) => dependencyUpdates(sys, cwd, files),
       recorded: last,
       checkTitle: (title) => titleProblems(run, python, cwd, task.id, title),
       // the checks verify runs, run inside implement before it hands off (FD-003)

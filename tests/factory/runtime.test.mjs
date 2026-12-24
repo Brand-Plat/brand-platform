@@ -1223,7 +1223,7 @@ describe('agent stages', () => {
   const PLAN = `---\ntask: T0-001\ncommit: ${SHA}\ntitle: 'docs(repo): x'\ncriteria:\n  - id: AC-1\n    text: t\n    source: s\n    proof: p\n    failsWhen: f\nfiles: [a.md]\n---\nprose\n`;
 
   const models = { tiers: factory['x-local'].models, stages: Object.fromEntries(Object.entries(factory.blueprint.stages).flatMap(([n, s]) => (s['x-local']?.model ? [[n, s['x-local'].model]] : []))) };
-  function world(answer, { app = true, files = {}, sensitive = ['payments'], changed = ['x'], reviewerOn, swap, builderSession, check, innerChecks, panels } = {}) {
+  function world(answer, { app = true, files = {}, sensitive = ['payments'], changed = ['x'], reviewerOn, swap, builderSession, check, innerChecks, panels, dependencies = [] } = {}) {
     const w = { head: SHA, status: '', digest: '', launches: [], files: { ...files }, swaps: [] };
     const stage = makeAgentStage({
       task,
@@ -1247,6 +1247,7 @@ describe('agent stages', () => {
         records: { read: (name) => w.files[name], save: (name, text) => (w.files[name] = text) },
         hasApp: () => app,
         sensitiveModules: async () => sensitive,
+        dependencyUpdates: async () => dependencies,
         recorded: () => undefined,
         now: () => '2026-12-17T00:00:00Z',
         instructions: { useMain: () => (w.swaps.push('main'), swap), restore: () => w.swaps.push('branch') },
@@ -1701,6 +1702,16 @@ describe('agent stages', () => {
     assert.equal(reviewerOf({ files: ['docs/adr/0057-new-decision.md'], provider: 'openai' }), 'openai');
     assert.equal(reviewerOf({ sensitive: ['payments'], files: ['a'], provider: 'openai' }), 'openai');
     assert.equal(reviewerOf({ files: ['a', 'docs/x.md'], provider: 'openai' }), 'none');
+  });
+
+  it('a small dependency update that section 4 names is reviewed, and the pull request names the reviewer', async () => {
+    const update = { sensitive: [], files: ['packages/x/package.json', 'pnpm-lock.yaml'], dependencies: ['pino 9.1.0 to 10.0.0 in packages/x/package.json'] };
+    assert.equal(needsReview(update), true);
+    assert.equal(needsReview({ ...update, dependencies: [] }), false);
+    assert.equal(reviewerOf({ ...update, provider: 'openai' }), 'openai');
+    const w = world(() => ({ text: approve() }), { panels: PANEL, sensitive: [], changed: update.files, dependencies: update.dependencies });
+    const result = await w.agent('review', 'reviewer', ctx());
+    assert.deepEqual([result.verdict, w.launches.filter((l) => l.stage === 'review').length], ['APPROVE', 3]);
   });
 
   it('the panel reviews a change that holds only an ADR', async () => {

@@ -59,6 +59,7 @@ const CHECKLIST_INTRO = (stage) => `The questions of the review-enforced rules f
  * - launch({ type, stage, model, prompt, withIdentity, name, effort }) => { code, stderr, stdout, text, error, usage }:
  *   runs one headless agent; `text` is its final message, `error` why that could not be read
  * - records: { read(name), save(name, text) } for the run record directory
+ * - dependencyUpdates(files) => the dependency updates that need a review (dependencies.mjs)
  * - hasApp(), sensitiveModules(files), recorded(stage): the last recorded step of a stage from an earlier invocation
  * - checkTitle(title) => problems: what tools/check_commit.py says of the plan's title as a pull request title (T0-152)
  * - now(): the time grades are stamped with
@@ -251,13 +252,13 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       records.save('e2e.md', `No runnable app exists under apps/ (no apps/<name>/package.json); the runtime recorded this without an agent.\n\nVERDICT: NO-APP ${sha}\n`);
       return { outcome: 'pass', verdict: 'NO-APP', reason: 'no app under apps/' };
     }
-    // only a deep change or an ADR is reviewed (founder decisions, factory/DECISIONS.md item 5): which one it is, is a
-    // fact the runtime reads from the changed files, so on any other change no agent is launched
+    // whether a change needs a review (needsReview; founder decisions, factory/DECISIONS.md item 5) is a fact the
+    // runtime reads from the changed files, so on any other change no agent is launched
     if (stage === 'review') {
       const files = await git.changedFiles();
-      if (!needsReview({ sensitive: await ports.sensitiveModules(files), files })) {
-        records.save('review.md', `The change touches no money, sign-in, privacy or migration path, no ADR and fewer than ${DEEP_FILES} files outside docs/, so no agent reviewed it; it merges on the gates, the test audit and its evidence (factory/DECISIONS.md item 5).\n\nVERDICT: SHALLOW ${sha}\n`);
-        return { outcome: 'pass', verdict: 'SHALLOW', reason: 'neither a deep change nor an ADR: no review' };
+      if (!needsReview({ sensitive: await ports.sensitiveModules(files), files, dependencies: await ports.dependencyUpdates(files) })) {
+        records.save('review.md', `The change touches no money, sign-in, privacy or migration path, no ADR, no dependency update that needs a review and fewer than ${DEEP_FILES} files outside docs/, so no agent reviewed it; it merges on the gates, the test audit and its evidence (factory/DECISIONS.md item 5).\n\nVERDICT: SHALLOW ${sha}\n`);
+        return { outcome: 'pass', verdict: 'SHALLOW', reason: 'the change needs no review' };
       }
       if (panels.review?.length) return runPanel(stage, worker, ctx, sha, panels.review);
     }
