@@ -28,7 +28,11 @@ def entries(root: Path, rel: Path) -> list[dict]:
         if not ENTRY.match(path.name):
             problems.append(f"{where}: not an entry file; name it <id>.yaml")
             continue
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except yaml.YAMLError as e:
+            problems.append(f"{where}: not valid YAML: {' '.join(str(e).split())}")
+            continue
         if not isinstance(data, dict):
             problems.append(f"{where}: must be one mapping")
         elif data.get("id") != path.stem:

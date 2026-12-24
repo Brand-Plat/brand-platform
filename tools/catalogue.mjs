@@ -21,7 +21,13 @@ function collect(dir, files, read) {
       problems.push(`${dir}/${name}: not an entry file; name it <id>.yaml`);
       continue;
     }
-    const entry = parse(read(name));
+    let entry;
+    try {
+      entry = parse(read(name));
+    } catch (e) {
+      problems.push(`${dir}/${name}: not valid YAML: ${String(e.message).split('\n')[0]}`);
+      continue;
+    }
     const id = name.slice(0, -'.yaml'.length);
     if (entry?.id !== id) problems.push(`${dir}/${name}: id is ${JSON.stringify(entry?.id)}; a file is named by its entry's id`);
     else out.push(entry);
@@ -33,17 +39,15 @@ function collect(dir, files, read) {
 /** Every entry in a catalogue folder of a checkout, sorted by id. */
 export function readEntries(root, dir) {
   const full = path.join(root, dir);
-  // a branch made before FD-010 still has the single-file catalogues; merging main brings the folders
-  if (!existsSync(full)) throw new Error(`${dir} is missing; a branch made before factory/decisions/FD-010.md needs origin/main merged into it`);
+  // a branch made before FD-010 (FD-013 for the backlog) still has a single file; merging main brings the folder
+  const decision = dir === TASKS ? 'FD-013' : 'FD-010';
+  if (!existsSync(full)) throw new Error(`${dir} is missing; a branch made before factory/decisions/${decision}.md needs origin/main merged into it`);
   return collect(dir, readdirSync(full).sort(), (name) => readFileSync(path.join(full, name), 'utf8'));
 }
 
 export const readGates = (root) => ({ gates: readEntries(root, GATES) });
 export const readRules = (root) => ({ rules: readEntries(root, RULES) });
-export const readTasks = (root) => readEntries(root, TASKS);
 
-/** The file of task `id`, such as docs/product/tasks/T0-001.yaml. */
-export const taskFile = (id) => `${TASKS}/${id}.yaml`;
 
 /** Every entry in a catalogue folder as a commit has it (`ref`, such as origin/main), read in one git call. */
 export function readEntriesAt(cwd, ref, dir) {

@@ -53,5 +53,14 @@ class Layout(unittest.TestCase):
         self.assertEqual(problems, ["docs/product/TASKS.md: a built view is committed; git rm --cached it, since tools/build_views.py builds it (FD-010)"])
 
 
+
+class Entries(unittest.TestCase):
+    def test_an_entry_that_is_not_yaml_names_its_file(self):
+        root = Path(tempfile.mkdtemp())
+        (root / "docs/testing/gates").mkdir(parents=True)
+        (root / "docs/testing/gates/G-001.yaml").write_text("id: G-001\ngate: a: b\n", encoding="utf-8")
+        with self.assertRaisesRegex(SystemExit, r"^docs/testing/gates/G-001\.yaml: not valid YAML: "):
+            catalogue.gates(root)
+
 if __name__ == "__main__":
     unittest.main()

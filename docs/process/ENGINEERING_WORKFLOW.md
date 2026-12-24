@@ -67,7 +67,7 @@ Req: INV-001, INV-002
 - Agent-authored pull requests are opened from a **machine identity** (a bot account or a GitHub App), never from the founder's account. Otherwise the founder cannot approve them, and GitHub does not let an author approve their own pull request (Verified: GitHub documentation).
 - **External review:** [`.github/workflows/ocr-review.yml`](../../.github/workflows/ocr-review.yml) runs OpenCodeReview on every pull request from this repository and posts one advisory summary comment. It uses a model the founder configures (secrets `OCR_LLM_URL`, `OCR_LLM_AUTH_TOKEN`; variables `OCR_LLM_MODEL`, `OCR_LLM_USE_ANTHROPIC`); a provider other than the builder's gives the independent view. It is not a required check and does not replace the agent review or the founder's approval. Pull requests from forks are skipped, so outside code never runs next to the key.
 - The machine identity is the GitHub account `MakeMoneyOnly` (write access, not a code owner). Its commits use its GitHub no-reply address; no personal e-mail address is committed.
-- The reviewing agent receives the diff, the task row, the requirement text and the definition of done. It does not receive the author's reasoning. Its findings are written to the PR as one comment; the status check passes only when no blocking finding is open.
+- The reviewing agent receives the diff, the task file, the requirement text and the definition of done. It does not receive the author's reasoning. Its findings are written to the PR as one comment; the status check passes only when no blocking finding is open.
 - No agent merges. The agent account has write access, so the ruleset's required approval and the agent guard (which refuses `gh pr merge` and the merge API calls to every agent) keep it from merging. The factory's `merge` stage is code, not an agent (factory/DECISIONS.md): the `factory-merge` workflow in GitHub approves and squash-merges the exact reviewed commit with the founder's token, which only that workflow holds, when every check passed and no changed path is in `.github/CODEOWNERS` (a change to only the `status` of the pull request's own task file in `docs/product/tasks/` does not count); otherwise the founder approves and merges. The founder's account is not logged in to `gh` on the machine where agents run.
 
 ## 5. Versions and changelog
@@ -104,7 +104,7 @@ Plain scripts, no hook framework, so the hooks run before any dependency is inst
 The hook files are committed executable (`git update-index --chmod=+x .githooks/*`), because Linux and macOS checkouts refuse to run a hook without the executable bit. `--no-verify` is not a workflow. CI repeats every hook check, so skipping a hook only moves the failure to the pull request. Hooks installed by `pnpm install` run a `prepare` script that sets `core.hooksPath` (T0-018).
 
 ## 9. Procedure for one task
-1. Read the task row, requirement IDs and module `SPEC.md`; write acceptance tests first (AGENTS.md).
+1. Read the task file, requirement IDs and module `SPEC.md`; write acceptance tests first (AGENTS.md).
 2. Branch `type/t0-xxx-slug` from an up-to-date `main`.
 3. Implement the smallest change; run the verification commands from the task.
 4. Open the pull request from the template; paste verification output; request `agent-review`.

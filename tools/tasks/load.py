@@ -57,7 +57,11 @@ def load(root="."):
         if path.suffix != ".yaml" or not ID_RE.match(path.stem):
             problems.append(f"{where}: not a task file; name it <task id>.yaml")
             continue
-        t = yaml.safe_load(path.read_text(encoding="utf-8"))
+        try:
+            t = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except yaml.YAMLError as e:
+            problems.append(f"{where}: not valid YAML: {' '.join(str(e).split())}")
+            continue
         if not isinstance(t, dict):
             problems.append(f"{where}: must be one mapping")
         elif t.get("id") != path.stem:

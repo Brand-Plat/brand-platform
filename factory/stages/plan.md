@@ -17,7 +17,7 @@ files: [<every path the change will create, edit or delete>]
 openQuestions: [<question and the documents that disagree>]
 ---
 
-1. Read the task row, every document its `requirements` cite, and the module's AGENTS.md, SPEC.md and TESTS.md when it has a module.
+1. Read the task file, every document its `requirements` cite, and the module's AGENTS.md, SPEC.md and TESTS.md when it has a module.
 2. Cover every part of the task's `acceptance` and `verification` text with at least one criterion.
 3. Prefer existing test cases from the module's TESTS.md; name them by their IDs.
 4. For a spike (`kind: spike`), the pull request is a draft that is never merged (factory/DECISIONS.md, FD-001 item 11). The plan's criteria name the evidence the spike's acceptance asks for and the report the founder decides from.

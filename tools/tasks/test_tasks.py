@@ -114,6 +114,14 @@ class Readiness(unittest.TestCase):
         ])
         self.assertEqual(load.plain_task_ids(tmp), {"T0-001", "T0-003"}, "ids come from the file names alone")
 
+    def test_a_task_file_that_is_not_yaml_names_its_file(self):
+        import tempfile
+        tmp = pathlib.Path(tempfile.mkdtemp())
+        (tmp / "docs/product/tasks").mkdir(parents=True)
+        (tmp / "docs/product/tasks/T0-001.yaml").write_text("id: T0-001\nstatus: a: b\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, r"^docs/product/tasks/T0-001\.yaml: not valid YAML: "):
+            load.load(tmp)
+
     def test_a_branch_from_before_the_split_is_told_to_merge_main(self):
         import tempfile
         with self.assertRaisesRegex(ValueError, "needs origin/main merged into it"):

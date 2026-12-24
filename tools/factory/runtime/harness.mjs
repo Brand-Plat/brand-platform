@@ -334,7 +334,7 @@ export function chooseHarness({ worker }) {
   return worker.harness?.type ?? 'claude-code';
 }
 
-/** The prompt for one stage: the worker's instructions, the stage's, the task row and what earlier stages left. */
+/** The prompt for one stage: the worker's instructions, the stage's, the task file and what earlier stages left. */
 export function stagePrompt({ workerText, stageText, task, stageFile, headSha, inputs }) {
   const parts = [
     workerText.trim(),

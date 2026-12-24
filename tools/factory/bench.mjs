@@ -27,13 +27,15 @@ export const isTestFile = (file) => /(^|\/)(tests?|__tests__)\//.test(file) || /
 
 /** Whether the backlog at commit `ref` has task `id`: its own file, or a row of the one docs/product/tasks.yaml that commits from before factory/decisions/FD-013.md have. */
 function backlogHas(git, ref, id) {
-  let text;
-  try {
-    text = git(['show', `${ref}:docs/product/tasks/${id}.yaml`]);
-  } catch {
-    text = git(['show', `${ref}:docs/product/tasks.yaml`]);
-  }
-  return text.includes(`id: ${id}`);
+  const ok = (args) => {
+    try {
+      return git(args);
+    } catch {
+      return undefined;
+    }
+  };
+  if (ok(['cat-file', '-e', `${ref}:docs/product/tasks`]) === undefined) return git(['show', `${ref}:docs/product/tasks.yaml`]).includes(`id: ${id}`);
+  return (ok(['show', `${ref}:docs/product/tasks/${id}.yaml`]) ?? '').includes(`id: ${id}`);
 }
 
 /** The benchmark's entries, with what is wrong with each: [{ ...entry, problems: [] }]. `git(args)` returns stdout or throws. */
