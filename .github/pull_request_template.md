@@ -18,7 +18,7 @@ CI already fails on: the Task and Req trailers (G-001, G-002), broken links (G-0
 - [ ] Migration rules followed (header, phase, Squawk, ledger); no applied migration edited
 - [ ] Loading, empty, error, offline and pending-payment states handled (UI work)
 - [ ] Docs updated
-- [ ] A deep change (money, authentication, privacy or migration paths, or five or more files outside docs/) or an ADR had one independent review; for money, authentication or security code a different provider reviewed, or a fresh session with no context (docs/process/AGENT_OPERATING_MANUAL.md). Any other change says `Reviewed-by: none`.
+- [ ] A change that needs a review (docs/process/ENGINEERING_WORKFLOW.md section 4: a deep change, an ADR, and some dependency updates) had one independent review; for money, authentication or security code a different provider reviewed, or a fresh session with no context (docs/process/AGENT_OPERATING_MANUAL.md). Any other change says `Reviewed-by: none`.
 
 <!-- Money, authentication or security code (tools/check_pr_scope.py): anthropic, openai, google or human. If both are the same provider, add 'Review-context: none' only when the reviewer was a fresh session given nothing from the build. -->
 Built-by: 

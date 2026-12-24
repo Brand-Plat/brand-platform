@@ -27,7 +27,7 @@ An agent never adds a package from memory. Before `pnpm add`:
 3. Record the row in [DEPENDENCY_REGISTER.md](../architecture/DEPENDENCY_REGISTER.md): tier, licence, maintainer count and last release date, size, why not a few lines of our own code, task ID. A single-maintainer runtime dependency needs a written fallback plan.
 4. Check whether it declares install scripts; if it does, justify the allow-list entry or choose another package.
 5. Add it with the exact version, in the package that uses it (not the workspace root unless it is a repository tool).
-6. The pull request shows the lockfile diff; the reviewing agent confirms the diff contains only the package and its expected transitive dependencies.
+6. The pull request shows the lockfile diff; the reviewing agent, or the author when the change gets no agent review, confirms in the pull request that the diff contains only the package and its expected transitive dependencies. The founder approves every lockfile change (CODEOWNERS).
 
 `tools/check-hygiene.mjs` fails a pull request if a package under `apps/` or `packages/` declares a runtime dependency with no row in the register, if source imports a package that its `package.json` does not declare, or if the register has a row for a package nobody declares.
 

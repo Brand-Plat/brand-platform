@@ -21,7 +21,7 @@ This guide explains how to prepare a release candidate, verify release-mode gate
 ## Prerequisites
 
 - Read [`docs/ops/runbooks/deploy-and-rollback.md`](../ops/runbooks/deploy-and-rollback.md), [`docs/process/ENGINEERING_WORKFLOW.md`](../process/ENGINEERING_WORKFLOW.md), and [`docs/testing/DEFINITION_OF_DONE.md`](../testing/DEFINITION_OF_DONE.md).
-- Confirm all PRs in the release candidate passed `agent-review` (deep changes and ADRs), required `CODEOWNERS` human review (for payment, ledger, stored-value, permissions, auth, privacy, migration, or fiscal changes), and CI gates.
+- Confirm all PRs in the release candidate passed `agent-review` where ENGINEERING_WORKFLOW.md section 4 requires it, required `CODEOWNERS` human review (for payment, ledger, stored-value, permissions, auth, privacy, migration, or fiscal changes), and CI gates.
 - Confirm [`docs/PLACEHOLDERS.md`](../PLACEHOLDERS.md) tokens (`<BRAND>`, `<DOMAIN>`) are resolved before any customer-facing production release (`T0-016`).
 
 ## Steps
