@@ -124,7 +124,7 @@ describe("Nightly's issue", () => {
     const { jobs, permissions } = parse(readFileSync(path.join(ROOT, '.github/workflows/nightly.yml'), 'utf8'));
     const health = jobs['ci-health'];
     assert.equal(health.needs, 'property-tests');
-    assert.equal(health.if, 'always()');
+    assert.equal(health.if, "always() && github.ref == 'refs/heads/main'", 'a run on another branch leaves the issue alone (FD-015)');
     assert.deepEqual(permissions, { contents: 'read' });
     assert.equal(jobs['property-tests'].permissions, undefined);
     assert.deepEqual(health.permissions, { contents: 'read', actions: 'read', issues: 'write' });

@@ -42,12 +42,34 @@ describe('ci-local plan', () => {
   });
 
   it('runs on no push to main only while the ruleset lets nothing reach main but the merge queue (FD-015)', () => {
+    const tested = (on, { enforcement, bypass_actors: bypass, conditions: { ref_name: ref }, rules }) => {
+      const rule = (type) => rules.find((r) => r.type === type)?.parameters;
+      const guarded = 'merge_group' in on && enforcement === 'active' && bypass.length === 0
+        && ref.include.includes('~DEFAULT_BRANCH') && ref.exclude.length === 0
+        && rule('merge_queue')?.grouping_strategy === 'ALLGREEN'
+        && Boolean(rule('required_status_checks')?.required_status_checks.some((c) => c.context === 'gates'));
+      return guarded || Boolean(on.push?.branches?.includes('main'));
+    };
     const { on } = YAML.parse(read('.github/workflows/ci.yml'));
     const ruleset = JSON.parse(read('.github/rulesets/main.json'));
-    const rule = (type) => ruleset.rules.find((r) => r.type === type);
-    const guarded = 'merge_group' in on && ruleset.enforcement === 'active' && ruleset.bypass_actors.length === 0 && rule('merge_queue')?.parameters.grouping_strategy === 'ALLGREEN'
-      && rule('required_status_checks').parameters.required_status_checks.some((c) => c.context === 'gates');
-    assert.ok(on.push || guarded, 'a push to main needs its own CI run again');
+    assert.ok(tested(on, ruleset), 'a push to main needs its own CI run again');
+
+    const without = (type) => ({ rules: ruleset.rules.filter((r) => r.type !== type) });
+    const refs = (include, exclude) => ({ conditions: { ref_name: { include, exclude } } });
+    const weaker = {
+      'not enforced': { enforcement: 'evaluate' },
+      'a bypass': { bypass_actors: [{ actor_id: 5 }] },
+      'no queue': without('merge_queue'),
+      'no required check': without('required_status_checks'),
+      'another branch only': refs(['refs/heads/release'], []),
+      'main left out': refs(['~DEFAULT_BRANCH'], ['refs/heads/main']),
+    };
+    const queued = { merge_group: null };
+    for (const [name, change] of Object.entries(weaker)) {
+      assert.equal(tested(queued, { ...ruleset, ...change }), false, name);
+      assert.equal(tested({ ...queued, push: { branches: ['release'] } }, { ...ruleset, ...change }), false, `${name}, and a push run for another branch`);
+      assert.equal(tested({ ...queued, push: { branches: ['main'] } }, { ...ruleset, ...change }), true, `${name}, but main has its push run`);
+    }
   });
 
   it('the gates job sees the results of the jobs it needs, and runs when one failed', () => {
