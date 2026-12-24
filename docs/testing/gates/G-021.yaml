@@ -4,7 +4,7 @@ tool: pnpm test:contract
 command: pnpm test:contract
 when: [pr]
 blocking: "yes"
-owner: T0-022
+owner: T0-030
 status: planned
 proof: tests/fixtures/openapi
 source: docs/testing/TEST_INFRASTRUCTURE.md

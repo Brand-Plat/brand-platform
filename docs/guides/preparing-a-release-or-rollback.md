@@ -56,7 +56,7 @@ git diff --check
 Stage 0 target release checks (not yet implemented in `package.json`):
 
 - `pnpm test:arch` — **Stage 0 target (`T0-011`)**: module boundary check.
-- `pnpm test:contract` — **Stage 0 target (`T0-012`, `T0-022`)**: API and adapter contract check.
+- `pnpm test:contract` — **Stage 0 target (`T0-012`, `T0-030`)**: API and adapter contract check.
 - `pnpm db:lint` — **Stage 0 target (`T0-023`)**: Squawk migration safety check.
 - `pnpm check:stages` and `pnpm check:trace` — **Stage 0 targets (`T0-004`, `T0-003`)**: stage-tag and traceability gates.
 - Release placeholder gate — **Stage 0 target (`T0-016`)**: fails release builds if `<BRAND>` or `<DOMAIN>` remain unresolved.
