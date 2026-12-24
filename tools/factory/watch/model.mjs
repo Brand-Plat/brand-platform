@@ -104,6 +104,9 @@ export function sessionStages(record, sessionId) {
 }
 
 const msOf = (s) => Number(s?.usage?.durationMs ?? 0);
+const TOKEN_KINDS = ['input', 'output', 'cacheRead', 'cacheWrite'];
+/** A launch's tokens by kind, zero for a step with none. (T0-155) */
+const tokensOf = (s) => Object.fromEntries(TOKEN_KINDS.map((k) => [k, Number(s?.usage?.tokens?.[k] ?? 0)]));
 
 /**
  * A run as the page shows it. `summary` is pendingSummary's (tools/factory/run.mjs): its phase, status and command.
@@ -128,6 +131,7 @@ export function runView({ record, scores = [], summary, stages = [], pr = null, 
     counted.push(i);
     agentMs += msOf(s);
   });
+  const once = new Set(counted);
   const own = new Array(launches.length).fill(0);
   ownCosts(counted.map((i) => launches[i])).forEach((c, k) => (own[counted[k]] = c));
   const costUsd = own.reduce((sum, c) => sum + c, 0);
@@ -158,7 +162,9 @@ export function runView({ record, scores = [], summary, stages = [], pr = null, 
     startedAt,
     updatedAt: latest?.at ?? startedAt,
     stages: stageLine(stages, steps, stage, phase),
-    steps: steps.map((s, i) => ({ step: s.step, stage: s.stage, outcome: s.outcome, reason: clip(s.reason, SUMMARY_MAX * 2), at: s.at, costUsd: stepCosts[i] })),
+    // a launch's time and tokens are on the step that first recorded it, like its cost (T0-155)
+    steps: steps.map((s, i) => ({ step: s.step, stage: s.stage, outcome: s.outcome, reason: clip(s.reason, SUMMARY_MAX * 2), at: s.at, costUsd: stepCosts[i], ms: once.has(i) ? msOf(s) : 0, tokens: once.has(i) ? tokensOf(s) : tokensOf(null) })),
+    graderTokens: graders.reduce((sum, g) => Object.fromEntries(TOKEN_KINDS.map((k) => [k, sum[k] + tokensOf(g)[k]])), tokensOf(null)),
     grades: (Array.isArray(scores) ? scores : []).filter((s) => s.label).map((s) => ({ scorer: s.scorer, label: s.label })),
     pr,
   };

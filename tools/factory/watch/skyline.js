@@ -1,13 +1,26 @@
 /* The Overview's activity skyline (T0-155): a year of the factory's agent steps as a contribution grid seen from a
-   corner, one bar per day in week columns, each as tall as the day's steps. The first time the graph is seen the grid
+   corner, one bar per day in columns of eight days, each as tall as the day's steps. The first time the graph is seen the grid
    rises out of a flat map into the skyline in a wave from the oldest week to the newest. Hover, tap or use the arrow keys for a slot; hover a legend swatch to pick out a level; drag to turn it
    and double-click to set it straight. Written for this page in its Inter and blues; styled by the .sky rules.
 
    Skyline.mount(host) -> { setData(times, now), destroy() }
      times: every step's time (ISO strings or Dates); now: the end of the window (defaults to now). */
 window.Skyline = (() => {
-  const LEVELS = ['#e9edf5', '#c6d6ff', '#8fb0ff', '#5584ff', '#2f6bff']; // no steps, then four steps of busier
-  const NAVY = [6, 14, 36];
+  const LEVELS = ['#e9edf5']; // a slot with no steps; a busy slot is painted with FACE and BLOOM below (T0-155)
+  /* The Cost by stage wheel's own gradient (wheel.js, its wedge fill), stop for stop: near-black navy at the floor, (T0-155)
+     navy, then the light blue at the height of the busiest slot. A bar shows the gradient up to its own height, so a
+     busier slot ends lighter; the top faces carry the wheel's thin white-cyan rim. */
+  // the Cost by stage wheel's lit wedge (wheel.js) in its shape, up each bar from its floor to its own top, but with our (T0-155)
+  // blue as the darkest colour: the base gradient lightens from it, and the bloom the wheel centres at 94% of the wedge
+  // with a radius of 85% of it, here taken along the bar's height, lightens the top half further
+  const FACE = [[0, '#2f6bff'], [0.38, '#3a73ff'], [0.68, '#4a80ff'], [0.88, '#5d8eff'], [1, '#6e9aff']];
+  const BLOOM = [[0.09, '#2f6bff', 0], [0.345, '#467dff', 0.18], [0.634, '#7ea6ff', 0.42], [0.94, '#c2ffff', 0.34], [1, '#c2ffff', 0.34]];
+  const TOP = '#8fb2ff'; // the tip: #6e9aff under the bloom's #c2ffff at 34% (T0-155)
+  /** A CSS gradient up a swatch from [at, colour] stops. (T0-155) */
+  const linear = (list) => `linear-gradient(to top, ${list.map(([at, color]) => `${color} ${(at * 100).toFixed(1)}%`).join(', ')})`;
+  const RIM = '194,255,255'; // #c2ffff (T0-155)
+  const TOP_Z = 7.35; // heightOf's tallest bar
+  const BLUE = [47, 107, 255]; // #2f6bff, the darkest a bar gets
   const INK = [10, 10, 10];
   const YAW = Math.PI / 4; // the skyline's corner view
   const ELEV = (36 * Math.PI) / 180;
@@ -43,24 +56,24 @@ window.Skyline = (() => {
   };
   const fmt = (ms, o) => new Date(ms).toLocaleString('en-US', o);
 
-  /* The year: week columns from the Sunday on or before a year ago, one row per weekday. Every slot is a local day
-     [start, end); `col` and `row` place it, `when` names it. */
+  /* The year: the last 365 days in columns of ROWS days each, oldest first, so the grid is ROWS slots across. Every (T0-155)
+     slot is a local day [start, end); `col` and `row` place it, `when` names it. */
+  const ROWS = 8;
   const PERIODS = {
     Yearly: {
       grid(now) {
         const last = dayOf(now);
-        let first = plusDays(last, -364);
-        first = plusDays(first, -new Date(first).getDay());
+        const first = plusDays(last, -364);
         const slots = [];
-        for (let d = first, i = 0; d <= last; d = plusDays(d, 1), i++) slots.push({ col: Math.floor(i / 7), row: i % 7, start: d, end: plusDays(d, 1) });
-        const cols = Math.ceil(slots.length / 7);
+        for (let d = first, i = 0; d <= last; d = plusDays(d, 1), i++) slots.push({ col: Math.floor(i / ROWS), row: i % ROWS, start: d, end: plusDays(d, 1) });
+        const cols = Math.ceil(slots.length / ROWS);
         const colLabels = [];
         for (let col = 0, prev = -1; col < cols; col++) {
-          const m = new Date(slots[col * 7].start).getMonth();
-          if (m !== prev && col > 0) colLabels.push({ col, text: fmt(slots[col * 7].start, { month: 'short' }) });
+          const m = new Date(slots[col * ROWS].start).getMonth();
+          if (m !== prev && col > 0) colLabels.push({ col, text: fmt(slots[col * ROWS].start, { month: 'short' }) });
           prev = m;
         }
-        return { cols, rows: 7, slots, colLabels };
+        return { cols, rows: ROWS, slots, colLabels };
       },
       when: (s) => fmt(s.start, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }),
     },
@@ -169,10 +182,12 @@ window.Skyline = (() => {
     const legend = el('div', 'sky-legend');
     legend.append(el('span', '', 'Less'));
     const names = ['No steps', 'Light', 'Moderate', 'Busy', 'Busiest'];
-    const swatches = LEVELS.map((c, i) => {
+    const swatches = names.map((_, i) => {
       const b = el('button', 'sky-swatch');
       b.type = 'button';
-      b.style.background = c;
+      // a busy level's swatch is a short bar in the wheel's colours, taller for the busier levels (T0-155)
+      b.style.background = i ? `${linear(BLOOM.map(([at, hex, a]) => [at, `rgba(${rgbOf(hex).join(',')},${a})`]))}, ${linear(FACE)}` : LEVELS[0];
+      if (i) b.style.height = `${5 + 2 * i}px`;
       b.title = names[i];
       b.setAttribute('aria-label', `Pick out the slots marked ${names[i].toLowerCase()}`);
       return b;
@@ -332,26 +347,41 @@ window.Skyline = (() => {
         const front = tall > 0.35 && w * cam.c * k > 0.35 ? [P(x0, y1, 0), P(x1, y1, 0), topQ[2], topQ[3]] : null;
         const side = tall > 0.35 && w * cam.s * k > 0.35 ? [P(x1, y0, 0), P(x1, y1, 0), topQ[2], topQ[1]] : null;
         quads[i] = { top: topQ, front, side };
-        // the colour: its level, faded toward empty when another level is picked out, inked a little when active
-        let col = rgbOf(LEVELS[c.level]);
-        if (dim[i] > 0.002) col = col.map((v, j) => mix(v, rgbOf(LEVELS[0])[j], 0.72 * dim[i]));
-        if (lift[i] > 0.002) col = col.map((v, j) => mix(v, INK[j], 0.16 * lift[i]));
-        if (front) {
+        // the colour: its level, faded toward empty when another level is picked out, inked a little when active (T0-155)
+        // a slot faded back while another level is picked out
+        ctx.globalAlpha = 1 - 0.72 * dim[i];
+        const busy = c.level > 0;
+        // the gradient runs up the bar's own corner, from its floor to its own top; the side face is pulled toward (T0-155)
+        // our blue, never past it, so the bar keeps its depth
+        const along = (x, y, list) => {
+          const [ax, ay] = P(x, y, 0);
+          const [bx, by] = P(x, y, Math.max(z, 0.01));
+          const g = ctx.createLinearGradient(ax, ay, bx, by);
+          for (const [at, color] of list) g.addColorStop(at, color);
+          return g;
+        };
+        const face = (quad, x, y, shade) => {
           ctx.beginPath();
-          quadPath(ctx, front, 0);
-          ctx.fillStyle = css(col.map((v, j) => mix(v, NAVY[j], 0.16)));
+          quadPath(ctx, quad, 0);
+          ctx.fillStyle = along(x, y, FACE.map(([at, hex]) => [at, css(rgbOf(hex).map((v, j) => mix(v, BLUE[j], shade)))]));
           ctx.fill();
-        }
-        if (side) {
-          ctx.beginPath();
-          quadPath(ctx, side, 0);
-          ctx.fillStyle = css(col.map((v, j) => mix(v, NAVY[j], 0.32)));
+          ctx.fillStyle = along(x, y, BLOOM.map(([at, hex, a]) => [at, `rgba(${rgbOf(hex).join(',')},${(a * (1 - shade)).toFixed(3)})`]));
           ctx.fill();
-        }
+        };
+        if (front) face(front, x0, y1, 0);
+        if (side) face(side, x1, y1, 0.3);
+        let col = rgbOf(busy ? TOP : LEVELS[0]);
+        if (lift[i] > 0.002) col = col.map((v, j) => mix(v, busy ? 255 : INK[j], 0.16 * lift[i]));
         ctx.beginPath();
         quadPath(ctx, topQ, round);
         ctx.fillStyle = css(col);
         ctx.fill();
+        if (busy && z > 0.3) {
+          // the wheel's crisp rim: a little white on the lit top, stronger on the taller bars (T0-155)
+          ctx.strokeStyle = `rgba(${RIM},${(0.25 + 0.5 * (z / TOP_Z)).toFixed(3)})`;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
         if (edge > 0.004) {
           ctx.strokeStyle = `rgba(10,10,10,${edge.toFixed(3)})`;
           ctx.lineWidth = 1;
@@ -362,6 +392,7 @@ window.Skyline = (() => {
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
+        ctx.globalAlpha = 1;
       }
 
       // the slot names along the front edge of the skyline, fading in as it rises

@@ -334,14 +334,16 @@ describe("the page's components", async () => {
     assert.equal(fillRadius(5, 10), 85);
     assert.equal(fillRadius(3, 0), 22, 'no steps at all leaves every wedge empty');
   });
-  it('lays a year of steps out as week columns by the day, with levels and streaks', () => {
+  it('lays the last 365 days out in columns of eight days, with levels and streaks', () => {
     const { layout, riseOf } = window.Skyline;
     const now = new Date(2026, 11, 21, 15, 30);
     const at = (m, d, h) => new Date(2026, m, d, h, 10).toISOString();
     const times = [at(11, 21, 14), at(11, 21, 9), at(11, 20, 9), at(11, 19, 23), at(0, 5, 8), '2024-01-01T00:00:00Z'];
     const year = layout(times, 'Yearly', now);
-    assert.equal(year.rows, 7);
-    assert.equal(new Date(year.cells[0].start).getDay(), 0, 'the first column starts on a Sunday');
+    assert.equal(year.rows, 8);
+    assert.equal(year.cells.length, 365, 'one slot per day of the last year');
+    assert.equal(year.cols, Math.ceil(365 / 8));
+    assert.equal(new Date(year.cells[0].start).getDate(), 22, 'the first slot is 364 days before today');
     assert.equal(new Date(year.cells.at(-1).start).getDate(), 21, 'the last cell is today');
     assert.equal(year.total, 5, 'steps older than a year are left out');
     assert.equal(year.top.count, 2);

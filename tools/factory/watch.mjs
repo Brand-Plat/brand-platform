@@ -135,7 +135,19 @@ export function createWatch({ home = mainCheckout(), configDir = process.env.CLA
     const number = publish?.pr;
     const startedAt = new Date(statSync(file).birthtimeMs || statSync(file).ctimeMs).toISOString();
     const view = runView({ record, scores, summary, stages, startedAt, archived, pr: prState(publish, number ? github.prs.get(number) : null, number ? github.queue.get(number) : null) });
-    return { ...view, title: titleOf(view.task), gates: gateResults(readJson(path.join(dir, 'verify.json'))) };
+    return { ...view, title: titleOf(view.task), gates: gateResults(readJson(path.join(dir, 'verify.json'))), activityAt: archived ? null : activityOf(view.task, Date.parse(startedAt)) };
+  }
+
+  /** When the agents of a task's current run last wrote to a session file in its worktree, or null. (T0-155) */
+  function activityOf(task, since) {
+    const dir = projectDirFor(worktreeOf(task), configDir);
+    let last = 0;
+    try {
+      for (const f of readdirSync(dir)) if (f.endsWith('.jsonl')) last = Math.max(last, statSync(path.join(dir, f)).mtimeMs);
+    } catch {
+      return null;
+    }
+    return last >= since ? new Date(last).toISOString() : null;
   }
 
   const current = () => runDirs().filter((d) => !d.archived).map(viewOf);
