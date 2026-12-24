@@ -16,7 +16,7 @@ import { askedOfFounder, benchBlueprint, benchFlag, benchRun, isTaskId, setupMar
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { addUsage, makeAgentStage, noCommitQuestion } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
-import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, tokensOf, isDeep, stageModel, hasApp, needsReview, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, reviewerOf, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf, ownCosts } from '../../tools/factory/runtime/harness.mjs';
+import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, tokensOf, isDeep, stageModel, hasApp, needsReview, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, reviewerOf, reviewReasons, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf, ownCosts } from '../../tools/factory/runtime/harness.mjs';
 import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
 import { StopRequested } from '../../tools/factory/runtime/processes.mjs';
 import { resolvePython } from '../../tools/factory/runtime/python.mjs';
@@ -1712,6 +1712,25 @@ describe('agent stages', () => {
     const w = world(() => ({ text: approve() }), { panels: PANEL, sensitive: [], changed: update.files, dependencies: update.dependencies });
     const result = await w.agent('review', 'reviewer', ctx());
     assert.deepEqual([result.verdict, w.launches.filter((l) => l.stage === 'review').length], ['APPROVE', 3]);
+  });
+
+  it('every review says why it runs, in the run record and to each reviewer', async () => {
+    const update = 'pino 9.1.0 to 10.0.0 in packages/x/package.json';
+    const files = ['a', 'b', 'c', 'd', 'docs/adr/0057-new-decision.md', 'e'];
+    assert.deepEqual(reviewReasons({ sensitive: ['payments'], files, dependencies: [update] }), ['it touches payments', '5 changed files are outside docs/', 'it changes docs/adr/0057-new-decision.md', update]);
+    assert.deepEqual(reviewReasons({ files: ['a', 'docs/x.md'] }), []);
+    for (const options of [{ panels: PANEL }, {}]) {
+      const w = world(() => ({ text: approve() }), { ...options, sensitive: [], changed: ['packages/x/package.json'], dependencies: [update] });
+      await w.agent('review', 'reviewer', ctx());
+      assert.equal(w.files['review-reasons.md'], `- ${update}\n`);
+      assert.ok(prompts(w, 'review').length > 0 && prompts(w, 'review').every((p) => p.includes(`## Why this change is reviewed\n\n- ${update}`)));
+    }
+  });
+
+  it('a change that stops needing a review keeps no old reason', async () => {
+    const w = world(() => ({ text: approve() }), { sensitive: [], changed: ['a'], files: { 'review-reasons.md': '- old\n' } });
+    assert.equal((await w.agent('review', 'reviewer', ctx())).verdict, 'SHALLOW');
+    assert.equal(w.files['review-reasons.md'], 'The change needs no review.\n');
   });
 
   it('the panel reviews a change that holds only an ADR', async () => {

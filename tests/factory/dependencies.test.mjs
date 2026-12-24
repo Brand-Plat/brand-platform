@@ -1,6 +1,7 @@
 // Which dependency updates the factory reviews (tools/factory/runtime/dependencies.mjs, factory/DECISIONS.md item 5).
 // Run: node --test tests/factory/dependencies.test.mjs
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { dependencyUpdates, STRICT_PACKAGES, updatesToReview } from '../../tools/factory/runtime/dependencies.mjs';
 
@@ -57,15 +58,22 @@ describe('dependency updates that need a review', () => {
     }
   });
 
-  it('a workspace setting that can change a version does; any other workspace setting does not', () => {
-    const settings = (before, after) => updatesToReview({ file: 'pnpm-workspace.yaml', before, after });
-    for (const field of ['catalog', 'overrides', 'packageExtensions']) {
-      assert.deepEqual(settings(`${field}:\n  pino: 9.1.0\n`, `${field}:\n  pino: 9.1.1\n`), [`${field} in pnpm-workspace.yaml`]);
-      assert.deepEqual(settings('packages: [a]\n', `packages: [a]\n${field}:\n  pino: 9.1.0\n`), [`${field} in pnpm-workspace.yaml`]);
+  it('a lockfile field that changes a dependency behind the manifests does; a resolved version alone does not', () => {
+    const lock = (fields, resolved = '9.1.0') => `---\nlockfileVersion: '9.0'\npackages:\n  pnpm@12.0.0: {}\n\n---\nlockfileVersion: '9.0'\n${fields}\npackages:\n  pino@${resolved}: {}\n`;
+    const changed = (before, after) => updatesToReview({ file: 'pnpm-lock.yaml', before, after });
+    for (const [field, before, after] of [
+      ['overrides', 'overrides:\n  pino: 9.1.0', 'overrides:\n  pino: 9.1.1'],
+      ['catalogs', 'catalogs:\n  default:\n    pino: {specifier: 9.1.0, version: 9.1.0}', 'catalogs:\n  default:\n    pino: {specifier: 10.0.0, version: 10.0.0}'],
+      ['patchedDependencies', 'patchedDependencies:\n  pino@9.1.0: aaa', 'patchedDependencies:\n  pino@9.1.0: bbb'],
+      ['packageExtensionsChecksum', 'packageExtensionsChecksum: sha256-a', 'packageExtensionsChecksum: sha256-b'],
+      ['pnpmfileChecksum', 'pnpmfileChecksum: sha256-a', 'pnpmfileChecksum: sha256-b'],
+    ]) {
+      assert.deepEqual(changed(lock(before), lock(after)), [`${field} in pnpm-lock.yaml`]);
+      assert.deepEqual(changed(lock(''), lock(after)), [`${field} in pnpm-lock.yaml`], 'added');
+      assert.deepEqual(changed(lock(before), lock('')), [`${field} in pnpm-lock.yaml`], 'removed');
+      assert.deepEqual(changed(lock(before), lock(before, '9.1.1')), [], 'only a resolved version changed');
     }
-    assert.deepEqual(settings('catalogs:\n  a:\n    pino: 9.1.0\n', 'catalogs:\n  a:\n    pino: 10.0.0\n'), ['catalogs in pnpm-workspace.yaml']);
-    assert.deepEqual(settings('minimumReleaseAge: 1\ncatalog:\n  pino: 9.1.0\n', '# note\nminimumReleaseAge: 2\ncatalog:\n  pino: 9.1.0\n'), []);
-    assert.match(settings('a: [', 'a: 1').join(), /unreadable/);
+    assert.match(changed(lock(''), `${lock('')}a: [`).join(), /unreadable/);
   });
 
   it('a manifest that cannot be parsed needs a review', () => {
@@ -95,7 +103,7 @@ describe('reading the manifests from git', () => {
       'abc:packages/x/package.json': manifest({ dependencies: { pino: '9.1.0' } }),
       'HEAD:packages/x/package.json': manifest({ dependencies: { pino: '10.0.0' } }),
     });
-    assert.deepEqual(await dependencyUpdates(sys, '.', ['packages/x/package.json', 'pnpm-lock.yaml']), ['pino 9.1.0 to 10.0.0 in packages/x/package.json']);
+    assert.deepEqual(await dependencyUpdates(sys, '.', ['packages/x/package.json']), ['pino 9.1.0 to 10.0.0 in packages/x/package.json']);
     assert.equal(calls[0], 'merge-base origin/main HEAD');
   });
 
@@ -124,8 +132,11 @@ describe('reading the manifests from git', () => {
     assert.deepEqual(await dependencyUpdates(repo({ [`HEAD:${file}`]: manifest({ dependencies: { pino: '9.1.0' } }) }).sys, '.', [file]), []);
   });
 
-  it('reads the workspace settings too', async () => {
-    const { sys } = repo({ 'abc:pnpm-workspace.yaml': 'packages: [a]\n', 'HEAD:pnpm-workspace.yaml': 'packages: [a]\noverrides:\n  pg: 8.1.1\n' });
-    assert.deepEqual(await dependencyUpdates(sys, '.', ['pnpm-workspace.yaml', 'pnpm-lock.yaml']), ['overrides in pnpm-workspace.yaml']);
+  it('reads the lockfile too, and this repository\'s own can be read', async () => {
+    const own = readFileSync(new URL('../../pnpm-lock.yaml', import.meta.url), 'utf8');
+    const patched = `${own}\npatchedDependencies:\n  pg@8.1.0: aaa\n`;
+    const after = (text) => repo({ 'abc:pnpm-lock.yaml': own, 'HEAD:pnpm-lock.yaml': text }).sys;
+    assert.deepEqual(await dependencyUpdates(after(own), '.', ['pnpm-lock.yaml']), []);
+    assert.deepEqual(await dependencyUpdates(after(patched), '.', ['patches/pg.patch', 'pnpm-lock.yaml']), ['patchedDependencies in pnpm-lock.yaml']);
   });
 });

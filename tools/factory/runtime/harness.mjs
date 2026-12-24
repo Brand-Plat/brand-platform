@@ -129,12 +129,21 @@ export function isDeep({ sensitive = [], files = [] }) {
 const ADR = /^docs\/adr\/\d{4}-[^/]+\.md$/;
 
 /**
- * Whether a change is reviewed at all: a deep one is, and so is any that touches an ADR or makes a dependency update that
- * needs one (`dependencies`, from dependencies.mjs; founder decisions, 2026-12-18 and 2026-12-24).
+ * Why a change is reviewed, or nothing when it is not (factory/DECISIONS.md item 5; founder decisions, 2026-12-18 and
+ * 2026-12-24): it is deep, it touches an ADR, or it makes a dependency update that needs a review (`dependencies`, from
+ * dependencies.mjs).
  */
-export function needsReview({ sensitive = [], files = [], dependencies = [] }) {
-  return isDeep({ sensitive, files }) || files.some((f) => ADR.test(f)) || dependencies.length > 0;
+export function reviewReasons({ sensitive = [], files = [], dependencies = [] }) {
+  const code = files.filter((f) => !f.startsWith('docs/')).length;
+  return [
+    ...sensitive.map((area) => `it touches ${area}`),
+    ...(code >= DEEP_FILES ? [`${code} changed files are outside docs/`] : []),
+    ...files.filter((f) => ADR.test(f)).map((f) => `it changes ${f}`),
+    ...dependencies,
+  ];
 }
+
+export const needsReview = (change) => reviewReasons(change).length > 0;
 
 /** What the pull request says in `Reviewed-by:`: the reviewer's provider, or none when the change gets no review. */
 export function reviewerOf({ sensitive, files, dependencies, provider }) {

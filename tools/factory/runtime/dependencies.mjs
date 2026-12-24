@@ -1,13 +1,17 @@
 // Which dependency updates the factory reviews however small the change is (docs/process/ENGINEERING_WORKFLOW.md
 // section 4, factory/DECISIONS.md item 5): a new major of a runtime dependency, any change in a strict-zone package, and
-// a workspace setting that can change either. Whatever cannot be read asks for a review.
+// anything that changes a dependency behind the manifests. Whatever cannot be read asks for a review.
 import YAML from 'yaml';
 import { strictZone } from '../../lint/eslint.strict.mjs';
 
 const MANIFEST = /^((?:apps|packages)\/[^/]+)\/package\.json$/;
-const WORKSPACE = 'pnpm-workspace.yaml';
-/** The settings that change a version no manifest shows (https://pnpm.io/catalogs, https://pnpm.io/settings/dependency-resolution). */
-const VERSION_SETTINGS = ['catalog', 'catalogs', 'overrides', 'packageExtensions'];
+const LOCKFILE = 'pnpm-lock.yaml';
+/**
+ * Where the lockfile records what changes a dependency behind the manifests: overrides, catalogues, a hash of each patch
+ * (https://pnpm.io/cli/patch) and of the install hooks (https://pnpm.io/pnpmfile). A frozen install, which CI runs,
+ * refuses a lockfile that does not match them.
+ */
+const BEHIND_MANIFESTS = ['overrides', 'catalogs', 'patchedDependencies', 'packageExtensionsChecksum', 'pnpmfileChecksum'];
 const RUNTIME = ['dependencies', 'optionalDependencies'];
 const ALL = [...RUNTIME, 'peerDependencies', 'devDependencies'];
 
@@ -25,23 +29,31 @@ function breaking(spec) {
   return `${alias}${major === '0' ? `0.${minor}` : major}`;
 }
 
-function parsed(file, text) {
-  const value = file === WORKSPACE ? YAML.parse(text) : JSON.parse(text);
-  if (value === null || typeof value !== 'object') throw new TypeError(`${file} holds no settings`);
+function manifestOf(text) {
+  const value = JSON.parse(text);
+  if (value === null || typeof value !== 'object') throw new TypeError('not a manifest');
   return value;
+}
+
+function lockedBehind(text) {
+  const documents = YAML.parseAllDocuments(text).map((d) => {
+    if (d.errors.length) throw d.errors[0];
+    return d.toJS() ?? {};
+  });
+  return Object.fromEntries(BEHIND_MANIFESTS.map((name) => [name, JSON.stringify(documents.map((d) => d[name]).filter(Boolean))]));
 }
 
 /** The updates in one changed file that need a review, as text for people; empty when none does. A missing file is undefined. */
 export function updatesToReview({ file, before = '{}', after = '{}' }) {
+  const read = file === LOCKFILE ? lockedBehind : manifestOf;
   let was;
   let is;
   try {
-    was = parsed(file, before);
-    is = parsed(file, after);
+    [was, is] = [read(before), read(after)];
   } catch {
     return [`unreadable ${file}`];
   }
-  if (file === WORKSPACE) return VERSION_SETTINGS.filter((name) => JSON.stringify(was[name]) !== JSON.stringify(is[name])).map((name) => `${name} in ${file}`);
+  if (file === LOCKFILE) return BEHIND_MANIFESTS.filter((name) => was[name] !== is[name]).map((name) => `${name} in ${file}`);
   const strict = STRICT_PACKAGES.has(file.match(MANIFEST)?.[1]);
   const listed = (manifest) => Object.fromEntries((strict ? ALL : RUNTIME).flatMap((field) => Object.entries(manifest[field] ?? {}).map(([name, version]) => [strict ? `${name} (${field})` : name, version])));
   const [old, now] = [listed(was), listed(is)];
@@ -63,7 +75,7 @@ async function textAt(sys, cwd, ref, file) {
 
 /** The same over a task branch's changed files, against the commit it started from. */
 export async function dependencyUpdates(sys, cwd, files) {
-  const changed = files.filter((f) => MANIFEST.test(f) || f === WORKSPACE);
+  const changed = files.filter((f) => MANIFEST.test(f) || f === LOCKFILE);
   if (!changed.length) return [];
   const base = await sys.run('git', ['merge-base', 'origin/main', 'HEAD'], { cwd });
   if (base.code !== 0) return ['unknown (git merge-base failed)'];
