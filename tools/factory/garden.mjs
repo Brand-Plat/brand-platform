@@ -165,7 +165,7 @@ export function recordSkillEvals(dir, base, git, exec = execFileSync) {
   if (!evalsNeeded(tree(dir, base), tree(dir, null)).cases.length) return false;
   exec('node', ['tools/run-skill-triggers.mjs', '--record', '--for-change', base], { cwd: dir, stdio: 'inherit' });
   git(dir, 'add', RECORD);
-  git(dir, 'commit', '-q', '-m', 'chore(factory): record the trigger eval for this gardening change', '-m', 'Task: FD-008\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>');
+  git(dir, 'commit', '-q', '-m', 'chore(factory): record the trigger eval for this gardening change', '-m', 'Task: FD-008\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>');
   return true;
 }
 
@@ -187,7 +187,7 @@ async function main() {
   const scratch = path.join(ROOT, '.factory', 'garden');
   mkdirSync(scratch, { recursive: true });
   writeFileSync(path.join(scratch, `${date}-report.md`), reportText(report));
-  const out = execFileSync('claude', ['-p', '--output-format', 'text', '--model', 'claude-opus-5-5', '--permission-mode', 'acceptEdits', '--max-turns', '200'], {
+  const out = execFileSync('claude', ['-p', '--output-format', 'text', '--model', 'claude-opus-5-6', '--permission-mode', 'acceptEdits', '--max-turns', '200'], {
     cwd: dir,
     input: gardenPrompt(report),
     encoding: 'utf8',

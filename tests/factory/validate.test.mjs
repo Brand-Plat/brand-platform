@@ -235,7 +235,7 @@ test('every failure returns to the coding agent, and the founder gates stay', ()
   expect(withFactory((d) => edit(d, FACTORY, '        model: final\n', '        model: quick\n')), /\/stages\/review: x-local\.model must be final/);
   expect(withFactory((d) => edit(d, FACTORY, '        onlyWhenDeep: true\n', '')), /\/stages\/review: x-local\.onlyWhenDeep must be true/);
   expect(withFactory((d) => edit(d, FACTORY, '      x-local:\n        model: quick\n', '')), /\/stages\/audit-tests: x-local\.model must be quick/);
-  expect(withFactory((d) => edit(d, FACTORY, '    quick: claude-sonnet-5-5\n', '')), /x-local.*must have required property 'quick'/);
+  expect(withFactory((d) => edit(d, FACTORY, '    quick: claude-sonnet-5-6\n', '')), /x-local.*must have required property 'quick'/);
   expect(withFactory((d) => edit(d, 'factory/workers/reviewer/worker.md', 'workerRole: review\n', 'workerRole: review\nharness:\n  type: codex\n')), /\/stages\/review: its worker reviewer runs on codex, but a tiered stage runs on Claude Code/);
   expect(withFactory((d) => edit(d, FACTORY, '        - stage: e2e\n          when: The tests prove', '        - stage: review\n          when: The tests prove')), /a passing task must go .* > audit-tests > e2e > review > publish > merge > handoff > end, but goes .* > audit-tests > review/);
   expect(withFactory((d) => edit(d, FACTORY, '        requiresApp: true', '        requiresApp: false')), /\/stages\/e2e: x-local\.requiresApp must be true/);
@@ -276,7 +276,7 @@ test('one foreman; workers are used, unspawnable under a blueprint, and on decla
   expect(withFactory((d) => edit(d, 'factory/workers/planner/worker.md', 'workerRole: spec', 'workerRole: spec\nspawnableBy: []')), /planner\/worker\.md: spawnableBy must not be declared when a blueprint exists/);
   expect(withFactory((d) => edit(d, FACTORY, 'runner: local-windows', 'runner: local-mac')), /\/workerDefaults\/runner: no factory\/runners\/local-mac\.yaml/);
   expect(withFactory((d) => edit(d, 'factory/workers/planner/worker.md', 'workerRole: spec', 'workerRole: spec\nrunner: local-mac')), /planner\/worker\.md: runner local-mac has no factory\/runners\/local-mac\.yaml/);
-  expect(withFactory((d) => edit(d, FACTORY, '    type: claude-code\n    model: claude-opus-5-5', '    type: pi\n    model: claude-opus-5-5')), /\/workerDefaults\/harness\/type pi has no entry in \/x-local\/harnesses/);
+  expect(withFactory((d) => edit(d, FACTORY, '    type: claude-code\n    model: claude-opus-5-6', '    type: pi\n    model: claude-opus-5-6')), /\/workerDefaults\/harness\/type pi has no entry in \/x-local\/harnesses/);
   expect(withFactory((d) => edit(d, 'factory/workers/planner/worker.md', 'workerRole: spec', "workerRole: spec\nharness: { type: cursor-agent, model: '' }")), /planner\/worker\.md: harness cursor-agent has no entry/);
 });
 

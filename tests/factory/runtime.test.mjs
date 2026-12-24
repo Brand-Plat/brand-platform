@@ -756,12 +756,12 @@ describe('the local merge stage', () => {
     assert.equal(isDeep({ files: ['a', 'b', 'c', 'd', 'docs/e.md', 'docs/f.md'] }), false, 'documents do not make a change deep');
     assert.equal(isDeep({}), false);
     assert.equal(isDeep({ files: ['docs/adr/0057-x.md'] }), false, 'an ADR is reviewed, but it is not deep');
-    const tiers = { quick: 'claude-sonnet-5-5', final: 'claude-opus-5-5' };
-    assert.deepEqual(stageModel({ tier: 'quick', tiers, deep: false }), { model: 'claude-sonnet-5-5', effort: 'high' });
-    assert.deepEqual(stageModel({ tier: 'quick', tiers, deep: true }), { model: 'claude-sonnet-5-5', effort: 'high' }, 'the quick model stays at high effort');
-    assert.deepEqual(stageModel({ tier: 'final', tiers, deep: true }), { model: 'claude-opus-5-5', effort: 'xhigh' });
+    const tiers = { quick: 'claude-sonnet-5-6', final: 'claude-opus-5-6' };
+    assert.deepEqual(stageModel({ tier: 'quick', tiers, deep: false }), { model: 'claude-sonnet-5-6', effort: 'high' });
+    assert.deepEqual(stageModel({ tier: 'quick', tiers, deep: true }), { model: 'claude-sonnet-5-6', effort: 'high' }, 'the quick model stays at high effort');
+    assert.deepEqual(stageModel({ tier: 'final', tiers, deep: true }), { model: 'claude-opus-5-6', effort: 'xhigh' });
     assert.deepEqual(stageModel({ tiers, deep: true, workerModel: 'w' }), { model: 'w' }, 'a stage without a tier runs its worker\'s model');
-    assert.deepEqual(factory['x-local'].models, tiers, 'the repository\'s tiers are Sonnet 5.5 and Opus 5.5');
+    assert.deepEqual(factory['x-local'].models, tiers, 'the repository\'s tiers are Sonnet 5.6 and Opus 5.6');
   });
 
   it("founder_plan accepts only the founder's answer for this exact plan", () => {
@@ -1600,7 +1600,7 @@ describe('agent stages', () => {
     const graded = scores(w);
     assert.deepEqual(graded.map((s) => s.scorer), ['plan-quality', 'review-quality']);
     assert.deepEqual(graded.map((s) => s.harness), ['claude-code', 'claude-code']);
-    assert.deepEqual(w.launches.filter((l) => l.stage === SCORE).map((l) => [l.model, l.effort]), [['claude-sonnet-5-5', 'high'], ['claude-sonnet-5-5', 'high']]);
+    assert.deepEqual(w.launches.filter((l) => l.stage === SCORE).map((l) => [l.model, l.effort]), [['claude-sonnet-5-6', 'high'], ['claude-sonnet-5-6', 'high']]);
     assert.ok(graded.every((s) => s.usage.costUsd === 0.5 && (s.label || s.error)));
     assert.deepEqual(w.launches.filter((l) => l.stage === SCORE).map((l) => l.name), ['score-plan-quality', 'score-review-quality']);
   });
@@ -1609,7 +1609,7 @@ describe('agent stages', () => {
     const sensitive = world(() => ({ text: approve() }), { sensitive: ['modules/payments'] });
     await sensitive.agent('review', 'reviewer', ctx());
     const call = sensitive.launches.find((l) => l.stage === 'review');
-    assert.deepEqual([harnesses[call.type].provider, call.model, call.effort], [harnesses[builderType].provider, 'claude-opus-5-5', 'xhigh']);
+    assert.deepEqual([harnesses[call.type].provider, call.model, call.effort], [harnesses[builderType].provider, 'claude-opus-5-6', 'xhigh']);
   });
 
   it('a plan whose front matter does not pass goes back to the planner, ungraded', async () => {
@@ -1628,19 +1628,19 @@ describe('agent stages', () => {
     assert.match(prompts(w, 'review')[0], /## e2e\.md\n\ncheckout flow passed/);
     assert.equal(w.files['review.md'], `${approve()}\n`);
     assert.equal(w.files['review.log'], 'exit 0\nstderr of review');
-    assert.deepEqual([w.launches[0].type, w.launches[0].model, w.launches[0].effort], ['claude-code', 'claude-opus-5-5', 'xhigh']);
+    assert.deepEqual([w.launches[0].type, w.launches[0].model, w.launches[0].effort], ['claude-code', 'claude-opus-5-6', 'xhigh']);
   });
 
   it('reviews are tiered: a quick test audit and grader; only a deep change is reviewed, on the final model', async () => {
     const at = (w, stage) => w.launches.find((l) => l.stage === stage);
     const audit = world(() => ({ text: `ok\nVERDICT: PASS ${SHA}` }));
     await audit.agent('audit-tests', 'test-auditor', ctx());
-    assert.equal(at(audit, 'audit-tests').model, 'claude-sonnet-5-5');
+    assert.equal(at(audit, 'audit-tests').model, 'claude-sonnet-5-6');
     for (const deep of [{ sensitive: ['payments'] }, { sensitive: [], changed: ['a', 'b', 'c', 'd', 'e'] }]) {
       const w = world(() => ({ text: approve() }), deep);
       assert.equal((await w.agent('review', 'reviewer', ctx())).verdict, 'APPROVE');
-      assert.deepEqual([at(w, 'review').model, at(w, 'review').effort], ['claude-opus-5-5', 'xhigh'], JSON.stringify(deep));
-      assert.equal(at(w, SCORE).model, 'claude-sonnet-5-5', 'the review-quality grader runs on the quick model');
+      assert.deepEqual([at(w, 'review').model, at(w, 'review').effort], ['claude-opus-5-6', 'xhigh'], JSON.stringify(deep));
+      assert.equal(at(w, SCORE).model, 'claude-sonnet-5-6', 'the review-quality grader runs on the quick model');
     }
     for (const changed of [['a', 'b', 'c', 'd'], ['a', 'b', 'c', 'd', 'docs/e.md', 'docs/f.md']]) {
       const shallow = world(() => ({ text: approve() }), { sensitive: [], changed });
@@ -1660,7 +1660,7 @@ describe('agent stages', () => {
     const w = world(() => ({ text: approve() }), { panels: PANEL });
     const result = await w.agent('review', 'reviewer', ctx());
     const reviews = w.launches.filter((l) => l.stage === 'review').sort((a, b) => a.name.localeCompare(b.name));
-    assert.deepEqual(reviews.map((l) => [l.name, l.type, l.model, l.effort]), [['review-1', 'claude-code', 'claude-opus-5-5', 'high'], ['review-2', 'claude-code', 'claude-fable-5-2', undefined], ['review-3', 'codex', 'gpt-6.3-astra', 'high']], "a member's effort wins over its tier's; a raw model id has no tier, so the harness picks");
+    assert.deepEqual(reviews.map((l) => [l.name, l.type, l.model, l.effort]), [['review-1', 'claude-code', 'claude-opus-5-6', 'high'], ['review-2', 'claude-code', 'claude-fable-5-2', undefined], ['review-3', 'codex', 'gpt-6.3-astra', 'high']], "a member's effort wins over its tier's; a raw model id has no tier, so the harness picks");
     assert.ok(reviews.every((l) => l.prompt === reviews[0].prompt && l.withIdentity === false && !l.resume), 'same prompt, no identity, no resumed session');
     assert.deepEqual([result.outcome, result.verdict, result.usage.costUsd], ['pass', 'APPROVE', 1.5]);
     assert.equal(result.harness, 'codex', 'the pull request names a reviewer from another provider than the builder');
@@ -1685,7 +1685,7 @@ describe('agent stages', () => {
     const none = world(() => ({ code: 1, stderr: 'boom' }), { panels: PANEL });
     const r2 = await none.agent('review', 'reviewer', ctx());
     assert.equal(r2.outcome, 'waiting');
-    assert.match(r2.reason, /^machine problem: no review panel member gave a verdict: reviewer 1 \(claude-code, claude-opus-5-5\): claude-code exited 1/);
+    assert.match(r2.reason, /^machine problem: no review panel member gave a verdict: reviewer 1 \(claude-code, claude-opus-5-6\): claude-code exited 1/);
   });
 
   it('a change needs a review when it is deep or touches an ADR, however small (founder decision, 2026-12-24)', () => {
@@ -1757,7 +1757,7 @@ describe('agent stages', () => {
   it('the fallback reviewer runs on the stage\'s tier', async () => {
     const w = world((call) => (call.type === FALLBACK_REVIEWER ? { text: approve() } : OUT(call)), { sensitive: ['payments'], reviewerOn: 'codex' });
     await w.agent('review', 'reviewer', ctx());
-    assert.equal(w.launches.find((l) => l.name === 'review-fallback').model, 'claude-opus-5-5');
+    assert.equal(w.launches.find((l) => l.name === 'review-fallback').model, 'claude-opus-5-6');
   });
 
   it('an implement attempt an outage interrupted keeps its commit when the run resumes', async () => {
