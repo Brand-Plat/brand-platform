@@ -1,6 +1,7 @@
 // What the watch page shows, worked out from the run records and the agents' session files (T0-155). Pure: the server
 // (tools/factory/watch.mjs) reads the files and asks GitHub; everything here takes text and objects and returns data.
 import path from 'node:path';
+import { runMetrics } from '../metrics.mjs';
 import { ownCosts } from '../runtime/harness.mjs';
 
 /** How many feed entries a run's feed keeps: the newest. */
@@ -104,6 +105,9 @@ export function sessionStages(record, sessionId) {
 }
 
 const msOf = (s) => Number(s?.usage?.durationMs ?? 0);
+const TOKEN_KINDS = ['input', 'output', 'cacheRead', 'cacheWrite'];
+/** A launch's tokens by kind, zero for a step with none. (T0-155) */
+const tokensOf = (s) => Object.fromEntries(TOKEN_KINDS.map((k) => [k, Number(s?.usage?.tokens?.[k] ?? 0)]));
 
 /**
  * A run as the page shows it. `summary` is pendingSummary's (tools/factory/run.mjs): its phase, status and command.
@@ -128,6 +132,7 @@ export function runView({ record, scores = [], summary, stages = [], pr = null, 
     counted.push(i);
     agentMs += msOf(s);
   });
+  const once = new Set(counted);
   const own = new Array(launches.length).fill(0);
   ownCosts(counted.map((i) => launches[i])).forEach((c, k) => (own[counted[k]] = c));
   const costUsd = own.reduce((sum, c) => sum + c, 0);
@@ -138,6 +143,7 @@ export function runView({ record, scores = [], summary, stages = [], pr = null, 
   const phase = summary?.phase ?? (latest?.stage === 'end' ? 'done' : 'interrupted');
   const stage = record?.resume?.stage ?? (latest?.stage === 'end' ? 'end' : latest?.stage) ?? stages[0] ?? null;
   const needsFounder = phase === 'waiting' && /founder/.test(latest?.reason ?? '');
+  const metrics = runMetrics(record ?? {}, scores);
   return {
     task: record?.task ?? summary?.taskId ?? '',
     runId: record?.runId ?? '',
@@ -153,12 +159,16 @@ export function runView({ record, scores = [], summary, stages = [], pr = null, 
     graderUsd,
     agentMs,
     returns: steps.filter((s) => s.step !== 'final' && (s.outcome === 'revise' || s.outcome === 'fail')).length,
-    merged: steps.some((s) => s.stage === 'end'),
+    // the run's own figures as pnpm factory:metrics makes them, so the page and the report never disagree (T0-155)
+    metrics,
+    merged: metrics.merged,
     branch: record?.branch ?? '',
     startedAt,
     updatedAt: latest?.at ?? startedAt,
     stages: stageLine(stages, steps, stage, phase),
-    steps: steps.map((s, i) => ({ step: s.step, stage: s.stage, outcome: s.outcome, reason: clip(s.reason, SUMMARY_MAX * 2), at: s.at, costUsd: stepCosts[i] })),
+    // a launch's time and tokens are on the step that first recorded it, like its cost (T0-155)
+    steps: steps.map((s, i) => ({ step: s.step, stage: s.stage, outcome: s.outcome, reason: clip(s.reason, SUMMARY_MAX * 2), at: s.at, costUsd: stepCosts[i], ms: once.has(i) ? msOf(s) : 0, tokens: once.has(i) ? tokensOf(s) : tokensOf(null) })),
+    graderTokens: graders.reduce((sum, g) => Object.fromEntries(TOKEN_KINDS.map((k) => [k, sum[k] + tokensOf(g)[k]])), tokensOf(null)),
     grades: (Array.isArray(scores) ? scores : []).filter((s) => s.label).map((s) => ({ scorer: s.scorer, label: s.label })),
     pr,
   };

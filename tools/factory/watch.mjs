@@ -27,6 +27,7 @@ const FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/figures.js': ['figures.js', 'text/javascript; charset=utf-8'],
   '/peak-chart.js': ['peak-chart.js', 'text/javascript; charset=utf-8'],
   '/metric-tiles.js': ['metric-tiles.js', 'text/javascript; charset=utf-8'],
   '/tool-group.js': ['tool-group.js', 'text/javascript; charset=utf-8'],
@@ -130,12 +131,35 @@ export function createWatch({ home = mainCheckout(), configDir = process.env.CLA
     const record = readJson(file, { steps: [] });
     const scores = readJson(path.join(dir, 'scores.json'), []);
     const id = task ?? record.task;
-    const summary = pendingSummary(id, record, scores, archived ? undefined : readLock(runsDir, id));
+    const lock = archived ? undefined : readLock(runsDir, id);
+    const summary = pendingSummary(id, record, scores, lock);
     const publish = readJson(path.join(dir, 'publish.json'));
     const number = publish?.pr;
     const startedAt = new Date(statSync(file).birthtimeMs || statSync(file).ctimeMs).toISOString();
     const view = runView({ record, scores, summary, stages, startedAt, archived, pr: prState(publish, number ? github.prs.get(number) : null, number ? github.queue.get(number) : null) });
-    return { ...view, title: titleOf(view.task), gates: gateResults(readJson(path.join(dir, 'verify.json'))) };
+    const agentStage = (flow.find((s) => s.name === view.stage)?.worker ?? 'foreman') !== 'foreman';
+    return { ...view, title: titleOf(view.task), gates: gateResults(readJson(path.join(dir, 'verify.json'))), agentStage, quietSince: archived ? null : quietSince(view, lock) };
+  }
+
+  /**
+   * The newest sign of life of an open run (T0-155): its start or resume (the lock), its newest step, or its agents'
+   * newest write to a session file in its worktree, a subagent's (<session>/subagents/*.jsonl) included.
+   */
+  function quietSince(view, lock) {
+    let last = Math.max(Date.parse(view.updatedAt ?? '') || 0, lock?.live ? Date.parse(lock.startedAt ?? '') || 0 : 0);
+    const dir = projectDirFor(worktreeOf(view.task), configDir);
+    const newest = (folder) => {
+      try {
+        for (const f of readdirSync(folder, { withFileTypes: true })) {
+          if (f.isFile() && f.name.endsWith('.jsonl')) last = Math.max(last, statSync(path.join(folder, f.name)).mtimeMs);
+          else if (f.isDirectory() && folder === dir) newest(path.join(folder, f.name, 'subagents'));
+        }
+      } catch {
+        // no session folder yet: the run's own times decide (T0-155)
+      }
+    };
+    newest(dir);
+    return last ? new Date(last).toISOString() : null;
   }
 
   const current = () => runDirs().filter((d) => !d.archived).map(viewOf);

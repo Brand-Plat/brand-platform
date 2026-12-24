@@ -1,11 +1,16 @@
 // The watch page's script (T0-155): polls the local server and draws what it returns. Read-only; every value from
 // the server goes into the page as text, never as markup.
+const F = window.Figures;
 const EVERY_MS = 3000;
 const VIEWS = ['overview', 'runs', 'metrics', 'history'];
 const TITLES = { overview: 'Overview', runs: 'Runs', metrics: 'Metrics', history: 'History' };
 const $ = (id) => document.getElementById(id);
 let state = null;
+// the run the Runs tab shows: an open run by its task, or any run by its run id (History opens past runs) (T0-155)
 let selected = decodeURIComponent(location.hash.slice(1)) || null;
+const runOf = (key) => state?.current.find((r) => r.task === key) ?? [...(state?.history ?? []), ...(state?.current ?? [])].find((r) => r.runId === key) ?? null;
+/** The open run the Overview and its live feed follow: the selected one when it is open, else the one that needs you. (T0-155) */
+const openFocus = () => state.current.find((r) => r.task === selected) ?? state.current.find((r) => r.needsFounder || r.phase === 'running') ?? state.current[0] ?? null;
 let view = 'overview';
 
 function el(tag, attrs = {}, ...children) {
@@ -138,13 +143,14 @@ const store = (key, value) => {
   }
 };
 let period = PERIODS.some(([id]) => id === stored('watch.period', 'all')) ? stored('watch.period', 'all') : 'all';
-function periodStart(id, now = new Date()) {
-  if (id === 'today') return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  if (id === '7d') return now.getTime() - 7 * 86400000;
-  if (id === '30d') return now.getTime() - 30 * 86400000;
-  return -Infinity;
-}
-const inPeriod = (r) => (Date.parse(r.updatedAt ?? r.startedAt) || 0) >= periodStart(period);
+const lastAt = F.lastAt;
+const periodStart = (id) => F.periodStart(id, new Date());
+const inPeriod = (r) => lastAt(r) >= periodStart(period);
+const previousWindow = (id) => F.previousWindow(id, new Date());
+const previousRuns = () => {
+  const w = previousWindow(period);
+  return w ? allRuns().filter((r) => lastAt(r) >= w.from && lastAt(r) < w.to) : null;
+};
 /** The runs the Overview's cards show: the ones active in the period picked. */
 const shownRuns = () => allRuns().filter(inPeriod);
 function drawPeriod() {
@@ -157,7 +163,7 @@ function drawPeriod() {
       draw();
     },
   }, name)));
-  $('period').hidden = view !== 'overview';
+  $('period').hidden = view !== 'overview' && view !== 'metrics';
 }
 
 /* Since you last looked: what changed between this browser's previous visit and now. A visit is stamped when the page
@@ -215,34 +221,46 @@ function drawSince() {
 
 /* Needs you: a button in the header, only while a run waits for the founder. It opens the question each run asked and
    the command that answers it, with a button to copy the command. */
+// a run may be stuck when an agent's stage has written nothing for a while (Figures.mayBeStuck, T0-155)
+const quietFor = (r) => F.quietFor(r, Date.now());
+const stuckRuns = (runs) => runs.filter((r) => F.mayBeStuck(r, Date.now()));
+
 function drawAsks(runs) {
   const asks = runs.filter((r) => r.needsFounder);
-  $('asks').hidden = asks.length === 0;
-  if (!asks.length) return closeAsks();
-  $('asks-text').textContent = asks.length === 1 ? `${asks[0].task} waits for you` : `${asks.length} runs wait for you`;
-  if (unchanged('asks', JSON.stringify(asks.map((r) => [r.task, r.command, r.steps.at(-1)?.reason])))) return;
-  $('asks-panel').replaceChildren(...asks.map((r) => {
-    const reason = String(r.steps.at(-1)?.reason ?? '').replace(/^waiting for the founder at [\w-]+:?\s*/, '');
-    // a gate can offer more than one answer ("approve X, or revise X ..."): one row and one Copy button each
-    const commands = String(r.command).split(/,\s*or\s+/).filter(Boolean);
-    const row = (command) => {
-      const copy = el('button', { type: 'button', class: 'asks__copy', text: 'Copy', 'aria-label': `Copy ${command}` });
-      copy.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(command);
-          copy.textContent = 'Copied';
-        } catch {
-          copy.textContent = 'Select and copy';
-        }
-        setTimeout(() => (copy.textContent = 'Copy'), 1600);
-      });
-      return el('div', { class: 'asks__cmd' }, el('code', { text: command }), copy);
-    };
-    return el('section', { class: 'asks__item' },
-      el('p', { class: 'asks__task' }, el('b', { text: r.task }), ` at ${r.gate || r.stage}`),
-      reason ? el('p', { class: 'asks__q', text: reason }) : null,
-      ...commands.map(row));
-  }));
+  const stuck = stuckRuns(runs);
+  const n = asks.length + stuck.length;
+  $('asks').hidden = n === 0;
+  $('asks').classList.toggle('asks--stuck', asks.length === 0 && stuck.length > 0);
+  if (!n) return closeAsks();
+  $('asks-text').textContent = n > 1 ? `${n} runs need you` : asks.length ? `${asks[0].task} waits for you` : `${stuck[0].task} may be stuck`;
+  if (unchanged('asks', JSON.stringify([asks.map((r) => [r.task, r.command, r.steps.at(-1)?.reason]), stuck.map((r) => [r.task, Math.floor(quietFor(r) / 60000)])]))) return;
+  // a gate can offer more than one answer ("approve X, or revise X ..."): one row and one Copy button each (T0-155)
+  const commandRow = (command) => {
+    const copy = el('button', { type: 'button', class: 'asks__copy', text: 'Copy', 'aria-label': `Copy ${command}` });
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(command);
+        copy.textContent = 'Copied';
+      } catch {
+        copy.textContent = 'Select and copy';
+      }
+      setTimeout(() => (copy.textContent = 'Copy'), 1600);
+    });
+    return el('div', { class: 'asks__cmd' }, el('code', { text: command }), copy);
+  };
+  $('asks-panel').replaceChildren(
+    ...asks.map((r) => {
+      const reason = String(r.steps.at(-1)?.reason ?? '').replace(/^waiting for the founder at [\w-]+:?\s*/, '');
+      return el('section', { class: 'asks__item' },
+        el('p', { class: 'asks__task' }, el('b', { text: r.task }), ` at ${r.gate || r.stage}`),
+        reason ? el('p', { class: 'asks__q', text: reason }) : null,
+        ...String(r.command).split(/,\s*or\s+/).filter(Boolean).map(commandRow));
+    }),
+    ...stuck.map((r) => el('section', { class: 'asks__item asks__item--stuck' },
+      el('p', { class: 'asks__task' }, el('b', { text: r.task }), ` at ${r.stage}, may be stuck`),
+      el('p', { class: 'asks__q', text: `It says it is running, but its agents have written nothing for ${duration(quietFor(r))}. To stop the run and start it again:` }),
+      ...[`pnpm factory stop ${r.task}`, `pnpm factory run ${r.task}`].map(commandRow))),
+  );
 }
 function closeAsks() {
   $('asks-panel').hidden = true;
@@ -255,14 +273,15 @@ $('asks-btn').addEventListener('click', () => {
 });
 document.addEventListener('keydown', (e) => e.key === 'Escape' && closeAsks());
 document.addEventListener('click', (e) => !$('asks').contains(e.target) && closeAsks());
-const FALLBACK_STAGES = ['plan', 'implement', 'verify', 'publish', 'audit-tests', 'review', 'e2e', 'merge', 'handoff'];
+const FALLBACK_STAGES = ['plan', 'implement', 'verify', 'audit-tests', 'e2e', 'review', 'publish', 'merge', 'handoff'];
 
-// Pipeline: how many runs reached each stage. A run that reached a stage passed every earlier one.
+// Pipeline: how many runs reached each stage, in the blueprint's order. A run counts at a stage it entered, not
+// at every stage before its furthest one, so runs from before the order changed (FD-005) count where they were.
 function drawFunnel(focus) {
   const runs = shownRuns();
   const names = (state.current[0] ?? state.history[0])?.stages?.map((s) => s.name) ?? FALLBACK_STAGES;
-  const furthest = (r) => Math.max(names.indexOf(r.stage), ...r.steps.map((s) => names.indexOf(s.stage)), r.merged ? names.length - 1 : -1);
-  const reached = names.map((_, i) => runs.filter((r) => furthest(r) >= i).length);
+  const entered = (r, name) => r.merged || r.stage === name || r.steps.some((s) => s.stage === name);
+  const reached = names.map((name) => runs.filter((r) => entered(r, name)).length);
   const focusIndex = focus ? names.indexOf(focus.stage) : -1;
   const v = reached[focusIndex];
   const prev = focusIndex > 0 ? reached[focusIndex - 1] : runs.length;
@@ -277,9 +296,9 @@ function drawFunnel(focus) {
       label: name,
       value: reached[i],
       display: String(reached[i]),
-      tip: () => [el('strong', { text: name }), el('br'), `${plural(reached[i], 'run')} reached it · ${runs.length ? Math.round((reached[i] / runs.length) * 100) : 0}% of runs`, el('br'), i ? `${reached[i - 1] - reached[i]} stopped before it` : `${runs.length - reached[i]} never started`],
+      tip: () => [el('strong', { text: name }), el('br'), `${plural(reached[i], 'run')} reached it · ${runs.length ? Math.round((reached[i] / runs.length) * 100) : 0}% of runs`, el('br'), i ? `${Math.max(0, reached[i - 1] - reached[i])} fewer than ${names[i - 1]}` : `${runs.length - reached[i]} never started`],
     })),
-    pill: focusIndex >= 0 ? [el('b', { text: focus.task }), ` at ${focus.stage}`, el('i', { text: '|' }), el('b', { text: String(v) }), ` of ${runs.length} runs got here`, el('i', { text: '|' }), 'lost ', el('b', { text: String(prev - v) })] : null,
+    pill: focusIndex >= 0 ? [el('b', { text: focus.task }), ` at ${focus.stage}`, el('i', { text: '|' }), el('b', { text: String(v) }), ` of ${runs.length} runs got here`, el('i', { text: '|' }), 'lost ', el('b', { text: String(Math.max(0, prev - v)) })] : null,
   });
 }
 
@@ -597,7 +616,6 @@ function stageCosts(every, names) {
   const cost = new Map(names.map((n) => [n, { usd: 0, steps: 0 }]));
   let repeatUsd = 0;
   let repeats = 0;
-  let graderUsd = 0;
   for (const r of every) {
     // a visit is the steps a run took in one stage in a row, a pause for the founder included; a repeat visit is one to
     // a stage the run had already left, and everything spent in it counts as spent on returns
@@ -620,9 +638,8 @@ function stageCosts(every, names) {
     }
     const row = r.pending && cost.get(r.pending.stage);
     if (row) row.usd += r.pending.costUsd;
-    graderUsd += r.graderUsd ?? 0;
   }
-  return { cost, repeatUsd, repeats, graderUsd };
+  return { cost, repeatUsd, repeats };
 }
 function drawWheel(every) {
   const names = (state.current[0] ?? state.history[0])?.stages?.map((st) => st.name) ?? FALLBACK_STAGES;
@@ -647,7 +664,7 @@ function drawSkyline(every) {
 }
 
 function drawOverview(runs) {
-  const focus = runs.find((r) => r.task === selected);
+  const focus = openFocus();
   const every = shownRuns();
   drawFunnel(focus);
   drawCost(every);
@@ -676,21 +693,27 @@ function perRun(runs, value) {
 }
 function drawMetrics() {
   if (!window.MetricTiles) return;
-  const t = state.totals;
+  const runs = shownRuns();
+  const t = F.figuresOf(runs);
+  const before = previousRuns();
+  const p = before ? F.figuresOf(before) : null;
+  const was = previousWindow(period)?.name;
+  // the base line of a tile, then how it moved against the window before (T0-155)
+  const sub = (base, now, then) => [base, p ? F.change(now, then, was) : ''].filter(Boolean).join(' · ');
   const v = state.reverts;
-  const runs = allRuns();
   const tk = t.tokens;
   const tokens = tk.input + tk.output + tk.cacheRead + tk.cacheWrite;
+  const tokensBefore = p ? Object.values(p.tokens).reduce((a, b) => a + b, 0) : null;
   const span = runs.length ? [runs[Math.max(0, runs.length - TILE_SLOTS)].task, runs[runs.length - 1].task] : ['', ''];
   const minutes = Math.round((t.medianAgentMs ?? 0) / 60000);
   const tiles = [
-    { title: 'Cost per merge', subtitle: t.costPerMergedUsd == null ? 'nothing merged yet' : 'per merged pull request', value: t.costPerMergedUsd == null ? '-' : t.costPerMergedUsd.toFixed(2), prefix: t.costPerMergedUsd == null ? '' : '$', unit: 'per merge', icon: 'spark', visual: { type: 'steps', data: perRun(runs, (r) => r.costUsd ?? 0), labels: span } },
-    { title: 'Merged', subtitle: `of ${plural(t.runs, 'run')}`, value: t.merged, unit: `of ${t.runs}`, icon: 'bolt', visual: { type: 'slider', value: t.runs ? t.merged / t.runs : 0, mode: 'fill', labels: ['none', 'all'] } },
-    { title: 'Total cost', subtitle: plural(t.agentSteps, 'agent launch', 'agent launches'), value: (t.costUsd ?? 0).toFixed(2), prefix: '$', unit: 'spent', icon: 'flame', visual: { type: 'rise', value: 1, labels: span } },
-    { title: 'Agent time', subtitle: 'median per run', value: `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`, unit: 'hours', icon: 'clock', visual: { type: 'dots', data: perRun(runs, (r) => r.agentMs ?? 0), labels: span } },
-    { title: 'Returns', subtitle: 'sent back to a stage', value: t.returns, unit: 'total', icon: 'pulse', visual: { type: 'dots', data: perRun(runs, (r) => r.returns ?? 0), labels: span } },
-    { title: 'Founder stops', subtitle: 'waited for you', value: t.founderStops, unit: 'total', icon: 'heart', visual: { type: 'steps', data: perRun(runs, (r) => r.steps.filter((s) => s.outcome === 'waiting').length), labels: span } },
-    { title: 'Tokens', subtitle: `${tk.output.toLocaleString()} output`, value: tokens >= 1e6 ? (tokens / 1e6).toFixed(1) : (tokens / 1e3).toFixed(1), suffix: tokens >= 1e6 ? 'M' : 'k', unit: 'tokens', icon: 'battery', visual: { type: 'slider', value: tokens ? tk.cacheRead / tokens : 0, mode: 'glow', labels: ['fresh', 'cached'] } },
+    { title: 'Cost per merge', subtitle: t.costPerMergedUsd == null ? 'nothing merged yet' : sub('per merged pull request', t.costPerMergedUsd, p?.costPerMergedUsd ?? null), value: t.costPerMergedUsd == null ? '-' : t.costPerMergedUsd.toFixed(2), prefix: t.costPerMergedUsd == null ? '' : '$', unit: 'per merge', icon: 'spark', visual: { type: 'steps', data: perRun(runs, (r) => r.costUsd ?? 0), labels: span } },
+    { title: 'Merged', subtitle: sub(`of ${plural(t.runs, 'run')}`, t.merged, p?.merged), value: t.merged, unit: `of ${t.runs}`, icon: 'bolt', visual: { type: 'slider', value: t.runs ? t.merged / t.runs : 0, mode: 'fill', labels: ['none', 'all'] } },
+    { title: 'Total cost', subtitle: sub(plural(t.agentSteps, 'agent launch', 'agent launches'), t.costUsd, p?.costUsd), value: (t.costUsd ?? 0).toFixed(2), prefix: '$', unit: 'spent', icon: 'flame', visual: { type: 'rise', value: 1, labels: span } },
+    { title: 'Agent time', subtitle: sub('median per run', t.medianAgentMs, p?.medianAgentMs), value: `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`, unit: 'hours', icon: 'clock', visual: { type: 'dots', data: perRun(runs, (r) => r.agentMs ?? 0), labels: span } },
+    { title: 'Returns', subtitle: sub('sent back to a stage', t.returns, p?.returns), value: t.returns, unit: 'total', icon: 'pulse', visual: { type: 'dots', data: perRun(runs, (r) => r.returns ?? 0), labels: span } },
+    { title: 'Founder stops', subtitle: sub('waited for you', t.founderStops, p?.founderStops), value: t.founderStops, unit: 'total', icon: 'heart', visual: { type: 'steps', data: perRun(runs, (r) => r.steps.filter((s) => s.outcome === 'waiting').length), labels: span } },
+    { title: 'Tokens', subtitle: sub(`${tk.output.toLocaleString()} output`, tokens, tokensBefore), value: tokens >= 1e6 ? (tokens / 1e6).toFixed(1) : (tokens / 1e3).toFixed(1), suffix: tokens >= 1e6 ? 'M' : 'k', unit: 'tokens', icon: 'battery', visual: { type: 'slider', value: tokens ? tk.cacheRead / tokens : 0, mode: 'glow', labels: ['fresh', 'cached'] } },
     { title: 'Revert rate', subtitle: v ? `${v.reverts} of ${v.commits} commits, ${v.days} days` : 'no history', value: v ? (v.rate * 100).toFixed(1) : '-', suffix: v ? '%' : '', unit: 'reverted', icon: 'drop', visual: { type: 'slider', value: v ? v.rate : 0, mode: 'fill', labels: ['0%', '100%'] } },
   ];
   // built once, then updated in place, so a refresh counts from the old figure instead of replaying the intro
@@ -717,21 +740,155 @@ function runBands(host, id, rows, { value, show, axis, tip, integer, title }) {
     pill: r ? [el('b', { text: r.task }), el('i', { text: '|' }), el('b', { text: show(vals[peak]) }), el('i', { text: '|' }), `${duration(r.agentMs)} agent time`] : null,
   });
 }
+/* A block bar, after a text loader's glyph row: BLOCK_CELLS cells, the value's fill in four parts, 40% full block (█), (T0-155)
+   30% dark shade (▓), 20% medium shade (▒) and 10% light shade (░), shading from our blue to lighter blues, and the rest
+   of the row the light shade in grey. Each part is a box of one height whose shade pattern style.css paints, not a
+   glyph: a font draws the four glyphs at different heights, snapped to pixels differently at each zoom level. */
+const BLOCK_CELLS = 22;
+const BLOCK_CELL_PX = 11;
+const BLOCK_PARTS = [0.4, 0.3, 0.2, 0.1];
+function blockBar(share) {
+  const fill = Math.max(0, Math.min(1, share)) * BLOCK_CELLS;
+  const part = (cells, cls) => {
+    const span = el('span', { class: `blocks__part ${cls}` });
+    span.style.width = `${(cells * BLOCK_CELL_PX).toFixed(2)}px`;
+    return span;
+  };
+  return el('span', { class: 'blocks', 'aria-hidden': 'true' },
+    ...BLOCK_PARTS.map((k, i) => part(fill * k, `blocks__part--${i}`)),
+    part(BLOCK_CELLS - fill, 'blocks__part--track'));
+}
+function barRow({ label, count, sub, share, price }) {
+  return el('li', { class: 'bars__row' },
+    el('div', { class: 'bars__text' },
+      el('span', { class: 'bars__label' }, label, el('span', { class: 'bars__count', text: ` ×${count}` })),
+      sub ? el('span', { class: 'bars__sub', text: sub }) : null),
+    blockBar(share),
+    el('span', { class: 'bars__price', text: price }),
+  );
+}
+/** The stages of the blueprint in order, for lists that group by stage. (T0-155) */
+const stageOrder = (name) => {
+  const k = (state.flow ?? []).findIndex((s) => s.name === name);
+  return k < 0 ? 99 : k;
+};
+/* One row per stage, so the list stays as long as the blueprint however many tasks run: how many times work was (T0-155)
+   sent back from that stage, what those launches cost, and its commonest causes. */
+function drawWhyBack(runs) {
+  const stages = new Map();
+  let total = 0;
+  let spent = 0;
+  for (const r of runs) {
+    for (const st of r.steps) {
+      if (st.step === 'final' || (st.outcome !== 'revise' && st.outcome !== 'fail')) continue;
+      const c = F.causeOf(st);
+      const g = stages.get(st.stage) ?? { stage: st.stage, n: 0, usd: 0, causes: new Map() };
+      g.n += 1;
+      g.usd += st.costUsd ?? 0;
+      g.causes.set(c, (g.causes.get(c) ?? 0) + 1);
+      stages.set(st.stage, g);
+      total += 1;
+      spent += st.costUsd ?? 0;
+    }
+  }
+  const rows = [...stages.values()].sort((a, b) => b.n - a.n || stageOrder(a.stage) - stageOrder(b.stage));
+  const top = rows[0]?.n ?? 0;
+  $('why-sub').textContent = total ? `${plural(total, 'return')} in ${plural(runs.length, 'run')}; the launches sent back cost ${usd(spent)}` : 'No return in this period';
+  const commonest = (map) => [...map].sort((a, b) => b[1] - a[1])[0][0];
+  $('why').replaceChildren(
+    // the stage, how many times it sent work back, its commonest cause, and what the launches it sent back cost (T0-155)
+    ...rows.map((g) => barRow({
+      label: g.stage,
+      count: g.n,
+      sub: commonest(g.causes),
+      share: top ? g.n / top : 0,
+      price: usd(g.usd),
+    })),
+  );
+}
+
+/* Over time: each run's pieces summed by day, week or month where they happened (Figures.bucketsOf, T0-155); only the
+   newest PER_RUN_MAX columns are drawn. */
+function timeBands(host, id, runs, { title, pieces, show, axis, integer, unit }) {
+  const { grain, buckets } = F.bucketsOf(runs, pieces);
+  const fmt = grain === 'month' ? { month: 'short', year: 'numeric' } : { month: 'short', day: 'numeric' };
+  for (const b of buckets) b.label = `${grain === 'week' ? 'Week of ' : ''}${new Date(b.from).toLocaleDateString(undefined, fmt)}`;
+  const { shown, hidden } = newest(buckets, PER_RUN_MAX);
+  const vals = shown.map((b) => b.value);
+  const peak = vals.indexOf(Math.max(...vals));
+  // the tooltip names the period, its total and the runs in it, as runTip does for one run (T0-155)
+  const tipOf = (b, v) => () => [el('strong', { text: b.label }), el('br'), `${show(v)} ${unit} · ${plural(b.runs.length, 'run')}`, ...b.runs.slice(0, 6).flatMap((x) => [el('br'), `${x.run.task}: ${show(x.value)}`]), ...(b.runs.length > 6 ? [el('br'), `and ${b.runs.length - 6} more`] : [])];
+  bandChart(host, {
+    id,
+    label: `${title} by ${grain}: ${shown.map((b, i) => `${b.label} ${show(vals[i])}`).join(', ')}`,
+    axis,
+    integer,
+    focus: peak,
+    median: median(vals),
+    height: 320,
+    cols: shown.map((b, i) => ({ label: b.label, value: vals[i], display: show(vals[i]), tip: tipOf(b, vals[i]) })),
+    pill: shown[peak] ? [el('b', { text: shown[peak].label }), el('i', { text: '|' }), el('b', { text: show(vals[peak]) }), el('i', { text: '|' }), plural(shown[peak].runs.length, 'run')] : null,
+  });
+  return { grain, shown: shown.length, hidden };
+}
+// each chart shows the newest runs one by one, or every run in the period summed over time; kept in this browser (T0-155)
+const chartView = { cost: stored('watch.view.cost', 'runs'), returns: stored('watch.view.returns', 'runs') };
+function viewSwitch(host, key) {
+  // built once and then only re-marked, so a poll never takes keyboard focus off the switch (R-UI-001)
+  if (host.children.length) {
+    for (const b of host.children) b.setAttribute('aria-checked', String(b.dataset.view === chartView[key]));
+    return;
+  }
+  host.replaceChildren(...[['runs', 'Recent runs'], ['time', 'Over time']].map(([id, name]) => el('button', {
+    type: 'button', class: 'period__opt', role: 'radio', 'aria-checked': String(chartView[key] === id), 'data-view': id,
+    onclick: () => {
+      chartView[key] = id;
+      store(`watch.view.${key}`, id);
+      drawMetricCharts();
+    },
+  }, name)));
+}
 function drawMetricCharts() {
-  const { shown: rows, hidden } = newest(allRuns(), PER_RUN_MAX);
+  drawWhyBack(shownRuns());
+  const runs = shownRuns();
+  const { shown: rows, hidden } = newest(runs, PER_RUN_MAX);
   const note = hidden ? `; the newest ${rows.length} runs, ${earlier(hidden)}` : '';
-  $('m-cost-sub').textContent = `US dollars, oldest first; the dashed line is the median${note}`;
-  $('m-returns-sub').textContent = `Launches and checks sent back; the dashed line is the median${note}`;
-  runBands($('chart-cost-m'), 'mc', rows, { title: 'Cost per run', value: (r) => r.costUsd ?? 0, show: usd, axis: (v, exact) => (exact ? usd(v) : `$${Math.round(v)}`), tip: (r) => runTip(r, `${usd(r.costUsd)} · ${duration(r.agentMs)} agent time`) });
-  runBands($('chart-returns'), 'mr', rows, { title: 'Returns per run', value: (r) => r.returns ?? 0, show: String, integer: true, axis: (v) => String(Math.round(v * 10) / 10), tip: (r) => runTip(r, plural(r.returns ?? 0, 'return')) });
+  const overTime = (o) => `summed by ${o.grain}${o.hidden ? `; the newest ${o.shown} ${o.grain}s, ${o.hidden} earlier not shown` : ''}`;
+  viewSwitch($('m-cost-view'), 'cost');
+  viewSwitch($('m-returns-view'), 'returns');
+  const costAxis = (v, exact) => (exact ? usd(v) : `$${Math.round(v)}`);
+  const countAxis = (v) => String(Math.round(v * 10) / 10);
+  if (chartView.cost === 'time') {
+    $('m-cost-title').textContent = 'Cost over time';
+    const o = timeBands($('chart-cost-m'), 'mc', runs, { title: 'Cost over time', pieces: F.costPieces, show: usd, axis: costAxis, unit: 'spent' });
+    $('m-cost-sub').textContent = `US dollars ${overTime(o)}; the dashed line is the median`;
+  } else {
+    $('m-cost-title').textContent = 'Cost per run';
+    $('m-cost-sub').textContent = `US dollars, oldest first; the dashed line is the median${note}`;
+    runBands($('chart-cost-m'), 'mc', rows, { title: 'Cost per run', value: (r) => r.costUsd ?? 0, show: usd, axis: costAxis, tip: (r) => runTip(r, `${usd(r.costUsd)} · ${duration(r.agentMs)} agent time`) });
+  }
+  if (chartView.returns === 'time') {
+    $('m-returns-title').textContent = 'Returns over time';
+    const o = timeBands($('chart-returns'), 'mr', runs, { title: 'Returns over time', pieces: F.returnPieces, show: String, integer: true, axis: countAxis, unit: 'returns' });
+    $('m-returns-sub').textContent = `Returns ${overTime(o)}; the dashed line is the median`;
+  } else {
+    $('m-returns-title').textContent = 'Returns per run';
+    $('m-returns-sub').textContent = `Launches and checks sent back; the dashed line is the median${note}`;
+    runBands($('chart-returns'), 'mr', rows, { title: 'Returns per run', value: (r) => r.returns ?? 0, show: String, integer: true, axis: countAxis, tip: (r) => runTip(r, plural(r.returns ?? 0, 'return')) });
+  }
 }
 
 // The Runs view's run switcher in the flow card's head: one chip per open run, shown when there is more than one.
 function drawRunSwitch(runs) {
   const host = $('ra-runs');
   if (!host) return;
-  host.hidden = runs.length < 2;
-  host.replaceChildren(...runs.map((r) => el('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': String(r.task === selected), onclick: () => select(r.task) }, r.task)));
+  // a past run opened from History shows as one more chip, with its run id (T0-155)
+  const past = runOf(selected)?.archived ? runOf(selected) : null;
+  host.hidden = runs.length + (past ? 1 : 0) < 2;
+  host.replaceChildren(
+    ...runs.map((r) => el('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': String(r.task === selected), onclick: () => select(r.task) }, r.task)),
+    ...(past ? [el('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': 'true' }, `${past.task} · ${past.runId.slice(0, 8)}`)] : []),
+  );
 }
 
 // The factory graph on the Runs view (flow.js): the selected run as one node in the middle, and a ring of one node per
@@ -991,14 +1148,14 @@ function clearActivity(panel, text) {
 async function drawFeed() {
   if (view !== 'overview') return;
   const panel = overviewActivity;
-  if (!selected) {
+  const task = state ? openFocus()?.task : null;
+  if (!task) {
     clearActivity(panel, 'Nothing is running.');
     panel.task = null;
     return;
   }
-  const task = selected;
   const res = await fetch(`/api/feed?task=${encodeURIComponent(task)}`);
-  if (!res.ok || task !== selected) return;
+  if (!res.ok || task !== openFocus()?.task) return;
   const feed = await res.json();
   if (panel.task !== task) clearActivity(panel, '');
   panel.task = task;
@@ -1006,24 +1163,88 @@ async function drawFeed() {
   else clearActivity(panel, 'No session has written anything yet.');
 }
 
+/* History: every run, open and past, in one table to search, filter by outcome and sort. A row opens that run's flow (T0-155)
+   on the Runs tab. The search, filter and sort are kept in this browser. */
+const OUTCOMES = [['all', 'All'], ['merged', 'Merged'], ['open', 'Open'], ['waiting', 'Waiting'], ['stopped', 'Stopped']];
+const OUTCOME_FLAG = { merged: ['strong', 'Merged'], open: ['run', 'Open'], waiting: ['brand', 'Waiting'], stopped: ['sale', 'Stopped'], ended: ['', 'Ended'] };
+const outcomeOf = F.outcomeOf;
+const HIST_COLUMNS = [
+  { key: 'task', name: 'Task', value: (r) => r.task },
+  { key: 'run', name: 'Run' },
+  { key: 'ended', name: 'Last activity', value: lastAt },
+  { key: 'outcome', name: 'Outcome' },
+  { key: 'last', name: 'Last step' },
+  { key: 'returns', name: 'Returns', num: true, value: (r) => r.returns ?? 0 },
+  { key: 'time', name: 'Agent time', num: true, value: (r) => r.agentMs ?? 0 },
+  { key: 'cost', name: 'Cost', num: true, value: (r) => r.costUsd ?? 0 },
+];
+const hist = { q: '', outcome: stored('watch.hist.outcome', 'all'), sort: stored('watch.hist.sort', 'ended'), dir: Number(stored('watch.hist.dir', '-1')) || -1 };
+$('hist-q').addEventListener('input', (e) => {
+  hist.q = e.target.value;
+  drawHistory();
+});
 function drawHistory() {
-  $('history-count').textContent = plural(state.history.length, 'run');
+  if (!state) return;
+  const all = [...state.current, ...state.history];
+  const q = hist.q.trim().toLowerCase();
+  const rows = all
+    .filter((r) => hist.outcome === 'all' || outcomeOf(r) === hist.outcome)
+    .filter((r) => !q || [r.task, r.title, r.runId, r.stage, ...r.steps.slice(-1).map((st) => `${st.stage} ${st.outcome} ${st.reason ?? ''}`)].join(' ').toLowerCase().includes(q));
+  const col = HIST_COLUMNS.find((c) => c.key === hist.sort && c.value) ?? HIST_COLUMNS[2];
+  // the poll redraws every few seconds; the table is rebuilt only when what it shows changed (T0-155)
+  if (unchanged('hist', JSON.stringify([hist, all.length, rows.map((r) => [r.runId, r.title, r.stage, r.updatedAt, r.costUsd, r.agentMs, r.phase, r.returns])]))) return;
+  rows.sort((a, b) => {
+    const x = col.value(a);
+    const y = col.value(b);
+    return (typeof x === 'string' ? x.localeCompare(y) : x - y) * hist.dir || lastAt(b) - lastAt(a);
+  });
+  $('history-count').textContent = rows.length === all.length ? plural(all.length, 'run') : `${rows.length} of ${plural(all.length, 'run')}`;
+  $('hist-outcome').replaceChildren(...OUTCOMES.map(([id, name]) => el('button', {
+    type: 'button', class: 'period__opt', role: 'radio', 'aria-checked': String(id === hist.outcome),
+    onclick: () => {
+      hist.outcome = id;
+      store('watch.hist.outcome', id);
+      drawHistory();
+    },
+  }, name)));
+  $('hist-head').replaceChildren(...HIST_COLUMNS.map((c) => {
+    const on = c.value && c.key === col.key;
+    const th = el('th', { scope: 'col', class: c.num ? 'num' : null, 'aria-sort': on ? (hist.dir > 0 ? 'ascending' : 'descending') : null });
+    if (!c.value) {
+      th.textContent = c.name;
+      return th;
+    }
+    th.append(el('button', {
+      type: 'button', class: `th-sort${on ? ' is-on' : ''}`,
+      onclick: () => {
+        hist.dir = hist.sort === c.key ? -hist.dir : c.num || c.key === 'ended' ? -1 : 1;
+        hist.sort = c.key;
+        store('watch.hist.sort', hist.sort);
+        store('watch.hist.dir', String(hist.dir));
+        drawHistory();
+      },
+    }, c.name, el('span', { class: 'th-sort__arrow', 'aria-hidden': 'true', text: on ? (hist.dir > 0 ? '↑' : '↓') : '' })));
+    return th;
+  }));
   $('history-rows').replaceChildren(
-    ...state.history.map((r) => {
+    ...rows.map((r) => {
       const last = r.steps.at(-1);
+      const open = () => select(r.archived ? r.runId : r.task);
+      const [kind, label] = OUTCOME_FLAG[outcomeOf(r)];
       return el(
         'tr',
-        {},
+        { class: 'row-link', tabindex: '0', 'aria-label': `Open ${r.task}, run ${r.runId.slice(0, 8)}, on the Runs tab`, onclick: open, onkeydown: (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open()) },
         el('td', {}, el('span', { class: 'task', text: r.task }), el('span', { class: 'sub', text: r.title })),
         el('td', { text: r.runId.slice(0, 8) }),
         el('td', { text: when(r.updatedAt) }),
+        el('td', {}, flag(kind, label)),
         el('td', { class: 'last', text: last ? `${last.stage} ${last.outcome}${last.reason ? `: ${last.reason}` : ''}` : 'no steps' }),
         el('td', { class: 'num', text: String(r.returns) }),
         el('td', { class: 'num', text: duration(r.agentMs) }),
         el('td', { class: 'num', text: usd(r.costUsd) }),
-        el('td', {}, r.merged ? flag('strong', 'Merged') : flag('', 'No')),
       );
     }),
+    ...(rows.length ? [] : [el('tr', {}, el('td', { colspan: String(HIST_COLUMNS.length), class: 'empty-row', text: 'No run matches.' }))]),
   );
 }
 
@@ -1031,14 +1252,16 @@ function drawHistory() {
 function draw() {
   if (!state) return;
   const runs = state.current;
-  if (!selected || !runs.some((r) => r.task === selected)) selected = runs.find((r) => r.needsFounder || r.phase === 'running')?.task ?? runs[0]?.task ?? null;
+  if (!selected || !runOf(selected)) selected = runs.find((r) => r.needsFounder || r.phase === 'running')?.task ?? runs[0]?.task ?? null;
   const asks = runs.filter((r) => r.needsFounder).length;
   drawAsks(runs);
   drawPeriod();
   drawSince();
   drawStrip(runs);
   if (view === 'overview') drawOverview(runs);
-  if (view === 'runs') drawFlow(runs.find((r) => r.task === selected));
+  if (view === 'runs') {
+    drawFlow(runOf(selected));
+  }
   drawMetrics();
   if (view === 'metrics') drawMetricCharts();
   drawHistory();

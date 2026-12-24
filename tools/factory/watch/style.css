@@ -540,7 +540,8 @@ svg { display: block; }
 .sky.is-wide.is-3d .sky-corner { opacity: 1; transform: none; transition: opacity 0.6s 0.7s, transform 0.6s 0.7s; }
 .sky.is-wide.is-3d .sky-row { display: none; }
 .sky-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; font-size: 12px; color: var(--muted); }
-.sky-legend { display: flex; align-items: center; gap: 5px; }
+.sky-legend { display: flex; align-items: flex-end; gap: 5px; }
+.sky-legend > span { align-self: center; }
 .sky-swatch { width: 11px; height: 11px; padding: 0; border: 0; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(10, 10, 10, 0.06); cursor: pointer; transition: transform 0.3s; }
 .sky-swatch:hover, .sky-swatch:focus-visible { transform: scale(1.25); }
 .sky-swatch:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
@@ -576,8 +577,10 @@ svg { display: block; }
 .wheel-corner .sky-stat__num { font-size: 40px; }
 @media (prefers-reduced-motion: reduce) { .wheel__wedge, .wheel__halo, .wheel__hub { transition: none; } }
 
-/* Live activity: the feed fades out under the card's header, so the older entries dissolve upward */
-.card--activity .tg-feed { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 64px); mask-image: linear-gradient(to bottom, transparent 0, #000 64px); }
+/* Live activity: the feed fades out under the card's header, so the older entries dissolve upward. A white strip that (T0-155)
+   sticks to the top of the list, not a mask: a mask makes the browser paint the scrolled text in its own layer with
+   other antialiasing, so rows looked bolder or lighter as they scrolled. */
+.card--activity .tg-feed::before { content: ""; position: sticky; top: 0; z-index: 2; display: block; height: 64px; margin-bottom: -64px; pointer-events: none; background: linear-gradient(var(--card), rgba(255, 255, 255, 0)); }
 
 /* header, right: "Needs you", shown only while a run waits for the founder; it opens each question and its command */
 .top__end { display: flex; justify-content: flex-end; }
@@ -608,3 +611,47 @@ svg { display: block; }
 @media (hover: hover) { .period__opt:hover { background: rgba(0, 0, 0, 0.05); } }
 .period__opt[aria-checked="true"] { background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 8px -4px rgba(0, 0, 0, 0.12); }
 .period__opt:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+/* a run that may be stuck: the same button and panel, in red (T0-155) */
+.asks--stuck .asks__btn { background: #fdecea; box-shadow: 0 0 0 1px #f6c4bd inset; color: #b3261e; }
+.asks--stuck .asks__dot { background: var(--red); }
+.asks__item--stuck .asks__task b { color: #b3261e; }
+
+/* ranked bar lists (Returns by stage): a label and context, a thin bar, the value (T0-155) */
+.bars { display: grid; gap: 14px; margin: 18px 0 0; padding: 0; list-style: none; }
+.bars__row { display: grid; grid-template-columns: minmax(0, 1fr) auto 72px; gap: 6px 16px; align-items: center; }
+.bars__text { display: grid; min-width: 0; }
+.bars__label { overflow: hidden; font-size: 14px; color: var(--text); white-space: nowrap; text-overflow: ellipsis; }
+.bars__sub { font-size: 12px; line-height: 1.35; color: var(--muted); }
+/* block bars: the loader's glyph row, 22 cells of 11px. Every part is one box 28px tall, so the parts line up at any (T0-155)
+   zoom; a shade is squares of --sq px every --cell px (a stripe background, cut into squares by a stripe mask), dense
+   for the dark shade, sparse for the light. */
+.blocks { --b0: var(--blue); --b1: #5b8bff; --b2: #86a9ff; --b3: #aac3ff; display: inline-flex; align-items: center; width: 242px; height: 28px; overflow: hidden; user-select: none; }
+.blocks__part { display: block; flex: none; height: 100%; }
+.blocks__part--0 { background: repeating-linear-gradient(90deg, var(--b0) 0 10.5px, transparent 10.5px 11px); }
+.blocks__part--1 { --ink: var(--b1); --sq: 3px; --cell: 4px; }
+.blocks__part--2 { --ink: var(--b2); --sq: 2px; --cell: 4px; }
+.blocks__part--3 { --ink: var(--b3); --sq: 2px; --cell: 5px; }
+.blocks__part--track { --ink: #c9d0dc; --sq: 2px; --cell: 5px; }
+.blocks__part--1, .blocks__part--2, .blocks__part--3, .blocks__part--track {
+  background: repeating-linear-gradient(90deg, var(--ink) 0 var(--sq), transparent var(--sq) var(--cell));
+  -webkit-mask-image: repeating-linear-gradient(180deg, #000 0 var(--sq), transparent var(--sq) var(--cell));
+  mask-image: repeating-linear-gradient(180deg, #000 0 var(--sq), transparent var(--sq) var(--cell));
+}
+.bars__count { color: var(--muted); }
+.bars__price { font-size: 17px; font-weight: 400; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; text-align: right; color: var(--text); }
+
+/* History: a search box and the outcome filter in the card's head; sortable column heads (T0-155) */
+.card__head--tools { flex-wrap: wrap; gap: 16px; }
+.hist-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.hist-search { width: min(280px, 100%); height: 44px; padding: 0 14px; border: 0; border-radius: var(--radius-control); background: #f1f1f1; font: 400 14px/1 var(--font); color: var(--text); }
+.hist-search:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; background: #fff; }
+.th-sort { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.th-sort.is-on { color: var(--text); }
+.th-sort:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+.th-sort__arrow { min-width: 10px; }
+.table tr.row-link:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.empty-row { padding: 28px 12px; color: var(--muted); text-align: center; }
+/* a chart card's head with a view switch: the switch stays beside the title and the subtitle wraps (T0-155) */
+.card__head--switch { flex-wrap: nowrap; align-items: flex-start; gap: 16px; }
+.card__head--switch > div:first-child { min-width: 0; }
+.card__head--switch > .period { flex: none; }

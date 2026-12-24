@@ -3,12 +3,13 @@
 import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, it } from 'node:test';
 import { pendingSummary } from '../../tools/factory/run.mjs';
 import { feedEntries, flowOf, founderAlerts, gateResults, hostAllowed, mergeFeeds, prState, projectDirFor, relativeTo, runView, sessionOrigin, sessionStages, stageLine, toolSummary } from '../../tools/factory/watch/model.mjs';
 import { handler, notifyCommand } from '../../tools/factory/watch.mjs';
 
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const STAGES = ['plan', 'implement', 'verify', 'publish'];
 const use = (costUsd, durationMs, sessionId) => ({ costUsd, turns: 3, durationMs, ...(sessionId ? { sessionId } : {}) });
 const line = (o) => JSON.stringify(o);
@@ -230,7 +231,7 @@ describe('the server', () => {
       assert.deepEqual(JSON.parse((await ask(port, { pathname: '/api/state', host: `localhost:${port}` })).body), { current: [] });
       assert.equal(JSON.parse((await ask(port, { pathname: '/api/feed?task=T0-027' })).body).task, 'T0-027');
       assert.equal((await ask(port, { pathname: '/../package.json' })).status, 404);
-      for (const pathname of ['/peak-chart.js', '/metric-tiles.js', '/tool-group.js', '/flow.js', '/dot-flow.js', '/skyline.js', '/wheel.js']) {
+      for (const pathname of ['/figures.js', '/peak-chart.js', '/metric-tiles.js', '/tool-group.js', '/flow.js', '/dot-flow.js', '/skyline.js', '/wheel.js']) {
         const script = await ask(port, { pathname });
         assert.equal(script.status, 200, pathname);
         assert.match(script.headers['content-type'], /^text\/javascript/);
@@ -334,14 +335,16 @@ describe("the page's components", async () => {
     assert.equal(fillRadius(5, 10), 85);
     assert.equal(fillRadius(3, 0), 22, 'no steps at all leaves every wedge empty');
   });
-  it('lays a year of steps out as week columns by the day, with levels and streaks', () => {
+  it('lays the last 365 days out in columns of eight days, with levels and streaks', () => {
     const { layout, riseOf } = window.Skyline;
     const now = new Date(2026, 11, 21, 15, 30);
     const at = (m, d, h) => new Date(2026, m, d, h, 10).toISOString();
     const times = [at(11, 21, 14), at(11, 21, 9), at(11, 20, 9), at(11, 19, 23), at(0, 5, 8), '2024-01-01T00:00:00Z'];
     const year = layout(times, 'Yearly', now);
-    assert.equal(year.rows, 7);
-    assert.equal(new Date(year.cells[0].start).getDay(), 0, 'the first column starts on a Sunday');
+    assert.equal(year.rows, 8);
+    assert.equal(year.cells.length, 365, 'one slot per day of the last year');
+    assert.equal(year.cols, Math.ceil(365 / 8));
+    assert.equal(new Date(year.cells[0].start).getDate(), 22, 'the first slot is 364 days before today');
     assert.equal(new Date(year.cells.at(-1).start).getDate(), 21, 'the last cell is today');
     assert.equal(year.total, 5, 'steps older than a year are left out');
     assert.equal(year.top.count, 2);
@@ -350,5 +353,118 @@ describe("the page's components", async () => {
     assert.equal(riseOf(0, 0), 0, 'every bar starts flat');
     assert.equal(riseOf(1, 1), 1, 'and is fully up at the end of the morph');
     assert.ok(riseOf(0.4, 0) > riseOf(0.4, 1), 'the wave starts at the oldest week');
+  });
+});
+
+describe("the page's figures (tools/factory/watch/figures.js)", async () => {
+  globalThis.window = globalThis.window ?? {};
+  await import(pathToFileURL(path.join(ROOT_DIR, 'tools/factory/watch/figures.js')).href);
+  const F = globalThis.window.Figures;
+  const step = (stage, outcome, at, extra = {}) => ({ step: 1, stage, outcome, at, ...extra });
+  const final = (stage, outcome, at, reason = '') => ({ step: 'final', stage, outcome, at, reason });
+
+  it('a run counts as pnpm factory:metrics counts it: a spike is not a merge, a waiting launch once, its tokens included', async () => {
+    const { runMetrics } = await import('../../tools/factory/metrics.mjs');
+    const tokens = { input: 10, output: 0, cacheRead: 0, cacheWrite: 0 };
+    const spike = { task: 'S-001', runId: 'a', steps: [step('merge', 'pass', '2026-12-20T10:00:00Z', { spike: true }), step('end', 'pass', '2026-12-20T10:01:00Z')] };
+    const launch = { costUsd: 1, durationMs: 5, turns: 1, sessionId: 's', tokens };
+    const twice = { task: 'T0-002', runId: 'b', steps: [step('plan', 'pass', '2026-12-20T10:00:00Z', { usage: launch }), final('plan', 'waiting', '2026-12-20T10:01:00Z', 'waiting for the founder at founder_plan')], resume: { stage: 'plan', gate: 'founder_plan', pending: { outcome: 'pass', usage: launch } } };
+    const pendingOnly = { task: 'T0-003', runId: 'c', steps: [final('plan', 'waiting', '2026-12-20T10:01:00Z', 'waiting for the founder at founder_plan')], resume: { stage: 'plan', gate: 'founder_plan', pending: { outcome: 'pass', usage: launch } } };
+    const records = [spike, twice, pendingOnly];
+    const views = records.map((record) => runView({ record, stages: STAGES }));
+    const page = F.figuresOf(views);
+    const report = records.map((r) => runMetrics(r));
+    assert.equal(page.merged, 0, 'a spike reaches the end without a merge');
+    assert.equal(page.agentSteps, report.reduce((a, m) => a + m.agentSteps, 0));
+    assert.equal(page.agentSteps, 2, 'the launch on the step and in resume.pending counts once');
+    assert.equal(page.tokens.input, 20, "a launch only in resume.pending brings its tokens");
+    assert.equal(page.costUsd, report.reduce((a, m) => a + m.costUsd, 0));
+    assert.equal(page.costPerMergedUsd, null);
+  });
+
+  it('a run that resumed is open in History, whatever its last step says', () => {
+    const waitingStep = [final('plan', 'waiting', '2026-12-20T10:00:00Z', 'waiting for the founder at founder_plan')];
+    assert.equal(F.outcomeOf({ phase: 'running', steps: waitingStep }), 'open');
+    assert.equal(F.outcomeOf({ phase: 'running', steps: [final('verify', 'stopped', '2026-12-20T10:00:00Z')] }), 'open');
+    assert.equal(F.outcomeOf({ phase: 'waiting', steps: waitingStep }), 'waiting');
+    assert.equal(F.outcomeOf({ phase: 'stopped', steps: [] }), 'stopped');
+    assert.equal(F.outcomeOf({ phase: 'done', metrics: { merged: true }, steps: [] }), 'merged');
+    assert.equal(F.outcomeOf({ archived: true, phase: 'done', steps: [step('end', 'pass', '2026-12-20T10:00:00Z')] }), 'ended');
+  });
+
+  it('only an agent stage that has been quiet for 20 minutes may be stuck', () => {
+    const now = Date.parse('2026-12-20T12:00:00Z');
+    const quiet = { phase: 'running', agentStage: true, quietSince: '2026-12-20T11:39:00Z', updatedAt: '2026-12-20T08:00:00Z' };
+    assert.equal(F.mayBeStuck(quiet, now), true);
+    assert.equal(F.mayBeStuck({ ...quiet, quietSince: '2026-12-20T11:45:00Z' }, now), false, 'a run that resumed or wrote 15 minutes ago');
+    assert.equal(F.mayBeStuck({ ...quiet, agentStage: false }, now), false, 'publish or merge waiting on CI or the queue');
+    assert.equal(F.mayBeStuck({ ...quiet, phase: 'waiting' }, now), false);
+    assert.equal(F.quietFor(quiet, now), 21 * 60000);
+  });
+
+  it('over time, each step counts on its own day and the rest of the run on its last', () => {
+    const run = {
+      task: 'T0-001', updatedAt: '2026-12-03T12:00:00', metrics: { costUsd: 7 },
+      steps: [step('plan', 'pass', '2026-12-01T12:00:00', { costUsd: 2 }), step('implement', 'fail', '2026-12-02T12:00:00', { costUsd: 4 }), step('verify', 'pass', '2026-12-03T12:00:00', { costUsd: 0 })],
+    };
+    const cost = F.bucketsOf([run], F.costPieces);
+    assert.equal(cost.grain, 'day');
+    assert.deepEqual(cost.buckets.map((b) => b.value), [2, 4, 1], 'the dollar left over (graders) on the last day');
+    assert.equal(cost.buckets[1].runs[0].value, 4);
+    assert.deepEqual(F.bucketsOf([run], F.returnPieces).buckets.map((b) => b.value), [1], 'one return, on the day it happened');
+    const long = { ...run, steps: [step('plan', 'pass', '2026-01-05T12:00:00', { costUsd: 1 }), step('plan', 'pass', '2026-03-02T12:00:00', { costUsd: 1 })], metrics: { costUsd: 2 } };
+    const weeks = F.bucketsOf([long], F.costPieces);
+    assert.equal(weeks.grain, 'week');
+    assert.equal(new Date(weeks.buckets[0].from).getDay(), 1, 'weeks start on Monday');
+    assert.equal(weeks.buckets.length, 9);
+    assert.deepEqual(F.bucketsOf([], F.costPieces), { grain: 'day', buckets: [] });
+  });
+
+  it('the window before a period, and how a figure moved against it', () => {
+    const now = new Date(2026, 11, 20, 15, 0);
+    const today = F.previousWindow('today', now);
+    assert.deepEqual([today.from, today.to, today.name], [new Date(2026, 11, 19).getTime(), new Date(2026, 11, 20).getTime(), 'yesterday']);
+    const week = F.previousWindow('7d', now);
+    assert.equal(week.to - week.from, 7 * 86400000);
+    assert.equal(F.previousWindow('all', now), null);
+    assert.equal(F.change(12, 10, 'the 7 days before'), '↑ 20% vs the 7 days before');
+    assert.equal(F.change(5, 0, 'yesterday'), 'none yesterday');
+    assert.equal(F.change(0, 0, 'the 7 days before'), 'none in the 7 days before either');
+    assert.equal(F.change(3, 3, 'yesterday'), 'same as yesterday');
+  });
+
+  it('a return is named by its cause', () => {
+    assert.equal(F.causeOf({ stage: 'verify', reason: 'gates failed: G-005' }), 'gates failed');
+    assert.equal(F.causeOf({ stage: 'review', reason: '' }), 'reviewer');
+    assert.equal(F.causeOf({ stage: 'implement', reason: 'tests broke at 1a2b3c4d. More' }), 'tests broke at');
+  });
+});
+
+describe('an open run on the server', () => {
+  it("is quiet since its start, its newest step or its agents' newest write, a subagent's included", async (t) => {
+    const { cpSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } = await import('node:fs');
+    const os = await import('node:os');
+    const { createWatch } = await import('../../tools/factory/watch.mjs');
+    const top = mkdtempSync(path.join(os.tmpdir(), 'watch-'));
+    t.after(() => rmSync(top, { recursive: true, force: true }));
+    const home = path.join(top, 'home');
+    const config = path.join(top, 'claude');
+    cpSync(path.join(ROOT_DIR, 'factory'), path.join(home, 'factory'), { recursive: true });
+    const runs = path.join(home, '.factory/runs');
+    mkdirSync(path.join(runs, 'T0-001'), { recursive: true });
+    mkdirSync(path.join(runs, '.locks'), { recursive: true });
+    const record = { task: 'T0-001', runId: 'r1', steps: [{ step: 1, stage: 'plan', outcome: 'pass', at: '2026-12-20T08:00:00.000Z' }], resume: { stage: 'implement' } };
+    writeFileSync(path.join(runs, 'T0-001/run.json'), JSON.stringify(record));
+    writeFileSync(path.join(runs, '.locks/T0-001.json'), JSON.stringify({ pid: process.pid, startedAt: '2026-12-20T09:00:00.000Z' }));
+    const watch = createWatch({ home, configDir: config });
+    const view = () => watch.state().current.find((r) => r.task === 'T0-001');
+    assert.equal(view().agentStage, true, 'implement is an agent stage');
+    assert.equal(view().quietSince, '2026-12-20T09:00:00.000Z', 'the resume, not the step from hours before');
+    const project = projectDirFor(path.resolve(home, '../brand-platform-worktrees/t0-001'), config);
+    mkdirSync(path.join(project, 's-1/subagents'), { recursive: true });
+    const sub = path.join(project, 's-1/subagents/a.jsonl');
+    writeFileSync(sub, '{}\n');
+    utimesSync(sub, new Date('2026-12-20T10:30:00Z'), new Date('2026-12-20T10:30:00Z'));
+    assert.equal(view().quietSince, '2026-12-20T10:30:00.000Z', "a subagent's write");
   });
 });
