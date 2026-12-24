@@ -1,11 +1,11 @@
 # ADR-0032: Test strategy: Vitest, Playwright, Maestro, fast-check, StrykerJS and coverage floors
 
-Status: Accepted
+Status: Accepted (Decision 1 server preset superseded by ADR-0056)
 Stage: 0
 Date: 2026-12-04
 Owner: Repository owner
 Supersedes: None
-Superseded by: None
+Superseded by: ADR-0056 (in part)
 RFC/Issue: None
 
 ## Context

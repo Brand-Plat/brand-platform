@@ -53,5 +53,5 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 - Input validated by Zod at the edge: [SECURITY_COMPLIANCE.md](../../../docs/security/SECURITY_COMPLIANCE.md) §4. Contracts: ADR-0005 and [contracts/README.md](../../../docs/api/contracts/README.md).
 - Money rules and the only place VAT is computed: [DATA_CONVENTIONS.md](../../../docs/architecture/DATA_CONVENTIONS.md) and `packages/domain-et` (founder-owned). Quantity ceiling: ADR-0037.
 - Phone format and normalisation, address fields: [ADDRESSING_ET.md](../../../docs/ethiopia/ADDRESSING_ET.md). Identifier types: ADR-0012 and ADR-0028.
-- Domain code stays framework-free (ADR-0004): no NestJS, Fastify or Kysely imports. Ask before relying on another library in `domain`.
+- Domain code stays framework-free (ADR-0054): no Fastify, Kysely or other framework imports. Ask before relying on another library in `domain`.
 - How values relate to tests: `testable-design` (value objects) and `unit-test-design`.

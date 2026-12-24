@@ -7,6 +7,6 @@ depends:
 - S-001
 - T0-010
 - T0-027
-description: '`packages/contracts`: scaffold, shared primitives, OpenAPI generation, client generation (**spike S-001 result decides bridge**); every schema property, query and path parameter is camelCase (ADR-0030)'
-acceptance: '`pnpm generate:openapi` writes valid OpenAPI 3.1 that passes the Spectral naming ruleset; clients compile'
+description: '`packages/contracts`: scaffold, shared primitives, OpenAPI generation, client generation through the ADR-0055 bridge (`fastify-type-provider-zod` and `@fastify/swagger`); every OpenAPI component schema has a `z.globalRegistry` id; every schema property, query and path parameter is camelCase (ADR-0030)'
+acceptance: '`pnpm generate:openapi` writes valid OpenAPI 3.1 that passes the Spectral naming ruleset; every component is named and nested schemas use `$ref`; clients compile'
 verification: '`pnpm generate:openapi && pnpm test:contract` exit 0'

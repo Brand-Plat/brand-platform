@@ -1,7 +1,7 @@
 id: T0-030
 kind: task
 stage: '0'
-title: '`apps/server` NestJS + Fastify bootstrap with HTTP and worker entrypoints'
+title: '`apps/server` Fastify bootstrap: one composition root, HTTP and worker entrypoints (ADR-0054)'
 status: planned
 depends:
 - S-001
@@ -11,7 +11,7 @@ depends:
 - T0-022
 - T0-024
 - T0-027
-description: '`apps/server` NestJS + Fastify bootstrap with HTTP and worker entrypoints; module layout and facades'
+description: '`apps/server` on plain Fastify 5 (ADR-0054): module factories `create<Name>Module(deps)` returning `{ facade, routes?, jobs? }`, called only from `src/composition-root.ts` in dependency order; `src/main.ts` registers module routes as encapsulated plugins under `/api` with the trace-id hook and root error and not-found handlers; `src/worker.ts` runs jobs only; resources close in reverse order on `onClose`; a written module template with the first module as its example. Rewrite S-001 arm B with tests, do not copy it'
 acceptance: Both entrypoints boot; health endpoints
 verification: '`pnpm test:int -- server` boots both entrypoints and passes the health checks'
 requirements:
