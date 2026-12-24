@@ -5,8 +5,7 @@
 //   pnpm ci:local [job ...] [--base main] [--keep-going] [--print]
 //
 // Each job runs in a fresh container of tools/ci-local/Dockerfile (Ubuntu 24.04, the pinned node, pnpm and Python),
-// from a clone of this repository at the merge of HEAD into origin/<base>. Jobs that need no other job run at the same
-// time, as on GitHub, and the first failure stops the rest (FD-015). It tests HEAD's commit, never uncommitted
+// from a clone of this repository at the merge of HEAD into origin/<base>. It tests HEAD's commit, never uncommitted
 // work: what is pushed is what CI sees. A pass is recorded in <git dir>/ci-local/<sha>.pass, which the pre-push hook
 // accepts instead of running again. Needs Docker. Logs: <git dir>/ci-local/<sha>/<job>.log.
 import { spawn, spawnSync } from 'node:child_process';
@@ -65,36 +64,8 @@ export function containerArgs({ name, net = [], gitDir, dir, image, jobId }) {
     '-v', `brand-platform-ci-local-pnpm-store:${STORE}`, '-e', `pnpm_config_store_dir=${STORE}/store`, image, 'bash', `/ci/${jobId}.sh`];
 }
 
-const containerName = (dir, job) => `ci-local-${path.basename(dir)}-${job.id}`.slice(0, 60);
-
-/**
- * Runs jobs at the same time and resolves to { <job id>: 'success' | 'failure' | 'cancelled' }. The first failure stops
- * the jobs still running, unless `keepGoing`; a stopped job is cancelled, whatever its exit status (FD-015).
- * `report` gets each job's own seconds, from its start.
- */
-export async function runTogether(jobs, { start, stop, keepGoing = false, report = () => {}, now = Date.now }) {
-  const results = {};
-  const begun = {};
-  const seconds = (job) => Math.round((now() - begun[job.id]) / 1000);
-  await Promise.all(jobs.map(async (job) => {
-    begun[job.id] = now();
-    // a job that could not start failed, and the others stop as for any failure (FD-015)
-    const outcome = await (async () => start(job))().catch((error) => ({ status: 1, note: error.message }));
-    if (results[job.id]) return;
-    results[job.id] = outcome.status === 0 ? 'success' : 'failure';
-    report(job, results[job.id], { ...outcome, seconds: seconds(job) });
-    if (outcome.status === 0 || keepGoing) return;
-    for (const other of jobs.filter((j) => !results[j.id])) {
-      results[other.id] = 'cancelled';
-      report(other, 'cancelled', { seconds: seconds(other) });
-      stop(other);
-    }
-  }));
-  return results;
-}
-
 function runJob({ image, job, script, dir, gitDir, timeout }) {
-  const name = containerName(dir, job);
+  const name = `ci-local-${path.basename(dir)}-${job.id}`.slice(0, 60);
   const scriptFile = path.join(dir, `${job.id}.sh`);
   writeFileSync(scriptFile, script);
   const net = [];
@@ -157,36 +128,22 @@ export async function main(argv) {
   git('update-ref', ref, head);
   const results = {};
   try {
-    const live = new Set();
-    const start = (job) => {
-      live.add(job.id);
-      return runJob({ image, job, script: job.script, dir, gitDir, timeout: localLimit(job) }).finally(() => live.delete(job.id));
-    };
-    const report = (job, result, { status, note, seconds }) => {
-      const slow = result === 'cancelled' ? '' : pastCiLimit(job, seconds);
-      console.log(`ci-local: ${job.id} ... ${result} in ${seconds}s${note ? ` (${note})` : ''}${slow}${status ? `; log ${path.join(dir, `${job.id}.log`)}` : ''}`);
-    };
-    // again until the job ends: its container may not exist yet when the first removal runs (FD-015)
-    const stop = (job) => {
-      if (!live.has(job.id)) return;
-      docker(['rm', '-f', containerName(dir, job)]);
-      setTimeout(stop, 1000, job);
-    };
-    const keepGoing = flag('--keep-going');
-    const first = jobs.filter((j) => !j.needs.length);
-    for (const job of first.filter((j) => j.script === null)) {
-      results[job.id] = 'skipped';
-      console.log(`ci-local: ${job.id} skipped`);
-    }
-    const running = first.filter((j) => j.script !== null);
-    console.log(`ci-local: running ${running.map((j) => j.id).join(', ')}`);
-    Object.assign(results, await runTogether(running, { start, stop, keepGoing, report }));
-    for (const job of jobs.filter((j) => j.needs.length)) {
-      if (!keepGoing && Object.values(results).some((r) => r === 'failure')) break;
-      if (only.length && !job.needs.every((n) => results[n])) continue;
-      const script = planDependent(job, context, results, repo);
-      if (script === null) results[job.id] = 'skipped';
-      else Object.assign(results, await runTogether([{ ...job, script }], { start, stop, keepGoing, report }));
+    for (const job of jobs) {
+      const script = job.needs.length ? planDependent(job, context, results, repo) : job.script;
+      if (script === null) {
+        results[job.id] = 'skipped';
+        console.log(`ci-local: ${job.id} skipped`);
+        continue;
+      }
+      if (job.needs.length && only.length && !job.needs.every((n) => results[n])) continue;
+      const started = Date.now();
+      process.stdout.write(`ci-local: ${job.id} ... `);
+      const { status, note } = await runJob({ image, job, script, dir, gitDir, timeout: localLimit(job) });
+      results[job.id] = status === 0 ? 'success' : 'failure';
+      const seconds = Math.round((Date.now() - started) / 1000);
+      const slow = pastCiLimit(job, seconds);
+      console.log(`${results[job.id]} in ${seconds}s${note ? ` (${note})` : ''}${slow}${status ? `; log ${path.join(dir, `${job.id}.log`)}` : ''}`);
+      if (status && !flag('--keep-going')) break;
     }
   } finally {
     git('update-ref', '-d', ref);
