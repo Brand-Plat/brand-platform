@@ -12,7 +12,7 @@ This index is **navigation-only** and does not define requirements, business rul
 | [GLOSSARY.md](GLOSSARY.md) | Current — canonical | Canonical product terminology and status policy |
 | [POLICY_PAGES.md](POLICY_PAGES.md) | Current — canonical | Customer-facing policy page specifications and legal copy requirements |
 | [ROADMAP.md](ROADMAP.md) | Current — canonical | Stage-by-stage product scope and delivery gates |
-| [tasks.yaml](tasks.yaml) | Current — canonical | The only backlog, all stages (schema: `tools/tasks/load.py`) |
+| [tasks/](tasks/) | Current — canonical | The only backlog, all stages (schema: `tools/tasks/load.py`) |
 | [TASKS.md](TASKS.md) | Generated | Task index (`python3 -I tools/tasks/render.py`) |
 
 ## Derived and generated projections

@@ -1,0 +1,8 @@
+id: X-017
+kind: external
+stage: A
+title: Warehouse premises
+status: planned
+depends: []
+needed_by: Stage A exit (business readiness)
+description: 'Warehouse premises in Addis Ababa: space, security, power and the network link the warehouse app needs. Owner: founder'

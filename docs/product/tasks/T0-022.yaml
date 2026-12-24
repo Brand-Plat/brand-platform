@@ -1,0 +1,12 @@
+id: T0-022
+kind: task
+stage: '0'
+title: '`packages/contracts`'
+status: planned
+depends:
+- S-001
+- T0-010
+- T0-027
+description: '`packages/contracts`: scaffold, shared primitives, OpenAPI generation, client generation (**spike S-001 result decides bridge**); every schema property, query and path parameter is camelCase (ADR-0030)'
+acceptance: '`pnpm generate:openapi` writes valid OpenAPI 3.1 that passes the Spectral naming ruleset; clients compile'
+verification: '`pnpm generate:openapi && pnpm test:contract` exit 0'

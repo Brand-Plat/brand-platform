@@ -1,0 +1,11 @@
+id: T0-039
+kind: task
+stage: '0'
+title: Move saved boards from the device to the server (a decision of the earlier prototype repository)
+status: retired
+depends:
+- T0-034
+depends_note: 'Retired 2026-12-14 (founder): Saved boards are Stage C (TC-002, TE-007); this moved the prototype''s device boards.'
+description: 'Move saved boards from the device to the server (a decision of the earlier prototype repository): import the device-local snapshot (`toPersonalBoardDemoSnapshot`) once, then read and write boards through the server'
+acceptance: A board made on the device appears in the account after sign-in; importing twice changes nothing; a damaged snapshot is refused without losing server boards
+verification: Tests

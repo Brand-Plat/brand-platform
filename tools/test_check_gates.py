@@ -11,11 +11,7 @@ SPEC = importlib.util.spec_from_file_location("check_gates", Path(__file__).reso
 cg = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(cg)
 
-TASKS = """schema: 1
-tasks:
-- {id: T0-010, kind: task, stage: "0", title: x, status: planned, depends: []}
-- {id: T0-012, kind: task, stage: "0", title: x, status: planned, depends: []}
-"""
+TASKS = {i: f'{{id: {i}, kind: task, stage: "0", title: x, status: planned, depends: []}}\n' for i in ("T0-010", "T0-012")}
 INFRA = "# Test infrastructure\n\n## 1. Command contracts\n| Command | Purpose |\n|---|---|\n| `pnpm test:arch` | Module rules |\n\n## 2. Next\n"
 GATE = {
     "id": "G-001", "gate": "Format", "tool": "Biome", "command": "pnpm exec biome ci", "when": ["pr"], "blocking": "yes",
@@ -28,8 +24,9 @@ class CheckGates(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        (self.root / "docs/product").mkdir(parents=True)
-        (self.root / "docs/product/tasks.yaml").write_text(TASKS, encoding="utf-8")
+        (self.root / "docs/product/tasks").mkdir(parents=True)
+        for tid, text in TASKS.items():
+            (self.root / f"docs/product/tasks/{tid}.yaml").write_text(text, encoding="utf-8")
         (self.root / "docs/testing").mkdir(parents=True)
         (self.root / "docs/testing/TEST_INFRASTRUCTURE.md").write_text(INFRA, encoding="utf-8")
         (self.root / "tools").mkdir()
@@ -83,7 +80,7 @@ class CheckGates(unittest.TestCase):
 
     def test_owner_must_be_a_task_that_exists(self):
         self.assertTrue(any("not a task id" in e for e in self.errors({**GATE, "owner": "Alice"})))
-        self.assertTrue(any("not a task in docs/product/tasks.yaml" in e for e in self.errors({**GATE, "owner": "T0-999"})))
+        self.assertTrue(any("not a task in docs/product/tasks/" in e for e in self.errors({**GATE, "owner": "T0-999"})))
 
     def test_a_factory_gate_may_be_owned_by_a_decision_that_exists(self):
         (self.root / "factory").mkdir(exist_ok=True)

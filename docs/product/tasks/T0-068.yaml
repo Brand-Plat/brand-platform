@@ -1,0 +1,16 @@
+id: T0-068
+kind: task
+stage: '0'
+title: Choose mature tools for deploy, backup, pooling and scanning instead of building them
+status: planned
+depends: []
+depends_note: 'Documentation task: it must merge before T0-013, T0-019, T0-025, T0-029, T0-050, T0-073, T0-087, which depend on it.'
+description: 'Documentation only. (1) Replace the custom pull-based deploy agent with Compose and a deploy script, and write the script''s contract (signing, migrations, traffic switch, rollback); (2) name the backup and point-in-time-recovery tool and the connection pooler, and replace the hand-written promotion script; (3) one procedure for how migrations and traffic switch during a deploy, used by both the runbook and the environment spec; (4) the migration ledger is generated, not edited by the deploy job; (5) the scanner set, its gates and exceptions (ADR-0042, ADR-0043), without overlap; (6) a paging tool; (7) the operations register: licence text, telemetry off, version pin and admin access for every operations tool; (8) record the tools considered and rejected, with reasons.'
+acceptance: Each tool decision is an ADR or an amendment with a licence and telemetry check; the Stage 0 exit gate (deploy, rollback, restore drill) can be met with the named tools; the founder approves
+verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+requirements:
+- docs/adr/0041-deployment-onshore-registry-package-mirror-runner-pull-based.md
+- docs/adr/0006-postgresql-with-kysely-dbmate-and-kysely-codegen-forward-onl.md
+- docs/adr/0039-managed-vs-self-managed-postgresql-decided-by-a-telecloud-te.md
+- docs/architecture/DEPENDENCY_REGISTER.md
+- docs/security/SUPPLY_CHAIN.md

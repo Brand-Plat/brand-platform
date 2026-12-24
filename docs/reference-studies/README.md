@@ -29,7 +29,7 @@ Outside this repository (for example `~/reference/medusa`). Never a submodule, n
 
 ## Study plan (module → reference → stage)
 
-**Current status:** Zero `docs/reference-studies/<project>/<module>/FINDINGS.md` files exist in the repository. All 12 study outputs below are **absent and deferred** until their blocking module task executes against the external reference repositories outside this workspace (see [`docs/product/tasks.yaml`](../product/tasks.yaml)).
+**Current status:** Zero `docs/reference-studies/<project>/<module>/FINDINGS.md` files exist in the repository. All 12 study outputs below are **absent and deferred** until their blocking module task executes against the external reference repositories outside this workspace (see [`docs/product/tasks/`](../product/tasks/)).
 
 | Module | Reference | Stage | Status | Blocking task | Owner |
 |---|---|---|---|---|---|

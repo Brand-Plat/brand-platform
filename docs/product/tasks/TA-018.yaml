@@ -1,0 +1,11 @@
+id: TA-018
+kind: task
+stage: A
+title: Fiscal invoicing (real adapter)
+status: planned
+depends:
+- X-006
+requirements:
+- FIS-006..008
+acceptance: Registered invoices before dispatch if configured; queue and credit notes
+verification: adapter conformance; queue outage test

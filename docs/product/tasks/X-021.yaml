@@ -1,0 +1,8 @@
+id: X-021
+kind: external
+stage: A
+title: Customer-support channels and languages
+status: planned
+depends: []
+needed_by: Stage A exit (business readiness)
+description: 'Customer-support channels and languages: which channels (phone, Telegram, email), hours, and whether support is offered in English and Amharic (the interface stays English-only). Owner: founder'

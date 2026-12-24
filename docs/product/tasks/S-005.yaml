@@ -1,0 +1,8 @@
+id: S-005
+kind: spike
+stage: '0'
+title: Squawk + dbmate
+status: planned
+depends: []
+acceptance: Up/down markers and `transaction:false` handled as documented; `tools/lint-migrations` adjusted
+verification: 'Human: the founder reviews the migration-tool spike report and the resulting ADR'

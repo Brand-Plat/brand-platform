@@ -1,0 +1,12 @@
+id: T0-138
+kind: task
+stage: '0'
+title: Reject pre-release versions in production dependencies
+status: planned
+depends:
+- T0-070
+description: 'From the review of the ADR-0052 acceptance. ADR-0052 defines experimental by the vendor''s label and does not cover pre-release package versions (alpha, beta, rc, canary, next). A G-005 rule in `tools/check-hygiene.mjs` rejects a pre-release version in the production dependencies of `apps/` and `packages/`; a version that has to stay gets its own ADR, as ADR-0052 requires for experimental features.'
+acceptance: 'A violation fixture with a pre-release production dependency fails and a clean case passes; a pre-release development dependency is allowed'
+verification: '`node --test tests/hygiene/check-hygiene.test.mjs` exits 0'
+requirements:
+- docs/adr/0052-no-experimental-framework-features-in-production.md

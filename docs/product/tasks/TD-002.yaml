@@ -1,0 +1,13 @@
+id: TD-002
+kind: task
+stage: D
+title: Creator dashboard
+status: planned
+depends:
+- TB-003
+- TA-021
+requirements:
+- CRT-014
+ui_status: not started
+acceptance: A verified creator sees only own aggregated numbers matching the attribution report
+verification: 'contract test: no customer identifiers; equality with report'

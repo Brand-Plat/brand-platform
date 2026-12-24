@@ -298,12 +298,11 @@ function listFiles(root, options) {
 }
 
 function loadTaskIds(root) {
-  // every task in docs/product/tasks.yaml opens with a top-level `- id:` line (tools/tasks/load.py ID_LINE), so the
-  // ids are read without a YAML parser
+  // each task is a file named by its id (factory/decisions/FD-013.md), so the ids are read without a YAML parser
   const ids = new Set();
-  const row = /^- id: ((?:T[0-9A-E]|S|X)-\d{3})\s*$/gm;
-  const file = path.join(root, 'docs/product/tasks.yaml');
-  if (existsSync(file)) for (const m of readFileSync(file, 'utf8').matchAll(row)) ids.add(m[1]);
+  const name = /^((?:T[0-9A-E]|S|X)-\d{3})\.yaml$/;
+  const dir = path.join(root, 'docs/product/tasks');
+  if (existsSync(dir)) for (const f of readdirSync(dir)) if (name.test(f)) ids.add(name.exec(f)[1]);
   return ids;
 }
 

@@ -1,0 +1,19 @@
+id: T0-090
+kind: task
+stage: '0'
+title: Make the ledger and fiscal specs implementable
+status: planned
+depends:
+- T0-066
+- T0-067
+- T0-091
+description: 'Documentation only, before the ledger and fiscal code; allocation is T0-091. (1) Ledger events carry the amounts every posting rule needs, and every posting rule is bound to exactly one triggering event and one immutable source (for example `payment.succeeded`, not a `payment.captured` label), with unearned refunds kept apart from recognised returns; (2) fiscal drafts are unnumbered (ADR-0036), with state-dependent constraints, grants and the refund-to-credit-note path; numbers are assigned atomically at the point the fiscal flow from T0-067 fixes, and where that changes the transitions the founder owns the reconciling ADR; (3) the period lock, credit-note bound and gap-free numbering are enforced in the database, not only in the application: a posting checks that its period is open and its date belongs to it, serialised against period close, and a correction goes into an open period; (4) a refund before any invoice exists: the spec states a provisional rule, marked provisional until the accountant (X-010) and the e-invoicing answers (X-006, open questions Q-005 and Q-020) confirm it, and the question is in the accountant brief; (5) return rules for delivered orders'
+acceptance: Each point is answered in the cited documents or the DDL, with a test title in the owning module TESTS.md. SQL tests on the documented DDL show that a backdated posting into a locked period is refused, that a posting and a period close in two sessions cannot both commit into the closed period, and that issuing rolls back without using a number and two concurrent issues get consecutive numbers. Test titles exist for a discounted delivery, a cancellation and a post-delivery refund checked through account balances, and for both refund paths, with and without an invoice. The founder approves every changed state machine and records which rules stay provisional
+requirements:
+- docs/architecture/PAYMENTS_AND_LEDGER.md
+- docs/ethiopia/MONEY_AND_ROUNDING.md
+- docs/adr/0036-fiscal-immutable-corrections-and-credit-note-states.md
+- docs/architecture/sql/stage0_integrity.sql
+- 'docs/architecture/DATA_SCHEMA.md'
+verification: '`bash tests/sql/run.sh`, `python3 -I tools/check_docs.py` and `python3 -I tools/tasks/check.py` exit 0, with the new SQL cases in the suite; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+depends_note: 'Documentation task: it must merge before T0-045, T0-046, T0-048, which depend on it.'

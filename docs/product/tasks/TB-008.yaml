@@ -1,0 +1,11 @@
+id: TB-008
+kind: task
+stage: B
+title: Orders depth
+status: planned
+depends:
+- TA-015
+requirements:
+- ORD-011
+acceptance: Back-order and similar B rules as specified
+verification: state machine tests

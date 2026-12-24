@@ -1,0 +1,20 @@
+id: T0-040
+kind: task
+stage: '0'
+title: Catalogue minimal
+status: planned
+depends:
+- T0-030
+- T0-023
+- T0-031
+- T0-027
+description: 'Catalogue model: model, colour and size entities, the colour status machine, audience and age group, ONE_SIZE rows, and size rows that are retired, never deleted. Public reads are T0-080; prices are T0-079'
+ui_status: not started
+acceptance: The entities, status machine and size rules hold in domain and database tests
+requirements:
+- CAT-001
+- CAT-003
+- CAT-004
+- CAT-013
+- CAT-014
+verification: '`pnpm test -- catalogue` and `bash tests/sql/run.sh` pass every case of the listed CAT requirements'

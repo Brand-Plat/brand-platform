@@ -1,0 +1,12 @@
+id: TA-022
+kind: task
+stage: A
+title: Support module
+status: planned
+depends:
+- T0-034
+requirements:
+- SUP-001..009
+ui_status: not started
+acceptance: Cases, audited reveal and view-as, SLA clock with holidays
+verification: audit rows exist for each reveal

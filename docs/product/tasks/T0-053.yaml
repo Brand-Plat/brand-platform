@@ -1,0 +1,12 @@
+id: T0-053
+kind: task
+stage: '0'
+title: Newsletter sign-up for more than one instance
+status: retired
+depends:
+- T0-023
+- T0-025
+depends_note: 'Retired 2026-12-14 (founder): Prototype newsletter; no requirement exists. Add one first if a newsletter is wanted.'
+description: 'Newsletter sign-up for more than one instance: a shared rate limiter and a durable consent-evidence store, plugged in through `setNewsletterRateLimiter` and `setNewsletterConsentEvidenceRecorder`'
+acceptance: Limits hold across two instances; consent evidence survives a restart; production refuses to start without both
+verification: Tests with two instances

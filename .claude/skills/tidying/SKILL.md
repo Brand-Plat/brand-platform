@@ -22,7 +22,7 @@ We squash-merge, so one pull request becomes one commit. A cleanup mixed into a 
 |---|---|---|
 | First | It makes this task's change easier, and it's small next to the change | Normalise two handlers before adding a third; extract the reservation check you're about to extend |
 | After | The change showed a better structure, and the area will change again soon | Right after a feature lands, while the context is fresh, if the next task touches the same code |
-| Later | It's bigger than the change it serves | A task in `docs/product/tasks.yaml`, never a quiet extra in someone else's PR |
+| Later | It's bigger than the change it serves | A task in `docs/product/tasks/`, never a quiet extra in someone else's PR |
 | Never | The code won't change again | Leave it, even if it's ugly |
 
 Never tidy code the task does not touch.

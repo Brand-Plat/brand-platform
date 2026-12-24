@@ -1,0 +1,8 @@
+id: X-018
+kind: external
+stage: A
+title: Staffing for launch
+status: planned
+depends: []
+needed_by: Stage A exit (business readiness)
+description: 'Staffing for launch: who picks, packs, inspects, photographs and answers customers, and the second person the maker-checker rules expect (T0-072). Owner: founder'

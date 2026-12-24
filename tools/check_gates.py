@@ -6,7 +6,7 @@
 
 Checks on docs/testing/gates/, one file per gate (factory/decisions/FD-010.md):
 1. every gate has the required fields with valid values; ids match G-NNN and name their files;
-2. every owner is a task in docs/product/tasks.yaml, or for a factory gate a decision in factory/decisions/
+2. every owner is a task in docs/product/tasks/, or for a factory gate a decision in factory/decisions/
    (factory work is not in the platform's backlog, FD-003 item 6);
 3. a gate whose status is "exists" names a file that exists in the repository, or runs `pnpm <script>` for a script
    of the root package.json or `pnpm exec <tool>` for one of its dev dependencies;
@@ -25,7 +25,7 @@ from pathlib import Path
 
 import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent / "tasks"))
-import load as backlog  # noqa: E402  the shared loader for docs/product/tasks.yaml
+import load as backlog  # noqa: E402  the shared loader for docs/product/tasks/
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import catalogue  # noqa: E402  one file per gate, rule and decision (FD-010)
 
@@ -63,7 +63,7 @@ def fix_errors(fix) -> list[str]:
 
 
 def task_ids(root: Path) -> set[str]:
-    return backlog.task_ids(root) if (root / backlog.BACKLOG).is_file() else set()
+    return backlog.task_ids(root) if (root / backlog.BACKLOG).is_dir() else set()
 
 
 def decision_ids(root: Path) -> set[str]:
@@ -116,7 +116,7 @@ def check_gates(gates: list[dict], root: Path, require_installed: bool = False) 
         elif not TASK_ID.match(owner):
             errors.append(f"{label}: owner {owner!r} is not a task id or a factory decision")
         elif owner not in tasks:
-            errors.append(f"{label}: owner {owner} is not a task in docs/product/tasks.yaml")
+            errors.append(f"{label}: owner {owner} is not a task in docs/product/tasks/")
         if gate.get("status") == "exists":
             errors += [f"{label}: {e}" for e in fix_errors(gate.get("fix"))]
             command = str(gate.get("command", ""))

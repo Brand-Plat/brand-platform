@@ -66,6 +66,14 @@ describe('ci-local plan', () => {
     assert.throws(() => script({ 'fetch-depth': 'all' }), /cannot read fetch-depth all/);
   });
 
+  it("fetches the commit under test from its own ref, and says so when it is gone rather than calling it a conflict", () => {
+    const steps = { jobs: { a: { steps: [{ uses: 'actions/checkout@v6', with: { 'fetch-depth': 0 } }] } } };
+    const script = planJobs(steps, { ...CONTEXT, __ref: 'refs/ci-local/abc123' }, REPO)[0].script;
+    assert.match(script, /'\+refs\/ci-local\/abc123:refs\/ci-local\/head'/);
+    assert.match(script, /could not fetch refs\/ci-local\/abc123/);
+    assert.match(planJobs(steps, CONTEXT, REPO)[0].script, /'\+refs\/ci-local\/head:refs\/ci-local\/head'/);
+  });
+
   it('checks the image has the versions the workflow asks for', () => {
     const [plan] = planJobs({ jobs: { a: { steps: [{ uses: 'actions/setup-python@v7', with: { 'python-version': '3.12' } }, { uses: 'actions/setup-node@v7', with: { 'node-version-file': 'package.json' } }] } } }, CONTEXT, REPO);
     assert.match(plan.script, /\[ "\$have" = "3\.12" \]/);

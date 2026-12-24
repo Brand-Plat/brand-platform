@@ -1,0 +1,13 @@
+id: T0-014
+kind: task
+stage: '0'
+title: Local dev stack `infra/compose/dev.yml`
+status: planned
+depends:
+- T0-010
+- T0-027
+description: 'Local dev stack `infra/compose/dev.yml`: PostgreSQL, Redis, OpenBao (dev mode), object-store emulator, GlitchTip optional'
+acceptance: '`docker compose up` gives a working stack'
+verification: '`docker compose -f infra/compose/dev.yml up --wait` exits 0 and `pnpm test:int` passes against it'
+requirements:
+- docs/architecture/ENVIRONMENTS.md#1-the-five-environments

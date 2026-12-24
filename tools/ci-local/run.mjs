@@ -114,7 +114,8 @@ export async function main(argv) {
   const gitDir = path.resolve(ROOT, git('rev-parse', '--git-common-dir'));
   const repo = { packageJson: pkg, files: { '.python-version': readFileSync(path.join(ROOT, '.python-version'), 'utf8') } };
   const { title, body } = pullRequestText(branch);
-  const context = pullRequestContext({ workflow: workflow.name, base, head: branch, title, body, baseSha: git('rev-parse', `origin/${base}`) });
+  const ref = `refs/ci-local/${head}`;
+  const context = { ...pullRequestContext({ workflow: workflow.name, base, head: branch, title, body, baseSha: git('rev-parse', `origin/${base}`) }), __ref: ref };
   const jobs = planJobs(workflow, context, repo).filter((j) => !only.length || only.includes(j.id) || j.needs.length);
   if (flag('--print')) {
     for (const j of jobs) console.log(`### ${j.id}\n${j.script ?? '(skipped)'}`);
@@ -124,7 +125,7 @@ export async function main(argv) {
   const image = ensureImage(pkg);
   const dir = path.join(gitDir, 'ci-local', head.slice(0, 12));
   mkdirSync(dir, { recursive: true });
-  git('update-ref', 'refs/ci-local/head', head);
+  git('update-ref', ref, head);
   const results = {};
   try {
     for (const job of jobs) {
@@ -145,7 +146,7 @@ export async function main(argv) {
       if (status && !flag('--keep-going')) break;
     }
   } finally {
-    git('update-ref', '-d', 'refs/ci-local/head');
+    git('update-ref', '-d', ref);
   }
   const failed = Object.entries(results).filter(([, r]) => r === 'failure').map(([j]) => j);
   const complete = !only.length && jobs.every((j) => results[j.id]);

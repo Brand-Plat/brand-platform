@@ -1,0 +1,12 @@
+id: T0-166
+kind: task
+stage: '0'
+title: Delete the comments in packages/ that cite no source
+status: planned
+depends:
+- T0-027
+description: 'FD-006 (factory/DECISIONS.md) requires every new comment to link a URL or cite one of our documents, and its cleanup deleted the old comments that cite nothing from the factory and tools. Factory work may not change platform code (FD-003 item 6), so the four files of packages/test-support were left out. Delete their comments that cite nothing, and keep doc comments on exports and tool directives.'
+acceptance: 'No comment in packages/ fails the FD-006 check; the test harness behaves as before'
+verification: '`node tools/check-hygiene.mjs` reports no comment-without-source in packages/ once FD-006 has merged, and `pnpm test` exits 0'
+requirements:
+- docs/testing/TEST_INFRASTRUCTURE.md

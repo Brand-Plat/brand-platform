@@ -1,0 +1,9 @@
+id: S-004
+kind: spike
+stage: '0'
+title: Maps pilot
+status: planned
+depends:
+- X-012
+acceptance: '50 public, non-personal Addis Ababa locations (landmarks and business addresses, never a customer address), compared across Google display, Gebeta tiles and Gebeta search, sent only after the X-012 terms and data-location answers are recorded; billing and terms checks for both; decision recorded'
+verification: 'Human: the founder reviews the maps comparison against its pass criteria and accepts the resulting ADR'

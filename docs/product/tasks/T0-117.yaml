@@ -1,0 +1,13 @@
+id: T0-117
+kind: task
+stage: '0'
+title: 'Founder review for the documents and skills that steer money, stock and identity code'
+status: done
+depends:
+- T0-095
+description: 'Audit D11; founder decision, reopening factory/DECISIONS.md on skills merging after two reviews. Decide whether .github/CODEOWNERS covers CONSISTENCY_AND_SAGAS.md, PAYMENTS_AND_LEDGER.md, DATA_SCHEMA*.md, STATE_MACHINES.md and IDENTITY_AND_SESSIONS.md, and the skills transactions-and-concurrency, idempotent-effects, account-security, sensitive-data, schema-design and domain-primitives, or whether check_pr_scope treats them as sensitive. The reservation statement error found by the audit lived in one of these documents.'
+acceptance: 'The decision is recorded in factory/DECISIONS.md and CODEOWNERS or the sensitive-path list matches it'
+verification: '`python3 -I tools/check_codeowners_gates.py` exits 0'
+requirements:
+- docs/process/ENGINEERING_WORKFLOW.md
+- factory/DECISIONS.md

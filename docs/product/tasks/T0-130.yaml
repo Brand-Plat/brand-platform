@@ -1,0 +1,13 @@
+id: T0-130
+kind: task
+stage: '0'
+title: Evaluate Chrome DevTools MCP and Bombadil for verification and performance work
+status: planned
+depends:
+- T0-017
+- T0-098
+description: 'Evaluate two tools on the imported storefront. Chrome DevTools MCP (Apache-style licence, Chromium Authors) for performance traces and LCP insights in `web-performance` and `app-verification`: it collects usage statistics and looks up CrUX field data by default, so it may only run with `--no-usage-statistics`, `--no-performance-crux` and `--isolated`, against local or preview hosts with synthetic data. Bombadil (MIT, Antithesis) for property-based exploration of the web UI by the e2e explorer. Record for each: what it found that the Playwright journeys did not, its cost per run, and a recommendation; adopting either is an ADR for the founder.'
+acceptance: 'A written evaluation in docs/testing/ for each tool with one run on the imported storefront, the flags used, findings and a recommendation'
+verification: 'Human: the founder reads the evaluation and accepts or rejects each recommendation'
+requirements:
+- docs/testing/TESTING_GUIDE.md

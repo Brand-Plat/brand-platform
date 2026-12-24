@@ -1,0 +1,14 @@
+id: TA-035
+kind: task
+stage: 'A'
+title: 'Alert taxonomy and burn-rate alerts'
+status: planned
+depends:
+- TA-034
+- T0-050
+description: 'Audit B7 and E9. Classify every alert in OBSERVABILITY.md as an SLO symptom, an invariant or a cause that predicts a symptom; convert symptom alerts to multi-window burn-rate alerts on SLOs calibrated before the A gate; record why each cause pages.'
+acceptance: 'Every alert row has a class and a runbook; symptom alerts use burn rate'
+verification: '`python3 -I tools/check_docs.py` exits 0'
+requirements:
+- docs/architecture/OBSERVABILITY.md
+- docs/architecture/RELIABILITY_AND_DR.md

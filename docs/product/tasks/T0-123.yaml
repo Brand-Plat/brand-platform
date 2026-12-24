@@ -1,0 +1,13 @@
+id: T0-123
+kind: task
+stage: '0'
+title: 'Settle the schema and event exceptions before migrations are written'
+status: planned
+depends:
+- T0-100
+description: 'Audit B3, B4 and B5. Add a CHECK listing the reference types of inventory.stock_movements; replace the uuid arrays of media ids in DATA_SCHEMA_STAGE_A.md (evidence, photo and asset ids) with intersection tables or record a reasoned exception; rename technical event names in EVENTS.md (such as index.updated) to business facts, or record the derived-data exception. Nothing has shipped, so renames are cheap now.'
+acceptance: 'DATA_SCHEMA.md, DATA_SCHEMA_STAGE_A.md and EVENTS.md agree with R-SQL-001, R-SQL-003 and R-DDD-006 or name their exceptions'
+verification: '`python3 -I tools/check_docs.py` and `python3 -I tools/check_events.py` exit 0'
+requirements:
+- docs/architecture/DATA_SCHEMA.md
+- docs/architecture/EVENTS.md

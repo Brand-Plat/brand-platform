@@ -33,7 +33,7 @@ hooks:
     onAsk: deny
 x-local:
   skills: .claude/skills
-  backlog: docs/product/tasks.yaml
+  backlog: docs/product/tasks
   gates: docs/testing/gates
   sensitivePaths: .github/CODEOWNERS
   runRecords: .factory/runs
@@ -66,7 +66,7 @@ blueprint:
     plan:
       worker: planner
       description: Turn the task into a plan whose every acceptance criterion names the test or command that proves it.
-      inputs: The task row from docs/product/tasks.yaml and the documents its requirements cite.
+      inputs: The task file from docs/product/tasks/ and the documents its requirements cite.
       outputs: A plan file with acceptance criteria, the tests to write, the files to change and the open questions.
       prompt:
         file: stages/plan.md

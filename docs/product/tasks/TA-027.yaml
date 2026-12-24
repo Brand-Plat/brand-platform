@@ -1,0 +1,33 @@
+id: TA-027
+kind: task
+stage: A
+title: Back-office screens for Stage A
+status: planned
+depends:
+- TA-030
+requirements:
+- BO-009
+- BO-010
+- BO-011
+- BO-013
+- BO-014
+- BO-015
+- BO-016
+- BO-018
+- BO-020
+- BO-023
+- BO-024
+- BO-025
+- BO-027
+- BO-028
+- BO-029
+- BO-030
+- BO-031
+- BO-032
+- BO-036
+- BO-038
+- BO-039
+ui_status: not started
+acceptance: 'Each remaining Stage A screen in docs/ux/BACKOFFICE_SCREENS.md opens with its permission and handles all its states'
+verification: '`pnpm test:e2e` passes the back-office journeys of the listed screens, including each listed state and the permission refusal'
+size_note: 'One shell with many screens of the same shape; split into screen groups when Stage A planning starts (PLANNING_METHOD.md)'

@@ -1,0 +1,12 @@
+id: T0-115
+kind: task
+stage: '0'
+title: 'Verify checks plan scope and red-to-green test evidence'
+status: planned
+depends:
+- T0-112
+description: 'Audit D8 and D9. In the verify stage, fail when files changed since the plan commit are not in the plan files list, and run each acceptance criterion proof at the plan commit (must fail or be absent) and at the head (must pass), recording both exit codes in verify.json.'
+acceptance: 'A change outside plan.files fails verify; a proof that already passes at the plan commit fails verify; verify.json records both exit codes'
+verification: '`node --test tests/factory/runtime.test.mjs` exits 0'
+requirements:
+- docs/process/ENGINEERING_WORKFLOW.md

@@ -1,0 +1,13 @@
+id: T0-087
+kind: task
+stage: '0'
+title: Check the managed-database and object-lock claims against the hosting quotes
+status: planned
+depends:
+- T0-068
+- X-008
+description: 'Documentation only. Check the managed-PostgreSQL and object-lock claims of the tools named in T0-068 against the written hosting quotes (X-008), and state the switching cost; no commercial terms in the repository'
+acceptance: 'The hosting ADR states, for each claim, whether the quotes support it, with the source and date; the switching cost is stated; the founder approves'
+requirements:
+- docs/adr/0039-managed-vs-self-managed-postgresql-decided-by-a-telecloud-te.md
+verification: 'Human: the founder checks each claim against the filed quotes and records the approval in docs/testing/VERIFICATION_LOG.md'

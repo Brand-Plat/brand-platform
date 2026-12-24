@@ -1,0 +1,12 @@
+id: T0-088
+kind: task
+stage: '0'
+title: Check the storefront image ADR against the imported storefront
+status: planned
+depends:
+- T0-001
+description: 'Documentation only. ADR-0044 (storefront images self-hosted through next/image) was proposed for the earlier prototype storefront; check it against the imported storefront recorded by the T0-001 baseline audit, and accept it, change it or withdraw it'
+acceptance: 'ADR-0044 is accepted with the baseline audit evidence recorded, revised, or withdrawn; the founder approves'
+requirements:
+- docs/adr/0044-storefront-images-self-hosted-through-next-image-no-offshore-image-service.md
+verification: '`python3 -I tools/check_adr_immutable.py --base origin/main` exits 0; Human: the founder records the decision in docs/testing/VERIFICATION_LOG.md'

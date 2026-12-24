@@ -22,7 +22,7 @@ Each stage ends on something a command can settle: an exit status, a `VERDICT:` 
 
 Answer these for any new automation, scheduled run or trigger (R-LOOP-003):
 1. What triggers it?
-2. What does it read and write (tasks.yaml, branches, run records, GitHub)?
+2. What does it read and write (task files, branches, run records, GitHub)?
 3. What does it trigger next?
 4. Where does the founder re-enter?
 5. What stops two runs doing the same work?

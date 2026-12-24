@@ -1,0 +1,14 @@
+id: T0-069
+kind: task
+stage: '0'
+title: Network, caching and latency documentation for the checkout, payment, refund and erasure lifecycles
+status: planned
+depends: []
+depends_note: 'Documentation task: it must merge before T0-042, T0-049, T0-050, which depend on it.'
+description: 'Documentation only, for the four lifecycles Stage 0 builds: checkout, payment confirmation, refund and erasure. (1) Network: topology, segmentation, internal TLS, an egress allow-list, authoritative DNS and an international-link outage; (2) the storefront-to-API hop and the storefront trust boundary; (3) caching: what is cached, invalidation and stampede rules; (4) a latency budget table that the load-test gate can judge against; (5) a processor and data-flow register, with a gate that a provider''s data residency has evidence before it handles personal data; (6) client-side calls that send visitor IP addresses offshore (maps, challenge pages); (7) settle the contradiction between customer return photos and "no customer images are collected". Other lifecycles are documented when their stage starts.'
+acceptance: One sequence diagram per lifecycle with its latency budget; every external call in them appears in the egress allow-list and the processor register; the founder approves
+verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+requirements:
+- docs/architecture/ARCHITECTURE.md
+- docs/architecture/SCALING.md
+- docs/security/PRIVACY_AND_RETENTION.md

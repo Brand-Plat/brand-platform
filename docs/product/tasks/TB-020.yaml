@@ -1,0 +1,12 @@
+id: TB-020
+kind: task
+stage: B
+title: Gift-card staff management
+status: planned
+depends:
+- TB-001
+requirements:
+- SVL-011
+ui_status: not started
+acceptance: Lookup, ledger view, void and adjust with a second approver; no full codes shown
+verification: maker-checker tests; contract test for masked codes

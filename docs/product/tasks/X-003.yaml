@@ -1,0 +1,8 @@
+id: X-003
+kind: external
+stage: A
+title: Payment aggregator merchant onboarding
+status: planned
+depends: []
+needed_by: Stage A (second provider B)
+description: Payment aggregator merchant onboarding; direct Telebirr remote-merchant application

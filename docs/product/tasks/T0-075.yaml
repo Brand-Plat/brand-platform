@@ -1,0 +1,15 @@
+id: T0-075
+kind: task
+stage: '0'
+title: SBOM and image signing (ADR-0042)
+status: planned
+depends:
+- T0-019
+- S-008
+- T0-014
+- T0-029
+description: 'SBOM and image signing (ADR-0042): Syft SBOM for every image, cosign signing with a key held in OpenBao, and signature verification in the release and deploy steps'
+acceptance: An unsigned image, or one signed with another key, is refused at deploy; every released image has an SBOM
+verification: 'Human: an unsigned image is refused at a staging deploy, recorded in `docs/testing/VERIFICATION_LOG.md`; `cosign verify` passes on every released image'
+requirements:
+- docs/adr/0042-software-supply-chain-pinning-age-gate-renovate-osv-syft-cosign.md

@@ -91,6 +91,22 @@ function notify({ title, body }) {
   });
 }
 
+/**
+ * A task's title from its file in a checkout's backlog (factory/decisions/FD-013.md), or '' when there is none.
+ * `cache` keeps each title with its file's modification time, so a file is read again only when it changes.
+ */
+export function taskTitle(home, task, cache = new Map()) {
+  const file = path.join(home, 'docs', 'product', 'tasks', `${task}.yaml`);
+  try {
+    const { mtimeMs } = statSync(file);
+    if (cache.get(task)?.mtimeMs !== mtimeMs) cache.set(task, { mtimeMs, title: String(parse(readFileSync(file, 'utf8'))?.title ?? '') });
+  } catch {
+    // no such task file, or one that is not YAML: the page shows the id alone (T0-155)
+    return '';
+  }
+  return cache.get(task).title;
+}
+
 export function createWatch({ home = mainCheckout(), configDir = process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude') } = {}) {
   const { factory, runner } = loadFactory(ROOT);
   const stages = Object.keys(factory.blueprint.stages);
@@ -100,20 +116,8 @@ export function createWatch({ home = mainCheckout(), configDir = process.env.CLA
   const github = { prs: new Map(), queue: new Map(), at: 0 };
   const metrics = { report: null, at: 0 };
   const sessions = new Map();
-  const backlog = { mtimeMs: -1, titles: new Map() };
-
-  /** Task titles from the main checkout's backlog, read again when it changes. */
-  function titleOf(task) {
-    const file = path.join(home, 'docs', 'product', 'tasks.yaml');
-    try {
-      const { mtimeMs } = statSync(file);
-      if (mtimeMs !== backlog.mtimeMs) backlog.titles = new Map((parse(readFileSync(file, 'utf8')).tasks ?? []).map((t) => [t.id, String(t.title ?? '')]));
-      backlog.mtimeMs = mtimeMs;
-    } catch {
-      // no backlog here: the page shows the id alone
-    }
-    return backlog.titles.get(task) ?? '';
-  }
+  const titles = new Map();
+  const titleOf = (task) => taskTitle(home, task, titles);
 
   /** The run folders: the current one of each task, and the archived ones. */
   function runDirs() {

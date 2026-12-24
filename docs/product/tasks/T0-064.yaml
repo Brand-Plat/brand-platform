@@ -1,0 +1,15 @@
+id: T0-064
+kind: task
+stage: '0'
+title: Make the reservation, checkout and order specs implementable
+status: planned
+depends: []
+depends_note: 'Documentation task: it must merge before T0-023, T0-041, T0-042, T0-043, T0-044, T0-086, which depend on it.'
+description: 'Documentation only, before the reservation, checkout and order code. (1) Stock is reserved at order placement by moving quantity from free to reserved atomically on the exact size and location row, respecting safety stock, with one stable lock order, and the payment deadline is a config key; (2) a late payment success after expiry has legal order and line transitions and an index consistent with them: the spec separates recording funds received from deciding which payment fulfils the order, and defines what happens to a duplicate capture, without simply dropping the uniqueness the index gives; (3) a replayed `placeOrder` returns the stored response after provider initiation, or a redirect that can be fetched again: durable initiation and result states, the deduplication scope, recovery after an ambiguous provider outcome, and one idempotency-retention table per operation (checkout, payments, refunds); (4) the transaction isolation level of every money write is stated, with a counter column where an aggregate trigger would be unsafe; (5) the money type mapping between bigint, JSON and TypeScript, with safe integer bounds; (6) partial fulfilment and cancel rules for orders and lines; (7) stock locations carry the market column the conventions require, or the conventions say why not; (8) a reservation links to its order (today `inventory.reservations` has only `checkout_session_id`, and neither `checkout.checkout_sessions` nor `orders.sales_orders` holds the other id), so the ADR-0048 coordinators can find each other''s rows; (9) the refund saga''s success step (refund, ledger, line and order) and shipping (allocated stock and the line) each say whether they are one transaction, which then needs an ADR naming it as a coordinator, or separate steps linked by outbox events'
+acceptance: Each point is answered in the cited documents or the DDL, with a test title in the owning module TESTS.md. SQL tests on the documented DDL show that two sequential reservations of the last unit leave one refused, that two concurrent ones do the same, that reservations at two locations stay on their own rows, and that an expired reservation returns its quantity. Test titles exist for a crash just before and just after provider initiation and for a replay on the second day. The founder approves every changed state machine
+verification: '`bash tests/sql/run.sh`, `python3 -I tools/check_docs.py` and `python3 -I tools/tasks/check.py` exit 0, with the new SQL cases in the suite; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+requirements:
+- 'docs/architecture/CONSISTENCY_AND_SAGAS.md'
+- 'docs/architecture/STATE_MACHINES.md'
+- 'docs/architecture/DATA_SCHEMA.md'
+- 'docs/architecture/sql/stage0_integrity.sql'

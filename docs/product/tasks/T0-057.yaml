@@ -1,0 +1,12 @@
+id: T0-057
+kind: task
+stage: '0'
+title: Run the live contract verification in CI. The `Live contract verification` job is skipped on every run because the repository variable `LIVE_CONTRACT_BASE_URL` is not set, so `createHttpCatalogSource` has never been checked against a real catalogue API in CI, and `gates` does not require the job
+status: retired
+depends:
+- T0-029
+- T0-040
+depends_note: 'Retired 2026-12-14 (founder): A CI job of the earlier repository.'
+description: 'Run the live contract verification in CI. The `Live contract verification` job is skipped on every run because the repository variable `LIVE_CONTRACT_BASE_URL` is not set, so `createHttpCatalogSource` has never been checked against a real catalogue API in CI, and `gates` does not require the job. A manual run with the variable unset would also pass while checking nothing: the live tests skip themselves and only the two URL-guard tests run'
+acceptance: The variable points at a non-production catalogue API; the job runs on every pull request and on `main`, fails instead of passing when the URL is missing, and is required by `gates`
+verification: A CI run showing the live tests executed, not skipped; a run with a wrong URL fails; `pnpm test:live-contract`

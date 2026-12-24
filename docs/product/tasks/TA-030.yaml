@@ -1,0 +1,25 @@
+id: TA-030
+kind: task
+stage: A
+title: Back-office shell, staff sign-in and administration
+status: planned
+depends:
+- T0-010
+- T0-027
+- T0-034
+- T0-035
+- T0-036
+- T0-041
+- T0-043
+- T0-044
+- T0-046
+description: 'The back-office app shell with staff sign-in and MFA, the dashboard, roles and staff, configuration and flags, and the audit view. Screens, permissions and states as docs/ux/BACKOFFICE_SCREENS.md gives them'
+acceptance: Each listed screen opens only with its permission, handles every state the register lists for it, and calls the real API
+requirements:
+- BO-001
+- BO-002
+- BO-033
+- BO-034
+- BO-037
+verification: '`pnpm test:e2e` passes the back-office journeys of the listed screens, including each listed state and the permission refusal'
+ui_status: not started

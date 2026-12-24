@@ -26,10 +26,10 @@ prescribed_read_order:
 - step: 4
   paths:
   - docs/process/current-status.md
-  - docs/product/tasks.yaml
+  - docs/product/tasks/<task>.yaml
   purpose: >-
-    Current project state and the next executable task; then the task's own row in tasks.yaml, found by
-    its id (for example rg -n -A30 "id: T0-041"), which holds its acceptance, verification, requirements
+    Current project state and the next executable task; then the task's own file, named by its id (for
+    example docs/product/tasks/T0-041.yaml), which holds its acceptance, verification, requirements
     and dependencies. TASKS.md is a generated summary without them.
 - step: 5
   path: docs/process/context-routing-manifest.yaml
@@ -59,7 +59,7 @@ task_types:
     - docs/architecture/TECH_STACK.md
     - docs/testing/DEFINITION_OF_DONE.md
     lookup_documents:
-    - docs/product/tasks.yaml
+    - docs/product/tasks/<task>.yaml
     module_bundle_template:
     - docs/modules/<module>/AGENTS.md
     - docs/modules/<module>/SPEC.md

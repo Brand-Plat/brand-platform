@@ -1,0 +1,11 @@
+id: TC-009
+kind: task
+stage: C
+title: Learned risk model behind the decision interface
+status: planned
+depends:
+- TA-023
+requirements:
+- RSK-010
+acceptance: Activated only if it beats the rule engine on stored labelled decisions; reasons still stored
+verification: replay of stored decisions

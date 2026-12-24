@@ -1,0 +1,10 @@
+id: X-010
+kind: external
+stage: '0'
+title: Accountant
+status: planned
+depends: []
+needed_by: Stage 0 (before T0-020 finalises)
+description: 'Accountant: VAT rules, rounding, chart of accounts, fiscal year, retention'
+acceptance: 'An accountant is engaged and has answered the questions that T0-066 lists, with the answers recorded in `docs/ethiopia/`'
+owner: founder

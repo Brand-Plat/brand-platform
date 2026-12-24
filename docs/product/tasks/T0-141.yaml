@@ -1,0 +1,12 @@
+id: T0-141
+kind: task
+stage: '0'
+title: Report what factory runs cost and how often they go back
+status: done
+depends:
+- T0-132
+description: 'From the agent-setup audit of 2026-12-18. Every run record holds the cost, turns and outcome of each step (T0-132), but nothing adds them up, so nobody can say what a merged change costs or whether runs get better. `pnpm factory:metrics` reads the run records, archived ones included, and the git history, and prints per run and in total: cost, agent steps, returns, founder stops and the last outcome, plus the revert rate of main.'
+acceptance: 'For each run record under `.factory/runs/` and `.factory/runs/.archive/` the report gives task, run id, cost in USD of its steps and graders, agent steps, returns (steps whose outcome is revise or fail), founder stops (steps waiting at a founder gate) and the last outcome; totals add the runs; the revert rate is the number of commits on main in a window (default 30 days) whose subject starts with `revert` or whose body says `This reverts commit`, over the commits in that window; `--json` prints the same data as JSON; a run record that cannot be read is reported by path and does not stop the report; each case has a test'
+verification: '`node --test tests/factory/metrics.test.mjs` exits 0 and `pnpm factory:metrics` prints a report for the records on the machine'
+requirements:
+- factory/DECISIONS.md

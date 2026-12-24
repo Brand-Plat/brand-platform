@@ -1,0 +1,9 @@
+id: X-014
+kind: external
+stage: A
+title: Stock budget and first buy plan
+status: planned
+depends:
+- X-007
+needed_by: Stage A exit (business readiness)
+description: 'Stock budget and first buy plan: assortment, quantities per size, reorder rules. The first purchase order waits for counsel''s local-content opinion (X-007). Budget figures stay outside this public repository. Owner: founder'

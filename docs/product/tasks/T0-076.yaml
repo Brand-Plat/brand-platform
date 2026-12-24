@@ -1,0 +1,16 @@
+id: T0-076
+kind: task
+stage: '0'
+title: Apply the accountant's rounding rule to `packages/domain-et`
+status: planned
+depends:
+- T0-020
+- X-010
+- T0-010
+- T0-027
+depends_note: Starts when the accountant (X-010) has answered the rounding question in the T0-066 brief. Stage 0 runs on the provisional rule.
+description: 'Apply the accountant''s answer on VAT rounding: update MONEY_AND_ROUNDING.md, the rule in `packages/domain-et` and its known-answer vectors; mark the rule confirmed with its source'
+acceptance: The vectors match the accountant's worked examples; the rule is marked confirmed with the source
+verification: '`pnpm test -- domain-et` passes the accountant''s worked examples; Human: the accountant''s confirmation is recorded in `docs/testing/VERIFICATION_LOG.md`'
+requirements:
+- docs/ethiopia/MONEY_AND_ROUNDING.md

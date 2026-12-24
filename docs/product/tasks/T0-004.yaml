@@ -1,0 +1,9 @@
+id: T0-004
+kind: task
+stage: '0'
+title: Stage-tag lint `pnpm check:stages`
+status: planned
+depends:
+- T0-010
+acceptance: Untagged requirement, task, table or flag fails
+verification: '`pnpm check:stages` exits 0 on the repository and fails on each untagged fixture'

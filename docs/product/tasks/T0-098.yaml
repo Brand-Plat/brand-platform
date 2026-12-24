@@ -1,0 +1,13 @@
+id: T0-098
+kind: task
+stage: '0'
+title: 'Verification: runtime validation, state-machine model check and e2e harness'
+status: planned
+depends:
+- T0-095
+description: 'Runtime: a lint rule fails an HTTP handler, queue consumer or webhook that reads its input without a contract from `packages/contracts`. Formal: the state machines in docs/architecture/STATE_MACHINES.md in machine-readable form, and a generated test that explores every machine exhaustively: every state reachable, terminal states have no exit, every listed illegal transition is refused. E2e: the Playwright harness and the scripted Stage 0 journeys, which the factory''s `e2e` stage runs, switching on when T0-017 imports the storefront.'
+acceptance: 'The lint rule fails a fixture handler with no contract; the model check fails a fixture machine with an unreachable state, a terminal state with an exit or an accepted illegal transition; the e2e harness runs one journey against a fixture app'
+requirements:
+- factory/DECISIONS.md
+- docs/architecture/STATE_MACHINES.md
+verification: '`node --test tests/verification/` passes in CI: each check''s fixture fails and the real state machines pass'

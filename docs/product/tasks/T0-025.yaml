@@ -1,0 +1,13 @@
+id: T0-025
+kind: task
+stage: '0'
+title: Security-testing pipeline (ADR-0043)
+status: planned
+depends:
+- T0-012
+- T0-068
+- T0-073
+- T0-027
+description: 'Security tests in CI (ADR-0043): gitleaks in hook, pull request, nightly and release; Semgrep rules in `tools/semgrep/` with failing and passing fixtures; security-header and CSP test (report-only first, then enforcing); rate-limit classes and their configuration keys added to CONFIG_CATALOGUE.md; `docs/security/ACCEPTED_RISKS.md` when the first record is needed. The staging scan is T0-077'
+acceptance: A planted token is blocked at commit and in a pull request; each Semgrep rule fixture fails as designed; a response without a required header fails the header test
+verification: '`pnpm test:tools` passes on the planted-secret and Semgrep fixtures; Human: the CI run is recorded in `docs/testing/VERIFICATION_LOG.md`'

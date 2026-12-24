@@ -1,0 +1,14 @@
+id: T0-066
+kind: task
+stage: '0'
+title: Accountant brief and provisional finance rules
+status: planned
+depends: []
+depends_note: 'Documentation task: it must merge before T0-045, T0-046, T0-090, which depend on it.'
+description: 'Documentation only. One brief for the accountant (X-010) covering: the revenue trigger; the VAT tax point for prepaid orders (the payment date); the cost method (weighted average) and its snapshot; COGS measured at allocation and recognised at delivery; inbound and FX postings; rounding; withholding tax, which applies now rather than from Stage B; settlement reporting and how payments are reconciled without a documented provider report; retention of fiscal records; how a refund is documented when no invoice was issued yet. Update PAYMENTS_AND_LEDGER.md with the provisional answers, each marked provisional until the accountant confirms it. Building does not wait for the answers; the ledger task uses the provisional rules.'
+acceptance: The brief exists and is sent; every rule it touches is marked provisional or confirmed with a source; the founder approves
+verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+requirements:
+- docs/architecture/PAYMENTS_AND_LEDGER.md
+- docs/ethiopia/TAX_VAT.md
+- docs/ethiopia/LEDGER_ET.md

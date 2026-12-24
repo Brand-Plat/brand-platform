@@ -1,0 +1,12 @@
+id: TB-005
+kind: task
+stage: B
+title: Reconciliation engine and provider settlements
+status: planned
+depends:
+- TB-004
+requirements:
+- LED-009
+- LED-010
+acceptance: Settlements matched to ledger; differences become items
+verification: synthetic settlement files

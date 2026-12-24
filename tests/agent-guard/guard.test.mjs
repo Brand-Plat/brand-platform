@@ -313,7 +313,7 @@ describe("protected path guard", () => {
     [".github/workflows/ci.yml", "ask"],
     [".github/rulesets/main.json", "ask"],
     [".github/CODEOWNERS", "ask"],
-    ["docs/product/tasks.yaml", "allow"],
+    ["docs/product/tasks/T0-041.yaml", "allow"],
     [".env.example", "allow"],
     [".agents/skills/unit-test-design/SKILL.md", "allow"],
     [".github/pull_request_template.md", "allow"],

@@ -1,0 +1,13 @@
+id: T0-047
+kind: task
+stage: '0'
+title: Delivery adapter stub and delivery code
+status: planned
+depends:
+- T0-044
+- T0-027
+ui_status: not started
+acceptance: Code confirms delivery
+requirements:
+- DEL-001..002
+verification: '`pnpm test -- delivery` passes every case of DEL-001..002'

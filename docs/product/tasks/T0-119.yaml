@@ -1,0 +1,13 @@
+id: T0-119
+kind: task
+stage: '0'
+title: 'Gate G-071 - skill references are true, and skills stay current at stage gates'
+status: planned
+depends:
+- T0-100
+description: 'Audit F1, F12 and D14. Add tools/check_skill_refs.py: requirement ids cited by a skill exist and their stage matches the By stage row that cites them; section references resolve; table and column names in skill SQL exist in the DATA_SCHEMA DDL; error codes are in the catalogue; config keys and flag kinds match CONFIG_CATALOGUE.md; links resolve. Extend check_rules.py so every skill has By stage rows for CURRENT_STAGE and the next stage, and add skill review to the stage-gate checklist.'
+acceptance: 'Fixtures with a wrong column, a wrong flag kind and a dead requirement id fail; the gate is in the gate catalogue (docs/testing/gates/) with status exists'
+verification: '`python3 -I tools/check_skill_refs.py` and `python3 -I tools/test_check_skill_refs.py` exit 0'
+requirements:
+- docs/testing/gates/README.md
+- docs/process/rules/README.md

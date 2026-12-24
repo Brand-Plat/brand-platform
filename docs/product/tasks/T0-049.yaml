@@ -1,0 +1,20 @@
+id: T0-049
+kind: task
+stage: '0'
+title: Wire storefront screens of this slice to the real API; fill missing states
+status: planned
+depends:
+- T0-001
+- T0-069
+- T0-027
+- T0-080
+- T0-042
+- T0-043
+ui_status: needs states
+acceptance: E2E passes with states
+requirements:
+- docs/STAGES.md#stage-definitions
+- CAT-002
+- CAT-015
+- CHK-001..004
+verification: '`pnpm test:e2e` passes the slice journeys, including the loading, empty, error and pending-payment states'

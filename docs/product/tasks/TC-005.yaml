@@ -1,0 +1,15 @@
+id: TC-005
+kind: task
+stage: C
+title: Recommendations and related items
+status: planned
+depends:
+- TA-008
+- TC-006
+requirements:
+- RCM-001..004
+- SRC-011
+- CNT-010
+ui_status: not started
+acceptance: Deterministic related lists; personal lists only with consent; models gated by offline evaluation
+verification: '`pnpm test -- recommendations`; conformance suite for `RecommendationSource`'

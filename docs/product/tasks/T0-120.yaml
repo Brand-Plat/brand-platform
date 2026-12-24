@@ -1,0 +1,13 @@
+id: T0-120
+kind: task
+stage: '0'
+title: 'Gate G-072 - every feature flag is declared with its kind (CFG-010)'
+status: planned
+depends:
+- T0-036
+description: 'Audit F2 and E10. tools/check_flags.py checks that every catalogue flag has a kind, that a RELEASE flag names an owner and an existing removal task that is not done, and that seeded core.feature_flags rows match the catalogue. Add the CFG-005 kill switches (pause creator looks, maintenance mode, disable a payment method) to the flag table.'
+acceptance: 'Fixtures with a release flag lacking a removal task, or with an unknown kind, fail; the CFG-005 switches are in the table'
+verification: '`python3 -I tools/check_flags.py` exits 0'
+requirements:
+- CFG-005
+- CFG-010

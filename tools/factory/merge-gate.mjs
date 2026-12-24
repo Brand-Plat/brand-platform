@@ -14,7 +14,7 @@
 // Environment: GITHUB_TOKEN and GITHUB_REPOSITORY (owner/name).
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { founderFiles, ownedPatterns } from './runtime/codeowners.mjs';
+import { founderFiles, ownedPatterns, taskFile } from './runtime/codeowners.mjs';
 
 const GREEN = new Set(['success', 'skipped', 'neutral']);
 const REQUIRED_CHECK = 'gates';
@@ -120,11 +120,12 @@ export async function gather(token, repo, prNumber, sha) {
   const listed = await all(token, `/repos/${repo}/pulls/${prNumber}/files`);
   const files = { count: listed.length, names: listed.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean)) };
   const codeowners = await fileAt(token, repo, '.github/CODEOWNERS', pr.base.sha);
-  const tasks = 'docs/product/tasks.yaml';
+  const taskId = taskOf(pr.body);
+  const tasks = taskFile(taskId);
   const [tasksBase, tasksHead] = files.names.includes(tasks) ? [await fileAt(token, repo, tasks, pr.base.sha), await fileAt(token, repo, tasks, sha)] : [];
   const checkRuns = await all(token, `/repos/${repo}/commits/${sha}/check-runs`, 'check_runs');
   const comments = await all(token, `/repos/${repo}/issues/${prNumber}/comments`);
-  return { sha, pr, files, codeowners, tasksBase, tasksHead, taskId: taskOf(pr.body), checkRuns, comments };
+  return { sha, pr, files, codeowners, tasksBase, tasksHead, taskId, checkRuns, comments };
 }
 
 function report(result, detail) {

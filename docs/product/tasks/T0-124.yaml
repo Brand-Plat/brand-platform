@@ -1,0 +1,13 @@
+id: T0-124
+kind: task
+stage: '0'
+title: 'Payment initiation timeouts and the lookup-hash keys'
+status: planned
+depends:
+- T0-100
+description: 'Audit B2 and A6; money and security documents, founder review. CONSISTENCY_AND_SAGAS.md says a provider failure on initiation leaves the intent CREATED for retry, without separating a definitive failure from a timeout; a timeout must mark the attempt TIMEOUT and verify by provider reference before any new attempt, and whether a retry may reuse the reference is a provider fact for OPEN_QUESTIONS. Add the phone-lookup and OTP HMAC keys to the key inventory in PRIVACY_AND_RETENTION.md with a rotation plan (key version and dual lookup, or re-hash from the vault).'
+acceptance: 'The saga doc separates timeout from failure; the key inventory lists both keys with their rotation; the provider question is in OPEN_QUESTIONS.md'
+verification: '`python3 -I tools/check_docs.py` exits 0. Human: the founder reviews both documents'
+requirements:
+- docs/architecture/CONSISTENCY_AND_SAGAS.md
+- docs/security/PRIVACY_AND_RETENTION.md

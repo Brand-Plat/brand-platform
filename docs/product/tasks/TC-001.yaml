@@ -1,0 +1,14 @@
+id: TC-001
+kind: task
+stage: C
+title: Reviews and moderation
+status: planned
+depends:
+- TA-016
+- TA-002
+- TA-013
+requirements:
+- REV-001..006
+ui_status: not started
+acceptance: Verified purchasers review; moderators publish or reject; aggregates and erasure behave as specified
+verification: '`pnpm test -- reviews`; contract tests for `docs/api/contracts/stage-c.md` review routes'

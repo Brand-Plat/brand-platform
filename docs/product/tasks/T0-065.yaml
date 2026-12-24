@@ -1,0 +1,15 @@
+id: T0-065
+kind: task
+stage: '0'
+title: Keep checkout independent of the key manager and design erasure end to end
+status: planned
+depends: []
+depends_note: 'Documentation task: it must merge before T0-023, T0-033, T0-034, T0-042, which depend on it.'
+description: 'Documentation only. (1) Checkout makes no synchronous OpenBao call while it holds stock locks: a cached data-key wrap or a snapshot written after commit, with a degradation row for a sealed vault that also covers dispatch address reads; (2) the readiness check does not turn a Redis or OpenBao loss into a total outage; (3) how data keys are stored, which keys are not derived, the phone_hash policy, and append-only tables (audit log, case notes, approval payloads, contact snapshots, fiscal payloads) hold no plaintext personal data, only references; (4) a retention bound for backups and OpenBao snapshots, with erasure replayed on restore before the restored system serves anyone; (5) erasure against fiscal buyer data the law requires us to keep; (6) the key inventory, rotation and recovery dependencies; (7) the unseal and recovery-key policy for one operator (manual unseal at Stage A is accepted); (8) a per-store map of keys and retention: destroying a data key alone does not retire the phone lookup hash or device hashes, so each store says how it is unlinked, what a legal hold does, and what happens when the same number registers again'
+acceptance: 'ADR-0008 and ADR-0035 are superseded by a new ADR; an erasure walk-through names every store of a customer''s data and how each is erased, unlinked or retained with its legal reason; a test title exists for erase, then restore from backup, then replay before serving; the founder approves'
+verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+requirements:
+- docs/adr/0008-secrets-and-key-custody-in-openbao-onshore.md
+- docs/adr/0035-checkout-transaction-coordinator-and-caller-owned-transaction.md
+- docs/security/PRIVACY_AND_RETENTION.md
+- docs/architecture/IDENTITY_AND_SESSIONS.md

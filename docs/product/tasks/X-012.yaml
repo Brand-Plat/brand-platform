@@ -1,0 +1,9 @@
+id: X-012
+kind: external
+stage: '0'
+title: Google Maps billing check, Gebeta terms and hosting location
+status: planned
+depends: []
+needed_by: S-004
+acceptance: 'The Google Maps billing check, the Gebeta terms and the hosting location answers are recorded with their source and date'
+owner: founder

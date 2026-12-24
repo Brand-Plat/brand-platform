@@ -1,0 +1,12 @@
+id: T0-149
+kind: task
+stage: '0'
+title: Lift the factory freeze
+status: done
+depends:
+- T0-142
+description: 'Founder decision, 2026-12-19, from the factory audit against the Open Factory Spec of 2026-12-19. FD-002 froze the factory until five tasks merged through it end to end; none of the six runs merged, and the audit found that the runs failed on how the factory is built (every stage and every return a cold session, a plan title CI rejects only after the push), so waiting for five merges would not end the freeze. FD-002 is superseded: factory changes are allowed again, each still needs a task and the founder''s merge.'
+acceptance: 'factory/DECISIONS.md FD-002 has status Superseded with the founder decision of 2026-12-19 and why, and no other document says the factory is frozen; docs/testing/VERIFICATION_LOG.md records the founder''s decision'
+verification: '`python3 -I tools/check_docs.py` exits 0. Human: the founder approves the FD-002 change by merging the pull request'
+requirements:
+- factory/DECISIONS.md

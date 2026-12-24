@@ -1,6 +1,7 @@
-"""Shared loader for docs/product/tasks.yaml, the only backlog. Every tool that needs task data imports this.
+"""Shared loader for docs/product/tasks/, the only backlog: one file per task, named by its id, such as
+docs/product/tasks/T0-001.yaml (factory/decisions/FD-013.md). Every tool that needs task data imports this.
 
-Schema (one entry per task under `tasks:`):
+Schema (each file is one task):
   id            required  T0-001, TA-001..TE-xxx, S-001 (spike), X-001 (external)
   kind          required  task | spike | external
   stage         required  0 | A | B | C | D | E
@@ -12,13 +13,13 @@ Schema (one entry per task under `tasks:`):
   description, depends_note, size_note, needed_by, ui_status, acceptance, verification, owner, approver: optional text
   size_note: why a task keeps more than six requirements (tools/tasks/check.py, size rule)
 
-Top level: `schema: 1`, `tasks:` and optional `defaults:` with `owner` and `approver`, which apply to every
-task that does not name its own. load() fills them in, so every caller sees resolved roles.
+A task that names no owner or approver gets DEFAULTS; load() fills them in, so every caller sees resolved roles.
 """
 
 import pathlib, re
 
-BACKLOG = "docs/product/tasks.yaml"
+BACKLOG = "docs/product/tasks"
+DEFAULTS = {"owner": "builder agent", "approver": "founder"}
 KINDS = ("task", "spike", "external")
 STAGES = ("0", "A", "B", "C", "D", "E")
 STATUSES = ("planned", "ready", "claimed", "in_review", "done", "retired")
@@ -37,22 +38,41 @@ def require_yaml():
     return yaml
 
 
+def task_files(root="."):
+    """The task files of the backlog, sorted by name, with the standard library only."""
+    folder = pathlib.Path(root) / BACKLOG
+    return sorted((p for p in folder.iterdir() if p.name != "README.md"), key=lambda p: p.name) if folder.is_dir() else []
+
+
 def load(root="."):
-    """Return the task list in file order. Raises ValueError when the file is not a valid backlog."""
+    """Return the task list, sorted by id. Raises ValueError when a file is not one task named by its id."""
     yaml = require_yaml()
 
-    path = pathlib.Path(root) / BACKLOG
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or data.get("schema") != 1 or not isinstance(data.get("tasks"), list):
-        raise ValueError(f"{BACKLOG}: expected 'schema: 1' and a 'tasks' list")
-    defaults = data.get("defaults") or {}
-    if not isinstance(defaults, dict) or set(defaults) - {"owner", "approver"}:
-        raise ValueError(f"{BACKLOG}: 'defaults' may hold only owner and approver")
-    for t in data["tasks"]:
-        if isinstance(t, dict):
-            for role, who in defaults.items():
+    folder = pathlib.Path(root) / BACKLOG
+    if not folder.is_dir():
+        raise ValueError(f"{BACKLOG} is missing; a branch made before factory/decisions/FD-013.md needs origin/main merged into it")
+    tasks, problems = [], []
+    for path in task_files(root):
+        where = f"{BACKLOG}/{path.name}"
+        if path.suffix != ".yaml" or not ID_RE.match(path.stem):
+            problems.append(f"{where}: not a task file; name it <task id>.yaml")
+            continue
+        try:
+            t = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except yaml.YAMLError as e:
+            problems.append(f"{where}: not valid YAML: {' '.join(str(e).split())}")
+            continue
+        if not isinstance(t, dict):
+            problems.append(f"{where}: must be one mapping")
+        elif t.get("id") != path.stem:
+            problems.append(f"{where}: id is {t.get('id')!r}; a task file is named by its task's id")
+        else:
+            for role, who in DEFAULTS.items():
                 t.setdefault(role, who)
-    return data["tasks"]
+            tasks.append(t)
+    if problems:
+        raise ValueError("\n".join(problems))
+    return tasks
 
 
 def by_id(tasks):
@@ -64,15 +84,10 @@ def task_ids(root="."):
     return {t["id"] for t in load(root)}
 
 
-# every task in docs/product/tasks.yaml opens with a top-level `- id:` line (render.py writes TASKS.md from the same list)
-ID_LINE = re.compile(r"^- id: ((?:T[0-9A-E]|S|X)-\d{3})\s*$", re.M)
-
-
 def plain_task_ids(root="."):
-    """Task ids read from docs/product/tasks.yaml with the standard library only, for the commit hook, which runs on a
+    """Task ids from the backlog's file names with the standard library only, for the commit hook, which runs on a
     bare python3. test_tasks.py proves they equal the ids the YAML parser reads."""
-    path = pathlib.Path(root) / BACKLOG
-    return set(ID_LINE.findall(path.read_text(encoding="utf-8"))) if path.is_file() else set()
+    return {p.stem for p in task_files(root) if p.suffix == ".yaml" and ID_RE.match(p.stem)}
 
 
 # a file under docs/, or the factory's decision record, which lives beside the factory rather than in docs/adr

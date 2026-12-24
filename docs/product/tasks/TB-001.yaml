@@ -1,0 +1,41 @@
+id: TB-001
+kind: task
+stage: B
+title: Stored value
+status: planned
+depends:
+- TA-001
+- TA-002
+- TA-003
+- TA-004
+- TA-005
+- TA-006
+- TA-007
+- TA-008
+- TA-009
+- TA-010
+- TA-011
+- TA-012
+- TA-013
+- TA-014
+- TA-015
+- TA-016
+- TA-017
+- TA-018
+- TA-019
+- TA-020
+- TA-021
+- TA-022
+- TA-023
+- TA-024
+- TA-025
+- TA-026
+- TA-027
+- TA-028
+- TA-029
+requirements:
+- SVL-001..010
+description: 'Stored value: gift cards and store credit'
+ui_status: not started
+acceptance: Cards issue after payment; redemption exact; limits and lockouts
+verification: property tests on balance

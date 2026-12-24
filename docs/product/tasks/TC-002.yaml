@@ -1,0 +1,14 @@
+id: TC-002
+kind: task
+stage: C
+title: Saved items and boards
+status: planned
+depends:
+- TA-009
+requirements:
+- SAV-001..003
+- SAV-005
+- CAT-017
+ui_status: not started
+acceptance: Save, list with live availability, merge on sign-in, boards; retired variants stay listed as unavailable
+verification: '`pnpm test -- saved-items`; catalogue facade contract test'

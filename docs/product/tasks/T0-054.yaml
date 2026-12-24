@@ -1,0 +1,11 @@
+id: T0-054
+kind: task
+stage: '0'
+title: Board pages fetch their products by id instead of scanning the catalogue
+status: retired
+depends:
+- T0-027
+depends_note: 'Retired 2026-12-14 (founder): Board pages are Stage C; this fixed the prototype''s board pages.'
+description: 'Board pages fetch their products by id instead of scanning the catalogue: `/your-boards` and `/myprofile` ask the catalogue source for the products a board holds or recommends, and `listAllEditorialBoardCandidates` with its ten-page bound is removed (a decision of the earlier prototype repository). The bound already hides 35 of the 1,035 mock products from every board. Boards chosen by category or from all products, and the recommendations on `/your-boards`, need a catalogue query that returns their ids; saved boards on the device hold slugs and variant ids'
+acceptance: A saved product past the first 1,000 appears on its board; a board page requests only the products it shows; no board code pages through the whole catalogue
+verification: Tests with a catalogue of more than 1,000 products

@@ -1,0 +1,13 @@
+id: T0-077
+kind: task
+stage: '0'
+title: OWASP ZAP API scan against staging (ADR-0043)
+status: planned
+depends:
+- T0-025
+- T0-029
+description: OWASP ZAP API scan against staging with synthetic accounts, nightly and before release, with its findings triaged per SECURITY_TESTING.md
+acceptance: The ZAP scan runs on staging with synthetic accounts; its report holds no personal data; a planted missing-header endpoint is reported
+verification: 'Human: the nightly ZAP run against staging and its personal-data check are recorded in `docs/testing/VERIFICATION_LOG.md`'
+requirements:
+- docs/security/SECURITY_TESTING.md#4-dynamic-scanning-dast

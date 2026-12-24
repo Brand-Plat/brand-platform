@@ -1,0 +1,13 @@
+id: TB-014
+kind: task
+stage: B
+title: Receiving
+status: planned
+depends:
+- TA-004
+requirements:
+- QC-011
+description: 'Receiving: supplier scorecards'
+ui_status: not started
+acceptance: Defect rates by seller
+verification: report test

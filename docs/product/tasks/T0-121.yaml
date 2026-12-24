@@ -1,0 +1,13 @@
+id: T0-121
+kind: task
+stage: '0'
+title: 'Promote review rules to lint, event-name and list-route checks'
+status: planned
+depends:
+- T0-010
+description: 'Audit F7, F9 and F10. Lint rules for R-THREAT-011 (Math.random and plain equality on token, code or hash values), R-SEC-010 (logging request bodies, rows or error causes), R-SEC-006 (writing a request body straight into a query), R-OPS-001 (fetch without a signal), R-OPS-009 (synchronous file and hashing calls in request code) and strict parsing in event, job or webhook consumers. Extend check_events.py to refuse technical event names (R-DDD-006) with an allow-list, and check_contracts.py to require cursor and limit on every list route (R-API-010). Move each promoted rule to kind gate in the register.'
+acceptance: 'Each new check has a failing fixture; the promoted rules name their gate in the rule register (docs/process/rules/)'
+verification: '`pnpm lint`, `python3 -I tools/check_events.py`, `python3 -I tools/check_contracts.py` and `python3 -I tools/check_rules.py` exit 0'
+requirements:
+- docs/process/rules/README.md
+- docs/testing/gates/README.md

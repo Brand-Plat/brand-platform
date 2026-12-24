@@ -1,0 +1,12 @@
+id: TB-004
+kind: task
+stage: B
+title: Second payment provider and routing
+status: planned
+depends:
+- TA-012
+requirements:
+- PAY-013
+- PAY-014
+acceptance: Routing flag switches providers; provider outage runbook exercised
+verification: outage drill

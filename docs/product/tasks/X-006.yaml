@@ -1,0 +1,8 @@
+id: X-006
+kind: external
+stage: A
+title: E-invoicing
+status: planned
+depends: []
+needed_by: Stage A
+description: 'E-invoicing: provider or direct route, accreditation, start dates, B2C fields'

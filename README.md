@@ -8,7 +8,7 @@ First-party fashion and lifestyle e-commerce for Addis Ababa, Ethiopia. ETB only
 - Full two-level documentation index: [docs/README.md](docs/README.md) (covers current, generated, planned, project-record, and historical boundaries).
 - Humans and agents: [AGENTS.md](AGENTS.md) (and [CLAUDE.md](CLAUDE.md) for delegation), then [docs/STAGES.md](docs/STAGES.md) for the current stage (`CURRENT_STAGE: 0`).
 - Current state and next task: [docs/process/current-status.md](docs/process/current-status.md).
-- Backlog: [docs/product/tasks.yaml](docs/product/tasks.yaml) (generated index: [docs/product/TASKS.md](docs/product/TASKS.md); next task: `python3 -I tools/tasks/next.py`).
+- Backlog: [docs/product/tasks/](docs/product/tasks/), one file per task (generated index: [docs/product/TASKS.md](docs/product/TASKS.md); next task: `python3 -I tools/tasks/next.py`).
 - Architecture and country rules: [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md), [docs/ethiopia/README.md](docs/ethiopia/README.md), and [docs/adr/README.md](docs/adr/README.md).
 
 ## Prerequisites

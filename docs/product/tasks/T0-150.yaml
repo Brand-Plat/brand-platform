@@ -1,0 +1,12 @@
+id: T0-150
+kind: task
+stage: '0'
+title: Follow the Open Factory Spec schemas at commit 131a6e0
+status: done
+depends:
+- T0-094
+description: 'From the factory audit of 2026-12-19. The spec revised version 0.2.0 in place at commit 131a6e0 (2026-12-18, "hosting your own shared Factory components"): it changed five schemas and added component-exports, import and settings. The vendored copy is at b1eb020. The schemas are copied again with their SHA-256 table, and because this runtime cannot resolve shared Factory components, the validator rejects `extends`, `imports/` and `@<alias>` override paths, as SPEC.md requires of a runtime that cannot resolve an authored reference.'
+acceptance: 'factory/schemas/0.2.0/ holds every file of the spec''s schemas/ directory at 131a6e0 and its LICENSE, unchanged, and SOURCE.md names that commit with the SHA-256 of each; the validator registers every vendored schema; factory.yaml with `extends`, a file under factory/imports/, and a `workers/@<alias>/` override each fail validation, naming shared Factory components; the real factory passes; each case has a test and `pnpm factory:mutate` finds every rule tested'
+verification: '`node --test tests/factory/validate.test.mjs`, `pnpm factory:validate` and `pnpm factory:mutate` exit 0. Human: the founder approves by merging the pull request'
+requirements:
+- factory/DECISIONS.md

@@ -1,0 +1,7 @@
+id: X-011
+kind: external
+stage: A
+title: Communications Authority registration plan
+status: planned
+depends: []
+needed_by: Stage A

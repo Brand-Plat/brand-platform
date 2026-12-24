@@ -1,0 +1,16 @@
+id: TB-018
+kind: task
+stage: B
+title: Identity, media and risk B items
+status: planned
+depends:
+- T0-034
+- TA-002
+- TA-023
+requirements:
+- IDN-010
+- MED-010
+- RSK-009
+ui_status: not started
+acceptance: Provider risk signals consumed; orphan media sweep reports; identity item per spec
+verification: unit and integration tests

@@ -1,0 +1,13 @@
+id: TB-007
+kind: task
+stage: B
+title: Returns depth and exchanges
+status: planned
+depends:
+- TA-016
+requirements:
+- RET-007
+- CHK-011
+ui_status: not started
+acceptance: Exchange is a return plus new order
+verification: e2e

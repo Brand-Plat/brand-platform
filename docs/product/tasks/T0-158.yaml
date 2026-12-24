@@ -1,0 +1,12 @@
+id: T0-158
+kind: task
+stage: '0'
+title: Agents do not inherit git configuration or repository variables
+status: planned
+depends:
+- T0-027
+description: 'From the T0-027 run of 2026-12-19. `agentEnv` in tools/factory/runtime/harness.mjs removes credentials by name and points git at an empty global configuration. It keeps `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT` and the `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n` pairs, and `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE`. A runtime started under `git -c credential.helper=...`, or from a hook, would hand its agents a credential helper or another repository. The test that agents get no GitHub credential failed in just this way when it ran inside the pre-push hook. `agentEnv` drops them all.'
+acceptance: 'With each of those variables set in the runtime''s environment, an agent''s environment has none of them, and a program the agent starts finds no credential helper; a test in tests/factory/runtime.test.mjs fails on the old agentEnv'
+verification: '`node --test tests/factory/runtime.test.mjs` exits 0'
+requirements:
+- factory/DECISIONS.md

@@ -1,0 +1,13 @@
+id: T0-097
+kind: task
+stage: '0'
+title: 'Software factory: scheduled routines'
+status: planned
+depends:
+- T0-095
+- T0-096
+description: 'Deterministic routines as scheduled GitHub Actions workflows: nightly, the full gate suite on main, mutation testing, a re-run of failed tests to detect flaky ones, and the link and freshness checks; weekly, dependency freshness and advisories and the licence check. Agent routines as factory automations under `factory/automations/` that the local runtime runs: a weekly sweep for dead code and drift between documents and code, reported as an issue. Each routine reports to an issue, never pushes to main.'
+acceptance: 'Each workflow runs on a manual dispatch with the same steps as its schedule and fails when its check fails; each automation validates under G-067 and runs locally on demand'
+requirements:
+- factory/DECISIONS.md
+verification: '`pnpm factory:validate` passes with the automations. Human: the founder dispatches each workflow once by hand, and each green run is linked in VERIFICATION_LOG.md'

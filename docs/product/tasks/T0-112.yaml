@@ -1,0 +1,13 @@
+id: T0-112
+kind: task
+stage: '0'
+title: 'Factory agents load skills headless, routed by task area'
+status: planned
+depends:
+- T0-100
+description: 'Audit D1, D4, D15. Read-only stages run with an allow-list that has no Skill tool (tools/factory/runtime/harness.mjs), so skills are reached only by reading SKILL.md files. Decide between adding Skill to both tool lists and keeping file reads, and test it. Add a skills list to each task type, module type and conditional addition in docs/process/context-routing-manifest.yaml; the runtime computes the skills from the requirements and plan files, prepends them to every stage prompt, passes the sensitive-module list to review and cross-review, and records the loaded skills in the stage file.'
+acceptance: 'A headless review stage provably reads the routed skills (runtime test); every routing-manifest entry names its skills and check_rules validates the names; the stage file records the skills loaded'
+verification: '`node --test tests/factory/runtime.test.mjs` and `python3 -I tools/check_rules.py` exit 0'
+requirements:
+- docs/process/context-routing-manifest.yaml
+- docs/process/ENGINEERING_WORKFLOW.md

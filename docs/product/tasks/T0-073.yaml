@@ -1,0 +1,13 @@
+id: T0-073
+kind: task
+stage: '0'
+title: Settle the ADR lifecycle and the open infrastructure ADRs
+status: planned
+depends:
+- T0-068
+depends_note: 'Documentation task: it must merge before T0-019, T0-025, which depend on it.'
+description: Documentation only. (1) Define what "Accepted (spike gate)" binds, and use the status words consistently; (2) decide ADR-0039, ADR-0040, ADR-0041, ADR-0042 and ADR-0043 (with T0-068), or keep each Proposed with an explicit decision gate and the tasks it blocks; ADR-0039 (managed or self-managed PostgreSQL) stays Proposed with T0-087, the check against the hosting quotes, as its decision gate.
+acceptance: No ADR is Proposed without a decision gate and its blocked tasks; check_adr_immutable passes; the founder approves
+verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+requirements:
+- docs/adr/README.md

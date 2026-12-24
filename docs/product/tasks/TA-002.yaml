@@ -1,0 +1,12 @@
+id: TA-002
+kind: task
+stage: A
+title: Media upload, provenance and approval
+status: planned
+depends:
+- TA-001
+requirements:
+- MED-001..009
+ui_status: not started
+acceptance: Upload, derive sizes, approve; edited assets need a different approver
+verification: '`pnpm test -- media`; derived-size job idempotency test'

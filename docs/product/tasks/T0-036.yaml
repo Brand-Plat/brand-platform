@@ -1,0 +1,14 @@
+id: T0-036
+kind: task
+stage: '0'
+title: Feature flags, remote config, app-version gate
+status: planned
+depends:
+- T0-023
+- T0-030
+- T0-027
+acceptance: Old version receives upgrade-required problem
+verification: '`pnpm test -- config` passes every case of CFG-001..003 and CFG-010 in docs/modules/config/TESTS.md'
+requirements:
+- CFG-001..003
+- CFG-010

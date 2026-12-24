@@ -24,7 +24,7 @@ Each command is run from the repository root, writes nothing outside its stated 
 | `pnpm generate:openapi` | OpenAPI 3.1 from Zod | Zod schemas in `packages/contracts` | the committed OpenAPI 3.1 document in `packages/contracts` | the document is invalid; Spectral reports an error; a breaking change against the previous committed document without the media-type version and ADR described in docs/api/API_GUIDELINES.md | T0-022 |
 | `pnpm generate:errors` | Error constants and enums | `docs/api/error-catalogue.yaml` | generated constants and enums in `packages/errors` | a duplicate code; a changed meaning (status or kind differs from the catalogue at the merge base); a `kind: pending` code emitted as a problem type | T0-021 |
 | `pnpm check:stages` | Stage-tag lint | module specs, task files, `docs/architecture/DATA_SCHEMA.md`, feature flags, screens | none | a requirement, task, table, flag or screen has no stage tag or an invalid one; a stage C to E table is created by a migration while the current stage is earlier | T0-004 |
-| `pnpm check:trace` | Traceability | `docs/modules/*/SPEC.md`, `docs/product/tasks.yaml`, `docs/api/contracts/*.md`, `docs/api/API_SURFACE.md`, tests | `docs/product/TRACEABILITY.md` | an orphan for the current stage or earlier in any direction listed in section 4 | T0-003 |
+| `pnpm check:trace` | Traceability | `docs/modules/*/SPEC.md`, `docs/product/tasks/`, `docs/api/contracts/*.md`, `docs/api/API_SURFACE.md`, tests | `docs/product/TRACEABILITY.md` | an orphan for the current stage or earlier in any direction listed in section 4 | T0-003 |
 
 Until T0-003, T0-004 and T0-022 exist, `python3 -I tools/trace_seed.py`, `python3 -I tools/check_docs.py` and `python3 -I tools/check_contracts.py` and `python3 -I tools/check_events.py` and `python3 -I tools/check_naming.py` stand in for the documentation half of these checks; `python3 -I tools/check_gates.py` keeps this document's commands in step with the gate catalogue.
 
@@ -60,7 +60,7 @@ The harness is the test-support package `@repo/test-support` in `packages/test-s
 | `tests/conformance/` | oracle tests | Behaviour cases labelled `universal`, `reference-quirk` or `ethiopia-override` (TESTING_GUIDE.md). |
 
 ## 4. Traceability directions that `check:trace` verifies
-1. Every requirement of the current stage or earlier has at least one task in `docs/product/tasks.yaml`.
+1. Every requirement of the current stage or earlier has at least one task in `docs/product/tasks/`.
 2. Every requirement of the current stage or earlier has at least one test whose title starts with its id.
 3. Every test title that starts with a requirement id names a defined id.
 4. Every operation in `docs/api/API_SURFACE.md` has a requirement id (infrastructure routes say "none (infrastructure contract)" in their contract file) and every route in `docs/api/contracts/` appears in the surface.

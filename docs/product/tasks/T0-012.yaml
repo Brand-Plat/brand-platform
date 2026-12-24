@@ -1,0 +1,10 @@
+id: T0-012
+kind: task
+stage: '0'
+title: CI pipeline
+status: planned
+depends:
+- T0-010
+description: 'CI pipeline for the workspace: typecheck, lint, tests, architecture tests, contract tests, stage and trace checks, Squawk, OpenAPI lint (including `tools/lint/spectral.naming.yaml`), naming gates (`tools/check_naming.py`, `tools/lint-names.mjs`, `tests/sql/naming.test.sql`). Every gate that exists gets a job the `gates` job waits for, and its ci_job in the gate catalogue (docs/testing/gates/). Secret, dependency and licence scanning are T0-025 and T0-019; mutation testing is T0-074'
+acceptance: A deliberately bad pull request is blocked by each gate this task adds; `python3 -I tools/check_gates.py` passes with every existing pull-request gate naming its CI job
+verification: '`python3 -I tools/check_gates.py` exits 0, and each sample pull request in `docs/testing/VERIFICATION_LOG.md` is blocked by the gate it targets'

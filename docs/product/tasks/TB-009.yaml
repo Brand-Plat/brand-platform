@@ -1,0 +1,11 @@
+id: TB-009
+kind: task
+stage: B
+title: Delivery depth
+status: planned
+depends:
+- TA-014
+requirements:
+- DEL-008
+acceptance: Second partner or zones as specified
+verification: adapter tests

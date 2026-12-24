@@ -1,0 +1,12 @@
+id: TA-019
+kind: task
+stage: A
+title: Content editor and policy pages
+status: planned
+depends:
+- TA-002
+requirements:
+- CNT-001..009
+ui_status: not started
+acceptance: Pages publish on schedule; preview expires
+verification: '`pnpm test -- content`'

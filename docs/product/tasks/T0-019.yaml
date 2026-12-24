@@ -1,0 +1,14 @@
+id: T0-019
+kind: task
+stage: '0'
+title: Supply-chain checks in CI (ADR-0042)
+status: planned
+depends:
+- T0-010
+- T0-012
+- T0-068
+- T0-073
+- T0-027
+description: 'Supply-chain checks in CI (ADR-0042): pnpm settings (`minimumReleaseAge`, `trustPolicy`, `blockExoticSubdeps`, `strictDepBuilds` and the build allow-list); self-hosted Renovate workflow and `renovate.json`; OSV-Scanner with an offline database; licence check (`tools/licences.allow.json` and a script over `pnpm licenses list --json`); `docs/architecture/DEPENDENCY_REGISTER.md` rows for every runtime dependency. SBOM and signing are T0-075'
+acceptance: 'Fixtures fail: a dependency from a git URL, a package under the age gate, a disallowed licence, a known vulnerable version, an undeclared import, a runtime dependency with no register row; Renovate opens a pull request with a `Task: T0-019` trailer'
+verification: '`pnpm test:tools` passes on the supply-chain fixtures; Human: the CI run is recorded in `docs/testing/VERIFICATION_LOG.md`'

@@ -1,0 +1,12 @@
+id: T0-157
+kind: task
+stage: '0'
+title: A plan revision the founder asks for does not count against loopLimit
+status: planned
+depends:
+- T0-151
+description: 'From run T0-027 3b0d94ed (2026-12-19). It stopped at publish with return 4 of loopLimit 3, and two of those returns were plan revisions that carried the founder''s own answers. tools/factory/runtime/engine.mjs counts every plan revision and every return to implement. A revision the founder asks for at `founder_plan` is the founder steering the plan, not the agents failing to converge, so it no longer counts. Returns after an agent''s or a gate''s failure still count, and a deterministic stage that fails the same way twice still stops the run.'
+acceptance: 'A run with three founder revisions followed by agent failures stops only when the agent failures alone exceed loopLimit; the factory/DECISIONS.md text on loopLimit says the same; each case has a test in tests/factory/runtime.test.mjs that fails on the old engine'
+verification: '`node --test tests/factory/` and `pnpm factory:validate` exit 0. Human: the founder approves the factory/DECISIONS.md change by merging the pull request'
+requirements:
+- factory/DECISIONS.md

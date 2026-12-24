@@ -1,0 +1,12 @@
+id: TA-016
+kind: task
+stage: A
+title: Returns and refunds (basic)
+status: planned
+depends:
+- TA-007
+requirements:
+- RET-001..006
+ui_status: not started
+acceptance: Return to refund with inspection grade and stock disposition
+verification: e2e flow 3

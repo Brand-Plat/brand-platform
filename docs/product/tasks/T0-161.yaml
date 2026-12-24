@@ -1,0 +1,11 @@
+id: T0-161
+kind: task
+stage: '0'
+title: Follow-ups of ADR-0051 and ADR-0052 from the T0-070 reviews
+status: planned
+depends: []
+description: 'The nits of the T0-070 acceptance pull request (#51), founder-approved on 2026-12-19. (1) ADR-0051''s title and its register row in docs/adr/README.md say tooling is in Python or JavaScript, but its item 2 also allows TypeScript run by the same Node. Align the title and the row; the title is not part of the frozen text. (2) ADR-0052''s definition of an experimental feature does not count a feature labelled alpha or beta. Its Decision is frozen, so write a Proposed ADR for the founder that amends the definition. (3) The docs-gate job in .github/workflows/ci.yml pins `python-version: "3.12"`; it uses `python-version-file: .python-version`, as workspace-gate does.'
+acceptance: 'The ADR-0051 title and its register row name TypeScript tooling; a Proposed ADR amends ADR-0052''s definition; docs-gate reads .python-version'
+verification: '`python3 -I tools/check_docs.py` and `python3 -I tools/check_adr_immutable.py --base origin/main` exit 0. Human: the founder accepts or rejects the Proposed ADR'
+requirements:
+- docs/adr/README.md

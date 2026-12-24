@@ -1,0 +1,11 @@
+id: TA-021
+kind: task
+stage: A
+title: Attribution touches and order attribution
+status: planned
+depends:
+- TA-020
+requirements:
+- ATT-001..006
+acceptance: Precedence decided once and stored; codes exclusive
+verification: table-driven precedence tests; replay test

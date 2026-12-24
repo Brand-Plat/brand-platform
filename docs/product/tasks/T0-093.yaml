@@ -1,0 +1,12 @@
+id: T0-093
+kind: task
+stage: '0'
+title: Bring the repository tooling under Biome
+status: planned
+depends:
+- T0-010
+description: 'T0-010 limits Biome to `apps/`, `packages/` and the root configuration files, because the existing tooling (`tools/`, `tests/` and the agent hook and settings files) was not written to Biome''s rules: at T0-010 Biome reported 402 findings there (305 formatting, 61 naming, 20 cognitive complexity, 16 other). Reformat in one mechanical commit, then fix the naming and complexity findings in separate commits, then widen `files.includes` in `biome.json` to the whole repository as ADR-0031 decision 1 requires. The agent guard and git hooks keep their tests green at every commit.'
+acceptance: '`pnpm exec biome ci` over the whole repository passes with no exclusion except generated and vendored files; every tooling test passes; no behaviour of a tool changes'
+requirements:
+- docs/adr/0031-biome-for-format-and-lint-typescript-eslint-on-money-and-state.md
+verification: '`pnpm exec biome ci` and the tools-gate and docs-gate test suites pass in CI'

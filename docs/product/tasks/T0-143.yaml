@@ -1,0 +1,12 @@
+id: T0-143
+kind: task
+stage: '0'
+title: Sample merged pull requests instead of reading every diff
+status: done
+depends:
+- T0-142
+description: 'From the agent-setup audit of 2026-12-18 (Lauren Tan: taste a sample, then fix the kitchen, not the dish). `pnpm factory:sample` picks pull requests merged into main in the last days at random and prints, for each, its title, number, changed files and a short checklist that asks what the environment (a type, a lint rule, a test, a skill) should change so the same problem cannot come back.'
+acceptance: '`pnpm factory:sample` prints at most `--count` (default 3) pull requests merged into main within `--days` (default 7), picked at random, or with `--seed` the same ones every time, each with its number, title, changed files and the checklist; it says so when nothing merged in the window; each case has a test'
+verification: '`node --test tests/factory/sample.test.mjs` exits 0 and `pnpm factory:sample` prints a sample of real merged pull requests'
+requirements:
+- factory/DECISIONS.md

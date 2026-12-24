@@ -1,0 +1,11 @@
+id: TC-008
+kind: task
+stage: C
+title: Analytics columnar store and change-data capture
+status: planned
+depends:
+- TA-024
+requirements:
+- ANL-008
+acceptance: Daily counts match PostgreSQL; replays are duplicate-free
+verification: reconciliation job; failure-injection restart

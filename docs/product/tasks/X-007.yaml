@@ -1,0 +1,8 @@
+id: X-007
+kind: external
+stage: A
+title: Counsel
+status: planned
+depends: []
+needed_by: Stage A (stored value B)
+description: 'Counsel: local-content rule, stored-value rules, data transfer questions (encrypted backups, device tokens, transient processing), creator advertising and tax, adult-only access'

@@ -1,0 +1,9 @@
+id: T0-026
+kind: task
+stage: '0'
+title: 'Gate catalogue in CI: run `python3 -I tools/check_gates.py` as a pull-request gate'
+status: planned
+depends: []
+description: 'Gate catalogue in CI. `python3 -I tools/check_gates.py` already runs in the docs-gate job, which the required `gates` job waits for; what is left is to prove each negative case and record it: keep `docs/testing/gates/` and the generated `QUALITY_GATES.md` in step with every new check'
+acceptance: A new gate without a task owner, a planned gate marked as existing, or a gate file not named by its id fails the check (the generated table is built, never committed, so it cannot be stale; factory/decisions/FD-010.md)
+verification: '`python3 -I tools/test_check_gates.py` passes, including a gate without a task owner, a planned gate marked as existing and a gate file not named by its id; the CI run that shows docs-gate running check_gates is recorded in docs/testing/VERIFICATION_LOG.md'

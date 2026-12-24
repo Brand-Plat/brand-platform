@@ -1,0 +1,9 @@
+id: TB-016
+kind: task
+stage: B
+title: High availability
+status: planned
+depends: []
+description: 'High availability: Patroni quorum or chosen HA; second-site DR'
+acceptance: Only after the triggers in `docs/architecture/HOSTING_AND_DEPLOYMENT.md` are met (volume above about 300 orders a day, the first outage automation would have prevented, no 24/7 reachability, or second-site DR work starting), automated failover completes under 60 s and second-site restore meets its target
+verification: drill reports

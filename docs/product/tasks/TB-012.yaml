@@ -1,0 +1,11 @@
+id: TB-012
+kind: task
+stage: B
+title: Purchasing suggestions
+status: planned
+depends:
+- TA-003
+requirements:
+- PUR-011
+acceptance: Reorder suggestions from sell-through
+verification: unit tests

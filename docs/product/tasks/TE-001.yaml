@@ -1,0 +1,12 @@
+id: TE-001
+kind: task
+stage: E
+title: Demand forecasting
+status: planned
+depends:
+- TB-012
+- TA-024
+requirements:
+- PUR-012..014
+acceptance: Daily forecasts with versioned models; suggestions never create purchases; a worse model cannot be activated
+verification: backtest on fixture history; WAPE unit tests

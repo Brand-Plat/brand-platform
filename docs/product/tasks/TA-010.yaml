@@ -1,0 +1,14 @@
+id: TA-010
+kind: task
+stage: A
+title: Cart and checkout depth
+status: planned
+depends:
+- T0-042
+- S-004
+- X-012
+requirements:
+- CHK-006..010
+ui_status: not started
+acceptance: New-account cap, address and map pin, delivery quote, promotion revalidation
+verification: '`pnpm test -- checkout`; failure injection: price change during checkout'

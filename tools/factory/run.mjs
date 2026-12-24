@@ -16,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
+import { readTasksAt } from '../catalogue.mjs';
 import { compileBlueprint, INTERRUPTED, runTask, STOPPED } from './runtime/engine.mjs';
 import { makeAgentStage } from './runtime/agent-stage.mjs';
 import { agentEnv, chooseHarness, finalMessage, harnessArgs, hasApp, isDeep, ownCosts, pendingLaunch, readPlan, runProcess, saveStageFile, stageLimits, tokensOf, usageOf } from './runtime/harness.mjs';
@@ -111,11 +112,11 @@ const lockKey = (taskId, variant) => (variant ? `${taskId}-bench-${variant}` : t
  * its status set back to planned, and where the replay works. `variant` names what is being compared; it becomes part
  * of a branch and a directory name, so it is lowercase letters, digits and dashes.
  */
-export function benchRun(benchmarkText, mergedBacklogText, taskId, variant) {
+export function benchRun(benchmarkText, mergedTasks, taskId, variant) {
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(variant ?? '')) throw new Error(`a benchmark variant is lowercase letters, digits and dashes, such as lean-prompts; got '${variant ?? ''}'`);
   const entry = parse(benchmarkText).tasks.find((t) => t.id === taskId);
   if (!entry) throw new Error(`${taskId} is not in tools/factory/benchmark.yaml`);
-  const task = { ...taskFromBacklog(mergedBacklogText, taskId), status: 'planned' };
+  const task = { ...taskFromBacklog(mergedTasks, taskId), status: 'planned' };
   return { entry, task, variant, branch: `bench/${taskId.toLowerCase()}-${variant}`, dirName: `bench-${taskId.toLowerCase()}-${variant}` };
 }
 
@@ -174,10 +175,10 @@ export function loadFactory(root) {
   return { factory, workers, stageText, runner, scorers };
 }
 
-/** The task row `id` from the text of docs/product/tasks.yaml. */
-export function taskFromBacklog(backlogText, id) {
-  const task = parse(backlogText).tasks.find((t) => t.id === id);
-  if (!task) throw new Error(`no task ${id} in docs/product/tasks.yaml on origin/main`);
+/** Task `id` from the backlog's tasks (docs/product/tasks/). */
+export function taskFromBacklog(tasks, id) {
+  const task = tasks.find((t) => t.id === id);
+  if (!task) throw new Error(`no task ${id} in docs/product/tasks/ on origin/main`);
   return task;
 }
 
@@ -185,8 +186,8 @@ export function taskFromBacklog(backlogText, id) {
  * The task's dependencies that are not finished (done or retired) in the same backlog, as `T0-010 (planned)`, in the
  * order the task lists them. A dependency missing from the backlog counts as unfinished.
  */
-export function unfinishedDependencies(backlogText, task) {
-  const status = new Map(parse(backlogText).tasks.map((t) => [t.id, t.status]));
+export function unfinishedDependencies(tasks, task) {
+  const status = new Map(tasks.map((t) => [t.id, t.status]));
   return (task.depends ?? []).filter((id) => !['done', 'retired'].includes(status.get(id))).map((id) => `${id} (${status.get(id) ?? 'not in the backlog'})`);
 }
 
@@ -238,19 +239,16 @@ async function loadBench(root, id, variant) {
   const benchmark = readFileSync(path.join(root, 'tools/factory/benchmark.yaml'), 'utf8');
   const entry = parse(benchmark).tasks.find((t) => t.id === id);
   if (!entry) throw new Error(`${id} is not in tools/factory/benchmark.yaml`);
-  const backlog = await run('git', ['show', `${entry.merged}:docs/product/tasks.yaml`], { cwd: root });
-  if (backlog.code !== 0) throw new Error(`cannot read docs/product/tasks.yaml at ${entry.merged}: ${backlog.stderr.trim()}`);
-  return benchRun(benchmark, backlog.stdout, id, variant);
+  return benchRun(benchmark, readTasksAt(root, entry.merged), id, variant);
 }
 
 async function loadTask(root, id) {
   const fetched = await run('git', ['fetch', '--quiet', 'origin', 'main'], { cwd: root });
   if (fetched.code !== 0) throw new Error(`cannot fetch origin/main, and a run needs GitHub for its task row, publish and merge; check the network and try again (${fetched.stderr.trim()})`);
-  const backlog = await run('git', ['show', 'origin/main:docs/product/tasks.yaml'], { cwd: root });
-  if (backlog.code !== 0) throw new Error(`cannot read docs/product/tasks.yaml on origin/main: ${backlog.stderr.trim()}`);
+  const tasks = readTasksAt(root, 'origin/main');
   const contained = await run('git', ['merge-base', '--is-ancestor', 'origin/main', 'HEAD'], { cwd: root });
-  const task = taskFromBacklog(backlog.stdout, id);
-  return { task, checkoutCurrent: contained.code === 0, unfinished: unfinishedDependencies(backlog.stdout, task) };
+  const task = taskFromBacklog(tasks, id);
+  return { task, checkoutCurrent: contained.code === 0, unfinished: unfinishedDependencies(tasks, task) };
 }
 
 const slug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40).replace(/-$/, '');

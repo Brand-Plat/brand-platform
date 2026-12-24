@@ -1,0 +1,7 @@
+id: X-001
+kind: external
+stage: A
+title: Legal entity, bank account
+status: planned
+depends: []
+needed_by: Stage A

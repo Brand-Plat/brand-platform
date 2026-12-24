@@ -1,0 +1,8 @@
+id: S-007
+kind: spike
+stage: '0'
+title: Caddy
+status: planned
+depends: []
+acceptance: 'Renewal safeguards: DNS-01 or backup certificate; alerts'
+verification: 'Human: the founder reviews the Caddy spike report and the resulting ADR'

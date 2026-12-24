@@ -1,0 +1,12 @@
+id: T0-145
+kind: task
+stage: '0'
+title: Remove a factory run's worktree and branch after it merges
+status: done
+depends:
+- T0-095
+description: 'From the agent-setup audit of 2026-12-18. The founder asked four times in two days to remove worktrees and delete merged branches by hand. When a run ends after its handoff, the runtime removes the task''s worktree, deletes its local branch and deletes the branch on GitHub, which it pushed; a run that did not merge keeps both.'
+acceptance: 'After a run whose handoff passed, the worktree is unlocked and removed, the local branch is deleted and the remote branch is deleted; a failure of one step is reported and does not undo the merge; a run that stops, waits or fails keeps its worktree and branch; each case has a test'
+verification: '`node --test tests/factory/runtime.test.mjs` exits 0'
+requirements:
+- factory/DECISIONS.md

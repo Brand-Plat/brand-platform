@@ -1,0 +1,14 @@
+id: TC-004
+kind: task
+stage: C
+title: Fit feedback, fit flags and size suggestion
+status: planned
+depends:
+- TA-016
+- TC-001
+requirements:
+- FIT-001..003
+- RET-008
+ui_status: not started
+acceptance: Feedback after delivery; flags only above the sample minimum; no suggestion when data is thin
+verification: '`pnpm test -- fit`; threshold boundary tests at 19 and 20'

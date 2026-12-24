@@ -1,0 +1,14 @@
+id: T0-154
+kind: task
+stage: '0'
+title: Move to the Brand-Plat organization and merge through the merge queue
+status: done
+depends:
+- T0-095
+- T0-149
+description: 'Founder decision, 2026-12-19. Every merge put the other open pull requests behind main, and the ruleset''s up-to-date rule made each wait for an update and a new CI run. GitHub''s merge queue removes that, but only in a repository an organization owns (GitHub Docs, "Merging a pull request with a merge queue"), so the founder transferred the repository to the Brand-Plat organization. The repository''s name in the factory follows it. The ruleset requires the merge queue (squash, every entry green) and no longer requires an up-to-date branch: the queue runs the gates on each pull request on top of the newest main and the entries ahead of it (`merge_group` in ci.yml). The factory''s merge no longer refuses a branch behind main; land.mjs approves the reviewed SHA and adds it to the queue with `enqueuePullRequest` pinned to that SHA, and the merge stage waits for the queue: merged passes, dropped from the queue updates the branch from main and checks it again.'
+acceptance: 'factory.yaml, tools/factory/run.mjs and the validator test name Brand-Plat/brand-platform; .github/rulesets/main.json has a merge_queue rule with merge_method SQUASH and grouping_strategy ALLGREEN, and strict_required_status_checks_policy false; merge-gate.mjs lets a branch behind main land; land.mjs adds the pull request to the merge queue with the reviewed SHA as expectedHeadOid and reports queued, or commit when the head moved; the merge stage passes once the queue merged it, updates the branch from main when the queue dropped it, waits while it is still queued, and does not dispatch the merge again for a pull request already in the queue; ENGINEERING_WORKFLOW.md section 7 and DECISIONS.md FD-001 item 7 say so; each case has a test'
+verification: '`node --test tests/factory/runtime.test.mjs tests/factory/validate.test.mjs`, `pnpm factory:validate` and `python3 -I tools/gf_ready.py --references` exit 0. Human: the founder applies the ruleset with `gh api` and approves by merging the pull request'
+requirements:
+- factory/DECISIONS.md
+- docs/process/ENGINEERING_WORKFLOW.md

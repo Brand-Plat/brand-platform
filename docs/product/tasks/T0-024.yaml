@@ -1,0 +1,14 @@
+id: T0-024
+kind: task
+stage: '0'
+title: '`packages/telemetry`'
+status: planned
+depends:
+- T0-010
+- T0-027
+description: '`packages/telemetry`: structured logger with PII scrubber, OpenTelemetry setup. ADR-0052 applies: the OpenTelemetry project marks its Node SDK, its instrumentation packages and its OTLP exporters as experimental (the 0.x line), while the API, the trace SDK and some exporters are stable. The setup uses only stable packages, or this task writes the ADR that ADR-0052 requires, naming each experimental package, its pinned version and the stable release it waits for (founder decision, 2026-12-18)'
+acceptance: 'Scrubber test removes planted phone, name, address, IP; every OpenTelemetry package in the production dependencies is stable, or the ADR that ADR-0052 requires for it is Accepted'
+verification: '`pnpm test -- telemetry` passes, including the scrubber cases for planted phone, name, address and IP; `pnpm --filter telemetry ls --prod` lists no OpenTelemetry package on a 0.x version, unless the ADR that ADR-0052 requires for it is Accepted'
+requirements:
+- docs/architecture/OBSERVABILITY.md#logging-rules
+- docs/security/SECURITY_COMPLIANCE.md#6-logging-analytics-error-reports

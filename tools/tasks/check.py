@@ -1,4 +1,4 @@
-"""Validate docs/product/tasks.yaml: schema, unique ids, known dependencies, no cycles, no task done while
+"""Validate docs/product/tasks/: schema, unique ids, known dependencies, no cycles, no task done while
 a dependency is not, generated files that match the backlog, and, for the current stage (docs/STAGES.md),
 the Definition of Ready (docs/process/PLANNING_METHOD.md item 8), no dependency on a later stage, one exit
 task that every other open task leads to, and back-office screens owned by their register stage.

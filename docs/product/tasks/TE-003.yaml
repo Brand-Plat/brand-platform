@@ -1,0 +1,16 @@
+id: TE-003
+kind: task
+stage: E
+title: Second stock location and transfers
+status: planned
+depends:
+- TA-005
+- TA-007
+requirements:
+- INV-012
+- INV-013
+- WHS-011
+- WHS-012
+ui_status: not started
+acceptance: Transfers conserve stock through an in-transit bucket; mismatches create exceptions
+verification: property test on conservation; offline scan replay

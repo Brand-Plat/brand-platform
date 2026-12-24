@@ -28,7 +28,11 @@ def entries(root: Path, rel: Path) -> list[dict]:
         if not ENTRY.match(path.name):
             problems.append(f"{where}: not an entry file; name it <id>.yaml")
             continue
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except yaml.YAMLError as e:
+            problems.append(f"{where}: not valid YAML: {' '.join(str(e).split())}")
+            continue
         if not isinstance(data, dict):
             problems.append(f"{where}: must be one mapping")
         elif data.get("id") != path.stem:
@@ -60,8 +64,13 @@ def decision_ids(root: Path) -> set[str]:
     return found
 
 
-# the single-file catalogues FD-010 replaced; a pull request that brings one back appends to a shared file again
-RETIRED = ("docs/testing/quality-gates.yaml", "docs/process/rule-register.yaml")
+# the single-file catalogues FD-010 and FD-013 replaced, each with the folder of its entries; a pull request that
+# brings one back appends to a shared file again
+RETIRED = {
+    "docs/testing/quality-gates.yaml": ("docs/testing/gates/", "FD-010"),
+    "docs/process/rule-register.yaml": ("docs/process/rules/", "FD-010"),
+    "docs/product/tasks.yaml": ("docs/product/tasks/", "FD-013"),
+}
 INDEX = Path("factory/DECISIONS.md")
 DECISION_HEADING = re.compile(r"^#{1,6}\s+FD-\d{3}\b", re.M)
 
@@ -77,9 +86,9 @@ def layout_problems(root: Path, tracked: list[str], views: list[str]) -> list[st
         for m in DECISION_HEADING.finditer(index.read_text(encoding="utf-8")):
             line = index.read_text(encoding="utf-8").count("\n", 0, m.start()) + 1
             problems.append(f"{INDEX.as_posix()}:{line}: a decision heading in the index; a decision is its own file, factory/decisions/FD-NNN.md (FD-010)")
-    for rel in RETIRED:
+    for rel, (folder_now, decision) in RETIRED.items():
         if (root / rel).exists():
-            problems.append(f"{rel}: the single-file catalogue is retired; one file per entry in {Path(rel).parent.as_posix()}/{'gates' if 'gates' in rel else 'rules'}/ (FD-010)")
+            problems.append(f"{rel}: the single-file catalogue is retired; one file per entry in {folder_now} ({decision})")
     folder = root / DECISIONS
     if folder.is_dir():
         for path in sorted(folder.iterdir()):

@@ -1,0 +1,8 @@
+id: S-009
+kind: spike
+stage: '0'
+title: Expo + pnpm monorepo
+status: planned
+depends: []
+acceptance: Build and run on a real low-end Android phone; content-free push proof of concept
+verification: 'Human: the founder reviews the mobile spike report from a real low-end Android phone and the resulting ADR'

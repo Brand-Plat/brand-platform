@@ -1,0 +1,16 @@
+id: TA-007
+kind: task
+stage: A
+title: Warehouse pick, pack, handover
+status: planned
+depends:
+- TA-006
+- TA-005
+- X-013
+requirements:
+- WHS-002
+- WHS-003
+- WHS-006..008
+ui_status: not started
+acceptance: Order to handover with scans; line moves to SHIPPED only after handover
+verification: e2e flow 2

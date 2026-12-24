@@ -1,0 +1,17 @@
+id: T0-080
+kind: task
+stage: '0'
+title: Catalogue public reads
+status: planned
+depends:
+- T0-040
+- T0-079
+- T0-027
+description: 'Catalogue public reads: the product detail and variant reads with one shared offer shape, tier ids on every reference, and the catalogue facade with its two bulk resolve endpoints'
+acceptance: The product page reads model, colours, sizes and the current price from the API
+requirements:
+- CAT-002
+- CAT-012
+- CAT-015
+- CAT-016
+verification: '`pnpm test -- catalogue` and `pnpm test:contract` pass every case of the listed CAT requirements'

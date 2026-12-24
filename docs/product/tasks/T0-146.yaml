@@ -1,0 +1,12 @@
+id: T0-146
+kind: task
+stage: '0'
+title: Drop prose that a check already enforces
+status: done
+depends:
+- T0-142
+description: 'From the agent-setup audit of 2026-12-18 (Lauren Tan: rules and prose are the weakest layer; delete what a tool decides). The pull request template''s Definition of done drops each item a blocking gate already fails on, keeping a pointer to the gate. factory/DECISIONS.md FD-001 keeps each decision and drops the mechanics that tests/factory/runtime.test.mjs already proves, pointing to the tests.'
+acceptance: 'Every item removed from the pull request template names the existing gate that enforces it in the commit message; each FD-001 paragraph shortened keeps its decision, its founder decision dates and a pointer to the test that proves the removed mechanics; `python3 -I tools/check_docs.py` passes'
+verification: '`python3 -I tools/check_docs.py` and `node --test tests/factory/instructions.test.mjs` exit 0. Human: the founder approves the FD-001 change by merging the pull request'
+requirements:
+- factory/DECISIONS.md

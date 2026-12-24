@@ -1,0 +1,15 @@
+id: T0-089
+kind: task
+stage: '0'
+title: Make the payment, webhook and refund specs implementable
+status: planned
+depends: []
+description: 'Documentation only, before the payment and refund code. (1) Refunds have an UNKNOWN state with reconciliation, and the database cap counts every refund from which money can still leave: at least every non-terminal status, including UNKNOWN, MANUAL_REQUIRED and any status from which a manual retry can still succeed, such as FAILED; the spec lists which statuses release capacity and why, and sets per-line and per-tender limits; (2) the spec says how a refund''s payment reference is protected after creation, either fixed or revalidated on every change of it or of a status; (3) webhook dedupe keys are chosen against the verified provider contract, including events without an id, reserialised bodies, deliveries that arrive before their attempt row and when to acknowledge; the raw body is used only transiently to verify the signature, and only a digest and the approved fields are stored (no raw payload with personal data); (4) the PII fields sent to and received from the payment provider; (5) the Chapa API version is pinned in the adapter contract; (6) the refund approval matrix (amount boundary, mode, reason, manual fallback, one-person operation) is one rule the founder decides, and any exception to maker-checker is removed unless the founder approves and specifies it'
+acceptance: 'Each point is answered in the cited documents or the DDL, with a test title in the owning module TESTS.md. SQL tests on the documented DDL show that changing an approved refund''s payment reference cannot raise the refunded total past the cap, that a failed refund keeps its capacity until it can no longer succeed, and that two sessions cannot both pass the cap. Test titles exist for the approval matrix at, just below and just above the threshold. The founder approves the approval matrix and every changed state machine'
+requirements:
+- docs/architecture/PAYMENTS_AND_LEDGER.md
+- docs/modules/payments/SPEC.md
+- docs/architecture/sql/stage0_integrity.sql
+- 'docs/architecture/DATA_SCHEMA.md'
+verification: '`bash tests/sql/run.sh`, `python3 -I tools/check_docs.py` and `python3 -I tools/tasks/check.py` exit 0, with the new SQL cases in the suite; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+depends_note: 'Documentation task: it must merge before T0-043, T0-048, which depend on it.'

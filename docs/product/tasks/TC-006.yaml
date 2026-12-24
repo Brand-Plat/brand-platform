@@ -1,0 +1,13 @@
+id: TC-006
+kind: task
+stage: C
+title: Privacy consents and consent-linking tooling
+status: planned
+depends:
+- TA-025
+- TA-024
+requirements:
+- IDN-011..013
+ui_status: not started
+acceptance: Consents recorded and withdrawn; derived data deleted within the configured hours; linking only by approval
+verification: '`pnpm test -- identity`; crypto-shred and erasure-list tests'

@@ -1,0 +1,13 @@
+id: T0-100
+kind: task
+stage: '0'
+title: Stage-aware agent skills
+status: done
+depends:
+- T0-099
+description: 'Documentation and tooling. Every skill in `.claude/skills` carries a `## By stage` table with one row per stage tag, saying what applies at that stage; agents apply the rows up to the task''s stage (never later than `CURRENT_STAGE` in docs/STAGES.md) and read later rows only to keep interfaces compatible. A rule''s `stage` in docs/process/rules/ is the stage it applies from, and the reviewer answers its checklist only from then. `tools/check_rules.py` fails a skill with no `By stage` table, or with no row for the stage of a rule it teaches. The planner, implementer and reviewer workers apply the rows by stage.'
+acceptance: 'Every skill has a `By stage` table with a row for the stage of each of its rules; a fixture skill without the table, or missing a row for a later-stage rule, fails the checker'
+verification: '`python3 -I tools/test_check_rules.py` and `python3 -I tools/check_rules.py` exit 0'
+requirements:
+- docs/STAGES.md
+- docs/process/rules/README.md

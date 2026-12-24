@@ -1,0 +1,13 @@
+id: T0-074
+kind: task
+stage: '0'
+title: Mutation testing
+status: planned
+depends:
+- T0-012
+- T0-027
+description: 'Mutation testing with StrykerJS and its Vitest runner, the tool ADR-0032 Decision 6 chose and T0-027 confirms. `pnpm test:mutation` mutates only the strict zone''s domain code, runs in incremental mode on pull requests and in full weekly, and has a starting break threshold of 75 and a score ratchet that only rises. G-035 belongs to this task.'
+acceptance: The weekly job runs and reports a score; a planted surviving mutant lowers the score and fails the ratchet
+verification: '`pnpm test:mutation` reports a score; Human: the weekly run is recorded in `docs/testing/VERIFICATION_LOG.md`'
+requirements:
+- docs/testing/test-quality-rules.md#the-ratchet

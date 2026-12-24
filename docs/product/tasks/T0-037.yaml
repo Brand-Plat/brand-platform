@@ -1,0 +1,11 @@
+id: T0-037
+kind: task
+stage: '0'
+title: Visual regression tests for the storefront
+status: retired
+depends:
+- T0-027
+depends_note: 'Retired 2026-12-14 (founder): Visual tests of pages matched to a real retailer; the new storefront has its own design.'
+description: 'Visual regression tests for the storefront: Playwright screenshot comparisons of the reference-matched pages and components at mobile and desktop widths, with committed baselines rendered on one pinned platform. Replaces the class-name layout assertions accepted as a temporary exception in TESTING_GUIDE.md'
+acceptance: A one-pixel-class change to a covered layout (spacing, size, colour) fails the check; every file that asserts layout classes today has its page or component covered; the class assertions are then deleted
+verification: '`pnpm test:visual` fails on a planted layout change and passes on a clean tree; CI run'

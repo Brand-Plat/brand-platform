@@ -1,0 +1,13 @@
+id: T0-113
+kind: task
+stage: '0'
+title: 'Rule checklists routed into reviews and answered'
+status: planned
+depends:
+- T0-112
+description: 'Audit D3 and B8. Add tools/rules_for.py, which selects the review-enforced rules whose stage is at most the task stage and whose area matches the changed paths. The runtime injects that checklist into review and cross-review; the stage file ends with a RULES block (rule id, pass, fail or n/a, file and line) before the verdict, and readVerdict fails a review that leaves out an injected rule.'
+acceptance: 'A review missing an injected rule id fails the merge gate; rules_for.py has failing and passing fixtures; the reviewer worker, design-review skill and review stage give the same rule'
+verification: '`node --test tests/factory/runtime.test.mjs` and `python3 -I tools/test_rules_for.py` exit 0'
+requirements:
+- docs/process/rules/README.md
+- docs/process/ENGINEERING_WORKFLOW.md

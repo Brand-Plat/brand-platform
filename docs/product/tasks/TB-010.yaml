@@ -1,0 +1,12 @@
+id: TB-010
+kind: task
+stage: B
+title: Catalogue depth
+status: planned
+depends:
+- TA-001
+- TA-009
+requirements:
+- CAT-011
+acceptance: As specified
+verification: tests per spec

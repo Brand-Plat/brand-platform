@@ -44,8 +44,8 @@ ALLOWED = {
     "tests/agent-guard/guard.test.mjs": ({"old governance id"}, "a branch name in a push fixture"),
     "tests/naming/lint-names.test.mjs": ({"prototype folder path"}, "proves files outside the monorepo roots are ignored"),
     "tests/test-quality/check-test-quality.test.mjs": ({"prototype folder path"}, "proves a root src/ is not scanned"),
-    "docs/product/tasks.yaml": ({"prototype folder path"}, "retired prototype tasks keep their history"),
-    "docs/product/TASKS.md": ({"prototype folder path"}, "generated from tasks.yaml"),
+    "docs/product/tasks/": ({"prototype folder path"}, "retired prototype tasks keep their history"),
+    "docs/product/TASKS.md": ({"prototype folder path"}, "generated from docs/product/tasks/"),
 }
 ALLOWED_BINARY = {".agents/skills/modern-web-guidance/LICENSE"}
 GITHUB_COMMITTER = "noreply" + "@" + "github.com"

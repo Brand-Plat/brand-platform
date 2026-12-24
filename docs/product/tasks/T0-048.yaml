@@ -1,0 +1,20 @@
+id: T0-048
+kind: task
+stage: '0'
+title: Refund path with approval and ledger reversal and credit note
+status: planned
+depends:
+- T0-045
+- T0-046
+- T0-035
+- T0-072
+- T0-027
+- T0-089
+- T0-090
+ui_status: not started
+acceptance: Refund never exceeds captured
+requirements:
+- PAY-007
+- LED-003 (refund posting)
+- FIS-004 (credit note)
+verification: '`pnpm test -- payments`, `pnpm test -- ledger` and `pnpm test -- invoicing` pass the refund cases of PAY-007, LED-003 and FIS-004'

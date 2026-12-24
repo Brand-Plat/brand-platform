@@ -1,0 +1,12 @@
+id: TB-017
+kind: task
+stage: B
+title: Content and support depth
+status: planned
+depends:
+- TA-022
+requirements:
+- SUP-010
+ui_status: not started
+acceptance: Satisfaction rating without personal data
+verification: unit tests

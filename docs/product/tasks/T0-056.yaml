@@ -1,0 +1,16 @@
+id: T0-056
+kind: task
+stage: '0'
+title: 'Make the home page respond to an early tap on a mid-range phone'
+status: planned
+depends:
+- T0-027
+- T0-001
+- T0-059
+depends_note: 'Needs the baseline audit (T0-001) and the measured budgets of T0-059.'
+description: 'Reduce the work needed to hydrate the home page, because many shoppers use mid-range phones and a tap made before hydration finishes waits for it. Start from the hydration baseline that T0-059 measures on the imported storefront'
+acceptance: 'A tap on a real control right after the home page loads is handled within 200 ms with the CPU slowed 4x; no new layout shift; every navigation link is still in the server HTML; the home page''s hydration budget in the budget script is lowered to the new measured value; docs/testing/VERIFICATION_LOG.md records the interaction requirement of ADR-0050 criterion 3 as met or not met'
+verification: '`pnpm check:budgets` with `PERF_CPU_THROTTLE=4` passes, and fails on a planted slow handler; Human: the reviewer compares the page with scripts off and records the result in the pull request'
+requirements:
+- docs/adr/0050-storefront-is-presentation-only-and-its-framework-meets-stated-criteria.md
+- docs/testing/TESTING_GUIDE.md#storefront-performance-0

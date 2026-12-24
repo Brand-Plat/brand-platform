@@ -1,0 +1,12 @@
+id: T0-126
+kind: task
+stage: '0'
+title: Skills adapted from three agent-skill repositories
+status: done
+depends:
+- T0-100
+description: 'Documentation only. Adapt seven skills, in our own words and in the stage-aware format, from three MIT-licensed agent-skill repositories read on 2026-12-16 (Lauren Tan''s pstack in cursor/plugins at ddb8f8d, Matt Pocock''s skills at 0cf239c, Addy Osmani''s agent-skills at 57d90c8): `formal-models`, `mistake-proofing`, `blast-radius`, `app-verification`, `storefront-ui`, `web-performance` and `diagnosing-bugs`, with the R-MODEL, R-PROOF, R-BLAST, R-VERIFY, R-UI, R-PERF and R-DEBUG rules in docs/process/rules/. Where a source disagrees with our docs (tests first, expand and contract, founder gates), our docs win.'
+acceptance: 'Every new rule names its source repository and skill, its stage, and a gate or review checklist question; each skill has a `By stage` row for each rule it teaches and a `Project binding` section; tests/skill-triggers/cases.json has a positive case for each new skill'
+verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py`, `python3 -I tools/check_docs.py` and `python3 -I tools/check_naming.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids fm-1,mp-1,br-1,av-1,su-1,wp-1,db-1` and records the result in docs/testing/VERIFICATION_LOG.md'
+requirements:
+- docs/process/rules/README.md
