@@ -17,7 +17,7 @@ Read ../../STAGES.md first. Implement only requirements tagged with the current 
 - A code is stored only as a hash and is shown once
 
 ## Layout
-`apps/server/src/modules/stored-value/{domain,infra,http}` with a public `index.ts` facade. Domain code has no framework, database or cross-module imports (see ../../../AGENTS.md).
+`apps/server/src/modules/stored-value/{domain,infra,http}` with a public `index.ts` facade. Domain code has no framework, database or deep cross-module imports (ADR-0054, G-015).
 
 ## Before coding
 Read SPEC.md and TESTS.md here, ../../architecture/STATE_MACHINES.md, ../../architecture/DATA_SCHEMA_STAGE_B_TO_E.md (Stage B tables), ../../ethiopia/README.md. Write the acceptance tests first, and keep any migration aligned with the Stage B DDL in DATA_SCHEMA_STAGE_B_TO_E.md (the SQL tests in tests/sql must still pass).

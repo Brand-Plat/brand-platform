@@ -15,7 +15,7 @@ Read ../../STAGES.md first. Implement only requirements tagged with the current 
 - A summary is shown only above FIT_MIN_SAMPLE
 
 ## Layout
-`apps/server/src/modules/fit/{domain,infra,http}` with a public `index.ts` facade. Domain code has no framework, database or cross-module imports (see ../../../AGENTS.md).
+`apps/server/src/modules/fit/{domain,infra,http}` with a public `index.ts` facade. Domain code has no framework, database or deep cross-module imports (ADR-0054, G-015).
 
 ## Before coding
 Read SPEC.md and TESTS.md here, ../../api/contracts/stage-c.md for the routes, ../../architecture/DATA_SCHEMA_STAGE_B_TO_E.md (Stage C tables), ../../ethiopia/README.md. Write the acceptance tests first, and keep any migration aligned with the Stage C DDL in DATA_SCHEMA_STAGE_B_TO_E.md (the SQL tests in tests/sql must still pass).

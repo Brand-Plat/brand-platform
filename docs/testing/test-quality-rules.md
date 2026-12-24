@@ -32,9 +32,9 @@ New test files must have zero violations. Existing files may not exceed the coun
 
 | Command | Purpose |
 |---|---|
-| `pnpm check:test-quality` | Run the gate over the repository |
+| `node tools/check-test-quality.mjs` | Run the gate over the repository |
 | `node tools/check-test-quality.mjs --json` | Machine-readable findings for an audit |
-| `pnpm test:tools` | Run the gate's own tests, one failing and one passing fixture per check |
+| `node --test tests/test-quality/check-test-quality.test.mjs` | Run the gate's own tests, one failing and one passing fixture per check |
 | `python3 -I tools/check_rules.py` | Verify the rule register and the agent skills (G-059) |
 
 ## What a tool cannot decide

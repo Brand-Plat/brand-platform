@@ -18,4 +18,4 @@
 - [ ] No dead code, no commented-out code, no TODO without a task ID, no unused dependency.
 - [ ] A new dependency has a row in docs/architecture/DEPENDENCY_REGISTER.md, an exact version, and passed the checks in docs/security/SUPPLY_CHAIN.md section 3.
 - [ ] The commit and pull request carry `Task:` (and `Req:` for module code) trailers; the gates in docs/testing/QUALITY_GATES.md that run on pull requests pass.
-- [ ] Independent agent review completed against the spec; findings resolved.
+- [ ] Deep change (AGENT_OPERATING_MANUAL.md): independent agent review against the spec; findings resolved.

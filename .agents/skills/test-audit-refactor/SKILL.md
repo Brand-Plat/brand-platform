@@ -55,7 +55,7 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 ## Project binding
 
-- Independent review of every pull request is required by [docs/testing/TESTING_GUIDE.md](../../../docs/testing/TESTING_GUIDE.md), "Review rules"; this skill supplies the test half of that checklist. Answer each review-rule checklist question in [docs/process/rule-register.md](../../../docs/process/rule-register.md) and record the answers in the review.
+- [docs/testing/TESTING_GUIDE.md](../../../docs/testing/TESTING_GUIDE.md), "Review rules", says which pull requests need an independent review; this skill supplies the test half of that checklist. Answer each review-rule checklist question in [docs/process/rule-register.md](../../../docs/process/rule-register.md) and record the answers in the review.
 - The ratchet and its rules: [docs/testing/test-quality-rules.md](../../../docs/testing/test-quality-rules.md); the baseline is `tools/test-quality-baseline.json`.
-- Coverage floors are `vitest.config.ts` thresholds; mutation testing on money and state code is planned as G-035 in [docs/testing/QUALITY_GATES.md](../../../docs/testing/QUALITY_GATES.md) and is the real quality signal once it exists.
+- Coverage floors are in `tools/test/coverage-thresholds.mjs`, which `vitest.config.mjs` imports; mutation testing on money and state code is planned as G-035 in [docs/testing/QUALITY_GATES.md](../../../docs/testing/QUALITY_GATES.md) and is the real quality signal once it exists.
 - Record the audit result in [docs/testing/VERIFICATION_LOG.md](../../../docs/testing/VERIFICATION_LOG.md) (append-only) when a stage gate depends on it.
