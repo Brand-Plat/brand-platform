@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const VALIDATOR = 'tools/factory/validate.mjs';
 export const TESTS = 'tests/factory/validate.test.mjs';
-export const MIRRORED = ['factory', VALIDATOR, 'tools/catalogue.mjs', TESTS, 'docs/testing/gates', 'docs/product/tasks', '.github/CODEOWNERS', '.claude/settings.json', '.codex/hooks.json', '.agents/hooks.json', '.gitignore'];
+// folders the validator only checks are there, so the copy gets them empty and a change below one is no reason to run (FD-014)
+export const EXISTING = ['docs/product/tasks', '.claude/skills'];
+export const MIRRORED = ['factory', VALIDATOR, 'tools/catalogue.mjs', TESTS, 'docs/testing/gates', '.github/CODEOWNERS', '.claude/settings.json', '.codex/hooks.json', '.agents/hooks.json', '.gitignore'];
 export const INPUTS = [...MIRRORED, '.github/workflows/ci.yml', 'tools/factory/mutate.mjs', 'tools/factory/mutate-inputs.mjs', '.gitattributes', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.pnpmfile.cjs'];
 
 /** The changed paths that can change the check's result: one of INPUTS, or a file under one. */

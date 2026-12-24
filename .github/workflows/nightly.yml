@@ -19,6 +19,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          # the factory benchmark's test reads the merge commits it names, as in ci.yml's workspace-gate (FD-014)
+          fetch-depth: 0
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6

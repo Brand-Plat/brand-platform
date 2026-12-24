@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { changedSince, INPUTS, inputsChanged, MIRRORED, skipReason } from '../../tools/factory/mutate-inputs.mjs';
+import { changedSince, EXISTING, INPUTS, inputsChanged, MIRRORED, skipReason } from '../../tools/factory/mutate-inputs.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -15,6 +15,12 @@ describe('the factory mutation check skips only a change it cannot be affected b
     for (const input of INPUTS) assert.deepEqual(inputsChanged([input]), [input], input);
     assert.deepEqual(inputsChanged(['factory/stages/review.md', 'docs/a.md']), ['factory/stages/review.md']);
     for (const other of ['docs/product/TASKS.md', 'factory.yaml', 'factory-notes/x.md', 'tools/factory/run.mjs', 'tests/factory/runtime.test.mjs']) assert.deepEqual(inputsChanged([other]), [], other);
+  });
+
+  it('a task file or a skill does not make it run: the validator only checks that their folders exist (FD-014)', () => {
+    assert.deepEqual(inputsChanged(['docs/product/tasks/T0-001.yaml', '.claude/skills/naming/SKILL.md']), []);
+    assert.match(readFileSync(path.join(ROOT, 'tools/factory/mutate.mjs'), 'utf8'), /for \(const rel of EXISTING\)/);
+    assert.deepEqual(EXISTING, ['docs/product/tasks', '.claude/skills']);
   });
 
   it('reads everything that decides the result: what the tests mirror, the checkout, the packages and the check', () => {
