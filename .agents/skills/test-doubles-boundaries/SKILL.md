@@ -59,4 +59,4 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 - Seams the architecture already defines (`docs/architecture/ARCHITECTURE.md`, "Seams") are the intended places to put a fake. Never remove or bypass a seam to make testing easier.
 - Provider fakes and recorded sandbox responses for payment, SMS and fiscal: [docs/testing/TEST_INFRASTRUCTURE.md](../../../docs/testing/TEST_INFRASTRUCTURE.md) and [docs/testing/TESTING_GUIDE.md](../../../docs/testing/TESTING_GUIDE.md).
 - Fixtures for a fake carry synthetic data only: no real names, phone numbers, addresses or payment identifiers, and no cash-on-delivery path.
-- Current offenders are listed per file in `tools/test-quality-baseline.json` (TQ-005, TQ-007, TQ-009). New and edited test files must not add to them.
+- `node tools/check-test-quality.mjs` reports breaches (TQ-005, TQ-007, TQ-009). A file with no entry in `tools/test-quality-baseline.json` must have none; while that file does not exist, this covers every test file.

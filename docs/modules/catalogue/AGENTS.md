@@ -19,7 +19,7 @@ Read ../../STAGES.md first. Implement only requirements tagged with the current 
 - No personal data in this module
 
 ## Layout
-`apps/server/src/modules/catalogue/{domain,infra,http}` with a public `index.ts` facade. Domain code has no framework, database or cross-module imports (see ../../../AGENTS.md).
+`apps/server/src/modules/catalogue/{domain,infra,http}` with a public `index.ts` facade. Domain code has no framework, database or deep cross-module imports (ADR-0054, G-015).
 
 ## Before coding
 Read SPEC.md and TESTS.md here, ../../architecture/STATE_MACHINES.md, ../../architecture/DATA_SCHEMA.md (catalogue section), ../../ethiopia/README.md. Write the acceptance tests first.

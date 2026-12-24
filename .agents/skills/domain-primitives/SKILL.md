@@ -23,7 +23,7 @@ Check from cheapest to most expensive, and stop at the first failure. (R-SEC-002
 
 1. **Origin:** is this from a caller allowed to send it (authenticated session, signed webhook, known device)?
 2. **Size:** is the length or byte size within the limit? Check this before any regular expression, so a crafted input cannot make it backtrack for seconds.
-3. **Lexical content:** are the characters allowed? Allow-lists must accept Ethiopic script in free-text fields such as names, landmarks and notes (AGENTS.md).
+3. **Lexical content:** are the characters allowed? Allow-lists must accept Ethiopic script in free-text fields such as names, landmarks and notes ([ADDRESSING_ET.md](../../../docs/ethiopia/ADDRESSING_ET.md)).
 4. **Syntax:** does it parse (E.164, UUID, ISO date)?
 5. **Semantics:** does it make sense here (the offer exists, the order belongs to this customer)? This often needs the database, so it comes last.
 

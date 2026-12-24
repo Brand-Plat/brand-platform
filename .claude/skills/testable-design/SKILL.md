@@ -29,7 +29,7 @@ Code can be deep (complex) or wide (many collaborators), not both. Here, "deep" 
 
 ## Where this lands in the repository
 
-The server layering in AGENTS.md is the same idea: `domain` is plain TypeScript with no framework imports and gets the unit tests; `infra` and `http` are controllers and get integration tests. In the storefront, the commerce rules (money, catalogue queries, bag logic) are the core; server actions, pages and route handlers are the shell.
+The server layering in ADR-0054 is the same idea: `domain` is plain TypeScript with no framework imports and gets the unit tests; `infra` and `http` are controllers and get integration tests. In the storefront, the commerce rules (money, catalogue queries, bag logic) are the core; server actions, pages and route handlers are the shell.
 
 Do not refactor working code only for taste. Split when a test would otherwise need mocks of our own modules, or when a function is both important and busy with collaborators.
 
@@ -46,7 +46,7 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 ## Project binding
 
-- Layering and seams: [docs/architecture/ARCHITECTURE.md](../../../docs/architecture/ARCHITECTURE.md), AGENTS.md "Module layering"; they are enforced by `pnpm test:arch` once Stage 0 builds it.
+- Seams: [docs/architecture/ARCHITECTURE.md](../../../docs/architecture/ARCHITECTURE.md). Layering: ADR-0054, enforced by `pnpm test:arch` (G-015).
 - Money is integer santim and VAT is computed only in `packages/domain-et`; time is UTC; ids are UUIDv7: [docs/architecture/DATA_CONVENTIONS.md](../../../docs/architecture/DATA_CONVENTIONS.md).
 - State machines belong in the domain layer with illegal transitions tested: [docs/architecture/STATE_MACHINES.md](../../../docs/architecture/STATE_MACHINES.md).
 - Prefer the smallest correct change; no speculative abstraction. A split needs a failing or impossible test as its reason, recorded in the pull request.

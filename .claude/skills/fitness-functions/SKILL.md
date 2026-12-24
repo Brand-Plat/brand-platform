@@ -5,7 +5,7 @@ description: Use when deciding how to enforce or prove an architectural rule aut
 
 # Fitness functions
 
-A fitness function is an automated check that an architectural characteristic still holds, the way a unit test checks behaviour. Our catalogue of them is `docs/testing/gates/`: about 70 gates, from commit format to the 3× load test. Every agent-written change is judged by them, so they must be complete, able to fail, and honest. Source: Ford, Parsons, Kua and Sadalage, Building Evolutionary Architectures (2nd edition), chapters 2 and 4.
+A fitness function is an automated check that an architectural characteristic still holds, the way a unit test checks behaviour. Our catalogue of them is `docs/testing/gates/`, from commit format to the 3× load test. Every agent-written change is judged by them, so they must be complete, able to fail, and honest. Source: Ford, Parsons, Kua and Sadalage, Building Evolutionary Architectures (2nd edition), chapters 2 and 4.
 
 ## Every characteristic we rely on has one
 
@@ -13,7 +13,7 @@ When a change introduces or relies on an architectural characteristic, make sure
 
 | Characteristic | Gate (examples) | Kind |
 |---|---|---|
-| Module and layer boundaries | G-015 dependency-cruiser (`pnpm test:arch`) | atomic, triggered (pr), static |
+| Module and layer boundaries | G-015 `tools/test-arch.mjs` (`pnpm test:arch`) | atomic, triggered (pr), static |
 | Contract compatibility | G-019 OpenAPI diff and breaking changes | atomic, triggered, static |
 | Schema safety | G-027 migrations on an empty database plus Squawk | atomic, triggered |
 | Money, stock and webhook correctness under failure | G-033 replay and failure injection | holistic, triggered |
@@ -47,7 +47,7 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 | Stage | What applies |
 |---|---|
-| [0] | Most gates are `planned`, and their owner tasks build them with proof fixtures (T0-010, T0-011, T0-003, T0-004 and others). The rule register gate (G-059) and the agent guard (G-061) exist. New ADRs name their checks. |
+| [0] | Each gate's `status` says whether it exists or is still `planned`; the owner task of a planned gate builds it with its proof fixture. New ADRs name their checks. |
 | [A] | Holistic gates become real at the A exit gate: load at 3×, restore drill, failure injection, penetration test and performance budgets, each with a recorded run (R-EVO-005). Review findings from the first production months are promoted to gates. |
 | [B] | Mobile end-to-end and minimum-version checks, HA failover drills and second-provider contract tests join the catalogue as gates. |
 | [C] | Data pipelines get fitness functions: change data capture matching PostgreSQL counts (ANL-008), and freshness of derived data. |

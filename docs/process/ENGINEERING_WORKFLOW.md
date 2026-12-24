@@ -59,9 +59,9 @@ Req: INV-001, INV-002
 ## 4. Who writes, who reviews (Decided in TESTING_GUIDE.md and SECURITY_COMPLIANCE.md section 11; Proposed: mechanics)
 | Change | Author | Required review |
 |---|---|---|
-| Any change | Agent or founder | An **independent agent review** by a different agent session that did not write the change, run against the spec and the definition of done. The result is recorded as the required status check `agent-review` (section 7). |
+| A deep change (AGENT_OPERATING_MANUAL.md) | Agent or founder | An **independent agent review** by a different agent session that did not write the change, run against the spec and the definition of done. The result is recorded as the required status check `agent-review` (section 7). |
 | Payment, ledger, stored value, permissions, authentication, privacy, migrations, fiscal | Agent or founder | The above plus **founder review** (a human). Enforced by CODEOWNERS on those paths (section 6). |
-| Documentation only | Agent or founder | `agent-review` only. |
+| Any other change except an ADR (section 11) | Agent or founder | None; the founder approves CODEOWNERS paths. |
 | Dependency updates (Renovate) | Renovate | CI green. Runtime-dependency majors and anything in the strict zone also get `agent-review`; security updates for money, auth or crypto libraries get founder review. |
 
 - Agent-authored pull requests are opened from a **machine identity** (a bot account or a GitHub App), never from the founder's account. Otherwise the founder cannot approve them, and GitHub does not let an author approve their own pull request (Verified: GitHub documentation).
@@ -107,12 +107,11 @@ The hook files are committed executable (`git update-index --chmod=+x .githooks/
 1. Read the task file, requirement IDs and module `SPEC.md`; write acceptance tests first (AGENTS.md).
 2. Branch `type/t0-xxx-slug` from an up-to-date `main`.
 3. Implement the smallest change; run the verification commands from the task.
-4. Open the pull request from the template; paste verification output; request `agent-review`.
+4. Open the pull request from the template; paste verification output; for a deep change, request `agent-review`.
 5. Fix findings; push. The founder reviews and merges anything touching `.github/CODEOWNERS` paths; the factory's `factory-merge` workflow squash-merges the rest once the reviewed commit is green, a change to only the `status` of its own task file included (factory/DECISIONS.md).
 6. The release job tags and deploys to staging (ENVIRONMENTS.md); promotion to production is a separate, human-triggered step.
 
 ## 10. Open items
-- A merge queue is not used while there is one merger; revisit when a second human merges.
 - The `agent-review` check is a convention until a runner posts it; T0-018 specifies the posting step and T0-012 wires it. Until then the reviewer pastes the result into the PR and the founder confirms it before merging.
 
 ## 11. ADR and RFC proposal review and acceptance

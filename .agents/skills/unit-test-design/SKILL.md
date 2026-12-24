@@ -5,7 +5,7 @@ description: Use when writing or changing a unit or component test, or when aske
 
 # Unit test design
 
-A test is worth keeping only if it fails when behaviour breaks and stays green when the code is refactored without changing behaviour. Everything below serves that. Source: Khorikov, *Unit Testing Principles, Practices, and Patterns*, chapters 1 to 4. The rule IDs are in [docs/process/rule-register.md](../../../docs/process/rule-register.md); the gate that checks the mechanical ones is `pnpm check:test-quality`.
+A test is worth keeping only if it fails when behaviour breaks and stays green when the code is refactored without changing behaviour. Everything below serves that. Source: Khorikov, *Unit Testing Principles, Practices, and Patterns*, chapters 1 to 4. The rule IDs are in [docs/process/rule-register.md](../../../docs/process/rule-register.md); the gate that checks the mechanical ones is `node tools/check-test-quality.mjs` (G-058).
 
 ## Decide before you type
 
@@ -44,7 +44,7 @@ The book is about classes and services; React components get the same pillars ap
 ## Finish
 
 1. Run the test, then break the code in the obvious way (flip a comparison, remove a branch) and confirm the test goes red. A test you have never seen fail is unproven. (R-TEST-003, R-TEST-023)
-2. Run `pnpm check:test-quality` and `pnpm test <file>`; both must pass. A skipped or todo test needs a task id on the line, and a suppression needs a written reason. (R-TEST-001, R-TEST-002, R-TEST-012)
+2. Run `node tools/check-test-quality.mjs` and `pnpm test <file>`; both must pass. A skipped or todo test needs a task id on the line, and a suppression needs a written reason. (R-TEST-001, R-TEST-002, R-TEST-012)
 3. Keep edge cases in unit tests and leave slow integration tests for the one happy path plus what a unit test cannot reach. (R-TEST-021)
 
 When the change fixes a bug, write the test first and watch it fail without the fix. (R-TEST-024)
@@ -68,7 +68,7 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 - Test types, tools and invariants: [docs/testing/TESTING_GUIDE.md](../../../docs/testing/TESTING_GUIDE.md); commands and harness: [docs/testing/TEST_INFRASTRUCTURE.md](../../../docs/testing/TEST_INFRASTRUCTURE.md); the finishing checklist: [docs/testing/DEFINITION_OF_DONE.md](../../../docs/testing/DEFINITION_OF_DONE.md).
 - Acceptance tests come from the requirement's Given/When/Then in the owning `docs/modules/<module>/TESTS.md` and `SPEC.md`, written before the implementation.
-- Fixtures use integer santim and the single ETB currency, UTC times and UUIDv7 ids, and never contain personal data (names, phones, addresses, raw IPs); see AGENTS.md, "Never do". Text inputs must also be tested with Ethiopic script. Never write cash-on-delivery into a test or mock.
+- Fixtures use integer santim and the single ETB currency, UTC times and UUIDv7 ids, and never contain personal data (names, phones, addresses, raw IPs); see AGENTS.md, "Product facts". Text inputs must also be tested with Ethiopic script. Never write cash-on-delivery into a test or mock.
 - Invariants that must hold for all inputs (money, stock, refunds) get property tests with fast-check, not hand-picked examples alone.
 - Tests sit beside the file they test as `name.test.ts` or `name.test.tsx`, with the Vitest setup in the package's `test-setup.ts`.
-- Existing tests that break these rules are tracked in `tools/test-quality-baseline.json` and may only improve. Never add to the baseline to get a change through.
+- If `tools/test-quality-baseline.json` exists, it records the existing tests that break these rules, and they may only improve. Without it, no test may break them. Never create or add to the baseline to get a change through.

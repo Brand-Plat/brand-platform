@@ -17,7 +17,7 @@ Read ../../STAGES.md first. Implement only requirements tagged with the current 
 - The query log contains no user id, IP or session id
 
 ## Layout
-`apps/server/src/modules/search/{domain,infra,http}` with a public `index.ts` facade. Domain code has no framework, database or cross-module imports (see ../../../AGENTS.md).
+`apps/server/src/modules/search/{domain,infra,http}` with a public `index.ts` facade. Domain code has no framework, database or deep cross-module imports (ADR-0054, G-015).
 
 ## Before coding
 Read SPEC.md and TESTS.md here, ../../architecture/STATE_MACHINES.md, ../../architecture/DATA_SCHEMA_STAGE_A.md, ../../ethiopia/README.md. Write the acceptance tests first, and keep any migration aligned with the Stage A DDL in DATA_SCHEMA_STAGE_A.md (the SQL tests in tests/sql must still pass).

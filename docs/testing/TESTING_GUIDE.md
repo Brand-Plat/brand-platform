@@ -45,7 +45,7 @@ Synthetic data generators only. Staging and CI never hold real customer data. Sa
 Typecheck · lint · unit and property tests · integration tests · contract tests · architecture tests · stage-tag check · traceability check (no orphans) · Squawk and migration checks · secret scan · dependency and licence scan · bundle and page-weight budgets (storefront) · OpenAPI lint (Spectral) · generated files up to date.
 
 ## Review rules
-A different agent than the author reviews each pull request against the spec in a fresh context. A human reviews payment, ledger, permissions, authentication, privacy and migration changes.
+A different agent than the author reviews each deep change (defined in AGENT_OPERATING_MANUAL.md) against the spec in a fresh context. A human reviews payment, ledger, permissions, authentication, privacy and migration changes.
 
 ## Storefront performance [0]
 Many customers shop on mid-range phones. The storefront meets these requirements on the home page, the product page and the bag, and `pnpm check:budgets` (gate G-040) checks them on every pull request:

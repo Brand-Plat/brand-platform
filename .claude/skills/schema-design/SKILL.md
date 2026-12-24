@@ -55,7 +55,7 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 ## Project binding
 
 - Conventions (keys, money, time, PII tags, one schema per module, constraints over code, partitioning): [DATA_CONVENTIONS.md](../../../docs/architecture/DATA_CONVENTIONS.md). The tables: [DATA_SCHEMA.md](../../../docs/architecture/DATA_SCHEMA.md), [DATA_SCHEMA_STAGE_A.md](../../../docs/architecture/DATA_SCHEMA_STAGE_A.md), [DATA_SCHEMA_STAGE_B_TO_E.md](../../../docs/architecture/DATA_SCHEMA_STAGE_B_TO_E.md).
-- Migration rules, headers and the expand/contract gate: [MIGRATIONS.md](../../../docs/architecture/MIGRATIONS.md). Applied migrations are never edited (AGENTS.md); migrations are a founder-owned path.
+- Migration rules, headers and the expand/contract gate: [MIGRATIONS.md](../../../docs/architecture/MIGRATIONS.md), which also says applied migrations are never edited. Migrations are a founder-owned path.
 - Hard ceilings in DDL beside configurable limits, for example the cart quantity ceiling: ADR-0037. Gap-free fiscal numbering: ADR-0012 and ADR-0022.
 - Media buckets, originals and provenance: [MEDIA.md](../../../docs/architecture/MEDIA.md). Identity and passwords: the `identity` module spec, a founder-owned path.
 - Naming of tables and columns: [NAMING_CONVENTIONS.md](../../../docs/architecture/NAMING_CONVENTIONS.md), checked by `tests/sql/naming.test.sql`.

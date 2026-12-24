@@ -19,7 +19,7 @@ Try each level in order and stop at the first one that works. (R-PROOF-001)
 |---|---|
 | 1. Structure | One owner and one supported way: only the module's `index.ts` facade is importable, all money arithmetic in `packages/domain-et` (MONEY_AND_ROUNDING.md), one generated client from `packages/contracts`. Delete the old way and dead code an agent would copy. |
 | 2. Types | Make the bad state unrepresentable: a branded `OfferId` that a `ProductId` can't be passed for, a `Money` type instead of `number`, a discriminated union per state. See `domain-primitives`. |
-| 3. Lint or check | When bad code still compiles: a Biome or typescript-eslint rule, a dependency-cruiser rule, a `tools/check_*.py` check, a test-quality rule (TQ). Its error names the fix ("round with the helper in packages/domain-et, not Math.round"). If the pattern is already common, fail only on additions. |
+| 3. Lint or check | When bad code still compiles: a Biome or typescript-eslint rule, a boundary rule in `tools/test-arch.mjs`, a `tools/check_*.py` check, a test-quality rule (TQ). Its error names the fix ("round with the helper in packages/domain-et, not Math.round"). If the pattern is already common, fail only on additions. |
 | 4. Test | A behaviour test that fails when the mistake comes back. |
 | 5. Prose | Only for a judgement call no tool can make: a rule in the rule register with a review checklist question, taught by a skill. |
 

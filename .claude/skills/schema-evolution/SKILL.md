@@ -46,7 +46,7 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 ## Project binding
 
-- API evolution rules and tolerant clients: [API_GUIDELINES.md](../../../docs/api/API_GUIDELINES.md). Contract conventions: [contracts/README.md](../../../docs/api/contracts/README.md). Contracts are Zod 4 in `packages/contracts` (ADR-0005).
+- API evolution rules and tolerant clients: [API_GUIDELINES.md](../../../docs/api/API_GUIDELINES.md). Contract conventions: [contracts/README.md](../../../docs/api/contracts/README.md). Contracts are Zod 4 in `packages/contracts` (ADR-0055).
 - Event envelope, `schemaVersion` and additive-only payloads: [EVENTS.md](../../../docs/architecture/EVENTS.md) and [EVENT_SCHEMAS.md](../../../docs/architecture/EVENT_SCHEMAS.md).
 - Expand/contract, the 7-day contract gate and deploy order: [MIGRATIONS.md](../../../docs/architecture/MIGRATIONS.md).
 - Mobile versioning and the version gate: ADR-0034 and the `config` module.
