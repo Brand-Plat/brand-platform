@@ -70,19 +70,23 @@ const containerName = (dir, job) => `ci-local-${path.basename(dir)}-${job.id}`.s
 /**
  * Runs jobs at the same time and resolves to { <job id>: 'success' | 'failure' | 'cancelled' }. The first failure stops
  * the jobs still running, unless `keepGoing`; a stopped job is cancelled, whatever its exit status (FD-015).
+ * `report` gets each job's own seconds, from its start.
  */
-export async function runTogether(jobs, { start, stop, keepGoing = false, report = () => {} }) {
+export async function runTogether(jobs, { start, stop, keepGoing = false, report = () => {}, now = Date.now }) {
   const results = {};
+  const begun = {};
+  const seconds = (job) => Math.round((now() - begun[job.id]) / 1000);
   await Promise.all(jobs.map(async (job) => {
+    begun[job.id] = now();
     // a job that could not start failed, and the others stop as for any failure (FD-015)
     const outcome = await (async () => start(job))().catch((error) => ({ status: 1, note: error.message }));
     if (results[job.id]) return;
     results[job.id] = outcome.status === 0 ? 'success' : 'failure';
-    report(job, results[job.id], outcome);
+    report(job, results[job.id], { ...outcome, seconds: seconds(job) });
     if (outcome.status === 0 || keepGoing) return;
     for (const other of jobs.filter((j) => !results[j.id])) {
       results[other.id] = 'cancelled';
-      report(other, 'cancelled', {});
+      report(other, 'cancelled', { seconds: seconds(other) });
       stop(other);
     }
   }));
@@ -153,16 +157,14 @@ export async function main(argv) {
   git('update-ref', ref, head);
   const results = {};
   try {
-    const begun = Date.now();
     const live = new Set();
     const start = (job) => {
       live.add(job.id);
       return runJob({ image, job, script: job.script, dir, gitDir, timeout: localLimit(job) }).finally(() => live.delete(job.id));
     };
-    const report = (job, result, { status, note }) => {
-      const seconds = Math.round((Date.now() - begun) / 1000);
+    const report = (job, result, { status, note, seconds }) => {
       const slow = result === 'cancelled' ? '' : pastCiLimit(job, seconds);
-      console.log(`ci-local: ${job.id} ... ${result} after ${seconds}s${note ? ` (${note})` : ''}${slow}${status ? `; log ${path.join(dir, `${job.id}.log`)}` : ''}`);
+      console.log(`ci-local: ${job.id} ... ${result} in ${seconds}s${note ? ` (${note})` : ''}${slow}${status ? `; log ${path.join(dir, `${job.id}.log`)}` : ''}`);
     };
     // again until the job ends: its container may not exist yet when the first removal runs (FD-015)
     const stop = (job) => {

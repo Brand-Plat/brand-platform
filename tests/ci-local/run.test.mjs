@@ -50,6 +50,22 @@ describe('local CI jobs that need no other job (FD-015)', () => {
     assert.equal(notes[0], 'disk full');
   });
 
+  it("report each job's own time, not the time since the first run began", async () => {
+    let clock = 0;
+    const took = [];
+    const options = { ...machine(), now: () => clock, report: (job, result, { seconds }) => took.push([job.id, seconds]) };
+    const start = async () => {
+      clock += 900_000;
+      return { status: 0 };
+    };
+    await runTogether([{ id: 'long' }], { ...options, start });
+    await runTogether([{ id: 'gates' }], { ...options, start: async () => {
+      clock += 2000;
+      return { status: 0 };
+    } });
+    assert.deepEqual(took, [['long', 900], ['gates', 2]]);
+  });
+
   it('all finish with --keep-going, so every failure is named', async () => {
     const m = machine();
     const done = runTogether(jobs, { ...m, keepGoing: true });
