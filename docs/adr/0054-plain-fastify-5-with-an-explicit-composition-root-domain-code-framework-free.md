@@ -9,10 +9,10 @@ Superseded by: None
 RFC/Issue: S-001
 
 ## Context
-ADR-0004 chose NestJS on the Fastify adapter, gated on spike S-001, and named plain Fastify with an explicit composition root as the fallback. S-001 (draft PR #80, head `f5bee11`, never merged; `spikes/s-001/REPORT.md`) built both arms on one shared sample module and measured them with the same limits, logger, image base and load, alternating five runs each at half of plain Fastify's maximum rate.
+ADR-0004 chose NestJS on the Fastify adapter, gated on spike S-001, and named plain Fastify with an explicit composition root as the fallback. S-001 (draft PR #80, reviewed at `f5bee11`, never merged; `spikes/s-001/REPORT.md`) built both arms on one shared sample module and measured them with the same limits, logger, image base and load, alternating five runs each at half of plain Fastify's maximum rate.
 
 - Rule (3) of S-001 required arm A's median p95 and p99 to be within 20% of arm B's. p99 failed: 16.50 ms against 3.33 ms, an excess of 12.5 ms against a 7.24 ms run-to-run range. p95 was inconclusive (1.447 against 1.032 ms). Every NestJS run was slower than every plain Fastify run on p95, on mean latency and on typical-second p99. `node spikes/s-001/bench/judge.mjs` prints `adr0004 changes`.
-- The size of the gap is less certain than its direction. Most of the p99 gap comes from a minority of slow seconds, probably garbage collection under the sample's in-memory store, which was not diagnosed. The defensible size is about 1.4 times on mean and p95, roughly 0.35 ms per request.
+- The size of the gap is less certain than its direction. Most of the p99 gap comes from a minority of slow seconds, probably garbage collection under the sample's in-memory store, which was not diagnosed. The defensible size is 1.36 times on mean latency (0.31 ms per request) and 1.40 times on p95 (0.41 ms), from the medians in `evidence/raw/*/summary.json`, and about 2 times on typical-second p99, the report's own reading.
 - NestJS also cost: decorator flags and `reflect-metadata`, `rxjs`, four Biome exceptions in `apps/server`, an install-analytics postinstall arriving through `@nestjs/swagger`, 16% more CPU and 23% more peak memory, and a Zod bridge that does not support the current NestJS major (ADR-0005, superseded by ADR-0055).
 - The founder delegated the decision to an independent reviewer on 2026-12-24 and accepts it by merging this ADR (`docs/testing/VERIFICATION_LOG.md`).
 
@@ -33,4 +33,4 @@ ADR-0004 chose NestJS on the Fastify adapter, gated on spike S-001, and named pl
 - Alternatives rejected: NestJS 12 (failed rule (3), and its Zod bridge does not support it); the NestJS 11 line (an older major, not measured); NestJS with `zod-nest` (one maintainer, very low use); a dependency-injection container on Fastify (hidden wiring, not measured).
 
 ## Revisit trigger
-A Fastify major release (6.0.0-rc.0 was published on 2026-12-23), a measured latency or memory budget (T0-069, S-002) that plain Fastify misses, or module consistency failing in review despite the template and architecture tests.
+A Fastify major release (6.0.0-rc.0 was published on 2026-12-23, checked on npm on 2026-12-24), a measured latency or memory budget (T0-069, S-002) that plain Fastify misses, or module consistency failing in review despite the template and architecture tests.

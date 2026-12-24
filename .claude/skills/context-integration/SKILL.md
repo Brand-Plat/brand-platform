@@ -50,7 +50,7 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 ## Project binding
 
-- Facades, seams and the modular monolith: [ARCHITECTURE.md](../../../docs/architecture/ARCHITECTURE.md), ADR-0001 and ADR-0004. "May call" and "Consumes events" per module: each module's AGENTS.md.
+- Facades, seams and the modular monolith: [ARCHITECTURE.md](../../../docs/architecture/ARCHITECTURE.md), ADR-0001 and ADR-0054. "May call" and "Consumes events" per module: each module's AGENTS.md.
 - Sagas, compensations and recovery: [CONSISTENCY_AND_SAGAS.md](../../../docs/architecture/CONSISTENCY_AND_SAGAS.md). Event catalogue: [EVENTS.md](../../../docs/architecture/EVENTS.md).
 - Provider adapters: [PAYMENTS_AND_LEDGER.md](../../../docs/architecture/PAYMENTS_AND_LEDGER.md), [FISCAL_ADAPTER.md](../../../docs/fiscal/FISCAL_ADAPTER.md) and the module specs. Payment and fiscal changes need a human (AGENTS.md).
 - Extraction triggers: [SCALING.md](../../../docs/architecture/SCALING.md). Module boundaries are listed as one-way doors in ARCHITECTURE.md.
