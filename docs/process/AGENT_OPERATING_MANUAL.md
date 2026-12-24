@@ -8,7 +8,7 @@ Each role is a separate session with fresh context. The founder runs them from T
 | Role | Does | Never |
 |---|---|---|
 | Founder | Decides; approves and merges every pull request that touches a path in `.github/CODEOWNERS` | — |
-| Merge stage (code in GitHub's `factory-merge` workflow, not an agent) | Approves and squash-merges the reviewed commit with the founder's token, which only that workflow holds, when every check is green and no changed path is in `.github/CODEOWNERS`, a status-only `tasks.yaml` change excepted (factory/DECISIONS.md) | Any agent merging, approving, dispatching a workflow, answering a founder gate, or reading or switching the GitHub login (the guard refuses it) |
+| Merge stage (code in GitHub's `factory-merge` workflow, not an agent) | Approves and squash-merges the reviewed commit with the founder's token, which only that workflow holds, when every check is green and no changed path is in `.github/CODEOWNERS`, a change to only the status of its own task file excepted (factory/DECISIONS.md) | Any agent merging, approving, dispatching a workflow, answering a founder gate, or reading or switching the GitHub login (the guard refuses it) |
 | Builder | One task on one branch: tests first, then the smallest change (AGENTS.md) | Reviews its own work; merges |
 | Reviewer | Reviews the diff against the task, the spec and [DEFINITION_OF_DONE.md](../testing/DEFINITION_OF_DONE.md); does not see the builder's reasoning | Edits the code under review |
 
@@ -19,7 +19,7 @@ Any harness may build or review. Only a deep change gets an agent review: a mone
 2. **Claim.** Work on a branch named `type/t0-041-slug` and open a draft pull request from the template at once; the task ID in the branch and the `Task:` line claim it (G-002).
 3. **Hand off.** Before a session ends, update the draft pull request's "What and why" with what is done, what is next and any open question. That text, the branch and the task row are the only memory a later session gets.
 4. **Recover.** A new session resumes from the branch and the draft pull request, never from a summary or recollection. If they disagree with the task row, the task row wins and the session stops to ask.
-5. **Status.** A task's `status` in `tasks.yaml` changes only in the pull request that does the task: the builder sets it to `done` there, next to the task's `VERIFICATION_LOG.md` entry, so the merge makes both true at once. `claimed` and `in_review` are not written; the open pull request shows them. Only the founder sets `retired` or changes another task's status. `tools/tasks/check.py` refuses a `done` task whose dependencies are not done.
+5. **Status.** A task's `status` in its file, `docs/product/tasks/<id>.yaml`, changes only in the pull request that does the task: the builder sets it to `done` there, next to the task's `VERIFICATION_LOG.md` entry, so the merge makes both true at once. `claimed` and `in_review` are not written; the open pull request shows them. Only the founder sets `retired` or changes another task's status. `tools/tasks/check.py` refuses a `done` task whose dependencies are not done.
 
 ## Money, authentication and security
 For the modules in `SENSITIVE` in [`tools/check_pr_scope.py`](../../tools/check_pr_scope.py) (G-065):

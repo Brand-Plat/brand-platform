@@ -1,0 +1,16 @@
+id: T0-045
+kind: task
+stage: '0'
+title: Ledger
+status: planned
+depends:
+- T0-020
+- T0-044
+- T0-066
+- T0-027
+- T0-090
+description: 'Ledger: accounts, posting rules (payment captured, delivered, refund), invariant jobs'
+acceptance: Property tests on balance and idempotent posting
+requirements:
+- LED-001..005
+verification: '`pnpm test -- ledger` passes every case of LED-001..005, including the property tests'

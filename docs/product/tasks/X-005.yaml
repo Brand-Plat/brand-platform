@@ -1,0 +1,8 @@
+id: X-005
+kind: external
+stage: A
+title: Delivery partner shortlist
+status: planned
+depends: []
+needed_by: Stage A
+description: 'Delivery partner shortlist: API or scan capability, rates, SLAs, claims'

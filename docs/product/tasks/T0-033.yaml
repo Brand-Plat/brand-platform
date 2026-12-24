@@ -1,0 +1,19 @@
+id: T0-033
+kind: task
+stage: '0'
+title: 'Outbox relay to the PostgreSQL job queue; inbox dedupe'
+status: planned
+depends:
+- S-006
+- T0-023
+- T0-030
+- T0-065
+- T0-027
+description: 'Outbox relay to the PostgreSQL job queue chosen in S-006 (ADR-0038); inbox dedupe; worker bootstrap; DB-backed reservation sweeper'
+acceptance: 'Kill a worker and its database connection mid-job: no event lost, no job run twice with effect, no stock leaked. A request that writes an outbox row and the job the relay starts from it share one trace id (`core.outbox.trace_parent`, EVENTS.md trace context)'
+verification: '`pnpm test:int -- outbox` passes the worker-kill failure-injection case and the trace-propagation case'
+requirements:
+- docs/architecture/ARCHITECTURE.md#consistency-and-events-all
+- docs/architecture/CONSISTENCY_AND_SAGAS.md#3-reservation-expiry-sweeper-0
+- docs/architecture/EVENTS.md#trace-context-0
+- INV-003

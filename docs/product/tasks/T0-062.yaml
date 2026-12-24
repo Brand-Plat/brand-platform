@@ -1,0 +1,9 @@
+id: T0-062
+kind: task
+stage: '0'
+title: The command guard refuses read-only git configuration reads
+status: done
+depends: []
+description: 'The command guard refuses read-only git configuration reads: the command guard (now `tools/agent-guard/policy.mjs`) denied `git config --get core.hooksPath` as if it changed the setting'
+acceptance: Reading the setting is allowed; setting, unsetting and `-c core.hooksPath=` are still refused
+verification: '`node --test tests/agent-guard/guard.test.mjs`'

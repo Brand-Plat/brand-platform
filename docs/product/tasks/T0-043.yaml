@@ -1,0 +1,21 @@
+id: T0-043
+kind: task
+stage: '0'
+title: Payments
+status: planned
+depends:
+- S-003
+- T0-042
+- T0-078
+- T0-027
+- T0-086
+- T0-064
+- T0-089
+description: 'Payments: `PaymentProvider` interface; Chapa sandbox adapter; verify twice; `unknown` state. Add a PAY-005 test title for T0-133 decision (8): the attempt follows its intent in the same transaction (SUCCEEDED → CONFIRMED, FAILED → FAILED, EXPIRED → TIMEOUT, UNKNOWN → UNKNOWN).'
+ui_status: not started
+acceptance: Late, duplicate, out-of-order webhooks handled
+requirements:
+- PAY-001..006
+- PAY-008
+size_note: 'PAY-001 to PAY-006 and PAY-008 are the smallest safe payment path for one provider: verifying twice, the UNKNOWN state and the late-success path cannot ship separately without a window where money is taken and not handled'
+verification: '`pnpm test -- payments` and `pnpm test:int -- payments` pass every case of PAY-001..006 and PAY-008'

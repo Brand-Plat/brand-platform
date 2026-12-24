@@ -1,0 +1,8 @@
+id: X-013
+kind: external
+stage: A
+title: Warehouse equipment list
+status: planned
+depends: []
+needed_by: Stage A
+description: 'Warehouse equipment list: scanners, printers, UPS, shelving'

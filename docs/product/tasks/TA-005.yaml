@@ -1,0 +1,13 @@
+id: TA-005
+kind: task
+stage: A
+title: Inventory depth
+status: planned
+depends:
+- TA-004
+requirements:
+- INV-005..011
+description: 'Inventory depth: quality buckets, adjustments, counts, loans, alerts'
+ui_status: not started
+acceptance: Buckets move only by decisions; adjustments need approval above threshold
+verification: '`pnpm test -- inventory`; nightly reconciliation raises an exception on a manual edit'

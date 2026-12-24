@@ -1,0 +1,11 @@
+id: T0-085
+kind: task
+stage: '0'
+title: Agent guard follows the shell working folder
+status: planned
+depends: []
+description: 'The command guard checks each write target as written. After `cd .claude` (or `Set-Location`, `pushd`, `C:file` on a drive whose current folder moved) a relative write reaches a protected file. Track the working folder through a command line, or refuse a write to a relative path after a folder change'
+acceptance: '`cd .claude && echo {} > settings.local.json`, `pushd .claude; Set-Content settings.local.json x` and their PowerShell forms are refused; a relative write after `cd docs` to an ordinary file is allowed'
+requirements:
+- 'docs/process/AGENT_OPERATING_MANUAL.md#enforcement'
+verification: '`node --test tests/agent-guard/guard.test.mjs` passes the folder-change cases'

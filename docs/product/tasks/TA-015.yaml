@@ -1,0 +1,12 @@
+id: TA-015
+kind: task
+stage: A
+title: Orders depth
+status: planned
+depends:
+- TA-007
+requirements:
+- ORD-006..010
+description: 'Orders depth: cancellation, partial shipment, SLA'
+acceptance: Partial shipments and cancellations keep stock and money consistent
+verification: property tests on state machines

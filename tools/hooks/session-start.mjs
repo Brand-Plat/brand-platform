@@ -13,7 +13,7 @@ const STATUS = 'docs/process/current-status.md';
 export function sessionContext(statusText) {
   if (!statusText) return '';
   const body = statusText.replace(/^<!--[\s\S]*?-->\s*/, '').trim();
-  return `Project status (${STATUS}, generated from docs/product/tasks.yaml):\n\n${body}\n`;
+  return `Project status (${STATUS}, generated from docs/product/tasks/):\n\n${body}\n`;
 }
 
 /** The Pythons to try for FD-010's view build, in order: a checkout's .venv, then the main checkout's (a worktree has none), then the PATH's. */

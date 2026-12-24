@@ -8,7 +8,7 @@ SPEC = importlib.util.spec_from_file_location("check_commit", Path(__file__).res
 cc = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(cc)
 
-TASKS = "tasks:\n- id: T0-041\n  title: Inventory\n- id: T0-019\n  title: Supply chain\n- id: T0-012\n  title: Docs CI\n"
+TASKS = {"T0-041": "Inventory", "T0-019": "Supply chain", "T0-012": "Docs CI"}
 SPEC_MD = "| INV-001 | Stock never negative |\n| INV-002 | Reservation expiry |\n"
 GOOD = "feat(inventory): reserve stock with a ttl\n\nWhy this exists.\n\nTask: T0-041\nReq: INV-001, INV-002\n"
 MODULE_FILE = "apps/server/src/modules/inventory/domain/reserve.ts"
@@ -18,8 +18,9 @@ class CheckCommit(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        (self.root / "docs/product").mkdir(parents=True)
-        (self.root / "docs/product/tasks.yaml").write_text(TASKS, encoding="utf-8")
+        (self.root / "docs/product/tasks").mkdir(parents=True)
+        for tid, title in TASKS.items():
+            (self.root / f"docs/product/tasks/{tid}.yaml").write_text(f"id: {tid}\ntitle: {title}\n", encoding="utf-8")
         (self.root / "docs/modules/inventory").mkdir(parents=True)
         (self.root / "docs/modules/inventory/SPEC.md").write_text(SPEC_MD, encoding="utf-8")
         (self.root / "factory/decisions").mkdir(parents=True)

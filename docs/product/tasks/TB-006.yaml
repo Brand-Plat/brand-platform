@@ -1,0 +1,12 @@
+id: TB-006
+kind: task
+stage: B
+title: Promotions depth
+status: planned
+depends:
+- TA-011
+requirements:
+- PRO-009
+- PRO-010
+acceptance: Segments, budgets, bundles, compare-at display rules
+verification: unit and property tests

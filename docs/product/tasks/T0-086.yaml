@@ -1,0 +1,16 @@
+id: T0-086
+kind: task
+stage: '0'
+title: Order and payment-intent creation facades that join the checkout transaction
+status: planned
+depends:
+- T0-023
+- T0-027
+- T0-030
+- T0-064
+description: 'The two writes checkout step 5 and 6 need inside its transaction (docs/architecture/CONSISTENCY_AND_SAGAS.md section 1): the orders facade creates a PENDING_PAYMENT order and RESERVED lines with price snapshots, and the payments facade creates a CREATED payment intent, both on the caller-owned TransactionContext, with their tables and persistence tests. No provider call and no wider state machine: those stay in T0-043 and T0-044'
+acceptance: 'Both facades write only through the TransactionContext they are given; a rollback of that transaction leaves no order, line or intent; a write without a TransactionContext does not compile'
+requirements:
+- CHK-005
+- 'docs/architecture/CONSISTENCY_AND_SAGAS.md'
+verification: '`pnpm test:int -- orders` and `pnpm test:int -- payments` pass the commit and rollback cases of the two facades'

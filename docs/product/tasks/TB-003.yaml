@@ -1,0 +1,12 @@
+id: TB-003
+kind: task
+stage: B
+title: Creator login with verification
+status: planned
+depends:
+- TB-018
+requirements:
+- CRT-011
+ui_status: not started
+acceptance: Payouts blocked without verification; looks unaffected
+verification: seam contract test

@@ -1,0 +1,15 @@
+id: T0-041
+kind: task
+stage: '0'
+title: Inventory ledger and reservation with TTL; conditional update
+status: planned
+depends:
+- T0-033
+- T0-027
+- T0-064
+description: Inventory ledger and reservation with TTL; conditional update; sweeper
+ui_status: not started
+acceptance: Concurrent last-unit test never oversells
+requirements:
+- INV-001..004
+verification: '`pnpm test -- inventory` and `pnpm test:int -- inventory` pass every case of INV-001..004, including the concurrent last-unit case'

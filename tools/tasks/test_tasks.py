@@ -90,13 +90,34 @@ class Readiness(unittest.TestCase):
     def test_backlog_defaults_fill_in_the_roles(self):
         import tempfile
         tmp = pathlib.Path(tempfile.mkdtemp())
-        (tmp / "docs/product").mkdir(parents=True)
-        (tmp / "docs/product/tasks.yaml").write_text(
-            "schema: 1\ndefaults:\n  owner: builder agent\n  approver: founder\ntasks:\n"
-            "- {id: T0-001, kind: task, stage: '0', title: t, status: planned, depends: [], approver: someone}\n",
-            encoding="utf-8")
+        (tmp / "docs/product/tasks").mkdir(parents=True)
+        (tmp / "docs/product/tasks/T0-001.yaml").write_text(
+            "{id: T0-001, kind: task, stage: '0', title: t, status: planned, depends: [], approver: someone}\n", encoding="utf-8")
         t = load.load(tmp)[0]
         self.assertEqual((t["owner"], t["approver"]), ("builder agent", "someone"))
+
+    def test_a_task_file_is_named_by_its_id_and_holds_one_task(self):
+        import tempfile
+        tmp = pathlib.Path(tempfile.mkdtemp())
+        folder = tmp / "docs/product/tasks"
+        folder.mkdir(parents=True)
+        (folder / "README.md").write_text("# Backlog\n", encoding="utf-8")
+        (folder / "T0-001.yaml").write_text("{id: T0-002, kind: task, stage: '0', title: t, status: planned, depends: []}\n", encoding="utf-8")
+        (folder / "notes.yaml").write_text("{}\n", encoding="utf-8")
+        (folder / "T0-003.yaml").write_text("- {id: T0-003}\n", encoding="utf-8")
+        with self.assertRaises(ValueError) as e:
+            load.load(tmp)
+        self.assertEqual(str(e.exception).splitlines(), [
+            "docs/product/tasks/T0-001.yaml: id is 'T0-002'; a task file is named by its task's id",
+            "docs/product/tasks/T0-003.yaml: must be one mapping",
+            "docs/product/tasks/notes.yaml: not a task file; name it <task id>.yaml",
+        ])
+        self.assertEqual(load.plain_task_ids(tmp), {"T0-001", "T0-003"}, "ids come from the file names alone")
+
+    def test_a_branch_from_before_the_split_is_told_to_merge_main(self):
+        import tempfile
+        with self.assertRaisesRegex(ValueError, "needs origin/main merged into it"):
+            load.load(pathlib.Path(tempfile.mkdtemp()))
 
     def test_a_verification_command_needs_the_task_that_creates_it(self):
         scaffold, stack = self.ready("T0-010", requirements=["X"]), self.ready("T0-027", requirements=["X"])
@@ -276,9 +297,9 @@ class RealRepository(unittest.TestCase):
     def test_render_builds_both_views_from_the_backlog(self):
         tmp = pathlib.Path(tempfile.mkdtemp())
         try:
-            for rel in (load.BACKLOG, "docs/STAGES.md"):
-                (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(ROOT / rel, tmp / rel)
+            (tmp / "docs").mkdir()
+            shutil.copytree(ROOT / load.BACKLOG, tmp / load.BACKLOG)
+            shutil.copy2(ROOT / "docs/STAGES.md", tmp / "docs/STAGES.md")
             for rel in (render.INDEX, render.STATUS):
                 (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
                 (tmp / rel).write_text("edited by hand\n", encoding="utf-8", newline="\n")

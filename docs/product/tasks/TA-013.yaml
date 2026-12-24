@@ -1,0 +1,13 @@
+id: TA-013
+kind: task
+stage: A
+title: Notifications
+status: planned
+depends:
+- T0-034
+- X-004
+requirements:
+- NTF-001..009
+description: 'Notifications: SMS gateway adapter and templates'
+acceptance: Order and delivery messages sent once; failover works
+verification: adapter conformance against gateway sandboxes

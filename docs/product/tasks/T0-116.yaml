@@ -1,0 +1,13 @@
+id: T0-116
+kind: task
+stage: '0'
+title: 'Review findings tagged by rule and fed back into gates'
+status: planned
+depends:
+- T0-113
+description: 'Audit D10 and D12. Findings use the form [rule id] severity file:line. tools/factory/findings.mjs counts rule ids across runs; a rule failed three or more times in the last ten runs is proposed in the handoff as a gate task (R-EVO-003). Decide the severity of design-only judgement findings that change no behaviour, facade, contract or schema, so two reviewers on different providers do not drive runs into the loop limit.'
+acceptance: 'findings.mjs reports a fixture rule failed three times; the handoff lists the proposal; the severity decision is recorded in factory/DECISIONS.md'
+verification: '`node --test tests/factory/findings.test.mjs` exits 0'
+requirements:
+- docs/process/rules/README.md
+- factory/DECISIONS.md

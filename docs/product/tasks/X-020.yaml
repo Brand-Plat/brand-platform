@@ -1,0 +1,8 @@
+id: X-020
+kind: external
+stage: A
+title: Photo capture station
+status: planned
+depends: []
+needed_by: Stage A exit (business readiness)
+description: 'Photo capture station: the setup that produces the required shots (IMAGE_REQUIRED_SHOTS) and verified measurements for every colour. Owner: founder'

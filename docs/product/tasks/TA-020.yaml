@@ -1,0 +1,13 @@
+id: TA-020
+kind: task
+stage: A
+title: Creators, looks and licences
+status: planned
+depends:
+- TA-002
+- TA-019
+requirements:
+- CRT-001..010
+ui_status: not started
+acceptance: Look publish rules enforced; auto-hide on stock-out
+verification: '`pnpm test -- creators`; stock.changed integration test'

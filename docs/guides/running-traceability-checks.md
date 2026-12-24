@@ -37,7 +37,7 @@ This guide explains how to run the repository's documentation, contract, event, 
    - `python3 -I tools/check_gates.py` — validates [`docs/testing/gates/`](../testing/gates/README.md), one file per gate.
    - `node tools/check-hygiene.mjs` and `node tools/lint-names.mjs` — validates `TODO` task IDs, dependency register hygiene, and file/folder naming.
 3. **Regenerate and inspect the requirement-to-task traceability seed:**
-   - `python3 -I tools/trace_seed.py` parses `docs/modules/*/SPEC.md` and `docs/product/tasks.yaml` and writes [`docs/product/TRACEABILITY.md`](../product/TRACEABILITY.md), which is built, not committed; `python3 -I tools/build_views.py` builds it with the other views.
+   - `python3 -I tools/trace_seed.py` parses `docs/modules/*/SPEC.md` and `docs/product/tasks/` and writes [`docs/product/TRACEABILITY.md`](../product/TRACEABILITY.md), which is built, not committed; `python3 -I tools/build_views.py` builds it with the other views.
    - Read the built file to see the mapping; it is never committed, so there is no diff to review (factory/decisions/FD-010.md).
 4. **Target traceability and stage-lint commands (Stage 0 targets `T0-003`, `T0-004`):**
    - `pnpm check:trace` — **Stage 0 target (`T0-003`)**: full bidirectional trace graph (`requirement ↔ screen ↔ API ↔ tables ↔ events ↔ tests ↔ tasks`) with orphan reporting.
@@ -61,7 +61,7 @@ Expected result: every command exits `0` with `doc checks OK` and matching count
 
 ## Rollback and fix guidance
 
-- **`TRACEABILITY.md` shows an unmapped Stage 0 requirement:** Add the requirement ID to the task's `requirements` in [`docs/product/tasks.yaml`](../product/tasks.yaml) or fix the stage tag in the owning module's `SPEC.md`.
+- **`TRACEABILITY.md` shows an unmapped Stage 0 requirement:** Add the requirement ID to the task's `requirements` in [`docs/product/tasks/`](../product/tasks/) or fix the stage tag in the owning module's `SPEC.md`.
 - **A view is missing or out of date:** Run `python3 -I tools/build_views.py` (never hand-edit a generated file).
 - **A view shows up in `git status`:** It is ignored, so this means it was added by force; remove it from the index with `git rm --cached <file>`, since G-025 fails a pull request that commits one.
 

@@ -15,7 +15,7 @@ def expand(txt):
     return out
 import sys
 sys.path.insert(0, str(root / 'tools' / 'tasks'))
-import load  # the shared backlog loader (docs/product/tasks.yaml)
+import load  # the shared backlog loader (docs/product/tasks/)
 tasks = {}
 TEXT_FIELDS = ('title', 'description', 'depends_note', 'ui_status', 'acceptance', 'verification')
 for t in load.load(root):

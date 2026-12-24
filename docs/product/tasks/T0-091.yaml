@@ -1,0 +1,12 @@
+id: T0-091
+kind: task
+stage: '0'
+title: Make the allocation and proration rule safe for every amount
+status: planned
+depends: []
+description: 'Documentation only, before `packages/domain-et`. One allocation path, whose proration never produces a negative amount and handles a zero paid amount, conserving net, VAT and gross at every prefix (docs/ethiopia/MONEY_AND_ROUNDING.md); or a narrower domain that the spec states and the code enforces. The published vector stays unless the accountant revises it'
+acceptance: 'An exhaustive small-value test of the proration formula finds no negative amount and no division by zero, and the published vector still passes; the founder approves'
+requirements:
+- 'docs/ethiopia/MONEY_AND_ROUNDING.md'
+verification: '`node --test tests/money/money.test.mjs` passes, including the exhaustive proration case; `python3 -I tools/check_docs.py` and `python3 -I tools/tasks/check.py` exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+depends_note: 'Documentation task: it must merge before T0-020, T0-090, which depend on it.'

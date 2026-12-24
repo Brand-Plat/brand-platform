@@ -1,0 +1,19 @@
+id: T0-029
+kind: task
+stage: '0'
+title: Environment definitions as code
+status: planned
+depends:
+- T0-015
+- T0-013
+- S-002
+- T0-068
+- T0-027
+description: 'Environment definitions as code: `APP_ENV` and provider-mode guards, per-environment configuration, OpenBao path and policy files, seed commands (`reference`, `demo`, `load`) that refuse production for `demo` and `load`, staging deploy and production promotion jobs that promote one signed digest'
+acceptance: Production boot with a mock or sandbox provider mode fails; a non-production boot with a live mode fails; `demo` seed refuses production; promotion deploys the same digest that ran in staging
+verification: '`pnpm test -- config` passes the production-boot refusal cases; Human: the staging rehearsal is recorded in `docs/testing/VERIFICATION_LOG.md`'
+requirements:
+- docs/architecture/ENVIRONMENTS.md#2-runtime-configuration
+- docs/architecture/ENVIRONMENTS.md#3-secrets-in-openbao-decided-adr-0008-proposed-path-layout
+- docs/architecture/ENVIRONMENTS.md#4-seed-data
+- docs/architecture/ENVIRONMENTS.md#5-promotion-pull-request-to-production

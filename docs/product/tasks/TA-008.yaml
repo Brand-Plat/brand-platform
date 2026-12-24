@@ -1,0 +1,11 @@
+id: TA-008
+kind: task
+stage: A
+title: Search on PostgreSQL behind SearchIndex
+status: planned
+depends:
+- TA-001
+requirements:
+- SRC-001..009
+acceptance: Conformance suite passes; judged query set does not regress
+verification: '`pnpm test:contract -- search`; p95 within budget on seeded 20k colours'

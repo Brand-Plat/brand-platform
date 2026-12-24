@@ -160,8 +160,8 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     const behind = { outcome: 'fail', kind: 'behind', reason: 'the branch was behind main' };
     const moving = stubPorts({ merge: [behind, { ...behind }] });
     assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports: moving.ports })).status, 'end');
-    // main moving twice into the same file (docs/product/tasks.yaml, which platform pull requests share) is new work (FD-010 item 5)
-    const conflict = { outcome: 'fail', kind: 'conflict', files: ['docs/product/tasks.yaml'], reason: 'the branch conflicts with main in docs/product/tasks.yaml' };
+    // main moving twice into the same file (docs/architecture/MODULES.md, which several pull requests can change) is new work (FD-010 item 5)
+    const conflict = { outcome: 'fail', kind: 'conflict', files: ['docs/architecture/MODULES.md'], reason: 'the branch conflicts with main in docs/architecture/MODULES.md' };
     const twice = stubPorts({ publish: [conflict, { ...conflict }] });
     assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports: twice.ports })).status, 'end');
     assert.equal(failureSignature('verify', { reason: `x ${SHA}` }), failureSignature('verify', { reason: `x ${OTHER}` }));
@@ -283,39 +283,34 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
 });
 
 describe('which changed files need the founder', () => {
-  const codeowners = '/tools/ @f\n/docs/product/tasks.yaml @f\n/docs/product/TASKS.md @f\n/docs/process/ @f\n*.sql @f\n';
-  // the layout of docs/product/tasks.yaml
-  const tasks = (status, title = 'x') => `tasks:\n- id: T0-001\n  title: ${title}\n  status: ${status}\n- id: T0-002\n  title: y\n  status: planned\n`;
+  const codeowners = '/tools/ @f\n/docs/product/tasks/ @f\n/docs/process/ @f\n*.sql @f\n';
+  // a task file of docs/product/tasks/ (factory/decisions/FD-013.md)
+  const task = (status, title = 'x') => `id: T0-001\ntitle: ${title}\nstatus: ${status}\ndescription: |\n  text\n`;
+  const own = 'docs/product/tasks/T0-001.yaml';
 
   it('a CODEOWNERS path opens founder_merge', () => {
     assert.deepEqual(founderFiles({ changed: ['tools/x.mjs', 'apps/web/a.ts'], codeowners, taskId: 'T0-001' }), ['tools/x.mjs']);
   });
 
-  it("a backlog change to the task's own status alone does not, with its generated files", () => {
-    const changed = ['docs/product/tasks.yaml', 'docs/product/TASKS.md', 'docs/process/current-status.md'];
-    assert.deepEqual(founderFiles({ changed, codeowners, taskId: 'T0-001', tasksBase: tasks('planned'), tasksHead: tasks('done') }), []);
+  it("a change to the task's own status alone does not", () => {
+    assert.deepEqual(founderFiles({ changed: [own], codeowners, taskId: 'T0-001', tasksBase: task('planned'), tasksHead: task('done') }), []);
   });
 
   it('any other backlog change does', () => {
-    const changed = ['docs/product/tasks.yaml', 'docs/product/TASKS.md'];
-    assert.deepEqual(founderFiles({ changed, codeowners, taskId: 'T0-001', tasksBase: tasks('planned'), tasksHead: tasks('done', 'renamed') }), changed);
-    assert.equal(onlyStatusChanged(tasks('planned'), tasks('planned').replace('id: T0-002\n  title: y\n  status: planned', 'id: T0-002\n  title: y\n  status: done'), 'T0-001'), false, "another task's status");
-    assert.equal(onlyStatusChanged(tasks('planned'), tasks('done').replace('- id: T0-002', '- id: T0-002\n  owner: x'), 'T0-001'), false, 'an added line');
-    assert.equal(onlyStatusChanged(tasks('planned'), tasks('planned').replace('  title: x', '    status: done'), 'T0-001'), false, 'a deeper line that only looks like a status');
+    assert.deepEqual(founderFiles({ changed: [own], codeowners, taskId: 'T0-001', tasksBase: task('planned'), tasksHead: task('done', 'renamed') }), [own]);
+    const other = 'docs/product/tasks/T0-002.yaml';
+    assert.deepEqual(founderFiles({ changed: [other], codeowners, taskId: 'T0-001', tasksBase: task('planned'), tasksHead: task('done') }), [other], "another task's file");
+    assert.equal(onlyStatusChanged(task('planned'), task('done').replace('title: x', 'title: x\nowner: y')), false, 'an added line');
+    assert.equal(onlyStatusChanged(task('planned'), task('planned').replace('  text', '  status: done')), false, 'a deeper line that only looks like a status');
   });
 
-  it('the line comparison agrees with the real backlog', () => {
-    const real = readFileSync(path.join(ROOT, 'docs/product/tasks.yaml'), 'utf8');
-    const id = 'T0-095';
-    const at = real.indexOf(`- id: ${id}\n`);
-    const line = real.indexOf('\n  status: ', at) + 1;
-    const end = real.indexOf('\n', line);
-    assert.ok(at >= 0 && line > at && real.slice(at, line).split('\n- id: ').length === 1, 'the status line belongs to the task');
-    const now = real.slice(line, end).replace('  status: ', '');
-    const changed = `${real.slice(0, line)}  status: ${now === 'done' ? 'planned' : 'done'}${real.slice(end)}`;
+  it('the line comparison agrees with a real task file', () => {
+    const real = readFileSync(path.join(ROOT, 'docs/product/tasks/T0-095.yaml'), 'utf8');
+    const now = /^status: (\S+)$/m.exec(real)[1];
+    const changed = real.replace(/^status: \S+$/m, `status: ${now === 'done' ? 'planned' : 'done'}`);
     assert.notEqual(changed, real);
-    assert.equal(onlyStatusChanged(real, changed, id), true);
-    assert.equal(onlyStatusChanged(real, changed, 'T0-001'), false);
+    assert.equal(onlyStatusChanged(real, changed), true);
+    assert.equal(onlyStatusChanged(real, changed.replace(/^title: /m, 'title: x')), false);
   });
 
   it('matches patterns the way GitHub does', () => {
@@ -716,12 +711,12 @@ describe('the local merge stage', () => {
     const calls = [];
     conflicting.run = async (cmd, args) => {
       calls.push([cmd, ...args].join(' '));
-      if (cmd === 'git' && args[0] === 'merge-tree') return { code: 1, stdout: 'abc\ndocs/product/tasks.yaml\n', stderr: '' };
+      if (cmd === 'git' && args[0] === 'merge-tree') return { code: 1, stdout: 'abc\ndocs/architecture/MODULES.md\n', stderr: '' };
       return plain(cmd, args);
     };
     const back = await founderMergeGate(conflicting, input);
     assert.equal(back.answer, 'revise');
-    assert.match(back.note, /^not the founder's answer: the branch conflicts with main in docs\/product\/tasks\.yaml/);
+    assert.match(back.note, /^not the founder's answer: the branch conflicts with main in docs\/architecture\/MODULES\.md/);
     assert.ok(calls.includes('git merge --no-edit origin/main'));
   });
 
@@ -1124,13 +1119,13 @@ describe('stage results', () => {
 
   it('refuses to start on a finished task, from a checkout behind origin/main, or over a leftover worktree', () => {
     const backlog = 'tasks:\n  - id: T0-001\n    status: planned\n  - id: T0-002\n    status: done\n  - id: T0-003\n    status: retired\n';
-    assert.equal(taskFromBacklog(backlog, 'T0-001').status, 'planned');
-    assert.throws(() => taskFromBacklog(backlog, 'T0-999'), /no task T0-999/);
+    assert.equal(taskFromBacklog(parse(backlog).tasks, 'T0-001').status, 'planned');
+    assert.throws(() => taskFromBacklog(parse(backlog).tasks, 'T0-999'), /no task T0-999/);
     const finalStep = [{ step: 'final', stage: 'verify', outcome: 'stopped', reason: 'x' }];
     const record = (resume, steps = resume ? [] : finalStep) => JSON.stringify({ runId: 'old', task: 'T0-001', steps, ...(resume ? { resume } : {}) });
     const atMerge = record({ stage: 'merge', gate: 'founder_merge', step: 7, returns: 0 });
     const atPlan = record({ stage: 'plan', gate: 'founder_plan', step: 0, returns: 0 });
-    const start = (id, extra = {}) => runStart({ task: taskFromBacklog(backlog, id), checkoutCurrent: true, worktreeExists: false, worktreeDir: 'wt', branch: 'feat/t0-001-x', ...extra });
+    const start = (id, extra = {}) => runStart({ task: taskFromBacklog(parse(backlog).tasks, id), checkoutCurrent: true, worktreeExists: false, worktreeDir: 'wt', branch: 'feat/t0-001-x', ...extra });
 
     assert.deepEqual(start('T0-001'), { problems: [], resuming: false, archivePrior: false });
     for (const id of ['T0-002', 'T0-003']) {
@@ -1161,12 +1156,12 @@ describe('stage results', () => {
       '  - { id: T0-011, status: planned, depends: [T0-001, T0-003, T0-004, T0-999] }',
       '  - { id: T0-012, status: planned }',
     ].join('\n');
-    const task = (id) => taskFromBacklog(backlog, id);
-    assert.deepEqual(unfinishedDependencies(backlog, task('T0-010')), [], 'done and retired both count as finished');
-    assert.deepEqual(unfinishedDependencies(backlog, task('T0-011')), ['T0-003 (planned)', 'T0-004 (in_review)', 'T0-999 (not in the backlog)']);
-    assert.deepEqual(unfinishedDependencies(backlog, task('T0-012')), [], 'a task with no depends list');
+    const task = (id) => taskFromBacklog(parse(backlog).tasks, id);
+    assert.deepEqual(unfinishedDependencies(parse(backlog).tasks, task('T0-010')), [], 'done and retired both count as finished');
+    assert.deepEqual(unfinishedDependencies(parse(backlog).tasks, task('T0-011')), ['T0-003 (planned)', 'T0-004 (in_review)', 'T0-999 (not in the backlog)']);
+    assert.deepEqual(unfinishedDependencies(parse(backlog).tasks, task('T0-012')), [], 'a task with no depends list');
 
-    const unfinished = unfinishedDependencies(backlog, task('T0-011'));
+    const unfinished = unfinishedDependencies(parse(backlog).tasks, task('T0-011'));
     const start = (extra) => runStart({ task: task('T0-011'), checkoutCurrent: true, worktreeExists: false, worktreeDir: 'wt', branch: 'feat/t0-011-x', unfinished, ...extra });
     assert.match(start({}).problems.join(), /T0-011 depends on unfinished tasks on origin\/main: T0-003 \(planned\), T0-004 \(in_review\), T0-999 \(not in the backlog\)/);
     const waiting = JSON.stringify({ runId: 'r', task: 'T0-011', steps: [], resume: { stage: 'plan', gate: 'founder_plan', step: 0, returns: 0 } });
@@ -2518,11 +2513,11 @@ describe('FD-003: the inner loop, the founder pause, costs and the benchmark', (
   it("a replay takes the task row from its merge, works on its own branch and needs a variant name", () => {
     const benchmark = 'tasks:\n  - id: T0-001\n    pr: 1\n    merged: m\n    base: b\n    why: w\n';
     const backlog = 'tasks:\n  - id: T0-001\n    title: Thing\n    status: done\n';
-    const replay = benchRun(benchmark, backlog, 'T0-001', 'opus-implement');
+    const replay = benchRun(benchmark, parse(backlog).tasks, 'T0-001', 'opus-implement');
     assert.deepEqual([replay.task.status, replay.task.title, replay.branch, replay.dirName, replay.entry.base], ['planned', 'Thing', 'bench/t0-001-opus-implement', 'bench-t0-001-opus-implement', 'b']);
-    assert.throws(() => benchRun(benchmark, backlog, 'T0-001', 'Opus Implement'), /lowercase letters, digits and dashes/);
-    assert.throws(() => benchRun(benchmark, backlog, 'T0-001', undefined), /lowercase letters/);
-    assert.throws(() => benchRun(benchmark, backlog, 'T0-002', 'x'), /T0-002 is not in tools\/factory\/benchmark\.yaml/);
+    assert.throws(() => benchRun(benchmark, parse(backlog).tasks, 'T0-001', 'Opus Implement'), /lowercase letters, digits and dashes/);
+    assert.throws(() => benchRun(benchmark, parse(backlog).tasks, 'T0-001', undefined), /lowercase letters/);
+    assert.throws(() => benchRun(benchmark, parse(backlog).tasks, 'T0-002', 'x'), /T0-002 is not in tools\/factory\/benchmark\.yaml/);
     assert.deepEqual(benchFlag(['--bench', 'x', 'note']), { variant: 'x', rest: ['note'] });
     assert.deepEqual(benchFlag(['a', 'b']), { variant: undefined, rest: ['a', 'b'] });
     assert.throws(() => benchFlag(['--bench']), /needs a variant name/);

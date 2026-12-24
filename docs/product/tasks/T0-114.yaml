@@ -1,0 +1,12 @@
+id: T0-114
+kind: task
+stage: '0'
+title: 'Factory scorers run, and the plan records design, threats, skills and rules'
+status: planned
+depends:
+- T0-112
+description: 'Audit D2 and D5. factory.yaml routes on the plan scorer, but run.mjs checks only the plan structure. Run the scorers as a read-only judge whose result feeds the edges, or remove the routing claim; extend review-quality to cross-review. Add stage, design (options, choice, why), threats, skills and rules to the plan front matter; readPlan requires design when the plan touches a facade, contract, migration or event, and threats when it touches a sensitive area.'
+acceptance: 'A plan scorer failure routes back to plan in a runtime test; cross-review is scored; a plan touching a contract without a design block is refused'
+verification: '`node --test tests/factory/runtime.test.mjs` and `node tools/factory/validate.mjs` exit 0'
+requirements:
+- docs/process/ENGINEERING_WORKFLOW.md

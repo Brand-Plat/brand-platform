@@ -1,0 +1,12 @@
+id: T0-164
+kind: task
+stage: '0'
+title: Ban React effects and raw timers in storefront product code
+status: planned
+depends:
+- T0-017
+description: 'Lauren Tan (@poteto) bans the APIs that need nuance to use right, because agents copy them wrongly: React `useEffect` outside the framework''s own APIs, and `setTimeout` or `setInterval` used as a quick fix for ordering ("All Code Is Slop (Except Mine)", https://www.youtube.com/watch?v=O_zcc6Xl12g). Once T0-017 imports the storefront, a lint rule fails `useEffect`, `useLayoutEffect`, `setTimeout` and `setInterval` in storefront product code, with a message naming what to use instead: server rendering, an event handler, or the framework''s data and routing APIs. One directory of shared hooks may use them, and the storefront''s AGENTS.md names it. Use Biome''s own rules if they can express the ban and its message; otherwise write a check under tools/ and run it in G-008.'
+acceptance: 'A fixture that calls useEffect in a storefront component fails the lint with a message naming the replacement; the same call in the shared hooks directory passes; the storefront''s existing uses are moved there or removed'
+verification: '`pnpm exec biome ci`, or the new check, exits 1 on the fixture and 0 on the repository. Human: the founder approves the shared hooks directory'
+requirements:
+- docs/testing/gates/README.md

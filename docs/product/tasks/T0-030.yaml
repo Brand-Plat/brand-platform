@@ -1,0 +1,19 @@
+id: T0-030
+kind: task
+stage: '0'
+title: '`apps/server` NestJS + Fastify bootstrap with HTTP and worker entrypoints'
+status: planned
+depends:
+- S-001
+- T0-011
+- T0-015
+- T0-021
+- T0-022
+- T0-024
+- T0-027
+description: '`apps/server` NestJS + Fastify bootstrap with HTTP and worker entrypoints; module layout and facades'
+acceptance: Both entrypoints boot; health endpoints
+verification: '`pnpm test:int -- server` boots both entrypoints and passes the health checks'
+requirements:
+- docs/architecture/ARCHITECTURE.md#modules-names-are-final-tags-show-first-stage
+- docs/architecture/ARCHITECTURE.md#seams-interfaces-that-must-exist-from-the-stage-shown

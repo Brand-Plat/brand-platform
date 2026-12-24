@@ -1,6 +1,6 @@
 ---
 name: planner
-description: Read-only planner that turns one task from docs/product/tasks.yaml into a plan whose every acceptance criterion names the test or command that proves it, as the factory's plan stage does. Use before implementing a task; give it the task id.
+description: Read-only planner that turns one task from docs/product/tasks/ into a plan whose every acceptance criterion names the test or command that proves it, as the factory's plan stage does. Use before implementing a task; give it the task id.
 tools: Read, Grep, Glob, Skill, WebFetch, WebSearch
 model: inherit
 ---

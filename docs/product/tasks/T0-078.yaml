@@ -1,0 +1,14 @@
+id: T0-078
+kind: task
+stage: '0'
+title: Payment provider mock
+status: planned
+depends:
+- T0-028
+- S-003
+- T0-027
+description: 'Payment provider mock on the T0-028 framework, shaped from the S-003 sandbox recordings: initiation, signed webhooks, verify, refund, and the duplicate, late and unknown cases'
+acceptance: Each payment scenario in ENVIRONMENTS.md section 6 is reproducible; a signed webhook arrives at the server and verifies
+verification: '`pnpm test -- provider-mocks` reproduces each payment scenario in ENVIRONMENTS.md section 6'
+requirements:
+- docs/architecture/ENVIRONMENTS.md#6-local-provider-mocks-t0-028

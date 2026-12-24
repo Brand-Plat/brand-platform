@@ -1,0 +1,11 @@
+id: T0-147
+kind: task
+stage: '0'
+title: Rank ready tasks by the work waiting on them, not the finished work below them
+status: done
+depends: []
+description: 'tools/tasks/next.py ranked ready tasks first by wave, the depth of the dependency chain below a task, counting dependencies that are already done. A ready task that waited on finished work therefore lost to one with no dependencies: on 2026-12-19 it picked S-005 (one task waiting, critical path 18) over T0-027, the test stack (critical path 20, the most tasks waiting on it). Every ready task''s dependencies are finished, so depth below it says nothing. The picker ranks by the longest chain of unfinished tasks waiting on a task, then by how many unfinished tasks wait on it directly or through others, then by id.'
+acceptance: 'A ready task whose dependencies are done is not ranked below one with no dependencies; equal critical paths go to the task more unfinished tasks wait on; done and retired tasks waiting on a task do not count; each case has a test that fails on the old ranking'
+verification: '`python3 -I tools/tasks/test_tasks.py` and `python3 -I tools/tasks/check.py` exit 0, and `python3 -I tools/tasks/next.py` names T0-027'
+requirements:
+- docs/process/AGENT_OPERATING_MANUAL.md

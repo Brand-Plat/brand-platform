@@ -1,0 +1,21 @@
+id: TA-031
+kind: task
+stage: A
+title: Back-office orders, approvals, payments and refunds
+status: planned
+depends:
+- TA-030
+- T0-043
+- T0-044
+- T0-048
+- T0-047
+description: 'Orders and their actions, the approvals inbox, payment reconciliation and the refund queue. Screens, permissions and states as docs/ux/BACKOFFICE_SCREENS.md gives them'
+acceptance: Each listed screen opens only with its permission, handles every state the register lists for it, and calls the real API
+requirements:
+- BO-003
+- BO-004
+- BO-005
+- BO-006
+- BO-007
+verification: '`pnpm test:e2e` passes the back-office journeys of the listed screens, including each listed state and the permission refusal'
+ui_status: not started

@@ -1,0 +1,11 @@
+id: S-006
+kind: spike
+stage: '0'
+title: 'PostgreSQL job queue: choose the library and test it'
+status: planned
+depends: []
+acceptance: 'One library chosen with its licence recorded; the failure cases pass with no job or event lost; the throughput result is recorded, and only a measured shortfall reopens ADR-0038; the cache and rate-limit store is named with its licence'
+verification: 'Human: the founder reviews the queue spike report and the ADR that records the library'
+description: 'Spike for ADR-0038. Compare pg-boss and Graphile Worker against the outbox relay: licence, retries and dead letters, scheduled jobs, behaviour when a worker or the database connection is killed mid-job, and throughput at the load of the Stage A exit-gate load test (docs/STAGES.md rule 4). Also settle the product and licence of the Redis-compatible store kept for caching and rate limits (ADR-0016, ADR-0043); Redis 8 and later are not used'
+requirements:
+- docs/adr/0038-background-jobs-on-a-transactional-outbox-and-a-postgresql-queue.md

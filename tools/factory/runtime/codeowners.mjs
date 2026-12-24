@@ -41,28 +41,24 @@ export function ownedPatterns(codeowners) {
 
 export const isOwned = (patterns, file) => patterns.some((p) => p.test(file));
 
-const TASKS = 'docs/product/tasks.yaml';
-// views built from tasks.yaml and never committed; G-025 fails a pull request that commits one (FD-010)
-const GENERATED = ['docs/product/TASKS.md', 'docs/process/current-status.md'];
+/** The file of task `id` in the backlog, one file per task (factory/decisions/FD-013.md). */
+export const taskFile = (id) => `docs/product/tasks/${id}.yaml`;
 
-const TASK_START = /^- id: (\S+)\s*$/;
-const STATUS = /^ {2}status: [a-z_]+\s*$/;
+const STATUS = /^status: [a-z_]+\s*$/;
 
 /**
- * True when the backlog differs in one line only: this task's own `status: <value>` line. It compares lines, not
- * parsed YAML, so it needs no parser; any other difference, a reformatting included, counts as a change.
- * A `status:` line indented two spaces is a key of the task above it: a scalar's text is indented deeper.
+ * True when a task file differs in one line only: its `status: <value>` line. It compares lines, not parsed YAML, so
+ * it needs no parser; any other difference, a reformatting included, counts as a change. A `status:` line at the left
+ * margin is a key of the task: a scalar's text is indented.
  */
-export function onlyStatusChanged(baseText, headText, taskId) {
+export function onlyStatusChanged(baseText, headText) {
   const base = String(baseText).split('\n');
   const head = String(headText).split('\n');
   if (base.length !== head.length) return false;
-  let task;
   let changed = 0;
   for (let i = 0; i < head.length; i++) {
-    task = TASK_START.exec(head[i])?.[1] ?? task;
     if (base[i] === head[i]) continue;
-    if (task !== taskId || !STATUS.test(base[i]) || !STATUS.test(head[i])) return false;
+    if (!STATUS.test(base[i]) || !STATUS.test(head[i])) return false;
     changed += 1;
   }
   return changed <= 1;
@@ -74,10 +70,7 @@ export function onlyStatusChanged(baseText, headText, taskId) {
  */
 export function founderFiles({ changed, codeowners, taskId, tasksBase, tasksHead }) {
   const patterns = ownedPatterns(codeowners);
-  const statusOnly =
-    changed.includes(TASKS) && tasksBase !== undefined && tasksHead !== undefined && onlyStatusChanged(tasksBase, tasksHead, taskId);
-  return changed.filter((file) => {
-    if (statusOnly && (file === TASKS || GENERATED.includes(file))) return false;
-    return isOwned(patterns, file);
-  });
+  const own = taskFile(taskId);
+  const statusOnly = changed.includes(own) && tasksBase !== undefined && tasksHead !== undefined && onlyStatusChanged(tasksBase, tasksHead);
+  return changed.filter((file) => !(statusOnly && file === own) && isOwned(patterns, file));
 }

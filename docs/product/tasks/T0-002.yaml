@@ -1,0 +1,13 @@
+id: T0-002
+kind: task
+stage: '0'
+title: Reconcile baseline with requirements
+status: planned
+depends:
+- T0-001
+- T0-003
+description: 'Reconcile baseline with requirements: draft API contracts from UI shapes, then reconcile with requirements (requirements win); create UI tasks for differences'
+acceptance: Each screen maps to requirement IDs and API operations or is flagged as orphan
+verification: '`pnpm check:trace` reports zero unexplained orphans for stage 0'
+requirements:
+- docs/process/PLANNING_METHOD.md

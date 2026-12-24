@@ -1,0 +1,12 @@
+id: T0-156
+kind: task
+stage: '0'
+title: Hooks find the repository's Python and clear the variables git passes them
+status: planned
+depends:
+- T0-027
+description: 'From the T0-027 run of 2026-12-19 (run 3b0d94ed). `.githooks/pre-push` and `.githooks/commit-msg` look for Python only in the checkout''s `.venv`, then try a bare `python3`. A factory worktree has no `.venv`, so a push from it failed on `import yaml`. The pre-push hook also runs `pnpm test` with the variables git exports to a hook (`GIT_DIR` and its kin) and the configuration a `git -c` caller passes on (`GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT` and its `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n` pairs). Tests that inherited `GIT_DIR` wrote into the shared repository: they set `core.bare=true`, overwrote its identity and moved the task branch. T0-027 made `pnpm test` clear them (tools/test/run-tests.mjs). The hooks clear them too before any check, and find Python in the order tools/factory/runtime/python.mjs uses: this checkout''s `.venv`, then the main checkout''s `.venv` (from `git rev-parse --git-common-dir`), then a `python3` or `python` that can import yaml.'
+acceptance: 'A push from a git worktree with no `.venv` runs the checks with the main checkout''s `.venv`; with no usable Python the hook exits non-zero and prints the setup command; the checks run with none of those git variables set; each case has a test in tests/hooks/hooks.test.mjs that fails on the old hook'
+verification: '`node --test tests/hooks/hooks.test.mjs` exits 0'
+requirements:
+- docs/testing/TEST_INFRASTRUCTURE.md

@@ -1,0 +1,9 @@
+id: TB-019
+kind: task
+stage: B
+title: Fiscal and ledger changes from accountant decisions
+status: planned
+depends:
+- X-010
+acceptance: TO CONFIRM items resolved and encoded
+verification: tests updated with confirmed values

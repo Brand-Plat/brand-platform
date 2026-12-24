@@ -1,0 +1,16 @@
+id: TA-026
+kind: task
+stage: A
+title: Config and permissions depth
+status: planned
+depends:
+- T0-036
+- T0-035
+requirements:
+- CFG-004..005
+- CFG-011
+- PRM-005..007
+description: 'Config and permissions depth: remote config, version gate, scoped roles'
+ui_status: not started
+acceptance: Version gate and scoped roles behave per spec
+verification: '`pnpm test -- config permissions`'

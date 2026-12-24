@@ -1,0 +1,12 @@
+id: T0-052
+kind: task
+stage: '0'
+title: Documentation governance housekeeping (old prototype)
+status: retired
+depends:
+- T0-003
+- T0-018
+depends_note: 'Retired 2026-12-14 (founder): Documentation housekeeping for the earlier repository''s programme.'
+description: 'Documentation governance housekeeping for the old prototype: restore and classify the four codebase-audit project records, reconcile source-of-truth, generated register and navigation with their restored status, and correct stale documentation counts, labels and cross-references'
+acceptance: Restored records remain historical and never become current authority; every governed path has one class; no broken navigation or stale generated output remains; immutable archives and candidate-bound evidence are preserved
+verification: '`python3 -I tools/check_docs.py`; source-of-truth, register, stage, trace, naming and generated-freshness checks pass'

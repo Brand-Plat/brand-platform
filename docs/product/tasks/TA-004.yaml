@@ -1,0 +1,13 @@
+id: TA-004
+kind: task
+stage: A
+title: Receiving and QC with activation gate
+status: planned
+depends:
+- TA-003
+- TA-002
+requirements:
+- QC-001..010
+ui_status: not started
+acceptance: Receive, inspect, accept; activation blocked until gate conditions are met
+verification: '`pnpm test -- receiving-qc`; end-to-end flow 1 in docs/ux/BACKOFFICE_SCREENS.md'

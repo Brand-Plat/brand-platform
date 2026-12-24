@@ -1,0 +1,13 @@
+id: T0-020
+kind: task
+stage: '0'
+title: '`packages/domain-et`'
+status: planned
+depends:
+- T0-010
+- T0-027
+- T0-091
+depends_note: Only the final rounding rule needs X-010 (accountant); until then the Q-004 default (half-up) applies.
+description: '`packages/domain-et`: santim money (add, subtract, allocate, VAT decomposition with the agreed rounding rule), `+251` phone normalisation, Ethiopia bounds, Ethiopian calendar helpers, East Africa Time conversion, explicit-slot helpers. Until the accountant answers (T0-076), VAT decomposition uses the documented provisional rule (half-up, MONEY_AND_ROUNDING.md)'
+acceptance: 'Known-answer vectors pass; property tests for allocation and decomposition; browser-safe; its Vitest project loads `@repo/test-support/setup`, and a test fails if a project that uses fast-check does not, so its nightly runs get ten times the default runs (T0-027 review, 2026-12-19)'
+verification: '`pnpm test -- domain-et` passes the known-answer vectors and the property tests'

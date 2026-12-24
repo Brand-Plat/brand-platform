@@ -1,0 +1,13 @@
+id: T0-071
+kind: task
+stage: '0'
+title: 'Customer sign-in safety: recycled numbers, OTP abuse and session rules'
+status: planned
+depends: []
+depends_note: 'Documentation task: it must merge before T0-034, which depends on it.'
+description: 'Documentation only. (1) A recycled or SIM-swapped phone number must not inherit an account: a dormancy and number-change policy, and a step-up that is not the same factor (a second OTP to the same number after a wait is not independent proof), with the read and write allowlist of a limited session; (2) an OTP limiter that fails closed when Redis is down, with an SMS spend cap and a keyed per-device policy; (3) SMS pumping and bot controls, naming the tool that decides; (4) the missing session design details; (5) a quality gate that owns the personal-data controls (no PII in logs, events, errors, URLs); (6) a disclosure channel and incident runbooks beyond privacy breaches; (7) staff sessions as their own subject, not a customer row: issued only after both factors, with expiry and revocation; the stage of the staff network restriction is reconciled between IDENTITY_AND_SESSIONS.md and IDN-008/IDN-014 by the founder, without silently moving a Stage A rule into Stage 0. Write the identity TESTS.md titles for each rule. The threat-model review and ASVS checklist stay in T0-051.'
+acceptance: 'Each rule has a requirement ID and a test title, including recycled-number access after the cooldown, limiter loss and the spend cap; the OTP limiter and spend cap have config keys with defaults; staff sessions have their own table in DATA_SCHEMA.md; the founder approves'
+verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+requirements:
+- docs/architecture/IDENTITY_AND_SESSIONS.md
+- docs/security/THREAT_MODEL.md

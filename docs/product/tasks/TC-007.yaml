@@ -1,0 +1,12 @@
+id: TC-007
+kind: task
+stage: C
+title: Search engine seam
+status: planned
+depends:
+- TA-008
+requirements:
+- SRC-010
+description: 'Search engine seam: second implementation'
+acceptance: Both implementations pass the conformance suite; dual-run comparison before cutover; after cutover the `search.engine_opensearch` release flag, its PostgreSQL search path and its catalogue row are removed (CFG-010)
+verification: '`pnpm test:contract -- search`; judged query set'

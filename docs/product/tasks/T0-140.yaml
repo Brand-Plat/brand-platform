@@ -1,0 +1,12 @@
+id: T0-140
+kind: task
+stage: '0'
+title: Read a plan whose front matter is fenced or follows a preamble
+status: done
+depends:
+- T0-095
+description: 'From the agent-setup audit of 2026-12-18. Three of the twelve factory plans so far were sent back for their form, not their content, each costing a full planner run: T0-133 copied the ```yaml fence that factory/stages/plan.md shows around its template, T0-070 wrote a sentence before the front matter, and one T0-070 plan was not valid YAML. The stage file shows the template as the front matter itself, and the runtime reads front matter wrapped in a yaml fence or preceded by text, and saves the plan in the form the stage file asks for.'
+acceptance: '`readPlan` accepts front matter that starts the message, that sits in a ```yaml fence at its start, or that follows text before its first `---` line, and the saved plan starts with the front matter in every case; a message with no front matter, or front matter that is not YAML, is still sent back, and the YAML message says to quote a value holding a colon or to use a block scalar; factory/stages/plan.md shows the template between `---` lines with no fence; each case has a test'
+verification: '`node --test tests/factory/runtime.test.mjs tests/factory/instructions.test.mjs` and `pnpm factory:validate` exit 0'
+requirements:
+- factory/DECISIONS.md

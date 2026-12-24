@@ -1,0 +1,15 @@
+id: T0-067
+kind: task
+stage: '0'
+title: Bring the Ethiopian legal baseline up to date with the primary texts
+status: planned
+depends: []
+depends_note: 'Documentation task: it must merge before T0-046, T0-090, which depend on it.'
+description: Documentation only. (1) Add the obligations of Proclamation 813/2013 and of Directive 1142/2026 to the compliance register, with articles; (2) redesign the fiscal adapter contract as clearance before issue, with the offline fallback the directive allows; (3) mark stored value as gated on a National Bank opinion; (4) data-protection specifics from the primary text (breach notice to the data subject, and the rest); (5) the e-commerce licensing chain; (6) advertising-law obligations for paid creator content; (7) the local-content question; (8) one questions document each for counsel, the accountant and the National Bank. Record the source quality of each text read (official portal or secondary).
+acceptance: Every obligation has an article, a source and an owning requirement or open question; the fiscal adapter contract is clearance-first; the founder approves
+verification: '`python3 -I tools/check_docs.py`, `python3 -I tools/tasks/check.py` and the SQL suite (`bash tests/sql/run.sh`) where DDL changed exit 0; the founder approval is recorded in docs/testing/VERIFICATION_LOG.md'
+requirements:
+- docs/ethiopia/COMPLIANCE_REGISTER.md
+- docs/ethiopia/E_INVOICING.md
+- docs/ethiopia/CONSUMER_PROTECTION_ET.md
+- docs/ethiopia/DATA_PROTECTION_ET.md

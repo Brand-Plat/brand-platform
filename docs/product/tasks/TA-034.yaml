@@ -1,0 +1,13 @@
+id: TA-034
+kind: task
+stage: 'A'
+title: 'Runbooks for the incident conditions the policy names'
+status: planned
+depends:
+- T0-050
+description: 'Audit E8. docs/ops/runbooks has no runbook for stock below zero, ledger imbalance, outbox or queue backlog and dead letters, a stalled fiscal queue, a full disk, OTP or SMS pumping, or a reconciliation mismatch, though docs/ops/incidents/README.md names them and every alert must link a runbook (R-OBS-009).'
+acceptance: 'Each named condition has a runbook with first check, mitigation and escalation; every alert in OBSERVABILITY.md links one'
+verification: '`python3 -I tools/check_docs.py` exits 0'
+requirements:
+- docs/ops/incidents/README.md
+- docs/architecture/OBSERVABILITY.md

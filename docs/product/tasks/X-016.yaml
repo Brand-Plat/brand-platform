@@ -1,0 +1,8 @@
+id: X-016
+kind: external
+stage: A
+title: Customs broker
+status: planned
+depends: []
+needed_by: Stage A exit (business readiness)
+description: 'Customs broker: duty rates and clearance, which purchasing/SPEC.md marks TO CONFIRM with a broker. Owner: founder'

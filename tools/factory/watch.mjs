@@ -99,19 +99,19 @@ export function createWatch({ home = mainCheckout(), configDir = process.env.CLA
   const github = { prs: new Map(), queue: new Map(), at: 0 };
   const metrics = { report: null, at: 0 };
   const sessions = new Map();
-  const backlog = { mtimeMs: -1, titles: new Map() };
+  const titles = new Map();
 
-  /** Task titles from the main checkout's backlog, read again when it changes. */
+  /** A task's title from its file in the main checkout's backlog (factory/decisions/FD-013.md), read again when it changes. */
   function titleOf(task) {
-    const file = path.join(home, 'docs', 'product', 'tasks.yaml');
+    const file = path.join(home, 'docs', 'product', 'tasks', `${task}.yaml`);
     try {
       const { mtimeMs } = statSync(file);
-      if (mtimeMs !== backlog.mtimeMs) backlog.titles = new Map((parse(readFileSync(file, 'utf8')).tasks ?? []).map((t) => [t.id, String(t.title ?? '')]));
-      backlog.mtimeMs = mtimeMs;
+      if (titles.get(task)?.mtimeMs !== mtimeMs) titles.set(task, { mtimeMs, title: String(parse(readFileSync(file, 'utf8'))?.title ?? '') });
     } catch {
-      // no backlog here: the page shows the id alone
+      // no such task file here: the page shows the id alone (T0-155)
+      return '';
     }
-    return backlog.titles.get(task) ?? '';
+    return titles.get(task).title;
   }
 
   /** The run folders: the current one of each task, and the archived ones. */

@@ -1,0 +1,13 @@
+id: T0-105
+kind: task
+stage: '0'
+title: Stability and production-readiness skills (Nygard)
+status: done
+depends:
+- T0-100
+description: 'Documentation only. Add the R-OPS rules from Nygard, Release It! (2nd edition), to docs/process/rules/, each tagged with the stage it applies from, and two skills that teach them across every stage: `stability-patterns` (ch. 4 and 5) and `production-readiness` (ch. 7 to 10, 13 to 15 and 17). Service levels, degradation modes, drills and the delivery pipeline stay owned by docs/architecture; the skills add no new target.'
+acceptance: 'Every R-OPS rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
+verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids sp-1,sp-2,sp-3,pr-1,pr-2` and records the result in docs/testing/VERIFICATION_LOG.md'
+requirements:
+- docs/process/rules/README.md
+- docs/architecture/RELIABILITY_AND_DR.md

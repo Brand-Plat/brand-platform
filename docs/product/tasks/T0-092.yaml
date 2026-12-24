@@ -1,0 +1,24 @@
+id: T0-092
+kind: task
+stage: '0'
+title: Staff command-line tool for the Stage 0 slice
+status: planned
+depends:
+- T0-010
+- T0-027
+- T0-034
+- T0-035
+- T0-040
+- T0-041
+- T0-043
+- T0-044
+- T0-046
+- T0-047
+- T0-048
+- T0-079
+description: 'Stage 0 has no back-office screens (decision E5). A command-line tool in the monorepo calls the staff API with a staff session, so the founder can do every staff step of the Stage 0 end-to-end slice: sign in with password and authenticator code, create a product with a size, set its price and activate its colour, adjust stock, request and approve a refund, read payments and their reconciliation state, update a delivery stub, read the fiscal queue and the journal, and read the audit log. It holds no business rule: every action is an API call that the server checks against the permission matrix. The screens in docs/ux/BACKOFFICE_SCREENS.md are built in Stage A (TA-027, TA-030 to TA-033)'
+acceptance: 'Each listed action succeeds against the real API with a staff session that has the permission, and fails with the API problem response when it does not; a maker cannot approve their own refund through the tool; the tool contains no business rule; the T0-050 end-to-end run uses it for every staff step'
+requirements:
+- 'docs/architecture/ROLE_PERMISSION_MATRIX.md'
+- 'docs/architecture/IDENTITY_AND_SESSIONS.md'
+verification: '`pnpm test -- staff-cli` passes the success and permission-denied case of every listed action'

@@ -1,0 +1,13 @@
+id: T0-122
+kind: task
+stage: '0'
+title: 'SQL antipattern tests and race-test presence'
+status: planned
+depends:
+- T0-031
+description: 'Audit F8 and F11. SQL tests over information_schema: id arrays outside an allow-list of derived tables (R-SQL-001), type and id pairs without a CHECK on the type (R-SQL-003), floating-point columns and non-bigint minor-unit columns (R-SQL-008), a PII comment on every column. A diff that touches inventory, payments, ledger or stored-value write paths must keep or add a two-connection test tagged race (INV-002 first).'
+acceptance: 'Each check has a failing fixture; the race-test check fails a fixture diff with no race test'
+verification: '`pnpm test:sql` exits 0'
+requirements:
+- docs/architecture/DATA_CONVENTIONS.md
+- INV-002

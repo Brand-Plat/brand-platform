@@ -87,7 +87,12 @@ def _measure_bundle(root: pathlib.Path, paths: list[str]) -> tuple[int, list[str
 def _check_lookup(root: pathlib.Path, spec: dict) -> list[str]:
     """Lookup documents are searched by id or heading when needed, never read whole, so they do not count
     towards the budget; they must still exist."""
-    return [f"Lookup document missing: {p}" for p in (spec.get("lookup_documents") or []) if not (root / p).is_file() and p not in VIEWS]
+    def present(p):
+        # a task's own file, docs/product/tasks/<task>.yaml, is named by the task the agent works on (FD-013)
+        if "<task>" in p:
+            return (root / p).parent.is_dir()
+        return (root / p).is_file() or p in VIEWS
+    return [f"Lookup document missing: {p}" for p in (spec.get("lookup_documents") or []) if not present(p)]
 
 
 def run_walk_test(

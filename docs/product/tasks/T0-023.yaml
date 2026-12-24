@@ -1,0 +1,14 @@
+id: T0-023
+kind: task
+stage: '0'
+title: '`packages/db`'
+status: planned
+depends:
+- S-005
+- T0-065
+- T0-010
+- T0-064
+- T0-148
+description: '`packages/db`: dbmate setup, Squawk config, `tools/lint-migrations`, `tools/check-migrations`, migration ledger, kysely-codegen with `--camel-case` and a Kysely instance using `CamelCasePlugin({ maintainNestedObjectKeys: true })`; `lint-migrations` also enforces snake_case identifiers; base schemas (`market`, `idempotency_keys`, `outbox`, `inbox`, `audit_log`, `feature_flags`, `config_values`)'
+acceptance: Bad migrations fixtures fail; types regenerate
+verification: '`pnpm db:lint && pnpm db:migrate && pnpm db:codegen` exit 0, and the bad-migration fixtures fail `pnpm db:lint`'

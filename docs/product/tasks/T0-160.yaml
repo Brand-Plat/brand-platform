@@ -1,0 +1,12 @@
+id: T0-160
+kind: task
+stage: '0'
+title: Test stack review follow-ups
+status: planned
+depends:
+- T0-027
+description: 'The nits of the three T0-027 reviews of 2026-12-19, listed in pull request #76. (1) tools/test/run-tests.mjs: a direct run through a linked path exits 0 and does nothing, because its entry check compares resolved paths; it also keeps `NODE_TEST_CONTEXT`. (2) The nightly note prints once per test file, and without `FC_SEED` each file draws its own seed; ADR-0032 Decision 5 wants one seed per run. (3) The titles in packages/test-support/src/property.test.ts start with function names, not requirement or gate ids (R-TEST-015), and some new tests act more than once (R-TEST-014). (4) packages/test-support/src/index.ts exports `defaultNumRuns`, `propertySettings` and `PropertySettings`, which nothing imports (R-DESIGN-001). (5) .github/workflows/nightly.yml has no `concurrency` group and does not say who picks up a failure; ADR-0032 Decision 5 says a failing seed becomes a permanent example test. (6) The comment at .github/workflows/ci.yml:22 still says unit tests arrive with T0-012 and T0-027. (7) docs/testing/TEST_INFRASTRUCTURE.md:3, "until that task is done", no longer refers to anything. (8) The filter test in tests/test-stack/pnpm-test.test.mjs would hang, not fail, if filtering broke, so it needs a timeout. (9) The comment in tools/test/run-tests.mjs says a filter that names nothing never passes. That holds only for a file filter: `-t <name>`, or several words of which one matches, still pass. (10) The nightly-profile test runs the whole test-support project in pull requests, so a property test there that uses the global settings would run 1000 times.'
+acceptance: 'Each numbered item is fixed, or the pull request records why it is not; `pnpm test` passes'
+verification: '`pnpm test`, `pnpm lint`, `pnpm knip` and `python3 -I tools/check_docs.py` exit 0'
+requirements:
+- docs/testing/test-quality-rules.md

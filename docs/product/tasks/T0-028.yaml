@@ -1,0 +1,14 @@
+id: T0-028
+kind: task
+stage: '0'
+title: Provider mock framework and SMS mock
+status: planned
+depends:
+- T0-014
+- T0-030
+- T0-027
+description: 'Provider mock framework for local, preview and staging-test use: scenario control endpoint, localhost-only, refuses to start in staging or production; SMS gateway mock with a readable outbox. The payment mock is T0-078'
+acceptance: Each SMS scenario in ENVIRONMENTS.md section 6 is reproducible; the mock refuses `APP_ENV=production`
+verification: '`pnpm test -- provider-mocks` reproduces each SMS scenario in ENVIRONMENTS.md section 6'
+requirements:
+- docs/architecture/ENVIRONMENTS.md#6-local-provider-mocks-t0-028

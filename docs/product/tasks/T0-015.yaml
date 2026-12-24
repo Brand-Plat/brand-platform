@@ -1,0 +1,11 @@
+id: T0-015
+kind: task
+stage: '0'
+title: Config module
+status: planned
+depends:
+- T0-010
+- T0-027
+description: 'Config module: Zod-validated environment, `.env.example` completeness check'
+acceptance: Boot fails on missing or invalid values; example file covers every variable
+verification: '`pnpm test -- config` passes, including the missing-value and invalid-value boot cases'

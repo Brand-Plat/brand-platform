@@ -1,0 +1,14 @@
+id: T0-032
+kind: task
+stage: '0'
+title: Idempotency middleware (header, store, replay response)
+status: planned
+depends:
+- T0-023
+- T0-030
+- T0-027
+acceptance: Same key returns same result; conflicting payload rejected
+verification: '`pnpm test:replay` passes the same-key and conflicting-payload cases'
+requirements:
+- docs/architecture/CONSISTENCY_AND_SAGAS.md#9-idempotency-store
+- CHK-005

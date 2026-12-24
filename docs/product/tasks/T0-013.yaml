@@ -1,0 +1,13 @@
+id: T0-013
+kind: task
+stage: '0'
+title: Onshore CI plan
+status: planned
+depends:
+- X-008
+- T0-068
+description: 'Onshore CI plan: runner, container registry, npm mirror, Git mirror, break-glass hotfix procedure (write plan; implement after hosting choice)'
+acceptance: Plan reviewed
+verification: 'Human: the founder reviews the plan in `docs/architecture/HOSTING_AND_DEPLOYMENT.md` and records approval in `docs/testing/VERIFICATION_LOG.md`'
+requirements:
+- docs/architecture/HOSTING_AND_DEPLOYMENT.md#delivery-pipeline-0-design-a-built

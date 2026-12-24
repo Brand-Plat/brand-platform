@@ -1,0 +1,17 @@
+id: TD-005
+kind: task
+stage: D
+title: Campaigns and campaign attribution
+status: planned
+depends:
+- TA-019
+- TA-011
+- TA-021
+requirements:
+- CNT-011
+- CNT-012
+- ATT-012
+- CRT-012
+ui_status: not started
+acceptance: Campaigns bundle slots, promotions and looks and go live only when all are valid; performance matches attribution
+verification: '`pnpm test -- content`; attribution precedence table tests'

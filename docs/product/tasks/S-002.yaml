@@ -1,0 +1,9 @@
+id: S-002
+kind: spike
+stage: '0'
+title: Telecloud
+status: planned
+depends: []
+description: 'Telecloud: managed PostgreSQL and OBS'
+acceptance: 'PostgreSQL: version current or one behind, PITR >= 7 days restore to a new instance, automatic HA, read replica, extensions (trigram, unaccent, pgcrypto; PostGIS if used), private access, metrics, exportable backups, SLA, birr price. OBS: S3 client compatibility including checksums, bucket policies, object lock (WORM), lifecycle rules, price'
+verification: 'Human: the founder reviews the hosting spike report against its pass criteria and accepts the resulting ADR'

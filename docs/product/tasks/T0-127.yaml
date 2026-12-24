@@ -1,0 +1,16 @@
+id: T0-127
+kind: task
+stage: '0'
+title: Model-check the reservation and payment-confirmation race
+status: planned
+depends:
+- T0-126
+- T0-027
+- T0-148
+description: 'Write fast-check model-based tests (`fc.scheduledModelRun` against PostgreSQL in Testcontainers) for reservation, the reservation sweeper and payment confirmation as described in docs/architecture/CONSISTENCY_AND_SAGAS.md and ADR-0048, checking INV-002, INV-003, INV-004 and PAY-004 to PAY-006, each with a kept broken-variant fixture. Propose, as a new ADR for the founder, whether to add TLA+ with the TLC model checker for design-level models; if accepted, add the TLA+ model of the same flows with its covered files and confirmed commit.'
+acceptance: 'Each property fails on its broken-variant fixture (the conditional update without `available >= q`, the sweeper release split into two transactions, two confirmations of one intent) and passes on the real code; each model lists the files and functions it covers and the commit it was confirmed against; the ADR is written with status Proposed'
+verification: '`pnpm test` runs the model-based tests and they pass; removing the guard in a fixture makes them fail with a shrunk counterexample'
+requirements:
+- INV-002..004
+- PAY-004..006
+- docs/architecture/CONSISTENCY_AND_SAGAS.md

@@ -1,0 +1,12 @@
+id: TA-017
+kind: task
+stage: A
+title: Ledger depth
+status: planned
+depends:
+- TA-003
+requirements:
+- LED-006..008
+description: 'Ledger depth: COGS, periods, exports'
+acceptance: Cost of goods posts from landed cost at allocation; periods close
+verification: trial balance zero per currency in tests

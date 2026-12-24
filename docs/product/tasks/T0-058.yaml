@@ -1,0 +1,17 @@
+id: T0-058
+kind: task
+stage: '0'
+title: 'Measure real images in the performance budgets'
+status: planned
+depends:
+- T0-027
+- T0-001
+- T0-059
+- T0-088
+depends_note: 'Needs the baseline audit (T0-001) and the budget runner of T0-059.'
+description: 'Measure images in the performance budgets: the budget and end-to-end runs must load the real optimised images, not stand-ins, so that a very large image, a wrong `sizes` value or a missing source fails. How the imported storefront serves images is recorded by the T0-001 baseline audit'
+acceptance: 'The budget run loads real optimised images; a deliberately oversized image fails the transfer or LCP budget; a missing image source fails the run; docs/testing/VERIFICATION_LOG.md records the images requirement of ADR-0050 criterion 3 as met or not met'
+verification: '`pnpm check:budgets` passes, and fails on each of the two planted faults'
+requirements:
+- docs/adr/0050-storefront-is-presentation-only-and-its-framework-meets-stated-criteria.md
+- docs/testing/TESTING_GUIDE.md#storefront-performance-0

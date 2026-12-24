@@ -1,0 +1,22 @@
+id: T0-042
+kind: task
+stage: '0'
+title: Cart and checkout transaction with idempotency
+status: planned
+depends:
+- T0-080
+- T0-041
+- T0-032
+- T0-034
+- T0-065
+- T0-069
+- T0-079
+- T0-027
+- T0-086
+- T0-064
+description: Cart and checkout transaction with idempotency; price recheck
+ui_status: not started
+acceptance: Duplicate submit yields one order
+requirements:
+- CHK-001..005
+verification: '`pnpm test -- checkout` and `pnpm test:int -- checkout` pass every case of CHK-001..005'

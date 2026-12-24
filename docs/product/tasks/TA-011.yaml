@@ -1,0 +1,11 @@
+id: TA-011
+kind: task
+stage: A
+title: Promotions and codes
+status: planned
+depends:
+- TA-010
+requirements:
+- PRO-001..008
+acceptance: Codes and automatic promotions apply exactly with allocation vectors
+verification: money vectors test plus `pnpm test -- promotions`

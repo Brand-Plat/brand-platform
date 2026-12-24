@@ -1,0 +1,11 @@
+id: TE-002
+kind: task
+stage: E
+title: Analytics archival and restore
+status: planned
+depends:
+- TA-024
+requirements:
+- ANL-009
+acceptance: Partitions are archived with a checksum before drop; restores are read-only and expire
+verification: failure-injection with a corrupted archive

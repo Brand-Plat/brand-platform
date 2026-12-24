@@ -1,0 +1,14 @@
+id: TB-013
+kind: task
+stage: B
+title: Notifications
+status: planned
+depends:
+- TB-015
+requirements:
+- NTF-010
+- NTF-011
+description: 'Notifications: push and email channels'
+ui_status: not started
+acceptance: Tokens managed; email DNS checks pass before enabling
+verification: provider sandbox tests

@@ -1,0 +1,14 @@
+id: TB-015
+kind: task
+stage: B
+title: Mobile apps (React Native, Expo)
+status: planned
+depends:
+- T0-022
+- T0-034
+- S-009
+requirements:
+- CFG-009
+ui_status: not started
+acceptance: Android and iOS ship together as one functional release (ADR-0034); app version gate works
+verification: docs/architecture/MOBILE.md checklist

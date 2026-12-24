@@ -1,0 +1,12 @@
+id: T0-063
+kind: task
+stage: '0'
+title: Bring gate `G-040` up to date
+status: retired
+depends:
+- T0-012
+- T0-027
+depends_note: 'Retired 2026-12-14 (founder): Gate metadata for a CI job of the earlier repository.'
+description: 'Bring gate `G-040` up to date: `docs/testing/gates/` lists `pnpm check:budgets` as `planned`, but CI runs it on every pull request'
+acceptance: '`G-040` states what the command checks, its real status and its proof; `QUALITY_GATES.md` regenerated'
+verification: '`python3 -I tools/check_gates.py`'

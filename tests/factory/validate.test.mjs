@@ -11,7 +11,7 @@ import { validate } from '../../tools/factory/validate.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const COPIED = ['docs/testing/gates'];
-const CREATED = ['.claude/settings.json', '.codex/hooks.json', '.agents/hooks.json', 'docs/product/tasks.yaml', '.github/CODEOWNERS'];
+const CREATED = ['.claude/settings.json', '.codex/hooks.json', '.agents/hooks.json', 'docs/product/tasks/README.md', '.github/CODEOWNERS'];
 const FACTORY = 'factory/factory.yaml';
 const REPO = 'repository: { owner: Brand-Plat, name: brand-platform }';
 
@@ -214,7 +214,7 @@ test('the founder gates and the verify selection read the real files', () => {
   expect(withFactory((d) => edit(d, FACTORY, 'sensitivePaths: .github/CODEOWNERS', 'sensitivePaths: docs/empty-owners')), /\/ x-local: \/sensitivePaths must be equal to constant/);
   expect(withFactory((d) => edit(d, FACTORY, 'gates: docs/testing/gates', 'gates: docs/g')), /\/ x-local: \/gates must be equal to constant/);
   expect(withFactory((d) => edit(d, FACTORY, 'ciJobs: [tools-gate, docs-gate, workspace-gate]', 'ciJobs: [docs-gate]')), /\/stages\/verify x-local: \/gates\/ciJobs must NOT have fewer than 3 items/);
-  expect(withFactory((d) => edit(d, FACTORY, 'backlog: docs/product/tasks.yaml', 'backlog: ../../../tasks.yaml')), /\/ x-local: \/backlog must match pattern/);
+  expect(withFactory((d) => edit(d, FACTORY, 'backlog: docs/product/tasks', 'backlog: ../../../tasks')), /\/ x-local: \/backlog must match pattern/);
   expect(withFactory((d) => edit(d, FACTORY, 'skills: .claude/skills', 'skills: C:/skills')), /\/ x-local: \/skills must match pattern/);
   expect(withFactory((d) => edit(d, 'factory/runners/local-windows.yaml', 'worktreeRoot: ../brand-platform-worktrees', 'worktreeRoot: C:/')), /local-windows\.yaml \/ x-local: \/worktreeRoot must match pattern/);
 });

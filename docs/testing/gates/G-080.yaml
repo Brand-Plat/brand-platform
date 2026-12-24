@@ -8,5 +8,5 @@ owner: FD-010
 status: exists
 ci_job: docs-gate
 proof: tools/test_build_views.py (a builder that fails makes the gate fail and names it; every view has a builder)
-fix: "Fix the source the failing builder names (a gate or rule file, or docs/product/tasks.yaml), then run python3 -I tools/build_views.py again; never commit a view."
+fix: "Fix the source the failing builder names (a gate or rule file, or docs/product/tasks/), then run python3 -I tools/build_views.py again; never commit a view."
 source: factory/decisions/FD-010.md

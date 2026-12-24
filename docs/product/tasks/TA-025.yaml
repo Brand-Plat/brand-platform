@@ -1,0 +1,13 @@
+id: TA-025
+kind: task
+stage: A
+title: Privacy requests and legal holds
+status: planned
+depends:
+- T0-034
+- S-008
+requirements:
+- IDN-006..009
+ui_status: not started
+acceptance: Export and erasure with holds respected; erasure destroys the key
+verification: 'crypto-shred test: ciphertext unreadable after key destruction'

@@ -1,0 +1,15 @@
+id: T0-038
+kind: task
+stage: '0'
+title: 'Per-response CSP nonce for the storefront'
+status: planned
+depends:
+- T0-025
+- T0-001
+- T0-027
+depends_note: 'Needs the baseline audit (T0-001), which records how the imported storefront builds its headers and scripts.'
+description: 'Per-response CSP nonce for the storefront: create a fresh nonce for every response, pass it to the policy builder and to every inline and framework script, and settle how it works with prerendered pages. Where the storefront builds its policy and scripts is recorded by the T0-001 baseline audit'
+acceptance: 'Each response carries a fresh nonce in `script-src` and on its scripts; no page needs `''unsafe-inline''` for scripts; a script without the nonce is blocked'
+verification: '`pnpm test:headers` passes on two requests, and `pnpm test:e2e` fails on the planted inline script'
+requirements:
+- docs/security/SECURITY_TESTING.md#5-security-headers-and-content-security-policy

@@ -1,0 +1,17 @@
+id: TA-006
+kind: task
+stage: A
+title: Warehouse app foundation
+status: planned
+depends:
+- T0-030
+- X-013
+requirements:
+- WHS-001
+- WHS-004
+- WHS-005
+- WHS-009
+description: 'Warehouse app foundation: offline queue and sync'
+ui_status: not started
+acceptance: Scans queue offline, replay safely, conflicts become exceptions
+verification: e2e with network cut; replay test

@@ -1,0 +1,13 @@
+id: TD-001
+kind: task
+stage: D
+title: Creator tiers
+status: planned
+depends:
+- TB-002
+- TB-003
+requirements:
+- CRT-013
+ui_status: not started
+acceptance: Tier recomputed daily; rate changes need approval and apply to future accruals only
+verification: '`pnpm test -- creators`; ledger unchanged for accrued entries'

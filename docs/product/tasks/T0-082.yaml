@@ -1,0 +1,22 @@
+id: T0-082
+kind: task
+stage: '0'
+title: Back-office orders, approvals, payments and refunds
+status: retired
+depends:
+- T0-081
+- T0-043
+- T0-044
+- T0-048
+- T0-047
+description: 'Orders and their actions, the approvals inbox, payment reconciliation and the refund queue. Screens, permissions and states as docs/ux/BACKOFFICE_SCREENS.md gives them; Stage 0 scope only where a screen is also tagged for a later stage'
+acceptance: Each listed screen opens only with its permission, handles every state the register lists for it, and calls the real API
+requirements:
+- BO-003
+- BO-004
+- BO-005
+- BO-006
+- BO-007
+verification: '`pnpm test:e2e` passes the back-office journeys of the listed screens, including each listed state and the permission refusal'
+ui_status: not started
+depends_note: 'Retired 2026-12-15 (founder, decision E5): Stage 0 has no back-office screens; staff work goes through the API and the staff command-line tool (T0-092). The screens are TA-031 in Stage A.'

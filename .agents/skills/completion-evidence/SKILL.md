@@ -50,5 +50,5 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 ## Project binding
 
-- Task fields: [tasks.yaml](../../../docs/product/tasks.yaml) (`acceptance`, `verification`). Plan criteria: [plan.md](../../../factory/stages/plan.md). Recorded results: [VERIFICATION_LOG.md](../../../docs/testing/VERIFICATION_LOG.md). Definition of done: [DEFINITION_OF_DONE.md](../../../docs/testing/DEFINITION_OF_DONE.md).
+- Task fields: [tasks/](../../../docs/product/tasks/) (`acceptance`, `verification`). Plan criteria: [plan.md](../../../factory/stages/plan.md). Recorded results: [VERIFICATION_LOG.md](../../../docs/testing/VERIFICATION_LOG.md). Definition of done: [DEFINITION_OF_DONE.md](../../../docs/testing/DEFINITION_OF_DONE.md).
 - Running the app: `app-verification`. Proving a bug fix: `diagnosing-bugs`.

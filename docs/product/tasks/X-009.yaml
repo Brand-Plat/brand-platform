@@ -1,0 +1,9 @@
+id: X-009
+kind: external
+stage: '0'
+title: Brand, domain, app identifiers
+status: planned
+depends: []
+needed_by: Before store accounts
+acceptance: 'The brand, domain and app identifiers are chosen and `docs/PLACEHOLDERS.md` records each placeholder as resolved'
+owner: founder

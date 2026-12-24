@@ -1,0 +1,16 @@
+id: TA-033
+kind: task
+stage: A
+title: Back-office fiscal documents and journal
+status: planned
+depends:
+- TA-030
+- T0-045
+- T0-046
+description: 'Fiscal documents with their queue and credit notes, and the journal with periods and exports. Screens, permissions and states as docs/ux/BACKOFFICE_SCREENS.md gives them'
+acceptance: Each listed screen opens only with its permission, handles every state the register lists for it, and calls the real API
+requirements:
+- BO-021
+- BO-022
+verification: '`pnpm test:e2e` passes the back-office journeys of the listed screens, including each listed state and the permission refusal'
+ui_status: not started

@@ -1,0 +1,12 @@
+id: T0-061
+kind: task
+stage: '0'
+title: Stop a hand-raised test-quality baseline
+status: planned
+depends:
+- T0-027
+description: 'Stop a hand-raised test-quality baseline: `tools/test-quality-baseline.json` is compared only with the working tree, so editing the number upward passes CI'
+acceptance: CI fails when a pull request raises any count over the base branch's copy, except in the change that adds a rule
+verification: '`node --test tests/test-quality/*.test.mjs` passes, including a pull request fixture that raises a count'
+requirements:
+- docs/testing/test-quality-rules.md#the-ratchet

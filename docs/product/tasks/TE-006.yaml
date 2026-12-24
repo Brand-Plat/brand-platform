@@ -1,0 +1,12 @@
+id: TE-006
+kind: task
+stage: E
+title: Second site active-passive, public tier and drills
+status: planned
+depends:
+- TB-016
+- TA-028
+requirements:
+- CFG-006..008
+acceptance: Planned switchover with approval; no dual writes; public tier holds no personal data; yearly drill recorded
+verification: drill report; failure-injection on replication

@@ -1,0 +1,8 @@
+id: X-015
+kind: external
+stage: A
+title: Import partner and freight
+status: planned
+depends: []
+needed_by: Stage A exit (business readiness)
+description: 'Import partner and freight: who buys abroad, how goods travel, lead times and costs per shipment. Owner: founder'

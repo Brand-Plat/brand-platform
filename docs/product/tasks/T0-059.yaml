@@ -1,0 +1,15 @@
+id: T0-059
+kind: task
+stage: '0'
+title: 'Performance budgets for the home, product and bag pages'
+status: planned
+depends:
+- T0-027
+- T0-001
+depends_note: 'Needs the baseline audit (T0-001), which lists the storefront''s routes and controls.'
+description: 'Build the storefront performance budgets of TESTING_GUIDE.md: a budget script, run as `pnpm check:budgets`, that measures hydration time, early interaction and image cost on the home, product detail and bag pages of the imported storefront, and records the first measured baseline for each page'
+acceptance: 'Each of the three pages has a recorded hydration baseline; the interaction budget taps a real control on each page (for example add to bag); a planted slow handler on that control fails; docs/testing/VERIFICATION_LOG.md records ADR-0050 criterion 3 for each of the three requirements (interaction, hydration, images) as met, not met or pending, naming the task that completes each'
+verification: '`pnpm check:budgets` passes on the three pages and fails on the planted slow handler'
+requirements:
+- docs/adr/0050-storefront-is-presentation-only-and-its-framework-meets-stated-criteria.md
+- docs/testing/TESTING_GUIDE.md#storefront-performance-0

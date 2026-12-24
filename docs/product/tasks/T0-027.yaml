@@ -1,0 +1,10 @@
+id: T0-027
+kind: task
+stage: '0'
+title: Test stack (ADR-0032)
+status: done
+depends:
+- T0-010
+description: 'Test stack (ADR-0032). Split on 2026-12-19 (founder decision) so each run stays small enough to merge end to end: T0-148 builds the Testcontainers harness and the Playwright skeleton, and T0-074 the weekly mutation job. This task adds a test-support package, with its name and location recorded in TECH_STACK.md and TEST_INFRASTRUCTURE.md section 2. It adds Vitest projects for every package and app from one root config, and `unplugin-swc` as a server preset. fast-check runs the default number of runs on pull requests and ten times as many nightly, with a recorded seed. `tools/test/coverage-thresholds.mjs` is imported by every Vitest config and takes its strict-zone globs from `strictZone` in tools/lint/eslint.strict.mjs. One `pnpm test` also runs the `node --test` suites and the Python tool tests with the repository''s virtual environment (Decision 1). StrykerJS with its Vitest runner is confirmed on a fixture function under the Vitest major in use, and the result is recorded in VERIFICATION_LOG.md (Decision 6). Each package is the newest version the three-day release-age rule allows.'
+acceptance: Removing a test from the strict zone drops coverage below its floor and fails; a deliberately wrong money allocation fails a property test; Stryker reports a surviving mutant for a fixture function; `pnpm test` runs the Python tool tests
+verification: '`pnpm test:coverage` fails when a strict-zone test is removed, and `pnpm test` passes on the repository'

@@ -1,0 +1,11 @@
+id: T0-021
+kind: task
+stage: '0'
+title: '`packages/errors`'
+status: planned
+depends:
+- T0-010
+- T0-027
+description: '`packages/errors`: catalogue YAML → generated constants and TypeScript enums; problem-details builder'
+acceptance: Duplicate or changed-meaning codes fail CI
+verification: '`pnpm test -- errors` passes, and `pnpm generate:errors` fails on a duplicate or changed-meaning code fixture'

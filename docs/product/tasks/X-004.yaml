@@ -1,0 +1,7 @@
+id: X-004
+kind: external
+stage: A
+title: SMS gateway contracts and sender ID registration
+status: planned
+depends: []
+needed_by: Stage A

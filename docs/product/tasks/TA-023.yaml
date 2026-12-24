@@ -1,0 +1,12 @@
+id: TA-023
+kind: task
+stage: A
+title: Risk rules and review queue
+status: planned
+depends:
+- TA-010
+requirements:
+- RSK-001..008
+ui_status: not started
+acceptance: Decisions explainable and append-only; held orders do not allocate
+verification: replay of stored decisions reproduces outcomes

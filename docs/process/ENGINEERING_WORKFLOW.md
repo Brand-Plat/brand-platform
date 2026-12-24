@@ -19,7 +19,7 @@ Evidence labels used here and in the other foundation documents: **Decided** (ow
 - [11. ADR and RFC proposal review and acceptance](#11-adr-and-rfc-proposal-review-and-acceptance)
 
 ## 1. The one rule: no ID, no change
-Every change names a task ID from `docs/product/tasks.yaml` (AGENTS.md, "How work is done"). Code under `apps/server/src/modules/` also names the requirement IDs it implements. The ID is checked in four places so a mistake is caught early and cannot be merged:
+Every change names a task ID from `docs/product/tasks/` (AGENTS.md, "How work is done"). Code under `apps/server/src/modules/` also names the requirement IDs it implements. The ID is checked in four places so a mistake is caught early and cannot be merged:
 
 | Where | What is checked | Tool |
 |---|---|---|
@@ -29,7 +29,7 @@ Every change names a task ID from `docs/product/tasks.yaml` (AGENTS.md, "How wor
 | Source (CI and `pre-commit`) | A `TODO`, `FIXME`, `HACK` or `XXX` comment carries a task ID that exists | `tools/check-hygiene.mjs` |
 | Source (CI, `pre-commit` and `pre-push`) | A comment the change adds links a URL or cites a task, requirement, rule, gate, decision or ADR id or a `docs/` path; doc comments on exports and tool directives are exempt (FD-006) | `tools/check-hygiene.mjs --staged`, `--since` |
 
-A task ID is valid when it is an `id` in `docs/product/tasks.yaml` (pattern and schema: `tools/tasks/load.py`). Factory work names a decision in `factory/DECISIONS.md` instead (FD-003). Standing tasks cover recurring work: dependency updates belong to T0-019, repository tooling and CI upkeep to T0-018 and T0-012, a documentation fix to the task of the document it fixes.
+A task ID is valid when a file of `docs/product/tasks/` is named by it (pattern and schema: `tools/tasks/load.py`). Factory work names a decision in `factory/DECISIONS.md` instead (FD-003). Standing tasks cover recurring work: dependency updates belong to T0-019, repository tooling and CI upkeep to T0-018 and T0-012, a documentation fix to the task of the document it fixes.
 
 ## 2. Branches and merging (Decided: trunk-based; Proposed: details)
 - One long-lived branch: `main`. It is always releasable to staging.
@@ -68,7 +68,7 @@ Req: INV-001, INV-002
 - **External review:** [`.github/workflows/ocr-review.yml`](../../.github/workflows/ocr-review.yml) runs OpenCodeReview on every pull request from this repository and posts one advisory summary comment. It uses a model the founder configures (secrets `OCR_LLM_URL`, `OCR_LLM_AUTH_TOKEN`; variables `OCR_LLM_MODEL`, `OCR_LLM_USE_ANTHROPIC`); a provider other than the builder's gives the independent view. It is not a required check and does not replace the agent review or the founder's approval. Pull requests from forks are skipped, so outside code never runs next to the key.
 - The machine identity is the GitHub account `MakeMoneyOnly` (write access, not a code owner). Its commits use its GitHub no-reply address; no personal e-mail address is committed.
 - The reviewing agent receives the diff, the task row, the requirement text and the definition of done. It does not receive the author's reasoning. Its findings are written to the PR as one comment; the status check passes only when no blocking finding is open.
-- No agent merges. The agent account has write access, so the ruleset's required approval and the agent guard (which refuses `gh pr merge` and the merge API calls to every agent) keep it from merging. The factory's `merge` stage is code, not an agent (factory/DECISIONS.md): the `factory-merge` workflow in GitHub approves and squash-merges the exact reviewed commit with the founder's token, which only that workflow holds, when every check passed and no changed path is in `.github/CODEOWNERS` (a status-only change to `docs/product/tasks.yaml` and its two generated files does not count); otherwise the founder approves and merges. The founder's account is not logged in to `gh` on the machine where agents run.
+- No agent merges. The agent account has write access, so the ruleset's required approval and the agent guard (which refuses `gh pr merge` and the merge API calls to every agent) keep it from merging. The factory's `merge` stage is code, not an agent (factory/DECISIONS.md): the `factory-merge` workflow in GitHub approves and squash-merges the exact reviewed commit with the founder's token, which only that workflow holds, when every check passed and no changed path is in `.github/CODEOWNERS` (a change to only the `status` of the pull request's own task file in `docs/product/tasks/` does not count); otherwise the founder approves and merges. The founder's account is not logged in to `gh` on the machine where agents run.
 
 ## 5. Versions and changelog
 | Artifact | Identity | Where it comes from |
@@ -108,7 +108,7 @@ The hook files are committed executable (`git update-index --chmod=+x .githooks/
 2. Branch `type/t0-xxx-slug` from an up-to-date `main`.
 3. Implement the smallest change; run the verification commands from the task.
 4. Open the pull request from the template; paste verification output; request `agent-review`.
-5. Fix findings; push. The founder reviews and merges anything touching `.github/CODEOWNERS` paths; the factory's `factory-merge` workflow squash-merges the rest once the reviewed commit is green, a status-only change to `docs/product/tasks.yaml` included (factory/DECISIONS.md).
+5. Fix findings; push. The founder reviews and merges anything touching `.github/CODEOWNERS` paths; the factory's `factory-merge` workflow squash-merges the rest once the reviewed commit is green, a change to only the `status` of its own task file included (factory/DECISIONS.md).
 6. The release job tags and deploys to staging (ENVIRONMENTS.md); promotion to production is a separate, human-triggered step.
 
 ## 10. Open items

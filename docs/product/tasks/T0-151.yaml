@@ -1,0 +1,13 @@
+id: T0-151
+kind: task
+stage: '0'
+title: Keep the builder in one Claude Code session across plan and implement
+status: done
+depends:
+- T0-095
+- T0-149
+description: 'From the factory audit of 2026-12-19. Every agent stage is a fresh `claude -p`, so a return to implement starts with none of the context of the attempt it fixes: three of six runs stopped with "implement made no new commit on a return" (T0-125 47c11693 and 75d3b2ed, T0-133 0198a12b), T0-070''s implementer wrote that the failing runs "are not in this step''s context", and plans sent back for their form were written again from nothing. About $10.5 of the $40.23 the runs cost went to these cold starts. With `x-local.builderSession: resume`, plan, every plan revision, implement and every return to implement continue one Claude Code session (`claude -p --resume <session_id>`, https://code.claude.com/docs/en/headless); tools and permission mode are passed again on every launch, as a resumed print-mode session does not restore them. The judges and graders always start fresh, so they stay independent (G-065). A resume that runs no session starts a fresh one. `pnpm factory pending` shows the session id so the founder can open it with `claude --resume` and take over.'
+acceptance: 'With builderSession resume, the first builder launch of a run starts a session and records its id; every later plan or implement launch of that run resumes it; audit-tests, review, e2e and the graders never resume and never get the id; a resumed launch that ran no session is launched once more without --resume; with builderSession fresh, or on a harness other than Claude Code, nothing is resumed; harnessArgs puts --resume before the other flags only when given; usageOf reads session_id and token counts; each step records its session id and whether it resumed; pending prints the session id of a waiting run; the x-local schema defines builderSession; DECISIONS.md FD-001 item 5 says the same; each case has a test'
+verification: '`node --test tests/factory/runtime.test.mjs tests/factory/validate.test.mjs` and `pnpm factory:validate` exit 0. Human: the founder approves by merging the pull request'
+requirements:
+- factory/DECISIONS.md

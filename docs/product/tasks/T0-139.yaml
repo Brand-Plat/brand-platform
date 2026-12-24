@@ -1,0 +1,12 @@
+id: T0-139
+kind: task
+stage: '0'
+title: Check the branch name and commit signatures before a push
+status: done
+depends:
+- T0-010
+description: 'From the agent-setup audit of 2026-12-18. Pull requests #1 and #22 were closed and opened again only because the branch name broke ENGINEERING_WORKFLOW.md section 2, which CI checks only after the pull request exists. PRs #1 to #3 were closed and rebuilt because their commits were unsigned: the main ruleset requires verified signatures on the pull request''s own commits, not only on the squash commit (GitHub Docs, Available rules for rulesets, Require signed commits), so ENGINEERING_WORKFLOW.md section 7 is wrong to say agents sign nothing locally. The pre-push hook runs the branch rule from `tools/check_commit.py` on every branch it pushes and refuses a commit with no signature, so both mistakes stop on the machine.'
+acceptance: '`tools/check_commit.py --branch NAME` alone checks the branch rule of section 2 and that its task exists, and the pull-request mode uses the same check; the pre-push hook refuses a push of a branch whose name breaks the rule, with a message that names the rule and an example, before typecheck and tests run; it refuses a pushed branch holding a commit no remote branch has that carries no signature, naming the commit and how to sign it; a push of `deps/<slug>`, a deleted branch or a tag passes the name rule; ENGINEERING_WORKFLOW.md section 7 says commits are signed locally; each case has a test'
+verification: '`python3 -I tools/test_check_commit.py` and `node --test tests/hooks/hooks.test.mjs` exit 0'
+requirements:
+- docs/process/ENGINEERING_WORKFLOW.md

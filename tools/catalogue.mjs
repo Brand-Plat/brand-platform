@@ -1,5 +1,6 @@
-// The catalogues kept one entry per file: quality gates and engineering rules (factory/decisions/FD-010.md). Two pull
-// requests that each add an entry then never change the same file. Every reader loads them from here, sorted by id.
+// The catalogues kept one entry per file: quality gates and engineering rules (factory/decisions/FD-010.md), and the
+// backlog's tasks (factory/decisions/FD-013.md). Two pull requests that each add an entry then never change the same
+// file. Every reader loads them from here, sorted by id.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -7,8 +8,9 @@ import { parse } from 'yaml';
 
 export const GATES = 'docs/testing/gates';
 export const RULES = 'docs/process/rules';
+export const TASKS = 'docs/product/tasks';
 
-const ENTRY = /^[A-Z]+(?:-[A-Z]+)*-\d{3}\.yaml$/;
+const ENTRY = /^[A-Z][A-Z0-9]*(?:-[A-Z]+)*-\d{3}\.yaml$/;
 
 function collect(dir, files, read) {
   const problems = [];
@@ -38,6 +40,10 @@ export function readEntries(root, dir) {
 
 export const readGates = (root) => ({ gates: readEntries(root, GATES) });
 export const readRules = (root) => ({ rules: readEntries(root, RULES) });
+export const readTasks = (root) => readEntries(root, TASKS);
+
+/** The file of task `id`, such as docs/product/tasks/T0-001.yaml. */
+export const taskFile = (id) => `${TASKS}/${id}.yaml`;
 
 /** Every entry in a catalogue folder as a commit has it (`ref`, such as origin/main), read in one git call. */
 export function readEntriesAt(cwd, ref, dir) {
@@ -59,4 +65,16 @@ export function readEntriesAt(cwd, ref, dir) {
     at = end + 1 + size + 1;
   }
   return collect(dir, names, (name) => blobs.get(name));
+}
+
+/**
+ * The backlog's tasks as a commit has them. A commit from before factory/decisions/FD-013.md has one
+ * docs/product/tasks.yaml instead of the folder; the benchmark replays such commits, so it is read too.
+ */
+export function readTasksAt(cwd, ref) {
+  const folder = spawnSync('git', ['cat-file', '-e', `${ref}:${TASKS}`], { cwd, windowsHide: true });
+  if (folder.status === 0) return readEntriesAt(cwd, ref, TASKS);
+  const single = spawnSync('git', ['show', `${ref}:docs/product/tasks.yaml`], { cwd, windowsHide: true, maxBuffer: 1 << 28 });
+  if (single.status !== 0 || single.error) throw new Error(`no backlog at ${ref}: ${String(single.stderr || single.error?.message).trim()}`);
+  return parse(single.stdout.toString('utf8')).tasks ?? [];
 }

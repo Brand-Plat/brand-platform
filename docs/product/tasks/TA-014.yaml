@@ -1,0 +1,11 @@
+id: TA-014
+kind: task
+stage: A
+title: Delivery partner adapter and delivery code
+status: planned
+depends:
+- X-005
+requirements:
+- DEL-003..007
+acceptance: After a delivery partner is chosen, handover, status updates, failed attempts, and code confirmation work
+verification: adapter contract tests; replayed partner events

@@ -1,0 +1,10 @@
+id: T0-051
+kind: task
+stage: '0'
+title: Threat-model review and ASVS checklist (ADR-0043)
+status: planned
+depends:
+- T0-025
+description: 'Threat-model review and ASVS checklist (ADR-0043): second reviewer walks `docs/security/THREAT_MODEL.md`; write `docs/security/ASVS_CHECKLIST.md` for ASVS 5.0.0 level 2 and level 3 areas; every gap gets a task or an accepted-risk record'
+acceptance: No `designed` threat row without a named test; no ASVS requirement without `met`, `not applicable` or `gap` with a task
+verification: 'Human: the threat-model and ASVS review is recorded in `docs/testing/VERIFICATION_LOG.md` before the Stage A gate'

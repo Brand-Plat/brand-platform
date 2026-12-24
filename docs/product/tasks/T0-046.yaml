@@ -1,0 +1,15 @@
+id: T0-046
+kind: task
+stage: '0'
+title: Fiscal stub with gap-free numbering and credit note
+status: planned
+depends:
+- T0-045
+- T0-066
+- T0-067
+- T0-027
+- T0-090
+acceptance: Concurrency numbering test
+requirements:
+- FIS-001..005
+verification: '`pnpm test -- invoicing` and `pnpm test:int -- invoicing` pass every case of FIS-001..005, including the concurrent numbering case'

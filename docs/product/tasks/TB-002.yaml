@@ -1,0 +1,12 @@
+id: TB-002
+kind: task
+stage: B
+title: Commissions, statements and payouts
+status: planned
+depends:
+- TA-021
+requirements:
+- ATT-007..011
+ui_status: not started
+acceptance: Accrue, hold, reverse, statement, payout batch with maker-checker
+verification: ledger postings tests; reversal inside hold

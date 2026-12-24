@@ -1,0 +1,15 @@
+id: T0-044
+kind: task
+stage: '0'
+title: Orders state machine with derived status
+status: planned
+depends:
+- T0-043
+- T0-027
+- T0-086
+- T0-064
+ui_status: not started
+acceptance: Illegal transitions rejected
+requirements:
+- ORD-001..005
+verification: '`pnpm test -- orders` passes every case of ORD-001..005'

@@ -1,0 +1,12 @@
+id: T0-096
+kind: task
+stage: '0'
+title: Definition of Done checked per task and per stage
+status: planned
+depends:
+- T0-094
+description: '`pnpm factory done <task-id>` checks the machine-checkable items of docs/testing/DEFINITION_OF_DONE.md for a merged task: the commit and pull request trailers, the pull-request gates passed on the merged SHA, the VERIFICATION_LOG.md entry, a review verdict naming the merged SHA, register rows for new dependencies, no TODO without a task ID, and resolving links. The items that need judgement move into the review scorer''s rubric. docs/STAGES.md exit gates become a machine-readable list, and `pnpm factory done --stage 0` reports each as passed, failed or awaiting the founder.'
+acceptance: 'Each checked item fails on a fixture that breaks it; every Definition of Done item is either checked by the tool or named in the review rubric; `--stage 0` lists every Stage 0 exit gate with its status'
+requirements:
+- factory/DECISIONS.md
+verification: 'The tool''s tests run in CI, and `pnpm factory done T0-094` passes on main'

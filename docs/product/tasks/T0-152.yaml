@@ -1,0 +1,13 @@
+id: T0-152
+kind: task
+stage: '0'
+title: Check the pull request title at plan and the pull request job in verify
+status: done
+depends:
+- T0-095
+- T0-149
+description: 'From the factory audit of 2026-12-19. Run T0-070 2e436a34 reached publish with every local gate green and then failed CI''s "Pull request format and scope" job: the plan''s title, which becomes the pull request title, was 90 characters and the limit is 72. The implementer cannot change the plan''s title, so the return could not fix it. The plan stage now checks its title with tools/check_commit.py and sends a failing plan back to the planner; verify also runs the commands of CI''s pr-checks job on the head (the title, body and branch; each commit message; check_pr_scope.py; check_adr_immutable.py) against the body publish will send.'
+acceptance: 'A plan whose title tools/check_commit.py refuses goes back to the planner with that tool''s errors; verify records the pull-request checks beside the gates and fails, naming them, when one exits non-zero; the body checked is the one publish sends; a pull-request check that could not start pauses the run; factory/stages/verify.md and DECISIONS.md FD-001 item 4 say so; each case has a test'
+verification: '`node --test tests/factory/runtime.test.mjs` and `pnpm factory:validate` exit 0. Human: the founder approves by merging the pull request'
+requirements:
+- factory/DECISIONS.md

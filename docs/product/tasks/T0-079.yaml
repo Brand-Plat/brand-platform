@@ -1,0 +1,14 @@
+id: T0-079
+kind: task
+stage: '0'
+title: Pricing minimal
+status: planned
+depends:
+- T0-040
+- T0-027
+- T0-020
+description: 'Pricing minimal: VAT-inclusive whole-birr prices per colour with validity periods, the price at an instant through the pricing facade, immutable price history'
+acceptance: The pricing facade returns the current price for a colour at an instant; overlapping validity periods are refused
+requirements:
+- PRC-001..004
+verification: '`pnpm test -- pricing` passes every case of PRC-001..004 in docs/modules/pricing/TESTS.md'

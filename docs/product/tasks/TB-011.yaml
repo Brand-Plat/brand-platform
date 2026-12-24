@@ -1,0 +1,12 @@
+id: TB-011
+kind: task
+stage: B
+title: Warehouse wave and batch picking
+status: planned
+depends:
+- TA-007
+requirements:
+- WHS-010
+ui_status: not started
+acceptance: Wave picking groups by zone
+verification: scenario test

@@ -47,8 +47,8 @@ function scratch() {
   writeFileSync(path.join(dir, 'tools/check-test-quality.mjs'), '');
   for (const f of DOC_CHECKS) writeFileSync(path.join(dir, 'tools', f), `print("${f} ran")\n`);
   cpSync(path.join(REPO, '.githooks'), path.join(dir, '.githooks'), { recursive: true });
-  mkdirSync(path.join(dir, 'docs/product'), { recursive: true });
-  writeFileSync(path.join(dir, 'docs/product/tasks.yaml'), 'tasks:\n- id: T0-041\n  title: Inventory\n');
+  mkdirSync(path.join(dir, 'docs/product/tasks'), { recursive: true });
+  writeFileSync(path.join(dir, 'docs/product/tasks/T0-041.yaml'), 'id: T0-041\ntitle: Inventory\n');
   // the copied tools are the base, so pre-commit reads only the comments a test stages (factory/DECISIONS.md FD-006)
   git('add', '-A');
   git('commit', '-q', '-m', 'base');

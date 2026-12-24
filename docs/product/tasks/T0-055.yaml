@@ -1,0 +1,11 @@
+id: T0-055
+kind: task
+stage: '0'
+title: Find and fix the flaky Chromium smoke error
+status: retired
+depends:
+- T0-027
+depends_note: 'Retired 2026-12-14 (founder): A test flake at a commit of the earlier repository.'
+description: 'Find and fix the flaky Chromium smoke error: the test "home, editorial links, product detail, add-to-bag, bag, and checkout preview" (`tests/e2e/smoke.spec.ts`) failed once with the uncaught page error `Cannot read properties of null (reading ''parentNode'')` and passed on retry. The cause is unknown'
+acceptance: The cause is named and reproduced; the fix removes it without a retry, a skip or a filtered page error
+verification: A test that fails on the cause before the fix; repeated runs of the smoke spec pass

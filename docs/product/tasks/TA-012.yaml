@@ -1,0 +1,13 @@
+id: TA-012
+kind: task
+stage: A
+title: Payments depth
+status: planned
+depends:
+- T0-043
+- X-003
+requirements:
+- PAY-010..012
+description: 'Payments depth: reconciliation basics, refund reserve, provider health'
+acceptance: Daily reconciliation report; late-success handling proven
+verification: 'failure-injection suite: duplicate and late webhooks'

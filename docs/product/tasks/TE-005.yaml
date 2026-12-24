@@ -1,0 +1,12 @@
+id: TE-005
+kind: task
+stage: E
+title: Corporate gift cards
+status: planned
+depends:
+- TB-001
+requirements:
+- SVL-013
+ui_status: not started
+acceptance: Bulk cards issue once, after payment confirmation, with codes delivered once
+verification: idempotency and confirmation-gate tests

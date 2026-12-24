@@ -1,0 +1,12 @@
+id: T0-131
+kind: task
+stage: '0'
+title: Make the threat model machine-matchable for diff reviews
+status: planned
+depends:
+- T0-128
+description: 'Add to docs/security/THREAT_MODEL.md, without renumbering anything: path globs for each trust boundary B1 to B9 so a change''s files map to boundaries mechanically; a Validation section stating what a security finding must show before it is acted on (the six parts of R-VULN-001); and, per boundary, the invariants with the file and function that enforce them once code exists. Accepted risks stay in ACCEPTED_RISKS.md.'
+acceptance: 'Every boundary row has path globs; the Validation section exists; check_docs passes'
+verification: '`python3 -I tools/check_docs.py` exits 0. Human: the founder reviews the threat model change'
+requirements:
+- docs/security/THREAT_MODEL.md

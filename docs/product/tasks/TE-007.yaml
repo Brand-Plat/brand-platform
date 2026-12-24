@@ -1,0 +1,12 @@
+id: TE-007
+kind: task
+stage: E
+title: Shared boards
+status: planned
+depends:
+- TC-002
+requirements:
+- SAV-004
+ui_status: not started
+acceptance: Share links use unguessable tokens, hide the owner and revoke at once
+verification: '`pnpm test -- saved-items`; token entropy test'

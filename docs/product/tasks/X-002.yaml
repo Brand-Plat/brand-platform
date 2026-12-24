@@ -1,0 +1,7 @@
+id: X-002
+kind: external
+stage: A
+title: Trade licence, e-commerce operator registration
+status: planned
+depends: []
+needed_by: Stage A

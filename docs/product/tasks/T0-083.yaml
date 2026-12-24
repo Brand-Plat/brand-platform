@@ -1,0 +1,21 @@
+id: T0-083
+kind: task
+stage: '0'
+title: Back-office catalogue, pricing, stock and delivery
+status: retired
+depends:
+- T0-081
+- T0-040
+- T0-079
+- T0-041
+- T0-047
+description: 'Catalogue models and colours, prices, stock and adjustments, and shipments. Screens, permissions and states as docs/ux/BACKOFFICE_SCREENS.md gives them; Stage 0 scope only where a screen is also tagged for a later stage'
+acceptance: Each listed screen opens only with its permission, handles every state the register lists for it, and calls the real API
+requirements:
+- BO-008
+- BO-012
+- BO-017
+- BO-019
+verification: '`pnpm test:e2e` passes the back-office journeys of the listed screens, including each listed state and the permission refusal'
+ui_status: not started
+depends_note: 'Retired 2026-12-15 (founder, decision E5): Stage 0 has no back-office screens; staff work goes through the API and the staff command-line tool (T0-092). The screens are TA-032 in Stage A.'

@@ -1,0 +1,12 @@
+id: T0-144
+kind: task
+stage: '0'
+title: Run the quick documentation and gate checks before a push
+status: done
+depends:
+- T0-139
+description: 'From the agent-setup audit of 2026-12-18. CI failed after the pull request was open on 6 of the last 60 runs, among them the documentation gate on PR #28. The pre-push hook also runs the quick checks of CI''s tools and documentation jobs that need only Python and Node: tools/check_docs.py, tools/check_gates.py and tools/check-hygiene.mjs, so a red CI after the push becomes rare.'
+acceptance: 'The pre-push hook runs check-hygiene, check_docs and check_gates after the branch and signature checks and before typecheck and tests, and refuses the push when one fails, naming it; ENGINEERING_WORKFLOW.md section 8 lists them; each case has a test'
+verification: '`node --test tests/hooks/hooks.test.mjs` exits 0'
+requirements:
+- docs/process/ENGINEERING_WORKFLOW.md

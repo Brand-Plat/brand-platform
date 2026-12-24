@@ -1,0 +1,12 @@
+id: T0-094
+kind: task
+stage: '0'
+title: 'Software factory: definition and validator'
+status: done
+depends:
+- T0-010
+description: 'Write the factory in `factory/` in Open Factory Spec 0.2.0 format (factory/DECISIONS.md): `factory.yaml` with the blueprint plan, implement, verify, publish, audit-tests, review, cross-review (added by T0-095), e2e, merge and handoff; one worker file per role; one prompt per stage; the local runner; the plan, review and task-outcome scorers; the spec''s schemas copied unchanged with their licence. `tools/factory/validate.mjs` checks every file against the schemas, the spec''s semantic rules and the `x-local` extension schema, and gate G-067 runs it on every pull request. Gate G-068 (`tools/factory/mutate.mjs`) proves each rule has a test, and gate G-069 (`tools/check_codeowners_gates.py`) proves every file that defines a check is code-owned.'
+acceptance: '`pnpm factory:validate` passes on the real factory; each rule in `tools/factory/validate.mjs` has a test in `tests/factory/validate.test.mjs` that breaks it on a copy of the factory and expects its problem, and removing any rule makes a test assertion fail; every script, test and configuration a gate or CI step runs, and every agent instruction file, is covered by `.github/CODEOWNERS`'
+requirements:
+- factory/DECISIONS.md
+verification: '`pnpm factory:validate`, `node --test tests/factory/validate.test.mjs` and `pnpm factory:mutate` pass in the workspace-gate CI job, and `python3 -I tools/check_codeowners_gates.py` passes in the docs-gate CI job'

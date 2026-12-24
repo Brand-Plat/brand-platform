@@ -1,0 +1,10 @@
+id: T0-016
+kind: task
+stage: '0'
+title: Placeholder check for release builds
+status: planned
+depends:
+- T0-010
+- T0-027
+acceptance: Build with `<BRAND>` present fails release mode
+verification: '`pnpm test -- placeholder-check` passes; a release build with `<BRAND>` present fails'

@@ -1,0 +1,15 @@
+id: T0-017
+kind: task
+stage: '0'
+title: 'Import the new storefront into `apps/storefront` in three ordered pull requests, none mixed with feature work'
+status: planned
+depends:
+- T0-010
+- T0-012
+- T0-027
+description: 'Import the new storefront, built outside this repository, into `apps/storefront` in three ordered pull requests, each squash-merged and each with its own green checks, none mixed with feature work: (1) copy it in with no content change, after it passes the public-repository content check (no third-party images or brand names, no secrets, no personal data, licences checked), build green; (2) move its formatting and linting to Biome (ADR-0031), check that Biome''s React, accessibility and Next.js rule groups cover the hook and accessibility rules its previous linter enforced and enable any that are missing, and apply formatting only; (3) rename files and folders to the naming conventions with `git mv` and an import-rewriting codemod, component names unchanged. A follow-up pull request lists the squash commits of (2) and (3) in `.git-blame-ignore-revs`'
+acceptance: Typecheck, lint, tests and the storefront build pass after each pull request; `node tools/lint-names.mjs` passes on `apps/storefront`; no formatter or linter other than Biome remains, and every hook and accessibility rule the previous linter enforced has a Biome rule turned on; the content check is recorded in docs/testing/VERIFICATION_LOG.md; the squash commits of the formatting and renaming pull requests are listed in `.git-blame-ignore-revs` by a follow-up pull request; the imported storefront is checked against the ADR-0050 criteria, and the result is recorded in docs/testing/VERIFICATION_LOG.md before ADR-0050 is accepted; criterion 3 (performance) is recorded as pending G-040 and is checked by T0-059; any framework `experimental` option in the storefront configuration (for example Next.js `experimental.cpus` or `experimental.serverSourceMaps`), `unstable_` API in its code or `--experimental-*` runtime flag in its scripts is removed from the storefront source during the content check, before pull request (1) copies it in, or gets its own ADR under ADR-0052 before then, because ADR-0052 is Accepted (founder decision, 2026-12-18); the content check also lists every JavaScript source file in the storefront other than a tool''s configuration file, and each is converted to TypeScript or removed before pull request (1), because ADR-0051 makes TypeScript the only product language
+verification: '`pnpm typecheck && pnpm lint && pnpm test && pnpm --filter storefront build` exit 0 on each of the three pull requests'
+requirements:
+- docs/architecture/NAMING_CONVENTIONS.md
+- docs/adr/0050-storefront-is-presentation-only-and-its-framework-meets-stated-criteria.md

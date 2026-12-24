@@ -1,0 +1,12 @@
+id: TA-003
+kind: task
+stage: A
+title: Purchase log, parcels and landed cost
+status: planned
+depends:
+- TA-001
+requirements:
+- PUR-001..010
+ui_status: not started
+acceptance: Record a purchase and parcel with costs; finalising conserves cost exactly
+verification: '`pnpm test -- purchasing`; property test on allocation'

@@ -1,0 +1,11 @@
+id: T0-011
+kind: task
+stage: '0'
+title: Architecture tests (`pnpm test:arch`)
+status: done
+depends:
+- T0-010
+- T0-027
+description: 'Architecture tests (`pnpm test:arch`): domain purity, cross-module isolation, no upward imports, frontend boundaries'
+acceptance: Violation fixtures fail
+verification: '`pnpm test:arch` exits 0 on the repository and fails on each boundary-violation fixture'

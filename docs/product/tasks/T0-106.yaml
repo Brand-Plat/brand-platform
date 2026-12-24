@@ -1,0 +1,14 @@
+id: T0-106
+kind: task
+stage: '0'
+title: API design skills (Geewax)
+status: done
+depends:
+- T0-100
+description: 'Documentation only. Add the R-API rules from Geewax, API Design Patterns (1st edition), to docs/process/rules/, each tagged with the stage it applies from, and two skills that teach them across every stage: `api-resource-design` (ch. 3 to 9 and 12 to 16) and `api-operations` (ch. 10, 11, 18 to 23 and 25 to 29). docs/api/API_GUIDELINES.md and the contract files win every conflict with the book. Also corrects `schema-evolution`, which said the docs leave strict request parsing open; contracts/README.md decides it. Adds shared rule 7 (partial updates) to docs/api/contracts/README.md, matching every existing PATCH contract.'
+acceptance: 'Every R-API rule names its source chapter, its stage, a review checklist question and a skill; each skill has a `By stage` row for each rule it teaches; tests/skill-triggers/cases.json has a positive case for each new skill'
+verification: '`python3 -I tools/check_rules.py`, `node tools/sync-agent-skills.mjs --check`, `python3 -I tools/tasks/check.py` and `python3 -I tools/check_docs.py` exit 0. Human: the founder runs `node tools/run-skill-triggers.mjs --ids ar-1,ar-2,ao-1,ao-2,ao-3` and records the result in docs/testing/VERIFICATION_LOG.md'
+requirements:
+- docs/process/rules/README.md
+- docs/api/API_GUIDELINES.md
+- docs/api/contracts/README.md

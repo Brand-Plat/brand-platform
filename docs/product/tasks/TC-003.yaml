@@ -1,0 +1,13 @@
+id: TC-003
+kind: task
+stage: C
+title: Follows and creator feed
+status: planned
+depends:
+- TA-020
+- TC-006
+requirements:
+- SOC-001..003
+ui_status: not started
+acceptance: Follow, unfollow and a feed that omits hidden looks; creators see counts only
+verification: '`pnpm test -- social`'

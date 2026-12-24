@@ -1,0 +1,12 @@
+id: T0-159
+kind: task
+stage: '0'
+title: Coverage floors hold for each file and reach strict-zone files outside src
+status: planned
+depends:
+- T0-027
+description: 'From the T0-027 build and review of 2026-12-19. The floors in tools/test/coverage-thresholds.mjs are checked over all the files a glob matches together. An untested file passes inside a package that meets its floor: `packages/test-support/src/server-preset.ts` had 0 per cent. Each file must meet its area''s floor on its own, unless a recorded reason exempts it. The root `coverage.include` also measures only `packages/*/src/**` and `apps/*/src/**`, while strict-zone globs such as `packages/db/**/*.ts` cover the whole package. A strict-zone file outside `src/` would be linted but never measured, so measurement must reach every strict-zone file. Check the Vitest coverage documentation for the per-file option before relying on it.'
+acceptance: 'A fixture with one untested file in a package that otherwise meets its floor fails `pnpm test:coverage`; a strict-zone file outside `src/` is measured; each exemption names its reason; each case has a test under tests/test-stack/'
+verification: '`pnpm test:coverage` and `node --test tests/test-stack/` exit 0'
+requirements:
+- docs/adr/0032-test-strategy-vitest-playwright-maestro-fast-check-stryker.md

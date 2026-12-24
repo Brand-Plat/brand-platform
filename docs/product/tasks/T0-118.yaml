@@ -1,0 +1,12 @@
+id: T0-118
+kind: task
+stage: '0'
+title: 'The e2e stage keeps working when the storefront lands before its suite'
+status: planned
+depends:
+- T0-098
+description: 'Audit D13. factory/stages/e2e.md allows NO-APP only when no app exists, and runs a suite T0-098 builds, but T0-017 can import apps/storefront before T0-098 is done. Make T0-098 a dependency of T0-017, or add a NO-SUITE verdict that the merge gate accepts until T0-098 is done.'
+acceptance: 'A run on a repository with apps/storefront and no e2e suite ends with a defined verdict, tested in the runtime tests'
+verification: '`node --test tests/factory/runtime.test.mjs` exits 0'
+requirements:
+- docs/process/ENGINEERING_WORKFLOW.md

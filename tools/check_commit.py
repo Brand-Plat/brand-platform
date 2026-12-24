@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "tasks"))
-import load as backlog  # noqa: E402  the shared loader for docs/product/tasks.yaml
+import load as backlog  # noqa: E402  the shared loader for docs/product/tasks/
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import catalogue  # noqa: E402  one file per gate, rule and decision (FD-010)
 
@@ -83,7 +83,7 @@ def check_trailers(task: str | None, reqs: str | None, paths: list[str], root: P
         platform = [p for p in paths if p.startswith(PLATFORM_PATHS)]
         if platform:
             errors.append(f"Task {task} is a factory decision, but the change touches platform code ({platform[0]}); "
-                          "platform work names a task in docs/product/tasks.yaml")
+                          "platform work names a task in docs/product/tasks/")
     elif not TASK_ID.match(task):
         errors.append(f"Task trailer {task!r} is not a task id such as T0-041 or a factory decision such as FD-003")
     elif task not in task_ids(root):

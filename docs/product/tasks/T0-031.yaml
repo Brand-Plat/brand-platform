@@ -1,0 +1,15 @@
+id: T0-031
+kind: task
+stage: '0'
+title: Global validation filter → 422 problem+json with `traceId`
+status: planned
+depends:
+- T0-021
+- T0-022
+- T0-030
+- T0-027
+description: Global validation filter → 422 problem+json with `traceId`; SQLSTATE mapping; 500 masking
+acceptance: Error contract tests
+verification: '`pnpm test:contract` passes the problem+json error cases'
+requirements:
+- docs/api/API_GUIDELINES.md#problem-details-shape

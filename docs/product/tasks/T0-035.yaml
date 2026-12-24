@@ -1,0 +1,15 @@
+id: T0-035
+kind: task
+stage: '0'
+title: Permissions skeleton
+status: planned
+depends:
+- T0-023
+- T0-030
+- T0-072
+- T0-027
+description: 'Permissions skeleton: roles and permissions as data, approvals (maker-checker) table, audit log'
+acceptance: Maker cannot approve own action
+verification: '`pnpm test -- permissions` passes every case of PRM-001..004 in docs/modules/permissions/TESTS.md'
+requirements:
+- PRM-001..004

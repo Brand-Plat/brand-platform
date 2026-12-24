@@ -1,0 +1,10 @@
+id: T0-003
+kind: task
+stage: '0'
+title: Traceability tooling `tools/trace`
+status: planned
+depends:
+- T0-010
+description: 'Traceability tooling `tools/trace`: requirement ↔ screen ↔ API ↔ tables ↔ events ↔ tests ↔ tasks; orphan report'
+acceptance: Report lists orphans in each direction, including a Stage 0 business rule in `docs/product/BUSINESS_RULES.md` that no requirement of its owner module cites, and a requirement that cites a business rule but has no test title (the T0-133 test audit found BR-PAY-004 had lost its test)
+verification: '`pnpm check:trace` exits 0 on the repository and fails on each orphan fixture in `tools/trace/fixtures/`'

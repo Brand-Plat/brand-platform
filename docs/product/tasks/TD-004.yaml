@@ -1,0 +1,13 @@
+id: TD-004
+kind: task
+stage: D
+title: Look-ranking penalties
+status: planned
+depends:
+- TC-004
+- TA-020
+requirements:
+- CRT-016
+ui_status: not started
+acceptance: Penalised looks rank lower but stay visible; rules versioned and approved
+verification: unit and property tests

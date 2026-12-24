@@ -1,0 +1,9 @@
+id: T0-010
+kind: task
+stage: '0'
+title: Monorepo scaffold
+status: done
+depends: []
+description: 'Monorepo scaffold: pnpm, Turborepo, tsconfig strict, Biome format and lint with git hooks (ADR-0031); choose the current Node.js LTS line and pnpm major (decision A5), record them in a new ADR, Proposed for the founder, and pin them in one version file that the README, TECH_STACK.md and CI all read (the repository now has `.mise.toml` while the docs name `.tool-versions`; settle on one; if it is not `.tool-versions`, the new ADR supersedes ADR-0003 on where versions are pinned); naming rules from ADR-0030 in Biome (`tools/lint/biome.naming.json`) plus `node tools/lint-names.mjs`; strict ESLint zone from `tools/lint/eslint.strict.mjs` with its globs fixed'
+acceptance: '`pnpm install && pnpm typecheck && pnpm lint` succeed on empty packages; fixtures with a PascalCase file name, a `userID` identifier and a snake_case property each fail lint; fixtures with a floating promise, a misused promise and an `any` cast inside the strict zone fail ESLint; the same code outside the zone is not linted by ESLint; CI reads the Node and pnpm versions from the version file, and the version ADR is Proposed'
+verification: '`pnpm install --frozen-lockfile && pnpm typecheck && pnpm lint && pnpm test` exit 0 in CI on the scaffold'

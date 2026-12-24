@@ -1,0 +1,12 @@
+id: T0-153
+kind: task
+stage: '0'
+title: Report cost per merged pull request, tokens and run time
+status: done
+depends:
+- T0-141
+description: 'From the factory audit of 2026-12-19. `pnpm factory:metrics` adds up cost but not what it bought: none of the six runs merged, and the report cannot say what a merged change costs, how many tokens a run used or how long it took. The report adds, per run, whether it merged (it reached end), its input, output and cache tokens and its agent time; and in total, the merged runs, the cost per merged pull request and the median agent time.'
+acceptance: 'A run that has an `end` step counts as merged; tokens add the input, output, cache-read and cache-write counts of each launch once, as cost does; agent time adds durationMs; the totals give merged runs, cost per merged pull request (total cost over merged runs, or none when no run merged) and the median agent time per run; a record without token counts reports zero tokens; the text and --json reports show them; each case has a test'
+verification: '`node --test tests/factory/metrics.test.mjs` exits 0 and `pnpm factory:metrics` prints the report for the records on the machine'
+requirements:
+- factory/DECISIONS.md

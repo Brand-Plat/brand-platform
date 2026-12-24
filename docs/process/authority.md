@@ -24,7 +24,7 @@ This file decides which document wins when two documents disagree. It replaces t
 | Stages and the current stage | `docs/STAGES.md` | Founder |
 | Architecture decisions | the accepted ADR in `docs/adr/` (a proposed ADR records intent only) | Founder accepts |
 | Business rules (BR ids) | `docs/product/BUSINESS_RULES.md` | Founder |
-| Backlog and task status | `docs/product/tasks.yaml` (`docs/product/TASKS.md` and `docs/process/current-status.md` are generated from it) | Founder |
+| Backlog and task status | `docs/product/tasks/` (`docs/product/TASKS.md` and `docs/process/current-status.md` are generated from it) | Founder |
 | Current status | generated from the backlog and `docs/STAGES.md` | Generated |
 | Module boundaries and names | `docs/architecture/ARCHITECTURE.md` | Founder |
 | Module requirements and acceptance | `docs/modules/<module>/SPEC.md` | Module owner |

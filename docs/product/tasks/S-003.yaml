@@ -1,0 +1,8 @@
+id: S-003
+kind: spike
+stage: '0'
+title: Chapa sandbox
+status: planned
+depends: []
+acceptance: Document actual pending, late-success, refund and webhook-signing behaviour; refund draws on balance
+verification: 'Human: the founder reviews the recorded sandbox behaviour and the resulting ADR'

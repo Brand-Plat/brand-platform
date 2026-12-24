@@ -25,6 +25,17 @@ const usd = (n) => `$${n.toFixed(2)}`;
 /** A test file, by the repository's conventions: under a tests or __tests__ folder, *.test.*, or test_*.py. */
 export const isTestFile = (file) => /(^|\/)(tests?|__tests__)\//.test(file) || /\.test\.[a-z]+$/.test(file) || /(^|\/)test_[^/]*\.py$/.test(file);
 
+/** Whether the backlog at commit `ref` has task `id`: its own file, or a row of the one docs/product/tasks.yaml that commits from before factory/decisions/FD-013.md have. */
+function backlogHas(git, ref, id) {
+  let text;
+  try {
+    text = git(['show', `${ref}:docs/product/tasks/${id}.yaml`]);
+  } catch {
+    text = git(['show', `${ref}:docs/product/tasks.yaml`]);
+  }
+  return text.includes(`id: ${id}`);
+}
+
 /** The benchmark's entries, with what is wrong with each: [{ ...entry, problems: [] }]. `git(args)` returns stdout or throws. */
 export function checkBenchmark(text, git) {
   const { tasks = [] } = parse(text) ?? {};
@@ -38,7 +49,7 @@ export function checkBenchmark(text, git) {
       try {
         if (git(['rev-parse', `${t.merged}^1`]).trim() !== t.base) problems.push(`${t.id}: base is not the first parent of merged`);
         if (!new RegExp(`\\(#${t.pr}\\)$`).test(git(['log', '-1', '--format=%s', t.merged]).trim())) problems.push(`${t.id}: merged is not the squash merge of #${t.pr}`);
-        if (!git(['show', `${t.merged}:docs/product/tasks.yaml`]).includes(`id: ${t.id}`)) problems.push(`${t.id}: no row for it in docs/product/tasks.yaml at merged`);
+        if (!backlogHas(git, t.merged, t.id)) problems.push(`${t.id}: no task for it in the backlog at merged`);
       } catch (e) {
         problems.push(`${t.id}: ${String(e.message).split('\n')[0]}`);
       }

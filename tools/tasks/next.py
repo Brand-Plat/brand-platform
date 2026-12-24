@@ -1,4 +1,4 @@
-"""Print exactly one next task from docs/product/tasks.yaml.
+"""Print exactly one next task from docs/product/tasks/.
 
 A task is ready when its status is planned or ready, its kind is not external (external items are human
 actions), its stage is the current stage (docs/STAGES.md), and every dependency is done or retired.

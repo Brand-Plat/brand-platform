@@ -36,7 +36,7 @@ This guide explains how to update an existing module specification or propose a 
    - Update `docs/modules/<module>/AGENTS.md` (`- Owns tables:`, `- Publishes events:`, `- Consumes events:`, `- Permissions:`, `- Config keys:`, `- Errors used:`). Every config key and error code cited must exist in [`docs/product/CONFIG_CATALOGUE.md`](../product/CONFIG_CATALOGUE.md) and [`docs/api/error-catalogue.yaml`](../api/error-catalogue.yaml).
    - Update `docs/modules/<module>/TESTS.md` so every requirement ID in `SPEC.md` has planned test coverage and every ID in `TESTS.md` is defined in `SPEC.md`.
 4. **Update cross-module indexes and coverage tables:**
-   - If adding Stage 0 requirements, list them under the Stage 0 task's `requirements` in [`docs/product/tasks.yaml`](../product/tasks.yaml).
+   - If adding Stage 0 requirements, list them under the Stage 0 task's `requirements` in [`docs/product/tasks/`](../product/tasks/).
    - If adding a new module (with ADR approval), update [`docs/modules/README.md`](../modules/README.md), [`docs/architecture/ARCHITECTURE.md`](../architecture/ARCHITECTURE.md), [`docs/process/authority.md`](../process/authority.md), and regenerate [`docs/process/authority.md`](../process/authority.md).
 
 ## Verification

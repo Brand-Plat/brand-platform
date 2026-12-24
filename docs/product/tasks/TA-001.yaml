@@ -1,0 +1,12 @@
+id: TA-001
+kind: task
+stage: A
+title: Catalogue admin and bulk import
+status: planned
+depends:
+- T0-080
+requirements:
+- CAT-005..010
+ui_status: not started
+acceptance: Staff create a model with colours and sizes by form and by CSV dry run and apply; row errors listed
+verification: '`pnpm test -- catalogue`; import fixture with 3 bad rows reports exactly 3'

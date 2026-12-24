@@ -1,0 +1,16 @@
+id: TA-009
+kind: task
+stage: A
+title: Storefront wiring
+status: planned
+depends:
+- TA-008
+- TA-001
+requirements:
+- CAT-005..010
+- SRC-004..007
+- PRC-005..007
+description: 'Storefront wiring: catalogue, search, product pages'
+ui_status: not started
+acceptance: Storefront renders from the API instead of mocks; all states present
+verification: UI inventory (T0-001) shows no mock data left on these routes

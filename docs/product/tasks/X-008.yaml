@@ -1,0 +1,10 @@
+id: X-008
+kind: external
+stage: '0'
+title: Hosting quotes (Telecloud, Wingu, Raxio)
+status: planned
+depends: []
+needed_by: Stage 0 end
+description: 'Hosting quotes (Telecloud, Wingu, Raxio): DDoS, power, uplink redundancy, hardware lead times'
+acceptance: 'Written quotes from Telecloud, Wingu and Raxio are filed outside the public repository and summarised, without commercial terms, in the hosting ADR'
+owner: founder

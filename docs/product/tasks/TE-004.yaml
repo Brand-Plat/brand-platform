@@ -1,0 +1,14 @@
+id: TE-004
+kind: task
+stage: E
+title: Loyalty points
+status: planned
+depends:
+- TB-001
+- TA-017
+requirements:
+- SVL-012
+- SVL-014
+ui_status: not started
+acceptance: Points accrue on delivered net spend, reverse on returns and redeem as stored value; ledger balances
+verification: property test on balances; journal balance
