@@ -74,7 +74,8 @@ const containerName = (dir, job) => `ci-local-${path.basename(dir)}-${job.id}`.s
 export async function runTogether(jobs, { start, stop, keepGoing = false, report = () => {} }) {
   const results = {};
   await Promise.all(jobs.map(async (job) => {
-    const outcome = await start(job);
+    // a job that could not start failed, and the others stop as for any failure (FD-015)
+    const outcome = await (async () => start(job))().catch((error) => ({ status: 1, note: error.message }));
     if (results[job.id]) return;
     results[job.id] = outcome.status === 0 ? 'success' : 'failure';
     report(job, results[job.id], outcome);
@@ -153,13 +154,22 @@ export async function main(argv) {
   const results = {};
   try {
     const begun = Date.now();
-    const start = (job) => runJob({ image, job, script: job.script, dir, gitDir, timeout: localLimit(job) });
+    const live = new Set();
+    const start = (job) => {
+      live.add(job.id);
+      return runJob({ image, job, script: job.script, dir, gitDir, timeout: localLimit(job) }).finally(() => live.delete(job.id));
+    };
     const report = (job, result, { status, note }) => {
       const seconds = Math.round((Date.now() - begun) / 1000);
       const slow = result === 'cancelled' ? '' : pastCiLimit(job, seconds);
       console.log(`ci-local: ${job.id} ... ${result} after ${seconds}s${note ? ` (${note})` : ''}${slow}${status ? `; log ${path.join(dir, `${job.id}.log`)}` : ''}`);
     };
-    const stop = (job) => docker(['rm', '-f', containerName(dir, job)]);
+    // again until the job ends: its container may not exist yet when the first removal runs (FD-015)
+    const stop = (job) => {
+      if (!live.has(job.id)) return;
+      docker(['rm', '-f', containerName(dir, job)]);
+      setTimeout(stop, 1000, job);
+    };
     const keepGoing = flag('--keep-going');
     const first = jobs.filter((j) => !j.needs.length);
     for (const job of first.filter((j) => j.script === null)) {

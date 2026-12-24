@@ -45,7 +45,7 @@ describe('ci-local plan', () => {
     const { on } = YAML.parse(read('.github/workflows/ci.yml'));
     const ruleset = JSON.parse(read('.github/rulesets/main.json'));
     const rule = (type) => ruleset.rules.find((r) => r.type === type);
-    const guarded = 'merge_group' in on && ruleset.enforcement === 'active' && ruleset.bypass_actors.length === 0 && rule('merge_queue')
+    const guarded = 'merge_group' in on && ruleset.enforcement === 'active' && ruleset.bypass_actors.length === 0 && rule('merge_queue')?.parameters.grouping_strategy === 'ALLGREEN'
       && rule('required_status_checks').parameters.required_status_checks.some((c) => c.context === 'gates');
     assert.ok(on.push || guarded, 'a push to main needs its own CI run again');
   });

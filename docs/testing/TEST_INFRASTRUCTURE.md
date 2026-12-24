@@ -97,7 +97,7 @@ Stage C to E requirements are tested from the "Stage C to E test plan" table in 
 | Replication-lag and dual-write failure injection | CFG-006 to CFG-008 | TE-006 |
 
 ## 7. Documentation gate reproduction, merge-level CI enforcement, and network exceptions
-The `docs-gate` job in `.github/workflows/ci.yml` runs on `pull_request`, `merge_group`, and `push` to `main` (alongside `release-gate`), executing all documentation, stage, trace, link, catalogue, metadata, and generated-freshness checks in a frozen Python virtual environment created from `tools/requirements.txt` (every package pinned with `==`). Both `Release gate` and `Documentation gate` are required status checks for branch protection and merge-queue enforcement on `main`.
+The `docs-gate` job in `.github/workflows/ci.yml` runs on `pull_request` and `merge_group`, and not again on `main`, which takes only commits the queue passed (factory/decisions/FD-015.md). It executes all documentation, stage, trace, link, catalogue, metadata, and generated-freshness checks in a frozen Python virtual environment created from `tools/requirements.txt` (every package pinned with `==`). The ruleset on `main` requires one status check, `gates`, which needs `docs-gate` and every other job of the workflow (`.github/rulesets/main.json`).
 
 ### Local reproduction (Windows vs Linux/CI)
 1. **Create the frozen virtual environment** (once per machine or when `tools/requirements.txt` changes):

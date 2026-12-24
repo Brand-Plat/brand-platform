@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { BUDGET, issueAction, judge, LABEL, main, MIN_RUNS, percentile, summarise } from '../../tools/ci-timings.mjs';
+import { BUDGET, issueAction, judge, LABEL, main, MIN_RUNS, openCauses, percentile, summarise } from '../../tools/ci-timings.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const START = Date.parse('2026-12-24T10:00:00Z');
@@ -32,51 +32,90 @@ describe('the CI timing report', () => {
 
   it('names each percentile over its budget, passes one exactly on it, and does not judge a few runs', () => {
     const of = (n, minutes) => summarise(Array.from({ length: n }, () => run(job('a', 0, minutes * 60))));
-    assert.deepEqual(judge({ pull_request: of(MIN_RUNS, BUDGET.p50) }), { judged: true, problems: [] });
+    assert.deepEqual(judge({ pull_request: of(MIN_RUNS, BUDGET.p50) }), { failing: {}, well: ['pull_request'] });
     const over = judge({ pull_request: of(MIN_RUNS, BUDGET.p95 + 1), merge_group: of(MIN_RUNS, BUDGET.p95) });
-    assert.deepEqual(over.problems.map((p) => p.split(' wait')[0]), ['pull_request: p50', 'pull_request: p95', 'merge_group: p50']);
-    assert.deepEqual(judge({ pull_request: of(MIN_RUNS - 1, 60), merge_group: summarise([]) }), { judged: false, problems: [] });
+    assert.deepEqual(Object.values(over.failing).flat().map((p) => p.split(' wait')[0]), ['pull_request: p50', 'pull_request: p95', 'merge_group: p50']);
+    assert.deepEqual(judge({ pull_request: of(MIN_RUNS - 1, 60), merge_group: summarise([]) }), { failing: {}, well: [] }, 'neither failing nor well');
   });
 });
 
 describe("Nightly's issue", () => {
-  it('opens once, is updated while the problem lasts, and closes only on evidence', () => {
-    const problems = ['x'];
-    assert.equal(issueAction({ problems, judged: true, open: false }), 'open');
-    assert.equal(issueAction({ problems, judged: false, open: true }), 'update');
-    assert.equal(issueAction({ problems: [], judged: true, open: true }), 'close');
-    assert.equal(issueAction({ problems: [], judged: false, open: true }), null, 'too few runs to say it is fixed');
-    assert.equal(issueAction({ problems: [], judged: true, open: false }), null);
+  it('opens once, and each cause stays on it until a window shows that cause is well', () => {
+    const slow = { merge_group: ['x'] };
+    assert.deepEqual(issueAction({ failing: slow, well: ['pull_request'] }), { action: 'open', causes: ['merge_group'] });
+    assert.deepEqual(issueAction({ failing: {}, well: ['pull_request'] }), { action: null, causes: [] });
+    assert.deepEqual(issueAction({ failing: {}, well: ['pull_request', 'nightly'] }, ['merge_group', 'nightly']), { action: 'update', causes: ['merge_group'] }, 'too few merges to say the queue is fixed');
+    assert.deepEqual(issueAction({ failing: {}, well: ['merge_group'] }, ['merge_group']), { action: 'close', causes: [] });
+    assert.deepEqual(openCauses('text\n\n<!-- ci-health: nightly merge_group -->'), ['nightly', 'merge_group']);
+    assert.deepEqual(openCauses('someone rewrote it'), ['nightly', 'timings', 'pull_request', 'merge_group']);
   });
 
-  const github = (issues = []) => {
+  const own = { repository: { full_name: 'o/r' }, head_repository: { full_name: 'o/r' }, run_attempt: 1, run_started_at: at(0) };
+  // minutes: the wait of each run, by event (FD-015)
+  const github = ({ minutes = {}, issues = [], fail = () => false, extra = [] } = {}) => {
     const calls = [];
+    const runs = Object.entries(minutes).flatMap(([event, waits]) => waits.map((m, i) => ({ ...own, id: `${event}-${i}`, event, m })));
     const api = async (url, ...args) => {
       calls.push([url, ...args]);
-      if (url.includes('/workflows/ci.yml/runs')) return { workflow_runs: [{ id: 1, run_attempt: 1, run_started_at: at(0) }, { id: 2, run_attempt: 2, run_started_at: at(0) }] };
-      if (url.includes('/jobs')) return { jobs: [job('a', 0, 60)] };
+      if (fail(url)) throw new Error('HTTP 502\nmore');
+      const event = /event=(\w+)/.exec(url)?.[1];
+      if (event) {
+        const page = Number(/&page=(\d+)/.exec(url)[1]);
+        return { workflow_runs: [...runs.filter((r) => r.event === event), ...extra].slice((page - 1) * 100, page * 100) };
+      }
+      const id = /runs\/([\w-]+)\/jobs/.exec(url)?.[1];
+      if (id) return { jobs: [job('a', 0, runs.find((r) => r.id === id).m * 60)] };
       return url.includes('/issues?') ? issues : {};
     };
-    return { api, calls };
+    return { api, calls, writes: () => calls.filter((c) => c.length > 1) };
   };
-  const env = { GITHUB_SERVER_URL: 'https://github.test', GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '9' };
+  const nightly = (hub, tests, argv = ['--hours', '24', '--issue']) => main(argv, { api: hub.api, now: START, log: () => {}, sleep: async () => {},
+    env: { GITHUB_SERVER_URL: 'https://github.test', GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '9', NIGHTLY_TESTS: tests } });
 
-  it('reports a failed night, reads only first attempts, and asks for the runs of the window', async () => {
-    const { api, calls } = github();
-    const code = await main(['--hours', '24', '--issue'], { api, env: { ...env, NIGHTLY_TESTS: 'failure' }, now: START, log: () => {} });
-    assert.equal(code, 0);
-    assert.ok(calls[0][0].endsWith(`created=${encodeURIComponent('>=2026-12-23T10:00:00Z')}`), calls[0][0]);
-    assert.ok(!calls.some(([url]) => url.includes('/runs/2/')), 'a re-run started late, so its wait says nothing');
-    const opened = calls.find(([url, flag]) => url.endsWith('/issues') && flag === '-f');
-    assert.ok(opened.some((a) => a.startsWith("body=- Nightly's tests ended with failure")), opened.join('\n'));
-    assert.ok(opened.includes(`labels[]=${LABEL}`));
+  it('opens for a failed night, with its label made first and its cause marked', async () => {
+    const hub = github();
+    assert.equal(await nightly(hub, 'failure'), 0);
+    assert.ok(hub.calls[0][0].endsWith(`created=${encodeURIComponent('>=2026-12-23T10:00:00Z')}`), hub.calls[0][0]);
+    const [label, issue] = hub.writes();
+    assert.ok(label[0].endsWith('/labels') && label.includes(`name=${LABEL}`), label.join(' '));
+    const body = issue.find((a) => a.startsWith('body='));
+    assert.match(body, /^body=- Nightly's tests ended with failure/);
+    assert.deepEqual(openCauses(body), ['nightly']);
+    assert.ok(issue.includes(`labels[]=${LABEL}`));
+  });
+
+  it('still reports a failed night when the timings cannot be read, and says so', async () => {
+    const hub = github({ minutes: { pull_request: [1] }, fail: (url) => url.includes('/jobs?') });
+    assert.equal(await nightly(hub, 'failure'), 1);
+    const body = hub.writes().at(-1).find((a) => a.startsWith('body='));
+    assert.match(body, /Nightly's tests ended with failure\n- CI's timings could not be read: HTTP 502\n/);
+    assert.equal(hub.calls.filter(([url]) => url.includes('/jobs?')).length, 3, 'a read is tried three times');
+  });
+
+  it('stays open while the slow merge queue has too few runs to judge, and closes once it is judged well', async () => {
+    const issues = [{ number: 4, body: 'x\n\n<!-- ci-health: merge_group -->' }];
+    const quiet = github({ issues, minutes: { pull_request: Array(6).fill(1), merge_group: Array(4).fill(9) } });
+    await nightly(quiet, 'success');
+    assert.ok(!quiet.writes().flat().includes('state=closed'));
+    assert.ok(!quiet.writes().some(([url]) => url.endsWith('/comments')), 'nothing new to say');
+    const fixed = github({ issues, minutes: { merge_group: Array(MIN_RUNS).fill(1) } });
+    await nightly(fixed, 'success');
+    assert.ok(fixed.writes().flat().includes('state=closed'));
+  });
+
+  it('counts every page of runs, but no re-run and no run of a fork', async () => {
+    const lines = [];
+    const extra = [{ ...own, id: 'again', run_attempt: 2 }, { ...own, id: 'fork', head_repository: { full_name: 'x/r' } }, { ...own, id: 'gone', head_repository: null }];
+    const hub = github({ minutes: { pull_request: Array(150).fill(1) }, extra });
+    await main(['--json'], { api: hub.api, env: {}, now: START, log: (text) => lines.push(text) });
+    assert.equal(JSON.parse(lines[0]).report.pull_request.runs, 150);
   });
 
   it('writes nothing without --issue, and nothing on a good night', async () => {
     for (const argv of [[], ['--issue']]) {
-      const { api, calls } = github();
-      await main(argv, { api, env: { ...env, NIGHTLY_TESTS: 'success' }, now: START, log: () => {} });
-      assert.deepEqual(calls.filter((c) => c.length > 1), []);
+      const hub = github();
+      await nightly(hub, 'success', argv);
+      assert.deepEqual(hub.writes(), []);
     }
   });
 

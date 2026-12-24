@@ -38,6 +38,18 @@ describe('local CI jobs that need no other job (FD-015)', () => {
     assert.deepEqual(lines, ['a success', 'b failure', 'c cancelled']);
   });
 
+  it('stop when one cannot start', async () => {
+    const m = machine();
+    const start = (job) => {
+      if (job.id === 'b') throw new Error('disk full');
+      return m.start(job);
+    };
+    const notes = [];
+    const done = runTogether(jobs, { ...m, start, report: (job, result, { note }) => notes.push(note) });
+    assert.deepEqual(await done, { a: 'cancelled', b: 'failure', c: 'cancelled' });
+    assert.equal(notes[0], 'disk full');
+  });
+
   it('all finish with --keep-going, so every failure is named', async () => {
     const m = machine();
     const done = runTogether(jobs, { ...m, keepGoing: true });
