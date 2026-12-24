@@ -129,6 +129,12 @@ export function isDeep({ sensitive = [], files = [] }) {
 const ADR = /^docs\/adr\/\d{4}-[^/]+\.md$/;
 
 /**
+ * A name, version or path from the change, for a prompt: anything that could read as a sentence or a heading is left out,
+ * so a change cannot write to its own reviewer (FD-001 item 5).
+ */
+export const plain = (text) => (/^[\w.^~<>=*:@/+-]{1,120}$/.test(String(text)) ? String(text) : '(text left out: not a plain name or version)');
+
+/**
  * Why a change is reviewed, or nothing when it is not (factory/DECISIONS.md item 5; founder decisions, 2026-12-18 and
  * 2026-12-24): it is deep, it touches an ADR, or it makes a dependency update that needs a review (`dependencies`, from
  * dependencies.mjs).
@@ -138,7 +144,7 @@ export function reviewReasons({ sensitive = [], files = [], dependencies = [] })
   return [
     ...sensitive.map((area) => `it touches ${area}`),
     ...(code >= DEEP_FILES ? [`${code} changed files are outside docs/`] : []),
-    ...files.filter((f) => ADR.test(f)).map((f) => `it changes ${f}`),
+    ...files.filter((f) => ADR.test(f)).map((f) => `it changes ${plain(f)}`),
     ...dependencies,
   ];
 }

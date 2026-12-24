@@ -9,6 +9,8 @@ minimumReleaseAge: 4320
 trustPolicy: no-downgrade
 blockExoticSubdeps: true
 strictDepBuilds: true
+# No install hooks: a .pnpmfile can change any dependency and load files that the lockfile does not record.
+pnpmfile: []
 # Packages whose install scripts may run (true) or are refused on purpose (false). Each entry needs a reason.
 allowBuilds:
   # T0-027: the postinstall only checks that the native binary loads and, if it does not, runs `npm install
