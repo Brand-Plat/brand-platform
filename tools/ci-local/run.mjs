@@ -56,12 +56,24 @@ function pullRequestText(branch) {
 }
 
 const STORE = '/home/runner/.local/share/pnpm';
+const CACHE = `brand-platform-ci-local-pnpm-store:${STORE}`;
+const WHEELS = `${STORE}/pip-wheels`;
+export const REQUIREMENTS = 'tools/requirements.txt';
+
+/** The `docker run` arguments that put every package of <dir>/requirements.txt in the cache volume. It asks PyPI only
+ * when one is missing, for two minutes at most (FD-015). */
+export function wheelArgs({ name, dir, image }) {
+  const download = `pip download -q --disable-pip-version-check --find-links ${WHEELS} -d ${WHEELS} -r /ci/requirements.txt`;
+  return ['run', '--rm', '--name', name, '-v', `${dir}:/ci:ro`, '-v', CACHE, image, 'bash', '-c',
+    `mkdir -p ${WHEELS} && { ${download} --no-index 2>/dev/null || timeout 120 ${download}; }`];
+}
 
 /** The `docker run` arguments for one job. pnpm keeps its store on the checkout's filesystem unless told, which would
- * leave the cache volume empty and make every job download every package again. */
+ * leave the cache volume empty and make every job download every package again. pip's own cache still needs PyPI's
+ * index on every install, so pip is pointed at the kept packages, which it uses when PyPI does not answer (FD-015). */
 export function containerArgs({ name, net = [], gitDir, dir, image, jobId }) {
   return ['run', '--rm', '--name', name, ...net, '-v', `${gitDir}:/src.git:ro`, '-v', `${dir}:/ci:ro`,
-    '-v', `brand-platform-ci-local-pnpm-store:${STORE}`, '-e', `pnpm_config_store_dir=${STORE}/store`, image, 'bash', `/ci/${jobId}.sh`];
+    '-v', CACHE, '-e', `pnpm_config_store_dir=${STORE}/store`, '-e', `PIP_FIND_LINKS=${WHEELS}`, image, 'bash', `/ci/${jobId}.sh`];
 }
 
 function runJob({ image, job, script, dir, gitDir, timeout }) {
@@ -125,6 +137,9 @@ export async function main(argv) {
   const image = ensureImage(pkg);
   const dir = path.join(gitDir, 'ci-local', head.slice(0, 12));
   mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, 'requirements.txt'), `${git('show', `${head}:${REQUIREMENTS}`)}\n`);
+  const wheels = docker(wheelArgs({ name: `ci-local-${head.slice(0, 12)}-wheels`, dir, image }));
+  if (wheels.status !== 0) console.log(`ci-local: could not keep the Python packages, so each job downloads them: ${wheels.stderr?.trim().split('\n').pop()}`);
   git('update-ref', ref, head);
   const results = {};
   try {

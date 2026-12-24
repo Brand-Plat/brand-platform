@@ -7,6 +7,6 @@ blocking: "yes"
 owner: FD-004
 status: exists
 ci_job: workspace-gate
-proof: tests/ci-local/plan.test.mjs (the real ci.yml plans with no unknown key, action or expression; an unknown action, step if and shell each fail; expressions are evaluated on a pull request context); tests/ci-local/run.test.mjs (a job's local limit is three times CI's, a job past CI's own limit is reported, and pnpm's store is inside the cache volume)
+proof: tests/ci-local/plan.test.mjs (the real ci.yml plans with no unknown key, action or expression; an unknown action, step if and shell each fail; expressions are evaluated on a pull request context); tests/ci-local/run.test.mjs (a job's local limit is three times CI's, a job past CI's own limit is reported, pnpm's store and the kept Python packages are inside the cache volume, and every pip install of ci.yml uses the requirements file whose packages are kept)
 fix: "Fix the planner or runner behaviour the failing test names, so ci:local plans each job as .github/workflows/ci.yml runs it."
 source: factory/DECISIONS.md
