@@ -16,5 +16,5 @@ This index is **navigation-only** and does not define routes, schemas, error cod
 
 | Artifact | Classification | Owning task and notes |
 |---|---|---|
-| `packages/contracts` | Planned — planned placeholder | Future executable Zod v4 contract package and OpenAPI/client generation (owning task: `T0-022`) |
+| `packages/contracts` | Planned — planned placeholder | Future executable Zod v4 contract package (owning task: `T0-022`) and the committed OpenAPI document and generated clients (generated from `apps/server`, owning task: `T0-030`) |
 | `packages/errors` | Planned — planned placeholder | Future generated error package produced from `error-catalogue.yaml` (owning task: `T0-021`) |

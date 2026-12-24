@@ -25,7 +25,7 @@ Every named operational service has a designated primary owner, backup owner, on
 | Service | Scope | Primary owner | Backup owner | On-call tier | Escalation path |
 |---|---|---|---|---|---|
 | `edge-caddy` | Caddy TLS, routing, rate limits, upstream weights | Platform / Infra owner | Release owner | Tier 1 (24/7) | Primary on-call → Backup engineer (15m) → Platform lead → Repository owner |
-| `server-http` | `apps/server` HTTP entrypoint (NestJS + Fastify API) | Backend / API owner | Release owner | Tier 1 (24/7) | Primary on-call → Backup engineer (15m) → Backend lead → Repository owner |
+| `server-http` | `apps/server` HTTP entrypoint (Fastify API, ADR-0054) | Backend / API owner | Release owner | Tier 1 (24/7) | Primary on-call → Backup engineer (15m) → Backend lead → Repository owner |
 | `server-worker` | `apps/server` worker entrypoint (outbox relay, queued jobs, reconciliation) | Backend / Worker owner | Payments / Ledger owner | Tier 1 (24/7) | Primary on-call → Backup engineer (15m) → Backend lead → Repository owner |
 | `postgres-primary-replica` | PostgreSQL primary + streaming replica, WAL archiving, PITR backups | Database / Infra owner | Backend lead | Tier 1 (24/7) | Primary on-call → Backup DBA/Infra (15m) → Platform lead → Repository owner |
 | `redis` | Redis-compatible cache, rate limits, distributed locks | Platform / Infra owner | Backend / Worker owner | Tier 1 (24/7) | Primary on-call → Backup engineer (15m) → Platform lead → Repository owner |

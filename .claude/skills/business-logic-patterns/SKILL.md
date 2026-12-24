@@ -59,7 +59,7 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 ## Project binding
 
 - Differentiators and what we will not do: [COMPANY.md](../../../docs/product/COMPANY.md). A module's rules: its SPEC.md and AGENTS.md under `docs/modules/`.
-- Seams for generic capabilities: [ARCHITECTURE.md](../../../docs/architecture/ARCHITECTURE.md) "Seams". Module layering: ADR-0001 and ADR-0004.
+- Seams for generic capabilities: [ARCHITECTURE.md](../../../docs/architecture/ARCHITECTURE.md) "Seams". Module layering: ADR-0001 and ADR-0054.
 - Append-only records instead of event sourcing: [DATA_CONVENTIONS.md](../../../docs/architecture/DATA_CONVENTIONS.md) "Structure". State machines: [STATE_MACHINES.md](../../../docs/architecture/STATE_MACHINES.md).
 - Reference projects inform behaviour through oracle tests, never copied code (ADR-0021). That is how a generic or supporting area learns from existing systems.
 - Inside a domain model: `aggregate-design` and `entity-integrity`. Between modules: `context-integration`.

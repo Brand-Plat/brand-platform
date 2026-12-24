@@ -1,11 +1,11 @@
 # ADR-0052: No experimental framework features in production
 
-Status: Accepted
+Status: Accepted (Decision 3 superseded by ADR-0054)
 Stage: 0
 Date: 2026-12-18
 Owner: Repository owner
 Supersedes: None
-Superseded by: None
+Superseded by: ADR-0054 (in part)
 RFC/Issue: T0-070
 
 ## Context

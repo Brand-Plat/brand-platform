@@ -1,0 +1,13 @@
+id: T0-167
+kind: task
+stage: '0'
+title: Remove the SWC server preset and allow decorator flags nowhere
+status: planned
+depends:
+- T0-027
+description: 'ADR-0056 and ADR-0054. Remove the `./server-preset` export and `src/server-preset.ts` of `@repo/test-support`, the `unplugin-swc` and `@swc/core` dev dependencies and their rows in docs/architecture/DEPENDENCY_REGISTER.md, the `@swc/core` entry in `allowBuilds`, and `tests/test-stack/server-preset.test.mjs`; update docs/testing/TEST_INFRASTRUCTURE.md. G-006 (`node tools/check-tsconfig.mjs`) rejects `experimentalDecorators` and `emitDecoratorMetadata` in every tsconfig, `apps/server` included. A G-005 rule allows the `fastify-type-provider-zod` import only in `apps/server/src/http/zod-bridge.ts` (ADR-0055 Decision 5). Land before T0-166, which edits test-support'
+acceptance: 'No package.json, lockfile, pnpm-workspace.yaml, source, test or dependency-register file names `unplugin-swc`, `@swc/core` or `server-preset`; a fixture tsconfig with either decorator flag fails G-006; a fixture importing the bridge outside `zod-bridge.ts` fails G-005; `pnpm test` exits 0'
+verification: '`node tools/check-tsconfig.mjs`, `node tools/check-hygiene.mjs`, `pnpm install --frozen-lockfile` and `pnpm test` exit 0'
+requirements:
+- docs/adr/0056-server-tests-need-no-swc-preset.md
+- docs/adr/0054-plain-fastify-5-with-an-explicit-composition-root-domain-code-framework-free.md

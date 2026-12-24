@@ -1,11 +1,11 @@
 # ADR-0001: Modular monolith with enforced module boundaries
 
-Status: Accepted
+Status: Accepted (NestJS wording superseded by ADR-0054)
 Stage: 0
 Date: 2026-11-26
 Owner: Repository owner
 Supersedes: None
-Superseded by: None
+Superseded by: ADR-0054 (in part)
 RFC/Issue: None
 
 ## Context

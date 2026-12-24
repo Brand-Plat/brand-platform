@@ -6,7 +6,7 @@
 - **Effective date:** 2026-12-04
 - **Last reviewed:** 2026-12-04
 - **Next review:** 2027-03-04
-- **Parent tasks:** `T0-012`, `T0-021`, `T0-022`
+- **Parent tasks:** `T0-012`, `T0-021`, `T0-022`, `T0-030`
 
 This guide explains how to add a new REST API operation or error code while keeping route contracts, error catalogues, naming rules, and permissions synchronized.
 
@@ -34,8 +34,8 @@ This guide explains how to add a new REST API operation or error code while keep
 2. **Update the API surface and route contract docs:**
    - Add the route, `operationId`, method, permission (from [`docs/architecture/ROLE_PERMISSION_MATRIX.md`](../architecture/ROLE_PERMISSION_MATRIX.md)), and stage tag to [`docs/api/API_SURFACE.md`](../api/API_SURFACE.md).
    - Add the request, response, and error contract details to the owning file under [`docs/api/contracts/README.md`](../api/contracts/README.md).
-3. **Update Zod contracts and OpenAPI (Stage 0 target `T0-022`):**
-   - Once `packages/contracts` exists (`T0-022`), define the Zod v4 schema and regenerate OpenAPI 3.1.
+3. **Update Zod contracts and OpenAPI (Stage 0 targets `T0-022` and `T0-030`):**
+   - Once `packages/contracts` exists (`T0-022`), define the Zod v4 schema; once `apps/server` generates OpenAPI (`T0-030`), regenerate OpenAPI 3.1.
 
 ### Adding an error code or pending state
 
@@ -61,9 +61,9 @@ python3 -I tools/check_docs.py
 
 Stage 0 target commands (not yet implemented in `package.json`):
 
-- `pnpm generate:openapi` — **Stage 0 target (`T0-022`)**: regenerates OpenAPI 3.1 from Zod v4 schemas and runs Spectral lint.
+- `pnpm generate:openapi` — **Stage 0 target (`T0-030`)**: regenerates OpenAPI 3.1 from Zod v4 schemas and runs Spectral lint.
 - `pnpm generate:errors` — **Stage 0 target (`T0-021`)**: regenerates `packages/errors` constants and verifies code stability.
-- `pnpm test:contract` — **Stage 0 target (`T0-012`, `T0-022`)**: runs OpenAPI and provider adapter contract tests.
+- `pnpm test:contract` — **Stage 0 target (`T0-012`, `T0-030`)**: runs OpenAPI and provider adapter contract tests.
 
 ## Rollback and fix guidance
 

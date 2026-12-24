@@ -6,8 +6,8 @@ Status key: **D** decided, **R** recommended pending a spike, **O** open. Stage 
 |---|---|---|---|---|
 | Language and runtime | TypeScript 7 (strict) on Node.js 26 LTS | 0 | D | 0045, 0051 |
 | Monorepo | pnpm 12 workspaces + Turborepo | 0 | D | 0045 |
-| Backend framework | NestJS with the Fastify adapter; domain code framework-free | 0 | R (spike S-001) | 0004 |
-| Contracts and validation | Zod v4 in `packages/contracts`; `nestjs-zod` v5 bridge for OpenAPI 3.1; generated clients | 0 | R (spike S-001) | 0005 |
+| Backend framework | Plain Fastify 5 with an explicit composition root; no decorators; domain code framework-free | 0 | D | 0054 |
+| Contracts and validation | Zod v4 in `packages/contracts`; `fastify-type-provider-zod` bridge and `@fastify/swagger` for OpenAPI 3.1; generated clients | 0 | D | 0055 |
 | Database | PostgreSQL (managed on Telecloud if it passes S-002, else self-managed) | 0 | R | 0006, 0039 |
 | DB access and migrations | Kysely, dbmate (plain SQL), kysely-codegen, Squawk in CI, forward-only, expand/contract | 0 | D | 0006 |
 | Cache, rate limits, locks | Redis (or Valkey after licence review) | 0 | R (S-006) | 0016, 0038 |
@@ -26,7 +26,7 @@ Status key: **D** decided, **R** recommended pending a spike, **O** open. Stage 
 | Payments | `PaymentProvider` interface with capability flags; Chapa first; second provider decided after contracts | 0 / B | D | 0023 |
 | Fiscal | `FiscalAdapter` interface; stub at Stage 0; provider or direct per Ministry rules | 0 | D | 0022 |
 | Messaging | `NotificationProvider`: two SMS gateways (one live), in-app messages, content-free push; email deferred | A | D | — |
-| Testing | Vitest (with `unplugin-swc` for the server), Playwright with axe, Maestro (mobile, Stage B), fast-check, k6, Testcontainers, StrykerJS on money and state domain code, coverage floors. The shared harness is the test-support package `@repo/test-support` in `packages/test-support` (T0-027) | 0 | D | 0032 |
+| Testing | Vitest (Vite's default transform for every package, the server included), Playwright with axe, Maestro (mobile, Stage B), fast-check, k6, Testcontainers, StrykerJS on money and state domain code, coverage floors. The shared harness is the test-support package `@repo/test-support` in `packages/test-support` (T0-027) | 0 | D | 0032, 0056 |
 | Supply chain | pnpm age gate and trust policy, exact versions, dependency register, self-hosted Renovate, OSV-Scanner, gitleaks, Syft SBOM, cosign signing with an OpenBao key | 0 / A | R (T0-019) | 0042 |
 | Security testing | ASVS 5.0 level 2 (level 3 for money and identity), Semgrep CE, OWASP ZAP on staging, header and CSP baseline | 0 / A | R (T0-025) | 0043 |
 | Code quality gates | Strict TypeScript flag set, Knip, jscpd, Biome complexity limits, hygiene checks | 0 | D | 0033 |
@@ -36,12 +36,12 @@ Status key: **D** decided, **R** recommended pending a spike, **O** open. Stage 
 
 ## Dependency policy
 1. Tier 0 foundations are allowed: OS, Node.js and its standard library (including crypto), PostgreSQL, TLS.
-2. Tier 1 frameworks are allowed behind our own interfaces: TypeScript, React, Next.js, NestJS, Fastify, Expo/React Native.
+2. Tier 1 frameworks are allowed behind our own interfaces: TypeScript, React, Next.js, Fastify, Expo/React Native.
 3. Tier 2 dev tools are allowed; they never ship in the product.
 4. Tier 3 operations tools are allowed; they are not linked into product code.
 5. **Product code never imports** Medusa, Saleor, Payload, Casbin, Cerbos or OpenFGA packages. We study them; we do not use them.
 6. Licence gate for any runtime dependency: MIT, BSD, Apache-2.0, ISC, MPL-2.0 allowed. GPL, AGPL, SSPL, BUSL, FSL and unknown licences are not allowed in product runtime. Copyleft tools (for example Metabase's open edition, AGPL) are allowed only as separate internal operations tools.
-7. Before adding a runtime dependency: record licence, maintainer health (last release, number of maintainers), size, and why it is not replaceable by a few lines of our code. Dependencies with a single maintainer need an isolation layer (see nestjs-zod in ADR-0005).
+7. Before adding a runtime dependency: record licence, maintainer health (last release, number of maintainers), size, and why it is not replaceable by a few lines of our code. Dependencies with a single maintainer need an isolation layer (see the Zod bridge in ADR-0055).
 8. Lockfile committed; installs are frozen in CI; dependency, licence and secret scans run in CI; an SBOM is produced per release. Details, tools and the procedure for adding a package: docs/security/SUPPLY_CHAIN.md and docs/architecture/DEPENDENCY_REGISTER.md.
 9. Node.js and pnpm versions are pinned in the root `package.json` `devEngines` field, and every dependency to an exact version (ADR-0045); upgrades happen on a schedule, one at a time, with the full suite.
 

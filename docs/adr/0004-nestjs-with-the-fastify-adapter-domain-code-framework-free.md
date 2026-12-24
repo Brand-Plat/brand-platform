@@ -1,11 +1,11 @@
 # ADR-0004: NestJS with the Fastify adapter; domain code framework-free
 
-Status: Accepted (spike S-001 gate)
+Status: Superseded
 Stage: 0
 Date: 2026-11-26
 Owner: Repository owner
 Supersedes: None
-Superseded by: None
+Superseded by: ADR-0054
 RFC/Issue: S-001
 
 ## Context

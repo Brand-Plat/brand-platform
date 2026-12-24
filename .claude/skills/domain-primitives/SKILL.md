@@ -15,7 +15,7 @@ A small, immutable type for one domain concept. It can only be created through a
 - Each kind of id is its own type. An `OrderId` is not assignable to an `OrderLineId`, even though both are UUIDv7 strings.
 - It covers the whole concept. `Money` always carries its currency; a quantity knows its limits. It is never half of one.
 
-In domain code (plain TypeScript, ADR-0004), write it as a class with a private constructor and a static `parse` that returns a result, or a branded type created only by its parse function. At the contract edge, Zod's `.brand()` gives the same compile-time protection. It does nothing at runtime, so the parse function is still what validates.
+In domain code (plain TypeScript, ADR-0054), write it as a class with a private constructor and a static `parse` that returns a result, or a branded type created only by its parse function. At the contract edge, Zod's `.brand()` gives the same compile-time protection. It does nothing at runtime, so the parse function is still what validates.
 
 ## Validate in order, at the edge
 
@@ -50,8 +50,8 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 ## Project binding
 
-- Input validated by Zod at the edge: [SECURITY_COMPLIANCE.md](../../../docs/security/SECURITY_COMPLIANCE.md) §4. Contracts: ADR-0005 and [contracts/README.md](../../../docs/api/contracts/README.md).
+- Input validated by Zod at the edge: [SECURITY_COMPLIANCE.md](../../../docs/security/SECURITY_COMPLIANCE.md) §4. Contracts: ADR-0055 and [contracts/README.md](../../../docs/api/contracts/README.md).
 - Money rules and the only place VAT is computed: [DATA_CONVENTIONS.md](../../../docs/architecture/DATA_CONVENTIONS.md) and `packages/domain-et` (founder-owned). Quantity ceiling: ADR-0037.
 - Phone format and normalisation, address fields: [ADDRESSING_ET.md](../../../docs/ethiopia/ADDRESSING_ET.md). Identifier types: ADR-0012 and ADR-0028.
-- Domain code stays framework-free (ADR-0004): no NestJS, Fastify or Kysely imports. Ask before relying on another library in `domain`.
+- Domain code stays framework-free (ADR-0054): no Fastify, Kysely or other framework imports. Ask before relying on another library in `domain`.
 - How values relate to tests: `testable-design` (value objects) and `unit-test-design`.

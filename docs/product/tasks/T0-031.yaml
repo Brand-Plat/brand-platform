@@ -1,15 +1,15 @@
 id: T0-031
 kind: task
 stage: '0'
-title: Global validation filter → 422 problem+json with `traceId`
+title: Global error and not-found handlers → problem+json with `traceId`
 status: planned
 depends:
 - T0-021
 - T0-022
 - T0-030
 - T0-027
-description: Global validation filter → 422 problem+json with `traceId`; SQLSTATE mapping; 500 masking
-acceptance: Error contract tests
+description: 'Root `setErrorHandler` and `setNotFoundHandler` (ADR-0054) → problem+json with `traceId`: 422 for validation, 404 for an unknown route (the S-001 AC-8 gap; its code chosen under the error catalogue''s rules, ADR-0014), 500 masking including response-serialization failures; SQLSTATE mapping'
+acceptance: 'Error contract tests, including an unknown route returning 404 problem+json with `traceId`'
 verification: '`pnpm test:contract` passes the problem+json error cases'
 requirements:
 - docs/api/API_GUIDELINES.md#problem-details-shape

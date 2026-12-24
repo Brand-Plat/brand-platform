@@ -1,0 +1,12 @@
+id: T0-168
+kind: task
+stage: '0'
+title: Leave type-test files out of coverage
+status: planned
+depends:
+- T0-027
+description: 'From S-001 (PR #80, commit a8bd6f6). Vitest typecheck files (`*.test-d.ts`) hold `expectTypeOf` calls that never run, so coverage counts them as source at 0 per cent and can pull a package below its floor. Add `**/*.test-d.{ts,tsx}` to the coverage `exclude` in the root vitest.config.mjs'
+acceptance: 'A fixture type-test file in a package does not appear in the coverage report, and a test under tests/test-stack/ proves it'
+verification: '`pnpm test:coverage` and `node --test tests/test-stack/` exit 0'
+requirements:
+- docs/testing/TEST_INFRASTRUCTURE.md

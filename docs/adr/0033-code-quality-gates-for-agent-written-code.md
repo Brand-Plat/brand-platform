@@ -1,11 +1,11 @@
 # ADR-0033: Code-quality gates for agent-written code: strict TypeScript flags, Knip, jscpd, complexity limits and hygiene checks
 
-Status: Accepted
+Status: Accepted (decorator-flag allowance superseded by ADR-0054)
 Stage: 0
 Date: 2026-12-04
 Owner: Repository owner
 Supersedes: None
-Superseded by: None
+Superseded by: ADR-0054 (in part)
 RFC/Issue: None
 
 ## Context
