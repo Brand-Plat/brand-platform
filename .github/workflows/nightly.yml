@@ -56,7 +56,8 @@ jobs:
   ci-health:
     name: Report a failed night and CI over its time budget
     needs: property-tests
-    if: always()
+    # a run started by hand on another branch says nothing about main, so it leaves the issue alone (FD-015)
+    if: always() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
