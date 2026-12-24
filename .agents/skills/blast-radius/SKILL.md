@@ -59,5 +59,5 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 ## Project binding
 
-- Review stage: [review.md](../../../factory/stages/review.md), which runs only on a deep change. Contracts and events: `packages/contracts` (T0-022), [EVENTS.md](../../../docs/architecture/EVENTS.md).
+- Review stage: [review.md](../../../factory/stages/review.md), which runs only on a deep change or an ADR. Contracts and events: `packages/contracts` (T0-022), [EVENTS.md](../../../docs/architecture/EVENTS.md).
 - Compatibility rules: `schema-evolution`. Design quality: `design-review`. Running the app: `app-verification`.

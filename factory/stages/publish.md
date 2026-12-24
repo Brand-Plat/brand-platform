@@ -3,7 +3,7 @@
 Deterministic: the runtime's own code runs this stage (T0-095). No agent decides its outcome.
 
 1. Fetch main and check that the head merges into it (`git merge-tree`). If it conflicts, start the merge of `origin/main` in the worktree and return to `implement` with the conflicting files, to resolve them and commit the merge; never rebase a pushed branch (factory/decisions/FD-010.md item 5). GitHub runs no checks on a pull request that conflicts.
-2. Push the task branch from the agent account, whose token only the runtime holds. Open the pull request if none is open, with the plan's title and summary, the `verify.json` result, the `Built-by:` and `Reviewed-by:` providers (`Reviewed-by: none` when the change is not deep and gets no review), `Review-context: none` and the `Task:` trailer, or update it if one is open.
+2. Push the task branch from the agent account, whose token only the runtime holds. Open the pull request if none is open, with the plan's title and summary, the `verify.json` result, the `Built-by:` and `Reviewed-by:` providers (`Reviewed-by: none` when the change gets no review), `Review-context: none` and the `Task:` trailer, or update it if one is open.
 3. Wait for every required check on the head commit to finish. If GitHub reports the pull request conflicting while they wait, because main moved, do as step 1.
 4. Record the pull request number, the head SHA and each check's result in `publish.json` in the run record directory.
 

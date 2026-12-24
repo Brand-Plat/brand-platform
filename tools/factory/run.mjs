@@ -19,7 +19,7 @@ import { parse } from 'yaml';
 import { readTasksAt } from '../catalogue.mjs';
 import { compileBlueprint, INTERRUPTED, runTask, STOPPED } from './runtime/engine.mjs';
 import { makeAgentStage } from './runtime/agent-stage.mjs';
-import { agentEnv, chooseHarness, finalMessage, harnessArgs, hasApp, isDeep, ownCosts, pendingLaunch, readPlan, runProcess, saveStageFile, stageLimits, tokensOf, usageOf } from './runtime/harness.mjs';
+import { agentEnv, chooseHarness, finalMessage, harnessArgs, hasApp, ownCosts, pendingLaunch, readPlan, reviewerOf, runProcess, saveStageFile, stageLimits, tokensOf, usageOf } from './runtime/harness.mjs';
 import { judgeInstructions } from './runtime/instructions.mjs';
 import { hideTracked } from './runtime/hide.mjs';
 import { applyVariant, variantOf } from './variants.mjs';
@@ -500,10 +500,9 @@ async function runLocked(taskId, loaded, variant) {
 
   const pullRequestFor = async (ctx, verified) => {
     const plan = ctx.plan ?? readPlan(readIf(path.join(recordDir, 'plan.md')) ?? '', task.id).plan;
-    // only a deep change is reviewed (factory/DECISIONS.md item 8), so only its body names a reviewer
+    // only a deep change or an ADR is reviewed (factory/DECISIONS.md item 5), so only its body names a reviewer
     const files = await changedFiles(sys, cwd);
-    const deep = isDeep({ sensitive: await sensitiveModules(python, cwd, files), files });
-    const reviewer = deep ? harnesses[chooseHarness({ worker: workers.reviewer })].provider : 'none';
+    const reviewer = reviewerOf({ sensitive: await sensitiveModules(python, cwd, files), files, provider: harnesses[chooseHarness({ worker: workers.reviewer })].provider });
     const body = prBody({ task, plan, verified, builder: harnesses[builderType].provider, reviewer });
     return { title: plan?.title ?? `feat(repo): ${task.title.toLowerCase()}`, body, branch };
   };
