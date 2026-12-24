@@ -5,6 +5,8 @@ command: node tools/check-test-quality.mjs
 when: [hook, pr]
 blocking: "yes"
 owner: T0-027
-status: planned
-proof: runs in the pre-commit hook and the agent stop hook once `pnpm install` has run (since T0-010); T0-027 adds it to CI
+status: exists
+ci_job: workspace-gate
+proof: tests/test-quality/check-test-quality.test.mjs (one failing and one passing fixture per check)
+fix: "Fix the test the message names, as docs/testing/test-quality-rules.md describes for its check; never raise the baseline."
 source: docs/testing/test-quality-rules.md
