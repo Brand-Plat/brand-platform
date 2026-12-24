@@ -68,15 +68,30 @@ export function wheelArgs({ name, dir, image }) {
     `mkdir -p ${WHEELS} && { ${download} --no-index 2>/dev/null || timeout 120 ${download}; }`];
 }
 
-/** The `docker run` arguments for one job. pnpm keeps its store on the checkout's filesystem unless told, which would
- * leave the cache volume empty and make every job download every package again. pip's own cache still needs PyPI's
- * index on every install, so pip is pointed at the kept packages, which it uses when PyPI does not answer (FD-015). */
-export function containerArgs({ name, net = [], gitDir, dir, image, jobId }) {
-  return ['run', '--rm', '--name', name, ...net, '-v', `${gitDir}:/src.git:ro`, '-v', `${dir}:/ci:ro`,
-    '-v', CACHE, '-e', `pnpm_config_store_dir=${STORE}/store`, '-e', `PIP_FIND_LINKS=${WHEELS}`, image, 'bash', `/ci/${jobId}.sh`];
+/** Keeps the packages the jobs will install, and tells whether they are all there. `requirements` gives the text of the
+ * file the jobs see. A failure is reported and leaves each job to download them, as on GitHub (FD-015). */
+export function keepWheels({ name, dir, image, requirements }, { run = docker, write = writeFileSync, log = console.log } = {}) {
+  try {
+    write(path.join(dir, 'requirements.txt'), `${requirements()}\n`);
+    const r = run(wheelArgs({ name, dir, image }));
+    if (r.status === 0) return true;
+    throw new Error(r.stderr?.trim() || `docker exited with ${r.status}`);
+  } catch (error) {
+    log(`ci-local: could not keep the Python packages, so each job downloads them: ${error.message.split('\n').pop()}`);
+    return false;
+  }
 }
 
-function runJob({ image, job, script, dir, gitDir, timeout }) {
+/** The `docker run` arguments for one job. pnpm keeps its store on the checkout's filesystem unless told, which would
+ * leave the cache volume empty and make every job download every package again. With `wheels`, pip installs the kept
+ * packages and never asks PyPI: it would prefer PyPI's file, and fail when that download does (FD-015). */
+export function containerArgs({ name, net = [], gitDir, dir, image, jobId, wheels = false }) {
+  const pip = wheels ? ['-e', 'PIP_NO_INDEX=1', '-e', `PIP_FIND_LINKS=${WHEELS}`] : [];
+  return ['run', '--rm', '--name', name, ...net, '-v', `${gitDir}:/src.git:ro`, '-v', `${dir}:/ci:ro`,
+    '-v', CACHE, '-e', `pnpm_config_store_dir=${STORE}/store`, ...pip, image, 'bash', `/ci/${jobId}.sh`];
+}
+
+function runJob({ image, job, script, dir, gitDir, timeout, wheels }) {
   const name = `ci-local-${path.basename(dir)}-${job.id}`.slice(0, 60);
   const scriptFile = path.join(dir, `${job.id}.sh`);
   writeFileSync(scriptFile, script);
@@ -100,7 +115,7 @@ function runJob({ image, job, script, dir, gitDir, timeout }) {
     }
   }
   const log = createWriteStream(path.join(dir, `${job.id}.log`));
-  const args = containerArgs({ name, net, gitDir, dir, image, jobId: job.id });
+  const args = containerArgs({ name, net, gitDir, dir, image, jobId: job.id, wheels });
   return new Promise((resolve) => {
     const child = spawn('docker', args, { stdio: ['ignore', 'pipe', 'pipe'] });
     const timer = setTimeout(() => docker(['kill', name]), timeout * 60_000);
@@ -137,9 +152,9 @@ export async function main(argv) {
   const image = ensureImage(pkg);
   const dir = path.join(gitDir, 'ci-local', head.slice(0, 12));
   mkdirSync(dir, { recursive: true });
-  writeFileSync(path.join(dir, 'requirements.txt'), `${git('show', `${head}:${REQUIREMENTS}`)}\n`);
-  const wheels = docker(wheelArgs({ name: `ci-local-${head.slice(0, 12)}-wheels`, dir, image }));
-  if (wheels.status !== 0) console.log(`ci-local: could not keep the Python packages, so each job downloads them: ${wheels.stderr?.trim().split('\n').pop()}`);
+  // the jobs test the merge into origin/<base>, so its requirements are the ones to keep (FD-015)
+  const requirements = () => git('show', `${git('merge-tree', '--write-tree', `origin/${base}`, head)}:${REQUIREMENTS}`);
+  const wheels = keepWheels({ name: `ci-local-${head.slice(0, 12)}-wheels`, dir, image, requirements });
   git('update-ref', ref, head);
   const results = {};
   try {
@@ -153,7 +168,7 @@ export async function main(argv) {
       if (job.needs.length && only.length && !job.needs.every((n) => results[n])) continue;
       const started = Date.now();
       process.stdout.write(`ci-local: ${job.id} ... `);
-      const { status, note } = await runJob({ image, job, script, dir, gitDir, timeout: localLimit(job) });
+      const { status, note } = await runJob({ image, job, script, dir, gitDir, timeout: localLimit(job), wheels });
       results[job.id] = status === 0 ? 'success' : 'failure';
       const seconds = Math.round((Date.now() - started) / 1000);
       const slow = pastCiLimit(job, seconds);

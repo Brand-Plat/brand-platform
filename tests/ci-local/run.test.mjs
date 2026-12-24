@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { containerArgs, localLimit, pastCiLimit, REQUIREMENTS, wheelArgs } from '../../tools/ci-local/run.mjs';
+import { containerArgs, keepWheels, localLimit, pastCiLimit, REQUIREMENTS, wheelArgs } from '../../tools/ci-local/run.mjs';
 
 describe('a local CI job', () => {
   it("may run three times CI's limit here, and is still warned about when it ran past CI's own limit", () => {
@@ -23,18 +23,42 @@ describe('a local CI job', () => {
     assert.deepEqual(args.slice(-3), ['img', 'bash', '/ci/workspace-gate.sh']);
   });
 
-  it('installs the Python packages kept in the cache volume when PyPI does not answer (FD-015)', () => {
-    const volume = 'brand-platform-ci-local-pnpm-store:/home/runner/.local/share/pnpm';
-    const job = containerArgs({ name: 'n', gitDir: '/g', dir: '/d', image: 'img', jobId: 'docs-gate' });
-    const links = job.find((a) => a.startsWith('PIP_FIND_LINKS='))?.split('=')[1];
-    assert.ok(links?.startsWith('/home/runner/.local/share/pnpm/'), `kept inside the volume: ${links}`);
-    assert.ok(!job.some((a) => a.startsWith('PIP_NO_INDEX')), 'a version that is not kept yet still comes from PyPI');
+  const VOLUME = 'brand-platform-ci-local-pnpm-store:/home/runner/.local/share/pnpm';
+  const WHEELS = '/home/runner/.local/share/pnpm/pip-wheels';
+  const pipVars = (options) => containerArgs({ name: 'n', gitDir: '/g', dir: '/d', image: 'img', jobId: 'docs-gate', ...options }).filter((a) => a.startsWith('PIP_'));
 
-    const keep = wheelArgs({ name: 'n', dir: '/d', image: 'img' });
-    assert.ok(keep.includes(volume));
-    const [offline, online] = keep.at(-1).split('||');
-    assert.ok(offline.includes(`-d ${links} `) && offline.includes('--no-index'), 'kept where the jobs look, and PyPI is not asked for what is there');
-    assert.ok(online.includes(`-d ${links} `) && !online.includes('--no-index'));
+  it('installs only the kept Python packages when all are kept, and asks PyPI as GitHub does when not (FD-015)', () => {
+    // an index that answers makes pip prefer PyPI's file, and a failed download of it then fails the job (FD-015)
+    assert.deepEqual(pipVars({ wheels: true }), ['PIP_NO_INDEX=1', `PIP_FIND_LINKS=${WHEELS}`]);
+    assert.deepEqual(pipVars({}), []);
+  });
+
+  it('keeps the Python packages in the cache volume, and asks PyPI only for a missing one (FD-015)', () => {
+    const args = wheelArgs({ name: 'n', dir: '/d', image: 'img' });
+    assert.ok(args.includes(VOLUME));
+    const [offline, online] = args.at(-1).split('||');
+    assert.ok(offline.startsWith(`mkdir -p ${WHEELS} && `));
+    for (const attempt of [offline, online]) assert.ok(attempt.includes(`--find-links ${WHEELS} -d ${WHEELS} -r /ci/requirements.txt`), attempt);
+    assert.ok(offline.includes('--no-index'));
+    assert.ok(online.includes('timeout 120 pip download') && !online.includes('--no-index'));
+  });
+
+  it('says so and lets the jobs download when the packages could not be kept (FD-015)', () => {
+    const keep = (result, requirements = () => 'A==1') => {
+      const lines = [];
+      const files = {};
+      const kept = keepWheels({ name: 'n', dir: '/d', image: 'img', requirements }, {
+        run: () => result, write: (file, text) => (files[path.basename(file)] = text), log: (line) => lines.push(line) });
+      return { kept, lines, files };
+    };
+    assert.deepEqual(keep({ status: 0 }), { kept: true, lines: [], files: { 'requirements.txt': 'A==1\n' } });
+    const failed = keep({ status: 1, stderr: 'WARNING: retrying\nERROR: no network\n' });
+    assert.equal(failed.kept, false);
+    assert.match(failed.lines[0], /each job downloads them: ERROR: no network$/);
+    const conflict = keep({ status: 0 }, () => {
+      throw new Error('git merge-tree: conflict');
+    });
+    assert.equal(conflict.kept, false, 'unknown requirements are not kept ones');
   });
 
   it('keeps the packages of every requirements file ci.yml installs (FD-015)', () => {
@@ -42,5 +66,7 @@ describe('a local CI job', () => {
     const installs = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8').split('\n').filter((l) => l.includes('pip install'));
     assert.ok(installs.length > 0);
     for (const line of installs) assert.ok(line.trim().endsWith(` -r ${REQUIREMENTS}`), line.trim());
+    const pins = readFileSync(path.join(root, REQUIREMENTS), 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+    for (const pin of pins) assert.match(pin, /^[\w.-]+==[\w.]+$/, 'an exact version, so a kept package is never an older one');
   });
 });
