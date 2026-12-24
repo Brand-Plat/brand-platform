@@ -1,6 +1,6 @@
 /* The Overview's activity skyline (T0-155): a year of the factory's agent steps as a contribution grid seen from a
    corner, one bar per day in columns of eight days, each as tall as the day's steps. The first time the graph is seen the grid
-   rises out of a flat map into the skyline in a wave from the oldest week to the newest. Hover, tap or use the arrow keys for a slot; hover a legend swatch to pick out a level; drag to turn it
+   rises out of a flat map into the skyline in a wave from the oldest column of days to the newest. Hover, tap or use the arrow keys for a slot; hover a legend swatch to pick out a level; drag to turn it
    and double-click to set it straight. Written for this page in its Inter and blues; styled by the .sky rules.
 
    Skyline.mount(host) -> { setData(times, now), destroy() }

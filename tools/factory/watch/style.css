@@ -639,7 +639,6 @@ svg { display: block; }
 }
 .bars__count { color: var(--muted); }
 .bars__price { font-size: 17px; font-weight: 400; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; text-align: right; color: var(--text); }
-.bars__more { font-size: 13px; color: var(--muted); }
 
 /* History: a search box and the outcome filter in the card's head; sortable column heads (T0-155) */
 .card__head--tools { flex-wrap: wrap; gap: 16px; }
@@ -650,7 +649,6 @@ svg { display: block; }
 .th-sort.is-on { color: var(--text); }
 .th-sort:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
 .th-sort__arrow { min-width: 10px; }
-.table tr.row-link { cursor: pointer; }
 .table tr.row-link:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 .empty-row { padding: 28px 12px; color: var(--muted); text-align: center; }
 /* a chart card's head with a view switch: the switch stays beside the title and the subtitle wraps (T0-155) */

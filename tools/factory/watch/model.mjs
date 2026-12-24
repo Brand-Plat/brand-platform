@@ -1,6 +1,7 @@
 // What the watch page shows, worked out from the run records and the agents' session files (T0-155). Pure: the server
 // (tools/factory/watch.mjs) reads the files and asks GitHub; everything here takes text and objects and returns data.
 import path from 'node:path';
+import { runMetrics } from '../metrics.mjs';
 import { ownCosts } from '../runtime/harness.mjs';
 
 /** How many feed entries a run's feed keeps: the newest. */
@@ -142,6 +143,7 @@ export function runView({ record, scores = [], summary, stages = [], pr = null, 
   const phase = summary?.phase ?? (latest?.stage === 'end' ? 'done' : 'interrupted');
   const stage = record?.resume?.stage ?? (latest?.stage === 'end' ? 'end' : latest?.stage) ?? stages[0] ?? null;
   const needsFounder = phase === 'waiting' && /founder/.test(latest?.reason ?? '');
+  const metrics = runMetrics(record ?? {}, scores);
   return {
     task: record?.task ?? summary?.taskId ?? '',
     runId: record?.runId ?? '',
@@ -157,7 +159,9 @@ export function runView({ record, scores = [], summary, stages = [], pr = null, 
     graderUsd,
     agentMs,
     returns: steps.filter((s) => s.step !== 'final' && (s.outcome === 'revise' || s.outcome === 'fail')).length,
-    merged: steps.some((s) => s.stage === 'end'),
+    // the run's own figures as pnpm factory:metrics makes them, so the page and the report never disagree (T0-155)
+    metrics,
+    merged: metrics.merged,
     branch: record?.branch ?? '',
     startedAt,
     updatedAt: latest?.at ?? startedAt,
