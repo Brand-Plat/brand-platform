@@ -1,10 +1,10 @@
 id: G-003
-gate: Independent agent review recorded as a status check
+gate: Independent agent review, where ENGINEERING_WORKFLOW.md section 4 requires one, recorded as a status check
 tool: reviewer agent session posting the agent-review check
 command: status check agent-review
 when: [pr]
 blocking: "yes"
 owner: T0-018
 status: planned
-proof: a pull request without the check cannot merge (branch protection applied and tested in T0-018)
+proof: a pull request that needs a review cannot merge without it, and one that needs none can (branch protection applied and tested in T0-018)
 source: docs/process/ENGINEERING_WORKFLOW.md
