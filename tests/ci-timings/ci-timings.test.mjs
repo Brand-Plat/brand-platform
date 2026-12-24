@@ -57,7 +57,7 @@ describe("Nightly's issue", () => {
     const runs = Object.entries(minutes).flatMap(([event, waits]) => waits.map((m, i) => ({ ...own, id: `${event}-${i}`, event, m })));
     const api = async (url, ...args) => {
       calls.push([url, ...args]);
-      if (fail(url)) throw new Error('HTTP 502\nmore');
+      if (fail(url)) throw new Error('Command failed: gh api x\ngh: Bad Gateway (HTTP 502)\n');
       const event = /event=(\w+)/.exec(url)?.[1];
       if (event) {
         const page = Number(/&page=(\d+)/.exec(url)[1]);
@@ -88,7 +88,7 @@ describe("Nightly's issue", () => {
     const hub = github({ minutes: { pull_request: [1] }, fail: (url) => url.includes('/jobs?') });
     assert.equal(await nightly(hub, 'failure'), 1);
     const body = hub.writes().at(-1).find((a) => a.startsWith('body='));
-    assert.match(body, /Nightly's tests ended with failure\n- CI's timings could not be read: HTTP 502\n/);
+    assert.match(body, /Nightly's tests ended with failure\n- CI's timings could not be read: gh: Bad Gateway \(HTTP 502\)\n/);
     assert.equal(hub.calls.filter(([url]) => url.includes('/jobs?')).length, 3, 'a read is tried three times');
   });
 
@@ -101,6 +101,7 @@ describe("Nightly's issue", () => {
     const fixed = github({ issues, minutes: { merge_group: Array(MIN_RUNS).fill(1) } });
     await nightly(fixed, 'success');
     assert.ok(fixed.writes().flat().includes('state=closed'));
+    assert.match(fixed.writes()[0].at(-1), /^body=Well again: merge_group\. Run: /, 'it claims only what it saw');
   });
 
   it('counts every page of runs, but no re-run and no run of a fork', async () => {

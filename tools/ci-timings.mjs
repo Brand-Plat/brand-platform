@@ -151,7 +151,7 @@ async function fileIssue(api, read, verdict, text, runUrl) {
   if (!action) return action;
   const url = `repos/{owner}/{repo}/issues/${issue.number}`;
   if (action === 'close') {
-    await api(`${url}/comments`, '-f', `body=Nightly passed and CI is inside its budget again. Run: ${runUrl}`);
+    await api(`${url}/comments`, '-f', `body=Well again: ${openCauses(issue.body).join(', ')}. Run: ${runUrl}`);
     await api(url, '-X', 'PATCH', '-f', 'state=closed');
     return action;
   }
@@ -174,7 +174,8 @@ export async function main(argv, { env = process.env, api = ghApi, now = Date.no
   try {
     for (const event of EVENTS) report[event] = summarise(await collect(read, event, since));
   } catch (error) {
-    unread = error.message.split('\n')[0];
+    // a failed `gh` call names the command on the first line and the reason on the last (FD-015)
+    unread = error.message.trim().split('\n').at(-1);
   }
   const verdict = judge(report);
   // Nightly passes the result of its tests, so a red night reaches the issue too, even when the timings cannot be read:
