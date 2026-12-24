@@ -61,17 +61,20 @@ export function usageOf(lines, worktree) {
 /** Claude Code's folder name for a working directory: every character that is not a letter or digit becomes '-'. */
 export const projectFolder = (dir) => dir.replace(/[^A-Za-z0-9]/g, '-');
 
-function transcripts(root, worktreeRoot, since) {
-  const projects = path.join(os.homedir(), '.claude', 'projects');
-  if (!existsSync(projects) || !existsSync(worktreeRoot)) return [];
+/** A task's worktree is named by its id. Factory work (fd-), trigger evals, probes and replays are not factory runs (FD-004). */
+const TASK_WORKTREE = /^(?!fd-)[a-z0-9]{1,2}-\d{3}$/;
+
+/** The sessions of task worktrees, found by their transcript folders: a finished run's worktree is removed (T0-145). */
+export function transcripts(projects, worktreeRoot, since) {
+  if (!existsSync(projects)) return [];
+  const prefix = projectFolder(`${worktreeRoot}${path.sep}`);
   const out = [];
-  for (const name of readdirSync(worktreeRoot)) {
-    const worktree = path.join(worktreeRoot, name);
-    const folder = path.join(projects, projectFolder(worktree));
-    if (!existsSync(folder)) continue;
-    for (const f of readdirSync(folder).filter((f) => f.endsWith('.jsonl'))) {
-      const file = path.join(folder, f);
-      if (statSync(file).mtimeMs >= since) out.push({ file, worktree });
+  for (const folder of readdirSync(projects)) {
+    const name = folder.slice(prefix.length);
+    if (!folder.startsWith(prefix) || !TASK_WORKTREE.test(name)) continue;
+    for (const f of readdirSync(path.join(projects, folder)).filter((f) => f.endsWith('.jsonl'))) {
+      const file = path.join(projects, folder, f);
+      if (statSync(file).mtimeMs >= since) out.push({ file, worktree: path.join(worktreeRoot, name) });
     }
   }
   return out;
@@ -86,12 +89,16 @@ export function findingLines(text) {
     .map((l) => l.replace(/^[-*\d.)\s]+/, '').slice(0, 300));
 }
 
-function findings(runsDir, since) {
+/** The findings of every run since `since`, archived runs included: a finished run moves to .archive when its task runs again. */
+export function findings(runsDir, since) {
   if (!existsSync(runsDir)) return [];
   const out = [];
-  for (const run of readdirSync(runsDir).filter((n) => !n.startsWith('.'))) {
-    const dir = path.join(runsDir, run);
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
+  const archive = path.join(runsDir, '.archive');
+  const current = readdirSync(runsDir).filter((n) => !n.startsWith('.'));
+  const dirs = [...current.map((n) => path.join(runsDir, n)), ...(existsSync(archive) ? readdirSync(archive).map((n) => path.join(archive, n)) : [])];
+  for (const dir of dirs) {
+    const run = path.basename(dir);
+    for (const f of readdirSync(dir)) {
       if (!/^(review(-\d+)?|audit-tests)\.md$/.test(f) || statSync(path.join(dir, f)).mtimeMs < since) continue;
       for (const line of findingLines(readFileSync(path.join(dir, f), 'utf8'))) out.push({ run, file: f, line });
     }
@@ -108,7 +115,7 @@ export function gardenReport({ prose, usage, findings: found, sessions, days, dr
     for (const [k, n] of u.reads) reads.set(k, (reads.get(k) ?? 0) + n);
   }
   const skillName = (p) => /^\.claude\/skills\/([^/]+)\/SKILL\.md$/.exec(p)?.[1];
-  const used = (p) => (skillName(p) ? skills.get(skillName(p)) ?? 0 : reads.get(p) ?? 0);
+  const used = (p) => (sessions === 0 ? null : skillName(p) ? skills.get(skillName(p)) ?? 0 : reads.get(p) ?? 0);
   const rows = prose.map((f) => ({ ...f, used: used(f.path) }));
   return {
     days,
@@ -123,8 +130,8 @@ export function gardenReport({ prose, usage, findings: found, sessions, days, dr
 
 export function reportText(r) {
   const lines = [`# Gardening report (last ${r.days} days, ${r.sessions} agent sessions)`, '', `Agent-facing prose: ${r.totalBytes} bytes in ${r.prose.length} files.`, ''];
-  lines.push('| File | Bytes | Times used |', '|---|---:|---:|', ...r.prose.map((p) => `| \`${p.path}\` | ${p.bytes} | ${p.used} |`), '');
-  lines.push(`## Skills no agent loaded (${r.neverUsed.length})`, '', ...(r.neverUsed.length ? r.neverUsed.map((p) => `- \`${p}\``) : ['None.']), '');
+  lines.push('| File | Bytes | Times used |', '|---|---:|---:|', ...r.prose.map((p) => `| \`${p.path}\` | ${p.bytes} | ${p.used ?? '?'} |`), '');
+  lines.push(`## Skills no agent loaded (${r.neverUsed.length})`, '', ...(r.neverUsed.length ? r.neverUsed.map((p) => `- \`${p}\``) : [r.sessions === 0 ? 'No agent session was found, so use is unknown: cut nothing for being unused.' : 'None.']), '');
   lines.push(`## Review and test-audit findings (${r.findings.length})`, '', ...(r.findings.length ? r.findings.map((f) => `- ${f.run}/${f.file}: ${f.line}`) : ['None.']), '');
   const drift = r.drift ?? [];
   lines.push(`## Trigger cases main does no better on (${drift.length})`, '', ...(drift.length ? drift.map((id) => `- ${id}: reword the description its prompt should reach under the current model; never edit the case to match (FD-011)`) : ['None.']), '');
@@ -154,10 +161,10 @@ function collect(root, days) {
   const runner = parse(readFileSync(path.join(root, 'factory/runners', `${factory.workerDefaults.runner}.yaml`), 'utf8'));
   const worktreeRoot = path.resolve(mainCheckout(root), runner['x-local'].worktreeRoot);
   const since = Date.now() - days * DAY;
-  const list = transcripts(root, worktreeRoot, since);
+  const list = transcripts(path.join(os.homedir(), '.claude', 'projects'), worktreeRoot, since);
   const usage = list.map(({ file, worktree }) => usageOf(readFileSync(file, 'utf8').split('\n'), worktree));
   const record = existsSync(path.join(root, RECORD)) ? JSON.parse(readFileSync(path.join(root, RECORD), 'utf8')) : null;
-  return gardenReport({ prose: proseFiles(root), usage, findings: findings(path.join(root, '.factory/runs'), since), sessions: list.length, days, drift: driftIn(record) });
+  return gardenReport({ prose: proseFiles(root), usage, findings: findings(path.join(mainCheckout(root), '.factory/runs'), since), sessions: list.length, days, drift: driftIn(record) });
 }
 
 /** Runs the trigger eval a gardening change needs and commits its record, so tools/skill-evals.mjs can judge the change (FD-008). */
