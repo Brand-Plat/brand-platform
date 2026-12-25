@@ -111,9 +111,9 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
   });
 
   it('a machine problem thrown inside a stage or a founder gate pauses the run there, and the resumed run finishes', async () => {
-    for (const where of ['review', 'gate']) {
+    for (const where of ['review', 'founder_plan', 'founder_merge']) {
       let broken = true;
-      const { ports } = stubPorts();
+      const { ports, calls } = stubPorts();
       const { agent, gate } = ports;
       const fail = () => {
         if (broken) throw new MachineProblem('git could not list the changed files');
@@ -123,13 +123,14 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
         return agent(stage, ...rest);
       };
       ports.gate = async (stage, g, ...rest) => {
-        if (where === 'gate' && g.name === 'founder_merge') fail();
+        if (g.name === where) fail();
         return gate(stage, g, ...rest);
       };
       const paused = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
       assert.deepEqual([paused.status, paused.reason, paused.returns], ['waiting', 'machine problem: git could not list the changed files', 0], where);
       broken = false;
       assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports, resume: paused.resume })).status, 'end', where);
+      assert.equal(calls.filter((c) => c === 'plan').length, 1, 'the finished plan is kept');
     }
   });
 
@@ -734,6 +735,7 @@ describe('the local merge stage', () => {
     assert.deepEqual(await changedFiles({ run: async () => ({ code: 0, stdout: '', stderr: '' }) }, '.'), [], 'a branch that changes nothing');
     const run = readFileSync(new URL('../../tools/factory/run.mjs', import.meta.url), 'utf8');
     assert.match(run, /^ {4}diff: \(\) => changeDiff\(sys, cwd\),$/m);
+    assert.match(run, /^ {4}changedFiles: \(\) => changedFiles\(sys, cwd\),$/m);
   });
 
   it('founder_merge waits, then follows a founder merge or a change request on the head', async () => {
@@ -1269,7 +1271,7 @@ describe('agent stages', () => {
   const PLAN = `---\ntask: T0-001\ncommit: ${SHA}\ntitle: 'docs(repo): x'\ncriteria:\n  - id: AC-1\n    text: t\n    source: s\n    proof: p\n    failsWhen: f\nfiles: [a.md]\n---\nprose\n`;
 
   const models = { tiers: factory['x-local'].models, stages: Object.fromEntries(Object.entries(factory.blueprint.stages).flatMap(([n, s]) => (s['x-local']?.model ? [[n, s['x-local'].model]] : []))) };
-  function world(answer, { app = true, files = {}, sensitive = ['payments'], changed = ['x'], reviewerOn, swap, builderSession, check, innerChecks, panels } = {}) {
+  function world(answer, { app = true, files = {}, sensitive = ['payments'], changed = ['x'], reviewerOn, swap, builderSession, check, innerChecks, panels, onGit = () => {} } = {}) {
     const w = { head: SHA, status: '', digest: '', launches: [], files: { ...files }, swaps: [] };
     const stage = makeAgentStage({
       task,
@@ -1285,7 +1287,7 @@ describe('agent stages', () => {
       panels,
       ports: {
         ...(check ? { check: async (c) => ((w.checks = [...(w.checks ?? []), w.head]), check(c, w)) } : {}),
-        git: { head: async () => w.head, status: async () => w.status, digest: async () => w.digest, diff: async () => 'diff --git a/x b/x\n+changed', changedFiles: async () => changed },
+        git: { head: async () => w.head, status: async () => w.status, digest: async () => w.digest, diff: async () => (onGit(w, 'diff'), 'diff --git a/x b/x\n+changed'), changedFiles: async () => (onGit(w, 'changedFiles'), changed) },
         launch: async (call) => {
           w.launches.push(call);
           return { usage: { costUsd: 0.5, turns: 3 }, code: 0, stderr: '', ...(await answer(call, w)) };
@@ -1306,6 +1308,45 @@ describe('agent stages', () => {
   const approve = (sha = SHA) => `looks right\n\nVERDICT: APPROVE ${sha}`;
   const prompts = (w, stage) => w.launches.filter((l) => l.stage === stage).map((l) => l.prompt);
   const scores = (w) => JSON.parse(w.files['scores.json'] ?? '[]');
+
+  const gitFailsAfterLaunch = (w) => {
+    if (w.launches.length) throw new MachineProblem('git could not read the change');
+  };
+
+  it('a judging stage reads git before it starts an agent, so a later git failure loses no verdict', async () => {
+    const asked = `weak\n\nVERDICT: CHANGES REQUESTED ${SHA}`;
+    for (const panels of [{}, { review: [{ harness: 'claude-code', model: 'final' }, { harness: 'codex', model: 'gpt-6.3-astra' }] }]) {
+      const w = world((call) => ({ text: call.stage === 'review' ? asked : 'LABEL: thorough' }), { panels, onGit: gitFailsAfterLaunch });
+      const result = await w.agent('review', 'reviewer', ctx());
+      assert.deepEqual([result.outcome, result.verdict], ['fail', 'CHANGES REQUESTED']);
+    }
+    const w = world((call) => (call.type === 'codex' ? { code: 1, stderr: "ERROR: You've hit your usage limit" } : { text: call.stage === 'review' ? approve() : 'LABEL: thorough' }), { reviewerOn: 'codex', onGit: gitFailsAfterLaunch });
+    assert.equal((await w.agent('review', 'reviewer', ctx())).verdict, 'APPROVE', 'the fallback reviewer');
+  });
+
+  it('a panel starts no reviewer when git cannot say which model one of them needs', async () => {
+    let reads = 0;
+    const w = world(() => ({ text: approve() }), {
+      panels: { review: [{ harness: 'codex', model: 'gpt-6.3-astra' }, { harness: 'claude-code', model: 'final' }] },
+      onGit: (_w, read) => {
+        if (read === 'changedFiles' && (reads += 1) > 1) throw new MachineProblem('git could not read the change');
+      },
+    });
+    await assert.rejects(w.agent('review', 'reviewer', ctx()), MachineProblem);
+    assert.equal(w.launches.length, 0);
+  });
+
+  it('an inner check that git kept from finishing leaves the commit to verify and keeps the founder\'s answer used', async () => {
+    const check = async () => {
+      throw new MachineProblem('git could not read the change');
+    };
+    const files = { 'founder-answers.json': JSON.stringify([{ question: 'q', note: 'n', used: false }]) };
+    const w = world(() => ({ text: 'nothing to change' }), { innerChecks: 1, check, files });
+    const result = await w.agent('implement', 'implementer', ctx());
+    assert.deepEqual([result.outcome, result.sha, result.checked], ['pass', SHA, undefined]);
+    const broken = world((_call, state) => ((state.head = OTHER), { text: 'done' }), { innerChecks: 1, check: async () => { throw new TypeError('a bug'); } });
+    await assert.rejects(broken.agent('implement', 'implementer', ctx()), TypeError);
+  });
 
   // T0-151: the builder keeps one Claude Code session; a return sees what the attempt it fixes did
   const session = (id) => ({ usage: { costUsd: 0.5, turns: 3, sessionId: id } });
