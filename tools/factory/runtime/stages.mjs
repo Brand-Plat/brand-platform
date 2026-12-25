@@ -43,6 +43,9 @@ export function cannotStart({ code, stdout = '', stderr = '', notStarted }) {
 /** The outcome of a stage this machine, not the change, kept from finishing: the run pauses (runtime/engine.mjs). */
 export const machineProblem = (reason, more = {}) => ({ outcome: 'waiting', reason: `machine problem: ${reason}`, ...more });
 
+/** Whether a task's status on main says there is no work left to do on it. */
+export const isFinished = (status) => ['done', 'retired'].includes(status);
+
 export const isSha = (text) => /^[0-9a-f]{40}$/.test(text);
 
 /** The pause when a worktree's head cannot be read: it was removed, not changed. */
@@ -288,10 +291,24 @@ export function verdictComment(sha, verdicts, runId) {
  * merge: lands the reviewed commit through the factory-merge workflow, or, when the founder approved at
  * founder_merge, confirms the founder merged it. Never merges from this machine. A spike is never merged: its stage
  * only confirms the reviewed commit is the head and its pull request is still open, and records that (T0-162).
+ * A pull request that is already merged passes at once, unless the worktree holds commits it may not: the clean-up
+ * after the run would delete them. On a task that was done or retired on main when the run started (`taskStatus`),
+ * nothing else is landed and nothing goes back to implement: the run waits (FD-001 item 5).
  */
-export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch, verdicts, runId, founderApproved, queueTimeoutMs, spike = false }) {
+export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch, verdicts, runId, taskId, taskStatus, founderApproved, queueTimeoutMs, spike = false }) {
   const current = await head(sys, cwd);
   if (!isSha(current)) return worktreeGone();
+  if (!spike) {
+    const pull = await prState(sys, { cwd, env: ghEnv, repo, pr });
+    if (!pull.readable) return machineProblem(`pull request #${pr} could not be read from GitHub`, { sha, pr });
+    if (pull.mergeCommit) {
+      const held = [sha, pull.head].includes(current) || (await sys.run('git', ['merge-base', '--is-ancestor', current, pull.head], { cwd })).code === 0;
+      if (!held) return record(recordDir, { outcome: 'waiting', reason: `pull request #${pr} is merged, but the worktree's head ${current} holds commits it may not, and ending the run would delete them; keep what you need on another branch, move the worktree back to ${sha}, then run it again` });
+      return record(recordDir, { outcome: 'pass', sha, mergeCommit: pull.mergeCommit, by: founderApproved ? 'founder' : 'already merged', ...(pull.head && pull.head !== sha ? { mergedHead: pull.head } : {}) });
+    }
+    if (isFinished(taskStatus)) return record(recordDir, { outcome: 'waiting', reason: `${taskId} is ${taskStatus} on main, but its pull request #${pr} is not merged (${String(pull.state).toLowerCase()}), so the run dispatches nothing; run it again if the pull request merges, or set the task back to planned to go on` });
+  }
+  if (current !== sha && isFinished(taskStatus)) return record(recordDir, { outcome: 'waiting', reason: `${taskId} is ${taskStatus} on main, and the worktree's head is ${current}, not the reviewed ${sha}; move it back, then run it again` });
   if (current !== sha) return record(recordDir, { outcome: 'fail', reason: `the head is ${current}, not the reviewed ${sha}` });
   if (spike) {
     const state = await prState(sys, { cwd, env: ghEnv, repo, pr });
@@ -300,10 +317,7 @@ export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch,
     if (state.state !== 'OPEN') return record(recordDir, { outcome: 'waiting', reason: `spike pull request #${pr} is closed, so the founder has nothing to decide from; reopen it, or close the spike by hand` });
     return record(recordDir, { outcome: 'pass', sha, pr, spike: true });
   }
-  if (founderApproved) {
-    const merged = await prState(sys, { cwd, env: ghEnv, repo, pr });
-    return record(recordDir, merged.mergeCommit ? { outcome: 'pass', sha, mergeCommit: merged.mergeCommit, by: 'founder' } : { outcome: 'waiting', reason: 'founder_merge' });
-  }
+  if (founderApproved) return record(recordDir, { outcome: 'waiting', reason: 'founder_merge' });
   const wait = { cwd, env: ghEnv, repo, pr, ...(queueTimeoutMs !== undefined ? { timeoutMs: queueTimeoutMs } : {}) };
   // a run that resumes while its pull request is already in the merge queue only waits for it (T0-154)
   if ((await queueState(sys, wait)).queued) return queueOutcome(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch }, await waitForQueue(sys, wait));
@@ -422,7 +436,7 @@ async function waitForWorkflow(sys, { cwd, env, repo, since, pollMs = 10000, tim
  * founder_merge: opens when a changed file needs the founder. The founder answers on GitHub: merging the pull
  * request approves, a change request on the head commit asks for a revision; anything else waits.
  */
-export async function founderMergeGate(sys, { cwd, repo, ghEnv, taskId, pr, founders, spike = false }) {
+export async function founderMergeGate(sys, { cwd, repo, ghEnv, taskId, taskStatus, pr, founders, spike = false }) {
   // a spike is never merged, so there is no merge for the founder to approve (T0-162)
   if (spike) return { opened: false };
   const changed = await changedFiles(sys, cwd);
@@ -430,6 +444,8 @@ export async function founderMergeGate(sys, { cwd, repo, ghEnv, taskId, pr, foun
   if (!files.length) return { opened: false };
   const state = await prState(sys, { cwd, env: ghEnv, repo, pr });
   if (state.mergeCommit) return { opened: true, answer: 'approved', files };
+  // a done or retired task has no work to go back to; merge() then says why the run waits (FD-001 item 5)
+  if (isFinished(taskStatus)) return { opened: false };
   const asked = state.reviews.filter((r) => founders.includes(r.author?.login) && r.state === 'CHANGES_REQUESTED' && r.commit?.oid === state.head);
   if (asked.length) return { opened: true, answer: 'revise', note: asked.at(-1).body, files };
   // the founder cannot merge a pull request that conflicts with main, so the run resolves it first (FD-010 item 5);
@@ -500,12 +516,12 @@ export async function cleanUpAfterRun(sys, status, where) {
   return status === 'end' ? cleanUp(sys, where) : undefined;
 }
 
-export async function handoff(sys, { cwd, recordDir, python, mergeCommit, taskId, spike }) {
+export async function handoff(sys, { cwd, recordDir, python, mergeCommit, sha, mergedHead, taskId, spike }) {
   if (!isSha(await head(sys, cwd))) return worktreeGone();
   const next = await sys.run(python ?? 'python3', ['-I', 'tools/tasks/next.py'], { cwd });
   const outcome = spike
     ? `Spike: draft pull request #${spike.pr} is never merged, and its branch ${spike.branch} is kept on GitHub. The founder decides from its report; a documentation pull request records the decision and marks ${taskId} done (factory/DECISIONS.md, FD-001 item 11).`
-    : `Merged as ${mergeCommit}.`;
+    : `Merged as ${mergeCommit}.${mergedHead ? ` The pull request was merged at ${mergedHead}, not at ${sha}, the commit the factory checked: look at the commits between them.` : ''}`;
   const text = [
     `# Handoff: ${taskId}`,
     '',

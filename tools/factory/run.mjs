@@ -28,7 +28,7 @@ import { applyVariant, variantOf } from './variants.mjs';
 import { askToStop, holdLock, readLock } from './runtime/lock.mjs';
 import { run, shell, sleep, stopRequested } from './runtime/processes.mjs';
 import { resolvePython } from './runtime/python.mjs';
-import { changedFiles, changeDiff, checkedBefore, cleanUpAfterRun, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, reviewProviders, verify, waitForChecks, withReviewers, worktreeDigest, worktreeStatus } from './runtime/stages.mjs';
+import { changedFiles, changeDiff, checkedBefore, cleanUpAfterRun, filesForFounder, founderMergeGate, founderPlanGate, handoff, isFinished, merge, publish, reviewProviders, verify, waitForChecks, withReviewers, worktreeDigest, worktreeStatus } from './runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const REPO = 'Brand-Plat/brand-platform';
@@ -202,14 +202,13 @@ const parseRecord = (text) => {
 };
 
 /**
- * Whether a run record may resume after its task is done or retired: only a run whose own merge may have made it done.
- * That is one waiting for the founder's merge (founder_merge), one stopped or killed while the workflow was merging, or
- * one with only its handoff left. A run waiting at founder_plan, a merge stage waiting for
- * another reason (a failed dispatch, a branch that could not be updated), or a finished record may not.
+ * Whether a run record may resume after its task is done or retired: only a run whose own merge may have made it done,
+ * so one that reached merge or handoff, whatever it paused for. merge() finishes such a run when its pull request is
+ * merged and otherwise waits; it lands nothing and sends nothing back to implement for a finished task. An earlier stage or a finished record may not.
  */
 export function resumesAfterDone(runJsonText) {
   const resume = parseRecord(runJsonText)?.resume;
-  return resume?.stage === 'handoff' || (resume?.stage === 'merge' && ['founder_merge', STOPPED, INTERRUPTED].includes(resume.gate));
+  return ['merge', 'handoff'].includes(resume?.stage);
 }
 
 /**
@@ -548,11 +547,11 @@ async function runLocked(taskId, loaded, variant) {
       merge: async (ctx) => {
         const pub = ctx.history.findLast((h) => h.stage === 'publish') ?? last('publish');
         for (const s of ['audit-tests', 'review', 'e2e']) verdicts[s] ??= (ctx.history.findLast((h) => h.stage === s) ?? last(s))?.verdict;
-        return merge(sys, { cwd, recordDir, repo: REPO, ghEnv, pr: pub.pr, sha: pub.sha, branch, verdicts, runId: state.runId, founderApproved: ctx.founderApproved, spike });
+        return merge(sys, { cwd, recordDir, repo: REPO, ghEnv, pr: pub.pr, sha: pub.sha, branch, verdicts, runId: state.runId, taskId: task.id, taskStatus: task.status, founderApproved: ctx.founderApproved, spike });
       },
       handoff: async (ctx) => {
         const merged = ctx.history.findLast((h) => h.stage === 'merge') ?? last('merge');
-        return handoff(sys, { cwd, recordDir, python, mergeCommit: merged?.mergeCommit, taskId: task.id, ...(spike ? { spike: { pr: merged?.pr, branch } } : {}) });
+        return handoff(sys, { cwd, recordDir, python, mergeCommit: merged?.mergeCommit, sha: merged?.sha, mergedHead: merged?.mergedHead, taskId: task.id, ...(spike ? { spike: { pr: merged?.pr, branch } } : {}) });
       },
     },
     gate: async (stage, gate, ctx) => {
@@ -561,7 +560,7 @@ async function runLocked(taskId, loaded, variant) {
         const pub = ctx.history.findLast((h) => h.stage === 'publish') ?? last('publish');
         // after a fallback the pull request names the providers that really reviewed (factory/DECISIONS.md item 8)
         const providers = reviewProviders([...(state.steps ?? []), ...ctx.history], harnesses);
-        if (providers.fallback) {
+        if (providers.fallback && !isFinished(task.status)) {
           const view = await run('gh', ['pr', 'view', String(pub.pr), '--repo', REPO, '--json', 'body,state'], { cwd, env: ghEnv });
           const pr = view.code === 0 ? JSON.parse(view.stdout) : undefined;
           const current = String(pr?.body ?? '').replace(/\r?\n$/, '');
@@ -571,7 +570,7 @@ async function runLocked(taskId, loaded, variant) {
             await waitForChecks(sys, { cwd, env: ghEnv, repo: REPO, sha: pub.sha });
           }
         }
-        return founderMergeGate(sys, { cwd, repo: REPO, ghEnv, taskId: task.id, pr: pub.pr, founders });
+        return founderMergeGate(sys, { cwd, repo: REPO, ghEnv, taskId: task.id, taskStatus: task.status, pr: pub.pr, founders });
       }
       const planText = readIf(path.join(recordDir, 'plan.md')) ?? '';
       const { plan } = readPlan(planText, task.id);
