@@ -17,7 +17,9 @@ Checks on docs/testing/gates/, one file per gate (factory/decisions/FD-010.md):
    runs the gate's command and the aggregate `gates` job needs it; a planned gate names no job. A test file that
    `pnpm test` runs counts as run in a job that runs `pnpm test` (FD-015);
 8. a gate that exists says in `fix` how to fix the cause when it fails, and the fix never recommends getting past the
-   gate (skipping, disabling, ignoring or relaxing it) except to forbid it after "never" (factory/DECISIONS.md FD-007).
+   gate (skipping, disabling, ignoring or relaxing it) except to forbid it after "never" (factory/DECISIONS.md FD-007);
+9. no command holds ^: the factory runs a gate's command as written, and cmd.exe on Windows drops it, so HEAD^1 becomes
+   HEAD1 (FD-008). HEAD~1 names the same commit.
 """
 import json
 import re
@@ -92,6 +94,8 @@ def check_gates(gates: list[dict], root: Path, require_installed: bool = False) 
         for key in gate:
             if key not in REQUIRED + OPTIONAL:
                 errors.append(f"{label}: unknown field {key}")
+        if "^" in str(gate.get("command", "")):
+            errors.append(f"{label}: cmd.exe drops ^ from a command on Windows; write HEAD~1 for HEAD^1 (FD-008)")
         source = str(gate.get("source") or "")
         if source and ("\\" in source or not (root / source).is_file()):
             errors.append(f"{label}: source {source} is not a repository file path with forward slashes")

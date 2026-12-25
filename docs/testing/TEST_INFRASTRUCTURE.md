@@ -43,6 +43,7 @@ The harness is the test-support package `@repo/test-support` in `packages/test-s
 | Data builders | One builder per aggregate (customer, product with variants and offers, order, return, creator and look) producing synthetic data only. Phone numbers come from a reserved test range and never match a real subscriber format used in production data. |
 | Money | All amounts are integer santim; helpers refuse floats. Known-answer vectors are in `tests/money/` and are never regenerated from code. |
 | Personal data | Tests assert that logs, error details and URLs contain none of the planted phone, name or address strings (the scrubber test in T0-024 is the model). |
+| Browser journeys | Every journey through a real app is a `*.spec.ts` file in `tests/e2e/journeys/` (T0-098); tests of fixture pages or a fixture app stay elsewhere in `tests/e2e/` (T0-148). The factory's `e2e` stage looks in that folder to decide whether a suite exists (FD-001). |
 | Snapshots | Snapshot tests are not used for business results; a business result is asserted field by field. |
 
 ## 3. Fixture catalogue
