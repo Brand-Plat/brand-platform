@@ -4,7 +4,7 @@
 // points gh and git at empty configuration, so a program an agent starts finds no stored login either.
 // An agent's final message is its stage file (plan.md, review.md, ...); the runtime writes it to the run record.
 import { launchedEnv } from '../../agent-guard/agent-mark.mjs';
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
 import { killTree, startProcess, whenDone } from './processes.mjs';
@@ -267,7 +267,8 @@ export function hasApp(root) {
  */
 export function hasSuite(root) {
   const journeys = path.join(root, 'tests', 'e2e', 'journeys');
-  return existsSync(journeys) && readdirSync(journeys, { recursive: true }).some((file) => file.endsWith('.spec.ts'));
+  if (!existsSync(journeys) || !statSync(journeys).isDirectory()) return false;
+  return readdirSync(journeys, { recursive: true, withFileTypes: true }).some((entry) => entry.isFile() && entry.name.endsWith('.spec.ts'));
 }
 
 /** The agent stage's ports that read what a checkout can be driven with. */
