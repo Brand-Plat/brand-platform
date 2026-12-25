@@ -7,6 +7,6 @@ blocking: "yes"
 owner: T0-012
 status: exists
 ci_job: docs-gate
-proof: runs against docs/architecture/EVENTS.md and EVENT_SCHEMAS.md
+proof: tools/test_document_gates.py (a published event with no schema, a field entry or line shape it cannot read, a field that is not camelCase and a field named for personal data, in a schema or a line shape, each fail)
 fix: "Fix the event entry the message names in the owning document first, then its consumers (docs/process/authority.md)."
 source: docs/testing/TEST_INFRASTRUCTURE.md

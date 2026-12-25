@@ -5,5 +5,5 @@ title: Stage-tag lint `pnpm check:stages`
 status: planned
 depends:
 - T0-010
-acceptance: Untagged requirement, task, table or flag fails
+acceptance: Untagged requirement, task, table or flag fails; G-016 becomes `status` exists with a `ci_job`
 verification: '`pnpm check:stages` exits 0 on the repository and fails on each untagged fixture'
