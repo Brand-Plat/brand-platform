@@ -592,7 +592,7 @@ describe('the local merge stage', () => {
 
   const touchesNothing = (s) => assert.ok(!s.calls.some((c) => /workflow run|pr comment|update-branch|git merge |fetch/.test(c)), s.calls.join('\n'));
 
-  it('a pull request that is already merged passes at once, whatever the task row or the worktree says, and nothing is posted or started', async (t) => {
+  it('a pull request that is already merged passes at once, whatever the task row says, and nothing is posted or started', async (t) => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-merge-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     const input = { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, branch: 'feat/t0-001-x', verdicts: {}, runId: 'r', taskId: 'T0-001' };
@@ -600,7 +600,6 @@ describe('the local merge stage', () => {
       [SHA, 'done', false, 'already merged'],
       [SHA, 'planned', false, 'already merged'],
       [SHA, 'retired', false, 'already merged'],
-      [OTHER, 'done', false, 'already merged'],
       [SHA, 'done', true, 'founder'],
     ]) {
       const s = sys(head, { state: 'MERGED', mergeCommit: { oid: OTHER } });
@@ -608,6 +607,52 @@ describe('the local merge stage', () => {
       assert.deepEqual([result.outcome, result.mergeCommit, result.by], ['pass', OTHER, by], `${head} ${taskStatus}`);
       touchesNothing(s);
     }
+  });
+
+  it('a merged pull request never ends the run while the worktree holds commits it does not, which clean-up would delete', async (t) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-merge-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+    const git = (...args) => {
+      const out = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=', ...args], { cwd: dir, encoding: 'utf8' });
+      assert.equal(out.status, 0, out.stderr);
+      return out.stdout.trim();
+    };
+    git('init', '-q', '-b', 'feat/t0-001-x');
+    const [reviewed, second, third] = ['reviewed', 'second', 'third'].map((m) => (git('commit', '-q', '--allow-empty', '-m', m), git('rev-parse', 'HEAD')));
+    const mergeAt = async (worktree, mergedHead, extra) => {
+      git('reset', '-q', '--hard', worktree);
+      const sys = { run: async (cmd, args, options) => (cmd === 'git' ? run(cmd, args, { cwd: options.cwd }) : { code: 0, stdout: JSON.stringify({ state: 'MERGED', mergeCommit: { oid: OTHER }, headRefOid: mergedHead }), stderr: '' }) };
+      return merge(sys, { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: reviewed, branch: 'feat/t0-001-x', verdicts: {}, runId: 'r', taskId: 'T0-001', taskStatus: 'done', ...extra });
+    };
+    for (const extra of [{}, { taskStatus: 'planned' }, { founderApproved: true }]) {
+      const kept = await mergeAt(second, reviewed, extra);
+      assert.equal(kept.outcome, 'waiting', JSON.stringify(extra));
+      assert.match(kept.reason, new RegExp(`^pull request #3 is merged, but the worktree's head ${second} holds commits it may not`));
+    }
+    assert.equal((await mergeAt(second, SHA)).outcome, 'waiting', 'a merged head this machine does not have says nothing about the commits');
+    assert.deepEqual([(await mergeAt(reviewed, reviewed)).outcome, (await mergeAt(reviewed, reviewed)).mergedHead], ['pass', undefined], 'the way out: the worktree back at the reviewed commit');
+    const newer = await mergeAt(second, third);
+    assert.deepEqual([newer.outcome, newer.mergedHead], ['pass', third], 'every commit is in what was merged');
+  });
+
+  it('the handoff says when the merged commit is not the one the factory checked', async (t) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-merge-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const text = async (more) => (await handoff(sys(SHA, {}), { cwd: dir, recordDir: dir, python: 'p', mergeCommit: OTHER, taskId: 'T0-001', ...more }), readFileSync(path.join(dir, 'handoff.md'), 'utf8'));
+    assert.match(await text({ sha: SHA, mergedHead: OTHER }), new RegExp(`Merged as ${OTHER}\\. The pull request was merged at ${OTHER}, not at ${SHA}, the commit the factory checked`));
+    assert.doesNotMatch(await text({ sha: SHA }), /the commit the factory checked/);
+    const runtime = readFileSync(new URL('../../tools/factory/run.mjs', import.meta.url), 'utf8');
+    assert.match(runtime, /return handoff\(sys, \{[^\n]*sha: merged\?\.sha, mergedHead: merged\?\.mergedHead/);
+    assert.match(runtime, /if \(providers\.fallback && !isFinished\(task\.status\)\)/, 'a finished task gets no edit of its pull request');
+  });
+
+  it('an approved merge that GitHub does not show yet waits for the founder, and nothing is dispatched', async (t) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-merge-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const s = sys(SHA, { state: 'OPEN' });
+    const result = await merge(s, { cwd: dir, recordDir: dir, repo: 'o/r', ghEnv: {}, pr: 3, sha: SHA, branch: 'feat/t0-001-x', verdicts: {}, runId: 'r', taskId: 'T0-001', taskStatus: 'planned', founderApproved: true });
+    assert.deepEqual([result.outcome, result.reason], ['waiting', 'founder_merge']);
+    touchesNothing(s);
   });
 
   it('a done or retired task whose pull request is not merged waits: it is never dispatched and never goes back to implement', async (t) => {
@@ -625,7 +670,7 @@ describe('the local merge stage', () => {
         s.queue = queue;
         const result = await merge(s, { ...input, taskStatus });
         assert.equal(result.outcome, 'waiting');
-        assert.match(result.reason, new RegExp(`^T0-001 is ${taskStatus} on main, but its pull request #3 is not merged`));
+        assert.match(result.reason, new RegExp(`^T0-001 is ${taskStatus} on main, but its pull request #3 is not merged \\(${state.toLowerCase()}\\)`));
         touchesNothing(s);
       }
   });
@@ -2724,6 +2769,10 @@ describe('a spike runs every stage, opens a draft pull request and is never merg
     assert.equal(JSON.parse(readFileSync(path.join(dir, 'merge.json'), 'utf8')).spike, true);
     const moved = await merge(ghStub(OTHER, { state: 'OPEN' }), input);
     assert.equal(moved.outcome, 'fail', 'a head that is not the reviewed commit still goes back');
+    for (const taskStatus of ['done', 'retired']) {
+      const over = await merge(ghStub(OTHER, { state: 'OPEN' }), { ...input, taskId: 'T0-162', taskStatus });
+      assert.deepEqual([over.outcome, over.reason.startsWith(`T0-162 is ${taskStatus} on main`)], ['waiting', true], 'a finished spike never goes back to implement');
+    }
     const merged = await merge(ghStub(SHA, { state: 'MERGED', mergeCommit: { oid: OTHER } }), input);
     assert.deepEqual([merged.outcome, /must never be merged/.test(merged.reason)], ['waiting', true]);
   });

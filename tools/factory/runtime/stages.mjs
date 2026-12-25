@@ -291,8 +291,9 @@ export function verdictComment(sha, verdicts, runId) {
  * merge: lands the reviewed commit through the factory-merge workflow, or, when the founder approved at
  * founder_merge, confirms the founder merged it. Never merges from this machine. A spike is never merged: its stage
  * only confirms the reviewed commit is the head and its pull request is still open, and records that (T0-162).
- * A pull request that is already merged passes at once. One that is not, on a task that is done or retired on main
- * (`taskStatus`), waits: nothing is dispatched and nothing goes back to implement (FD-001 item 5).
+ * A pull request that is already merged passes at once, unless the worktree holds commits it may not: the clean-up
+ * after the run would delete them. On a task that was done or retired on main when the run started (`taskStatus`),
+ * nothing else is landed and nothing goes back to implement: the run waits (FD-001 item 5).
  */
 export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch, verdicts, runId, taskId, taskStatus, founderApproved, queueTimeoutMs, spike = false }) {
   const current = await head(sys, cwd);
@@ -300,9 +301,14 @@ export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch,
   if (!spike) {
     const pull = await prState(sys, { cwd, env: ghEnv, repo, pr });
     if (!pull.readable) return machineProblem(`pull request #${pr} could not be read from GitHub`, { sha, pr });
-    if (pull.mergeCommit) return record(recordDir, { outcome: 'pass', sha, mergeCommit: pull.mergeCommit, by: founderApproved ? 'founder' : 'already merged' });
-    if (isFinished(taskStatus)) return record(recordDir, { outcome: 'waiting', reason: `${taskId} is ${taskStatus} on main, but its pull request #${pr} is not merged, so the run lands nothing; close the pull request, or set the task back to planned to go on` });
+    if (pull.mergeCommit) {
+      const held = [sha, pull.head].includes(current) || (await sys.run('git', ['merge-base', '--is-ancestor', current, pull.head], { cwd })).code === 0;
+      if (!held) return record(recordDir, { outcome: 'waiting', reason: `pull request #${pr} is merged, but the worktree's head ${current} holds commits it may not, and ending the run would delete them; keep what you need on another branch, move the worktree back to ${sha}, then run it again` });
+      return record(recordDir, { outcome: 'pass', sha, mergeCommit: pull.mergeCommit, by: founderApproved ? 'founder' : 'already merged', ...(pull.head && pull.head !== sha ? { mergedHead: pull.head } : {}) });
+    }
+    if (isFinished(taskStatus)) return record(recordDir, { outcome: 'waiting', reason: `${taskId} is ${taskStatus} on main, but its pull request #${pr} is not merged (${String(pull.state).toLowerCase()}), so the run dispatches nothing; run it again if the pull request merges, or set the task back to planned to go on` });
   }
+  if (current !== sha && isFinished(taskStatus)) return record(recordDir, { outcome: 'waiting', reason: `${taskId} is ${taskStatus} on main, and the worktree's head is ${current}, not the reviewed ${sha}; move it back, then run it again` });
   if (current !== sha) return record(recordDir, { outcome: 'fail', reason: `the head is ${current}, not the reviewed ${sha}` });
   if (spike) {
     const state = await prState(sys, { cwd, env: ghEnv, repo, pr });
@@ -510,12 +516,12 @@ export async function cleanUpAfterRun(sys, status, where) {
   return status === 'end' ? cleanUp(sys, where) : undefined;
 }
 
-export async function handoff(sys, { cwd, recordDir, python, mergeCommit, taskId, spike }) {
+export async function handoff(sys, { cwd, recordDir, python, mergeCommit, sha, mergedHead, taskId, spike }) {
   if (!isSha(await head(sys, cwd))) return worktreeGone();
   const next = await sys.run(python ?? 'python3', ['-I', 'tools/tasks/next.py'], { cwd });
   const outcome = spike
     ? `Spike: draft pull request #${spike.pr} is never merged, and its branch ${spike.branch} is kept on GitHub. The founder decides from its report; a documentation pull request records the decision and marks ${taskId} done (factory/DECISIONS.md, FD-001 item 11).`
-    : `Merged as ${mergeCommit}.`;
+    : `Merged as ${mergeCommit}.${mergedHead ? ` The pull request was merged at ${mergedHead}, not at ${sha}, the commit the factory checked: look at the commits between them.` : ''}`;
   const text = [
     `# Handoff: ${taskId}`,
     '',
