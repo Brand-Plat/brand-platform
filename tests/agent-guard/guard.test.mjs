@@ -3,7 +3,7 @@
 // harness's event shape, including the failures that would otherwise let an action through.
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { describe, it } from "node:test"
@@ -401,14 +401,87 @@ describe("protected path guard", () => {
   })
 })
 
-const hook = (harness, kind, input) => {
+const hook = (harness, kind, input, env = process.env) => {
   const r = spawnSync(process.execPath, ["tools/agent-guard/hook.mjs", harness, kind], {
     input: typeof input === "string" ? input : JSON.stringify(input),
     encoding: "utf8",
+    env,
   })
   return { status: r.status, stdout: r.stdout, stderr: r.stderr, json: r.stdout ? JSON.parse(r.stdout) : null }
 }
 const claudeDecision = (r) => r.json?.hookSpecificOutput?.permissionDecision ?? "allow"
+
+describe("who starts a factory run (FD-001 item 9)", () => {
+  const { FACTORY_AGENT: _, ...session } = process.env
+  const launched = { ...session, FACTORY_AGENT: "1" }
+  const bash = (command) => ({ tool_name: "Bash", tool_input: { command } })
+  const starts = ["pnpm factory run T0-095", "pnpm -s factory run T0-095", "node tools/factory/run.mjs run T0-095", "pnpm exec node tools/factory/run.mjs run T0-095", "cd ../factory-runner && pnpm factory run T0-095", "bash -c 'pnpm factory run T0-095'"]
+
+  it("the founder's own Claude Code session may; an agent that a run launched may not", () => {
+    for (const command of starts) {
+      assert.equal(claudeDecision(hook("claude", "pre", bash(command), session)), "allow", command)
+      assert.equal(claudeDecision(hook("claude", "pre", bash(command), launched)), "deny", command)
+    }
+  })
+
+  it("a Codex session, which carries no mark the guard relies on, may not", () => {
+    assert.equal(claudeDecision(hook("codex", "pre", bash(starts[0]), session)), "deny")
+  })
+
+  it("no session answers the founder's gates, merges or dispatches, also beside a run", () => {
+    for (const command of ["pnpm factory approve T0-095", "pnpm factory revise T0-095 x", "node tools/factory/run.mjs approve T0-095", "pnpm exec node tools/factory/run.mjs revise T0-095 x", "pnpm factory run T0-095 && pnpm factory approve T0-095", "bash -c 'pnpm factory approve T0-095'", "bash <<'EOF'\npnpm factory approve T0-095\nEOF", "gh pr merge 3", "gh workflow run factory-merge.yml",
+      'npx -c "node tools/factory/run.mjs run T0-1 && node tools/factory/run.mjs approve T0-1"', 'pnpm -c exec "node tools/factory/run.mjs run T0-1; node tools/factory/run.mjs revise T0-1 x"', 'npx -c "pnpm factory approve T0-1"',
+      "pnpm.cmd factory approve T0-1", "corepack pnpm factory approve T0-1", "pnpm factory -- approve T0-1", "x=approve; pnpm factory $x T0-1", "bun tools/factory/run.mjs approve T0-1",
+      "pnpm factory $(echo approve) T0-1", "pnpm factory `echo approve` T0-1", "x=approve; node tools/factory/run.mjs $x T0-1", "node --run factory -- approve T0-1", "corepack pnpm@12 factory approve T0-1", "bun run factory approve T0-1"])
+      assert.equal(claudeDecision(hook("claude", "pre", bash(command), session)), "deny", command)
+  })
+
+  it("a skill that loads, a subagent and an agent with an empty mark do not start one", () => {
+    const { json } = hook("claude", "skill", bash(starts[0]), session)
+    assert.match(JSON.stringify(json), /deny/)
+    assert.equal(claudeDecision(hook("claude", "pre", { ...bash(starts[0]), agent_id: "a1" }, session)), "deny")
+    assert.equal(claudeDecision(hook("claude", "pre", bash(starts[0]), { ...session, FACTORY_AGENT: "" })), "deny")
+  })
+
+  it("no command removes the mark; setting or naming it is fine", () => {
+    for (const command of ["env -u 'FACTORY_AGENT' claude -p go", "env -i claude -p go", "bash <<'EOF'\nunset FACTORY_AGENT\nclaude -p go\nEOF", 'echo "unset FACTORY_AGENT; claude" | bash', 'npx -c "unset FACTORY_AGENT; claude"', "${env:FACTORY_AGENT}=$null; claude", "Remove-Item Env:FACTORY_*",
+"env -u FACTORY_AGENT claude -p go", "env --unset=FACTORY_AGENT claude -p go", "FACTORY_AGENT= claude -p go", "unset FACTORY_AGENT; claude -p go", "$env:FACTORY_AGENT=$null; claude -p go", "Remove-Item Env:\\FACTORY_AGENT", "bash -c 'unset FACTORY_AGENT; claude -p go'"])
+      assert.equal(shell(command), "deny", command)
+    for (const command of ["git grep FACTORY_AGENT", "git commit -m 'feat: set FACTORY_AGENT on launched agents'", 'git commit -m "guard: refuse env -u FACTORY_AGENT"', "FACTORY_AGENT=1 node --test x", "cat > notes.md <<'EOF'\n$env:FACTORY_AGENT = 1\nEOF"]) assert.equal(shell(command), "allow", command)
+  })
+
+  it("no agent writes a run record, inside the repository or out", () => {
+    for (const f of [".factory/runs/T0-1/founder-plan.json", "../brand-platform/.factory/runs/T0-1/founder-plan.json", "C:\\x\\.factory\\runs\\T0-1\\Founder-Answers.json", ".factory/runs/T0-1/run.json", ".factory/runs/T0-1/plan.md", ".factory/x/../runs/T0-1/run.json"]) {
+      assert.equal(file(f), "deny", f)
+    }
+    const F = ".factory/runs/T0-1/run.json"
+    for (const command of [`echo {} > ${F}`, `echo {} &> ${F}`, `echo {} >| ${F}`, `bash -c "echo {} > ${F}"`, `(echo {} > ${F})`, `env tee ${F}`, `sudo cp a ${F}`, `ln -f a ${F}`, `curl -o ${F} file:///a`, `Set-Content -Path:${F} '{}'`, `node -e "require('fs').writeFileSync('${F}','{}')"`, `rm -r .factory/runs/T0-1`, `cat $(cp a ${F})`, "cp a founder-plan.json",
+      "cd .factory/runs/T0-1 && echo {}>run.json", "cd .factory/runs && cd T0-1 && echo {} > run.json", "cd .factory && cd runs/T0-1 && cp a run.json", `cp a ${F} 2>&1`,
+      `>${F}`, "cd .factory && cp a runs/T0-1/run.json", "cd .factory; echo {} > runs/T0-1/run.json", "cd .factory/runs/T0-1 && echo {} > run.json", `bash <<'EOF'\ncp a ${F}\nEOF`, `echo "cp a ${F}" | bash`, `git archive -o ${F} HEAD log`, "rg --pre ./x.sh a .factory/runs", "git grep -O./x.sh a -- .factory/runs", "ls .factory/runs | xargs rm", "find .factory/runs -delete", `for f in ${F}; do rm $f; done`, `sed -i s/a/b/ ${F}`, "Copy-Item a .factory\\runs\\T0-1\\run.json"])
+      assert.equal(shell(command), "deny", command)
+    for (const [command, cwd] of [["cp a run.json", "C:\\x\\.factory\\runs\\T0-1"], ["echo > run.json", "/x/.factory/runs/T0-1"], ["cp a runs/T0-1/run.json", "/x/.factory"]]) assert.equal(decideCommand(command, { cwd })?.decision, "deny", command)
+    assert.equal(file(".factory./runs/T0-1/run.json"), "deny")
+  })
+
+  it("reading a run record, and text that names one, stay allowed", () => {
+    for (const command of ["cat .factory/runs/T0-1/founder-plan.json", "cat .factory/runs/T0-1/run.json 2>/dev/null | jq '.steps[] | select(.cost > 1)' | tail -5", "cd .factory/runs && ls -la", "Get-Content .factory\\runs\\T0-1\\plan.md", "git commit -m 'fix: write founder-plan.json once'", "pnpm factory pending",
+      "cd .factory/runs && ls 2>&1", "for f in .factory/runs/*; do cat $f 2>&1; done", "cat .factory/runs/T0-1/run.json 2>&1 | tail -3", "cd .factory/runs && ls; cd ../.. && pnpm test",
+      "node tools/ci-local/run.mjs 2>&1 | tail -5", "node tools/ci-local/run.mjs > out.log", "pnpm test factory 2>&1 | tail", "pnpm factory 2>&1 | head", "pnpm factory > out.log",
+      "git add a && git commit -m 'fix: guard `.factory/runs/`' && git push", "git commit -F - <<'EOF'\nfix: guard .factory/runs\nEOF", "pnpm test && grep -rn founder-plan.json tools | sort", "node --test --test-name-pattern 'founder-plan.json' tests/factory/runtime.test.mjs", "gh pr comment 3 --body 'see .factory/runs'",
+      "sed -n 1,20p .factory/runs/T0-1/run.json", "cat .factory/runs/T0-1/run.json | python3 -m json.tool", "cat .factory/runs/T0-1/run.json > /tmp/copy.json", "find .factory/runs -name run.json", "for d in .factory/runs/*; do cat $d/run.json; done", "$r = Get-Content .factory\\runs\\T0-1\\run.json | ConvertFrom-Json; $r.steps"])
+      assert.equal(shell(command), "allow", command)
+    for (const f of ["docs/founder-planning.json", ".factory/garden/report.md", "tests/factory/runs.test.mjs"]) assert.equal(file(f), "allow", f)
+  })
+
+  it("every script under tools/ that launches an agent marks it", () => {
+    const launches = readdirSync("tools", { recursive: true }).map(String).filter((f) => f.endsWith(".mjs")).flatMap((f) => {
+      const text = readFileSync(path.join("tools", f), "utf8")
+      return [...text.matchAll(/\b(?:spawn|execFile|exec)(?:Sync)?\(\s*["'`](?:claude|codex|antigravity)\b/g)].map((m) => ({ f, call: text.slice(m.index, m.index + 600) }))
+    })
+    assert.ok(launches.length >= 2, "gardening and the skill trigger checks are found")
+    for (const { f, call } of launches) assert.match(call, /env: launchedEnv\(process\.env\)/, f)
+  })
+})
 
 describe("Claude Code adapter", () => {
   it("denies a bypass command from Bash and from PowerShell", () => {
