@@ -40,6 +40,9 @@ const productionEnvironment = (changes: Environment = {}): Environment => ({
   ...changes,
 });
 
+const withKeyRemoved = (name: string, env: Environment): Environment =>
+  Object.fromEntries(Object.entries(env).filter(([key]) => key !== name));
+
 function bootError(env: Environment): ConfigError {
   try {
     loadConfig(env);
@@ -74,11 +77,11 @@ it('a valid environment becomes the typed configuration', () => {
 
 describe('boot fails when a variable is missing', () => {
   it('every variable in the schema is among these cases', () => {
-    expect(Object.keys(environmentSchema.shape)).toEqual(VARIABLES);
+    expect(Object.keys(environmentSchema.shape).sort()).toEqual([...VARIABLES].sort());
   });
 
   it.each(VARIABLES)('%s absent', (name) => {
-    const { message } = bootError(localEnvironment({ [name]: undefined }));
+    const { message } = bootError(withKeyRemoved(name, localEnvironment()));
 
     expect(message).toContain(`${name} is missing`);
     expect(namedIn(message)).toEqual([name]);
@@ -106,6 +109,15 @@ describe('boot fails when a variable is missing', () => {
 });
 
 describe('boot fails when a value is invalid', () => {
+  it('no environment or provider mode is valid beyond the documented ones', () => {
+    const { APP_ENV, PAYMENT_PROVIDER_MODE, SMS_PROVIDER_MODE, FISCAL_PROVIDER_MODE } = environmentSchema.shape;
+
+    expect(new Set(APP_ENV.options)).toEqual(new Set(['local', 'ci', 'preview', 'staging', 'production']));
+    expect(new Set(PAYMENT_PROVIDER_MODE.options)).toEqual(new Set(['mock', 'sandbox', 'live']));
+    expect(new Set(SMS_PROVIDER_MODE.options)).toEqual(new Set(['mock', 'sandbox', 'live']));
+    expect(new Set(FISCAL_PROVIDER_MODE.options)).toEqual(new Set(['stub', 'sandbox', 'live']));
+  });
+
   it.each([
     ['APP_ENV', 'development'],
     ['APP_ENV', 'Local'],
@@ -117,6 +129,7 @@ describe('boot fails when a value is invalid', () => {
     ['FISCAL_PROVIDER_MODE', 'mock'],
     ['FISCAL_PROVIDER_MODE', 'STUB'],
     ['DEBUG_ENDPOINTS_ENABLED', 'yes'],
+    ['DEBUG_ENDPOINTS_ENABLED', 'on'],
     ['DEBUG_ENDPOINTS_ENABLED', '1'],
     ['DEBUG_ENDPOINTS_ENABLED', 'TRUE'],
     ['DEBUG_ENDPOINTS_ENABLED', 'off'],
@@ -200,10 +213,12 @@ describe('a failed boot names every bad variable and never prints a value', () =
   });
 });
 
-it('a guard refusal never prints the rest of the environment', () => {
+it('a guard refusal never prints the refused value or the rest of the environment', () => {
   const error = bootError(productionEnvironment({ SMS_PROVIDER_MODE: 'mock', UNRELATED: planted }));
+  const printed = inspect(error, { depth: null, showHidden: true });
 
-  expect(inspect(error, { depth: null, showHidden: true })).not.toContain(planted);
+  expect(printed).not.toContain("'mock'");
+  expect(printed).not.toContain(planted);
 });
 
 describe('TM-023 production requires every provider mode to be live', () => {
