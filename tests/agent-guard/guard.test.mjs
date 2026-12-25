@@ -456,6 +456,7 @@ describe("who starts a factory run (FD-001 item 9)", () => {
     }
     const F = ".factory/runs/T0-1/run.json"
     for (const command of [`echo {} > ${F}`, `echo {} &> ${F}`, `echo {} >| ${F}`, `bash -c "echo {} > ${F}"`, `(echo {} > ${F})`, `env tee ${F}`, `sudo cp a ${F}`, `ln -f a ${F}`, `curl -o ${F} file:///a`, `Set-Content -Path:${F} '{}'`, `node -e "require('fs').writeFileSync('${F}','{}')"`, `rm -r .factory/runs/T0-1`, `cat $(cp a ${F})`, "cp a founder-plan.json",
+      "cd .factory/runs/T0-1 && echo {}>run.json", "cd .factory/runs && cd T0-1 && echo {} > run.json", "cd .factory && cd runs/T0-1 && cp a run.json", `cp a ${F} 2>&1`,
       `>${F}`, "cd .factory && cp a runs/T0-1/run.json", "cd .factory; echo {} > runs/T0-1/run.json", "cd .factory/runs/T0-1 && echo {} > run.json", `bash <<'EOF'\ncp a ${F}\nEOF`, `echo "cp a ${F}" | bash`, `git archive -o ${F} HEAD log`, "rg --pre ./x.sh a .factory/runs", "git grep -O./x.sh a -- .factory/runs", "ls .factory/runs | xargs rm", "find .factory/runs -delete", `for f in ${F}; do rm $f; done`, `sed -i s/a/b/ ${F}`, "Copy-Item a .factory\\runs\\T0-1\\run.json"])
       assert.equal(shell(command), "deny", command)
     for (const [command, cwd] of [["cp a run.json", "C:\\x\\.factory\\runs\\T0-1"], ["echo > run.json", "/x/.factory/runs/T0-1"], ["cp a runs/T0-1/run.json", "/x/.factory"]]) assert.equal(decideCommand(command, { cwd })?.decision, "deny", command)
@@ -464,6 +465,8 @@ describe("who starts a factory run (FD-001 item 9)", () => {
 
   it("reading a run record, and text that names one, stay allowed", () => {
     for (const command of ["cat .factory/runs/T0-1/founder-plan.json", "cat .factory/runs/T0-1/run.json 2>/dev/null | jq '.steps[] | select(.cost > 1)' | tail -5", "cd .factory/runs && ls -la", "Get-Content .factory\\runs\\T0-1\\plan.md", "git commit -m 'fix: write founder-plan.json once'", "pnpm factory pending",
+      "cd .factory/runs && ls 2>&1", "for f in .factory/runs/*; do cat $f 2>&1; done", "cat .factory/runs/T0-1/run.json 2>&1 | tail -3", "cd .factory/runs && ls; cd ../.. && pnpm test",
+      "node tools/ci-local/run.mjs 2>&1 | tail -5", "node tools/ci-local/run.mjs > out.log", "pnpm test factory 2>&1 | tail", "pnpm factory 2>&1 | head", "pnpm factory > out.log",
       "git add a && git commit -m 'fix: guard `.factory/runs/`' && git push", "git commit -F - <<'EOF'\nfix: guard .factory/runs\nEOF", "pnpm test && grep -rn founder-plan.json tools | sort", "node --test --test-name-pattern 'founder-plan.json' tests/factory/runtime.test.mjs", "gh pr comment 3 --body 'see .factory/runs'",
       "sed -n 1,20p .factory/runs/T0-1/run.json", "cat .factory/runs/T0-1/run.json | python3 -m json.tool", "cat .factory/runs/T0-1/run.json > /tmp/copy.json", "find .factory/runs -name run.json", "for d in .factory/runs/*; do cat $d/run.json; done", "$r = Get-Content .factory\\runs\\T0-1\\run.json | ConvertFrom-Json; $r.steps"])
       assert.equal(shell(command), "allow", command)

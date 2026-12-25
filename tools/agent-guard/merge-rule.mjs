@@ -163,7 +163,7 @@ const CD = new Set(["cd", "chdir", "pushd", "set-location", "sl"]);
 
 /**
  * Every program a command runs, as { program, args, assigns, dir }: wrappers taken off, `bash -c` and `pwsh -Command`
- * payloads and eval opened up, and `dir` the last `cd` target before it, so a check can work where the program runs.
+ * payloads and eval opened up, and `dir` where the `cd`s before it lead, so a check can work where the program runs.
  * `powershell` reads backticks as escapes and backslashes as plain characters (factory/DECISIONS.md FD-012).
  */
 export function programCalls(command, { powershell = false } = {}, depth = 0, dir = null) {
@@ -175,7 +175,8 @@ export function programCalls(command, { powershell = false } = {}, depth = 0, di
     const call = unwrap(words);
     if (!call.program) continue;
     if (CD.has(call.program)) {
-      dir = call.args.find((a) => !/^-/.test(a)) ?? dir;
+      const to = call.args.find((a) => !/^-/.test(a));
+      dir = !to ? dir : dir && !/^([\\/~$]|[A-Za-z]:)/.test(to) ? `${dir}/${to}` : to;
       continue;
     }
     const payload = SHELLS.has(call.program) ? shellPayload(call.program, call.args) : null;
@@ -212,8 +213,8 @@ function mergesIn(words, depth, ctx, mayStartRun) {
   // a factory run reaches the merge stage, which dispatches the merge: only the founder's own session starts one, and no
   // agent answers founder_plan (FD-001 items 5 and 9); doctor only reads
   const FACTORY_ACTIONS = mayStartRun ? ["approve", "revise"] : ["run", "approve", "revise"];
-  // an action the guard cannot read, such as $x or a dropped $(...), counts as refused (FD-001 item 9)
-  const refused = (action) => action !== undefined && (FACTORY_ACTIONS.includes(action) || !/^-{0,2}[a-z][\w:-]*$/.test(action));
+  // an action the guard cannot read counts as refused: $x, a $(...) left empty, or a task id where a `...` was dropped (FD-001 item 9)
+  const refused = (action) => FACTORY_ACTIONS.includes(action) || action === "" || /[$`]|^[A-Z]+\d*-\d+$/.test(action ?? "");
   if (PACKAGE_RUNNERS.has(program) || (program === "node" && args.includes("--run"))) {
     const words = args.filter((a) => a !== "--");
     const f = words.indexOf("factory");

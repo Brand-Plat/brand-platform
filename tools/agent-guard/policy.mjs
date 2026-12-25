@@ -57,14 +57,15 @@ function isReader({ program, args }) {
 }
 
 /** The files a simple command's redirects write (FD-001 item 9). */
-const redirectTargets = (words) => words.flatMap((w, i) => { const m = /^(?:\d|&)?>>?(.*)$/.exec(w); return m ? [m[1] || (words[i + 1] ?? "")] : []; });
+const redirectTargets = (words) => words.flatMap((w, i) => { const m = /^(?:\d|&)?>>?(.*)$/.exec(w) ?? /^[^\s>]+>>?([^\s>]+\.\w+)$/.exec(w); return m ? [m[1] || (words[i + 1] ?? "")] : []; });
 
 /**
  * True when a command changes a run record (FD-001 item 9). Each simple command is judged alone: one that names a record
- * must be a known reader, and no redirect may write one. A relative name is read against `cwd` and the last `cd`.
+ * must be a known reader, and no redirect may write one. A relative name is read against `cwd` and the `cd`s before it.
+ * `2>&1` copies a descriptor and writes no file, so it is taken out first.
  */
 export function changesRunRecord(rawCommand, cwd = "") {
-  return shellTexts(rawCommand.replaceAll(">|", ">")).some((text) => [false, true].some((powershell) => {
+  return shellTexts(rawCommand.replaceAll(">|", ">").replace(/\d?[<>]&[\d-]/g, "")).some((text) => [false, true].some((powershell) => {
     if (simpleCommands(stripHeredocs(text), 0, { literalBackslash: powershell }).some((words) => redirectTargets(words).some((t) => RUN_RECORDS.test(t)))) return true;
     const calls = programCalls(text, { powershell }).map((call) => (/^\$\w+$/.test(call.program) && call.args[0] === "=" ? { ...call, program: (call.args[1] ?? "").toLowerCase(), args: call.args.slice(2) } : call));
     const names = ({ program, args, dir }) => {
