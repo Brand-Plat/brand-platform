@@ -5,7 +5,7 @@
 //   - the pull request is open against main and up to date with it, and its head is the requested SHA;
 //   - every check run on that SHA has finished green, and the `gates` check succeeded;
 //   - the pull request author's verdict comment records, for that SHA, audit-tests PASS, review APPROVE or SHALLOW, and
-//     e2e PASS or NO-APP; SHALLOW, no review, holds only for a change with fewer than DEEP_FILES files outside docs/
+//     e2e PASS, NO-APP or NO-SUITE; SHALLOW, no review, holds only for a change with fewer than DEEP_FILES files outside docs/
 //     (a money, sign-in, privacy or migration path, an ADR and the lockfile are code-owned, so none reaches this step without the founder);
 //   - no changed file needs the founder (CODEOWNERS on main, with the status-only backlog exception).
 // When every rule holds it exits 0, and the next step (tools/factory/land.mjs) merges; otherwise the job stops.
@@ -26,7 +26,7 @@ export function verdictLines(sha) {
   return {
     'audit-tests': new RegExp(`^audit-tests: VERDICT: PASS ${sha}$`, 'm'),
     review: new RegExp(`^review: VERDICT: (APPROVE|SHALLOW) ${sha}$`, 'm'),
-    e2e: new RegExp(`^e2e: VERDICT: (PASS|NO-APP) ${sha}$`, 'm'),
+    e2e: new RegExp(`^e2e: VERDICT: (PASS|NO-APP|NO-SUITE) ${sha}$`, 'm'),
   };
 }
 

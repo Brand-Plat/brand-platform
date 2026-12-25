@@ -6,7 +6,7 @@ status: planned
 depends:
 - T0-095
 description: 'Runtime: a lint rule fails an HTTP handler, queue consumer or webhook that reads its input without a contract from `packages/contracts`. Formal: the state machines in docs/architecture/STATE_MACHINES.md in machine-readable form, and a generated test that explores every machine exhaustively: every state reachable, terminal states have no exit, every listed illegal transition is refused. E2e: the Playwright harness and the scripted Stage 0 journeys, which the factory''s `e2e` stage runs, switching on when T0-017 imports the storefront.'
-acceptance: 'The lint rule fails a fixture handler with no contract; the model check fails a fixture machine with an unreachable state, a terminal state with an exit or an accepted illegal transition; the e2e harness runs one journey against a fixture app'
+acceptance: 'The lint rule fails a fixture handler with no contract; the model check fails a fixture machine with an unreachable state, a terminal state with an exit or an accepted illegal transition; the e2e harness runs one journey against a fixture app; the Stage 0 journeys are `*.spec.ts` files in `tests/e2e/journeys/` that `pnpm test:e2e` runs, so the factory''s e2e stage runs the suite instead of recording NO-SUITE (T0-118)'
 requirements:
 - factory/DECISIONS.md
 - docs/architecture/STATE_MACHINES.md

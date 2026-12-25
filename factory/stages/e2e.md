@@ -1,6 +1,6 @@
 # Stage: e2e
 
-Your final message is `e2e.md`; the runtime saves it in the run record directory. The runtime runs this stage only when an app exists (a directory under `apps/` with a `package.json`); when none does, it records `NO-APP` itself and no agent runs.
+Your final message is `e2e.md`; the runtime saves it in the run record directory. The runtime runs this stage only when an app exists (a directory under `apps/` with a `package.json`); when none does, it records `NO-APP` itself and no agent runs. When an app exists but `tests/e2e/journeys/` holds no journey yet, it records `NO-SUITE` the same way (T0-118).
 
 You may run the repository's own scripts (`pnpm run <script>`, `pnpm test`), `pnpm exec playwright` and read-only git commands. You may not edit, commit or install anything. `pnpm run gate <id>` runs one check from `docs/testing/gates/` with the right interpreter, the Python ones included; `pnpm run gate` lists them. If the worktree or its head commit differ when you finish, the runtime discards your verdict.
 

@@ -49,7 +49,7 @@ stateDiagram-v2
 | audit-tests | fail | implement | A test is missing, weak or does not prove its criterion. |
 | audit-tests | pass | e2e | The tests prove every acceptance criterion. |
 | e2e | fail | implement | A user flow failed or exploration broke the change. |
-| e2e | pass | review | Every flow passed and exploration found nothing, or no runnable app exists under apps/ yet. |
+| e2e | pass | review | Every flow passed and exploration found nothing, or no runnable app exists under apps/ yet (NO-APP), or an app exists without an e2e suite (NO-SUITE). |
 | review | fail | implement | The verdict is CHANGES REQUESTED. |
 | review | pass | publish | The verdict is APPROVE or SHALLOW for the head commit. |
 | publish | fail | implement | The push was refused or a required check failed on the head commit. |

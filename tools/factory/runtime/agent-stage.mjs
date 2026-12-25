@@ -63,7 +63,7 @@ const CHECKLIST_INTRO = (stage) => `The questions of the review-enforced rules f
  *   runs one headless agent; `text` is its final message, `error` why that could not be read
  * - records: { read(name), save(name, text) } for the run record directory
  * - dependencyUpdates(files) => the dependency updates that need a review (dependencies.mjs)
- * - hasApp(), sensitiveModules(files), recorded(stage): the last recorded step of a stage from an earlier invocation
+ * - hasApp(), hasSuite(), sensitiveModules(files), recorded(stage): the last recorded step of a stage from an earlier invocation
  * - checkTitle(title) => problems: what tools/check_commit.py says of the plan's title as a pull request title (T0-152)
  * - now(): the time grades are stamped with
  * - instructions: { useMain() => why it could not | undefined, restore() }: puts main's skills in the worktree for a
@@ -292,6 +292,10 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     if (stage === 'e2e' && !ports.hasApp()) {
       records.save('e2e.md', `No runnable app exists under apps/ (no apps/<name>/package.json); the runtime recorded this without an agent.\n\nVERDICT: NO-APP ${sha}\n`);
       return { outcome: 'pass', verdict: 'NO-APP', reason: 'no app under apps/' };
+    }
+    if (stage === 'e2e' && !ports.hasSuite()) {
+      records.save('e2e.md', `An app exists, but the e2e suite does not: tests/e2e/journeys/ holds no journey (T0-098 adds them). No journey ran, so nothing here shows that the app works. The runtime recorded this without an agent.\n\nVERDICT: NO-SUITE ${sha}\n`);
+      return { outcome: 'pass', verdict: 'NO-SUITE', reason: 'an app exists, but no e2e suite yet' };
     }
     // whether a change needs a review (reviewReasons; founder decisions, factory/DECISIONS.md item 5) is a fact the
     // runtime reads from the changed files, so on any other change no agent is launched

@@ -244,8 +244,9 @@ export function founderQuestion(text) {
 const VERDICTS = { APPROVE: 'pass', PASS: 'pass', 'NO-APP': 'pass', 'CHANGES REQUESTED': 'fail', FAIL: 'fail' };
 
 // The verdicts each judgement stage may end with (factory/stages/<stage>.md): a review approves, a test audit passes.
-// NO-APP and SHALLOW are not an agent's verdicts: the runtime records them itself, when no app exists (hasApp) and
-// when a change needs no review (needsReview), so no agent is launched.
+// NO-APP, NO-SUITE and SHALLOW are not an agent's verdicts: the runtime records them itself, when no app exists
+// (hasApp), when an app has no e2e suite yet (hasSuite, T0-118) and when a change needs no review (needsReview), so no
+// agent is launched.
 export const STAGE_VERDICTS = {
   'audit-tests': ['PASS', 'FAIL'],
   review: ['APPROVE', 'CHANGES REQUESTED'],
@@ -258,6 +259,19 @@ export function hasApp(root) {
   if (!existsSync(apps)) return false;
   return readdirSync(apps, { withFileTypes: true }).some((d) => d.isDirectory() && existsSync(path.join(apps, d.name, 'package.json')));
 }
+
+/**
+ * True when the e2e suite exists: a journey under tests/e2e/journeys/, where T0-098 puts them. The fixture pages of
+ * T0-148 live elsewhere in tests/e2e/ and are no suite. tests/ is code-owned, so no change drops the suite without the
+ * founder.
+ */
+export function hasSuite(root) {
+  const journeys = path.join(root, 'tests', 'e2e', 'journeys');
+  return existsSync(journeys) && readdirSync(journeys, { recursive: true }).some((file) => file.endsWith('.spec.ts'));
+}
+
+/** The agent stage's ports that read what a checkout can be driven with. */
+export const appPorts = (root) => ({ hasApp: () => hasApp(root), hasSuite: () => hasSuite(root) });
 
 /** The diff as a stage input. A diff over `limit` characters is cut, and the agent is told how to read the rest. */
 export function diffInput(diff, limit = 80000) {
