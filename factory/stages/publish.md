@@ -9,4 +9,4 @@ Deterministic: the runtime's own code runs this stage (T0-095). No agent decides
 
 For a spike (factory/DECISIONS.md, FD-001 item 11), the pull request is opened as a draft, and its body says it is never merged.
 
-The outcome is `pass` only if the push succeeded and every required check passed on the head commit. Otherwise it is `fail`, and the failing checks' logs go to `implement`. A push that cannot reach GitHub, a pull request that cannot be opened, or checks that do not finish in time pause the run instead: they say nothing about the change.
+The outcome is `pass` only if the push succeeded and every required check passed on the head commit. Otherwise it is `fail`, and the failing checks' logs go to `implement`. A `main` that cannot be fetched, a push that cannot reach GitHub, a pull request that cannot be opened, or checks that do not finish in time pause the run instead: they say nothing about the change.

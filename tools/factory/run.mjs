@@ -27,7 +27,7 @@ import { applyVariant, variantOf } from './variants.mjs';
 import { askToStop, holdLock, readLock } from './runtime/lock.mjs';
 import { run, shell, sleep, stopRequested } from './runtime/processes.mjs';
 import { resolvePython } from './runtime/python.mjs';
-import { changedFiles, changeDiff, checkedBefore, cleanUpAfterRun, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, reviewProviders, verify, waitForChecks, withReviewers } from './runtime/stages.mjs';
+import { changedFiles, changeDiff, checkedBefore, cleanUpAfterRun, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, reviewProviders, verify, waitForChecks, withReviewers, worktreeDigest, worktreeStatus } from './runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const REPO = 'Brand-Plat/brand-platform';
@@ -295,7 +295,9 @@ export async function prepareWorktree(root, runner, task, resumed, bench) {
   const dir = bench ? path.resolve(root, runner['x-local'].worktreeRoot, bench.dirName) : worktreeFor(root, runner, task);
   const branch = existsSync(dir) ? (bench ? bench.branch : await branchOf(dir, task.id)) : await addWorktree(root, dir, task, resumed, bench);
   await run('git', ['worktree', 'lock', '--reason', `pnpm factory run ${task.id} is using it (process ${process.pid})`, dir], { cwd: root });
-  const done = path.join((await run('git', ['rev-parse', '--absolute-git-dir'], { cwd: dir })).stdout.trim(), setupMarker(runner.setupCommands));
+  const gitDir = await run('git', ['rev-parse', '--absolute-git-dir'], { cwd: dir });
+  if (gitDir.code !== 0) throw new Error(`cannot find the git directory of ${dir}: ${gitDir.stderr.trim()}`);
+  const done = path.join(gitDir.stdout.trim(), setupMarker(runner.setupCommands));
   if (!existsSync(done)) {
     for (const line of runner.setupCommands ?? []) {
       const out = await sys.shell(line, { cwd: dir });
@@ -460,13 +462,8 @@ async function runLocked(taskId, loaded, variant) {
   const commands = {};
   const git = {
     head: async () => (await run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim(),
-    status: async () => (await run('git', ['status', '--porcelain', '--untracked-files=all'], { cwd })).stdout,
-    digest: async () => {
-      const files = (await run('git', ['ls-files', '--modified', '--others', '--exclude-standard', '-z'], { cwd })).stdout.split('\0').filter(Boolean);
-      const hash = createHash('sha256');
-      for (const f of files.sort()) hash.update(`${f}\0${existsSync(path.join(cwd, f)) ? readFileSync(path.join(cwd, f)).toString('base64') : '-'}\0`);
-      return hash.digest('hex');
-    },
+    status: () => worktreeStatus(sys, cwd),
+    digest: () => worktreeDigest(sys, cwd),
     diff: () => changeDiff(sys, cwd),
     changedFiles: () => changedFiles(sys, cwd),
   };

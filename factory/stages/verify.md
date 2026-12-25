@@ -8,4 +8,4 @@ Then it runs CI's pull-request job (`pr-checks`) on what `publish` will send (T0
 
 The outcome is `pass` only if every command exited 0. Otherwise it is `fail`, and the failing gates' logs go to `implement`.
 
-A failure this machine caused is not the change's: the worktree is gone or its head moved, git cannot read the changed files, tracked files disappeared while the gates ran, or the shell could not start a gate's command. The run then pauses with the reason, and `pnpm factory run <task>` runs the stage again once the machine is fixed.
+A failure this machine caused is not the change's: the worktree is gone or its head moved, git cannot read the changed files, the uncommitted changes or the branch's commits, tracked files disappeared while the gates ran, or the shell could not start a gate's command. The run then pauses with the reason, and `pnpm factory run <task>` runs the stage again once the machine is fixed.
