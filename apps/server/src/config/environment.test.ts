@@ -109,6 +109,7 @@ describe('boot fails when a value is invalid', () => {
   it.each([
     ['APP_ENV', 'development'],
     ['APP_ENV', 'Local'],
+    ['APP_ENV', 'prod'],
     ['PAYMENT_PROVIDER_MODE', 'stub'],
     ['PAYMENT_PROVIDER_MODE', 'MOCK'],
     ['SMS_PROVIDER_MODE', 'stub'],
@@ -199,7 +200,13 @@ describe('a failed boot names every bad variable and never prints a value', () =
   });
 });
 
-describe('production requires every provider mode to be live', () => {
+it('a guard refusal never prints the rest of the environment', () => {
+  const error = bootError(productionEnvironment({ SMS_PROVIDER_MODE: 'mock', UNRELATED: planted }));
+
+  expect(inspect(error, { depth: null, showHidden: true })).not.toContain(planted);
+});
+
+describe('TM-023 production requires every provider mode to be live', () => {
   it('boots when all three are live', () => {
     const config = loadConfig(productionEnvironment());
 
@@ -220,7 +227,7 @@ describe('production requires every provider mode to be live', () => {
   });
 });
 
-describe('no other environment accepts a live provider mode', () => {
+describe('TM-023 no other environment accepts a live provider mode', () => {
   it.each([
     ['local', 'PAYMENT_PROVIDER_MODE'],
     ['local', 'SMS_PROVIDER_MODE'],
@@ -241,7 +248,7 @@ describe('no other environment accepts a live provider mode', () => {
   });
 });
 
-describe('mock provider modes are refused outside local, ci and preview', () => {
+describe('TM-023 mock provider modes are refused outside local, ci and preview', () => {
   it.each(['local', 'ci', 'preview'])('%s accepts mock payment and SMS and the fiscal stub', (appEnv) => {
     const config = loadConfig(localEnvironment({ APP_ENV: appEnv }));
 
@@ -261,7 +268,7 @@ describe('mock provider modes are refused outside local, ci and preview', () => 
   });
 });
 
-describe('production refuses debug endpoints', () => {
+describe('TM-023 production refuses debug endpoints', () => {
   it('refuses to boot with them on', () => {
     const { message } = bootError(productionEnvironment({ DEBUG_ENDPOINTS_ENABLED: 'true' }));
 
