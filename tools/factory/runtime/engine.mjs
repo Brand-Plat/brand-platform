@@ -7,7 +7,7 @@
 // Agents, the deterministic stages, the founder's gates and the run record are passed in as ports, so the same
 // engine runs real harnesses and the stubs in tests/factory/.
 
-import { StopRequested } from './processes.mjs';
+import { MachineProblem, StopRequested } from './processes.mjs';
 
 export const OUTCOMES = ['pass', 'fail', 'revise'];
 export const STOPPED = 'stopped by request';
@@ -91,8 +91,8 @@ async function runStage(ports, def, ctx, pending) {
     }
     return { result };
   } catch (e) {
-    if (!(e instanceof StopRequested)) throw e;
-    return { waiting: STOPPED, pending: result, startSha: ctx.startSha };
+    if (!(e instanceof StopRequested || e instanceof MachineProblem)) throw e;
+    return { waiting: e instanceof StopRequested ? STOPPED : `machine problem: ${e.message}`, pending: result, startSha: ctx.startSha };
   }
 }
 

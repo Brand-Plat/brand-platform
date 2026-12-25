@@ -18,7 +18,8 @@ import { addUsage, makeAgentStage, noCommitQuestion } from '../../tools/factory/
 import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
 import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, tokensOf, isDeep, stageModel, hasApp, needsReview, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, reviewerOf, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf, ownCosts } from '../../tools/factory/runtime/harness.mjs';
 import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
-import { StopRequested } from '../../tools/factory/runtime/processes.mjs';
+import { MachineProblem, StopRequested } from '../../tools/factory/runtime/processes.mjs';
+import { changedFiles, changeDiff } from '../../tools/factory/runtime/stages.mjs';
 import { resolvePython } from '../../tools/factory/runtime/python.mjs';
 import { checkedBefore, cannotStart, cleanUpAfterRun, conflictWithMain, founderMergeGate, founderPlanGate, localGates, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
 
@@ -107,6 +108,37 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
       const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
       assert.deepEqual([result.status, result.resume.stage, result.resume.gate, result.returns], ['waiting', during === 'between' ? 'publish' : 'review', STOPPED, 0], during);
     }
+  });
+
+  it('a machine problem thrown inside a stage or a founder gate pauses the run there, and the resumed run finishes', async () => {
+    for (const where of ['review', 'gate']) {
+      let broken = true;
+      const { ports } = stubPorts();
+      const { agent, gate } = ports;
+      const fail = () => {
+        if (broken) throw new MachineProblem('git could not list the changed files');
+      };
+      ports.agent = async (stage, ...rest) => {
+        if (where === 'review' && stage === 'review') fail();
+        return agent(stage, ...rest);
+      };
+      ports.gate = async (stage, g, ...rest) => {
+        if (where === 'gate' && g.name === 'founder_merge') fail();
+        return gate(stage, g, ...rest);
+      };
+      const paused = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
+      assert.deepEqual([paused.status, paused.reason, paused.returns], ['waiting', 'machine problem: git could not list the changed files', 0], where);
+      broken = false;
+      assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports, resume: paused.resume })).status, 'end', where);
+    }
+  });
+
+  it('an error that is not a machine problem still ends the run', async () => {
+    const { ports } = stubPorts();
+    ports.agent = async () => {
+      throw new TypeError('a bug');
+    };
+    await assert.rejects(runTask({ blueprint, task: { id: 'T0-000' }, ports }), TypeError);
   });
 
   it('a failing gate in verify returns the run to implement', async () => {
@@ -688,6 +720,20 @@ describe('the local merge stage', () => {
     const edit = calls.findIndex((c) => c.startsWith('gh pr edit 7'));
     const push = calls.findIndex((c) => c.includes(' push '));
     assert.ok(edit >= 0 && push > edit, calls.join('\n'));
+  });
+
+  it('a git read that decides a review or an approval pauses the run when git fails, and never counts as no change', async () => {
+    const answer = (failing) => ({ run: async (_cmd, args) => (args[0] === failing ? { code: 128, stdout: '', stderr: 'fatal: bad object\n' } : { code: 0, stdout: 'tools/x.mjs\n', stderr: '' }) });
+    const input = { cwd: '.', repo: 'o/r', ghEnv: {}, taskId: 'T0-001', pr: 3, founders: ['f'] };
+    const paused = { name: 'MachineProblem', message: /fatal: bad object/ };
+    await assert.rejects(changedFiles(answer('diff'), '.'), paused);
+    await assert.rejects(changeDiff(answer('diff'), '.'), paused);
+    await assert.rejects(founderMergeGate(answer('diff'), input), paused);
+    await assert.rejects(founderMergeGate(answer('show'), input), paused, "main's CODEOWNERS");
+    assert.deepEqual(await changedFiles(answer(), '.'), ['tools/x.mjs']);
+    assert.deepEqual(await changedFiles({ run: async () => ({ code: 0, stdout: '', stderr: '' }) }, '.'), [], 'a branch that changes nothing');
+    const run = readFileSync(new URL('../../tools/factory/run.mjs', import.meta.url), 'utf8');
+    assert.match(run, /^ {4}diff: \(\) => changeDiff\(sys, cwd\),$/m);
   });
 
   it('founder_merge waits, then follows a founder merge or a change request on the head', async () => {
