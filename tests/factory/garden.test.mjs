@@ -1,12 +1,12 @@
 // Weekly gardening (factory/DECISIONS.md FD-004)
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { findingLines, gardenPrompt, gardenReport, projectFolder, proseFiles, recordSkillEvals, reportText, usageOf } from '../../tools/factory/garden.mjs';
+import { findingLines, findings, gardenPrompt, gardenReport, projectFolder, proseFiles, recordSkillEvals, reportText, transcripts, usageOf } from '../../tools/factory/garden.mjs';
 import { driftIn } from '../../tools/skill-evals.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -43,6 +43,51 @@ describe('gardening', () => {
     assert.equal(r.totalBytes, 22);
   });
 
+  it('finds the sessions of a task whose worktree is gone, and none of the trigger evals or factory work beside them (FD-004)', (t) => {
+    const projects = mkdtempSync(path.join(os.tmpdir(), 'garden-projects-'));
+    t.after(() => rmSync(projects, { recursive: true, force: true }));
+    const root = path.join(path.parse(projects).root, 'no-such-folder', 'brand-platform-worktrees');
+    const add = (worktree, file) => {
+      const dir = path.join(projects, projectFolder(worktree));
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, file), '');
+      return path.join(dir, file);
+    };
+    const kept = add(path.join(root, 't0-027'), 'a.jsonl');
+    add(path.join(root, 't0-027'), 'notes.txt');
+    const old = add(path.join(root, 't0-070'), 'old.jsonl');
+    utimesSync(old, 1000, 1000);
+    for (const name of ['fd-008-evals', 'fd-011', 'fd-011-uSLec8', 'main-probe', 'garden-20261228', 'bench-t0-027-base']) add(path.join(root, name), 'x.jsonl');
+    add(path.join(path.dirname(root), 'brand-platform'), 'x.jsonl');
+    assert.deepEqual(transcripts(projects, root, 2_000_000), [{ file: kept, worktree: path.join(root, 't0-027') }]);
+    assert.deepEqual(transcripts(path.join(projects, 'missing'), root, 0), []);
+  });
+
+  it('reads the findings of archived runs, where every finished run ends up (FD-004)', (t) => {
+    const runs = mkdtempSync(path.join(os.tmpdir(), 'garden-runs-'));
+    t.after(() => rmSync(runs, { recursive: true, force: true }));
+    const add = (dir, file) => {
+      mkdirSync(path.join(runs, dir), { recursive: true });
+      writeFileSync(path.join(runs, dir, file), '- weak test at tests/a.test.ts:4\n');
+    };
+    add('T0-015', 'review.md');
+    add('.archive/T0-133-d3ede29b', 'audit-tests.md');
+    add('.locks', 'review.md');
+    const line = 'weak test at tests/a.test.ts:4';
+    assert.deepEqual(findings(runs, 0), [
+      { run: 'T0-015', file: 'review.md', line },
+      { run: 'T0-133-d3ede29b', file: 'audit-tests.md', line },
+    ]);
+  });
+
+  it('with no session to read, use is unknown: nothing is listed as unused (FD-004)', () => {
+    const r = gardenReport({ prose: [{ path: '.claude/skills/a/SKILL.md', bytes: 10 }], usage: [], findings: [], sessions: 0, days: 30 });
+    assert.deepEqual(r.neverUsed, []);
+    const text = reportText(r);
+    assert.match(text, /\| `\.claude\/skills\/a\/SKILL\.md` \| 10 \| \? \|/);
+    assert.match(text, /No agent session was found, so use is unknown: cut nothing for being unused\./);
+  });
+
   it('lists the trigger cases main does no better on, so a model change is gardened, not forgotten (FD-011)', () => {
     const failing = { runs: 13, passes: 0, got: ['none'] };
     const record = { cases: { 'it-3': { ...failing, base: { runs: 10, passes: 1, got: ['none'] } }, 'qd-2': { ...failing, base: { runs: 10, passes: 10, got: ['query-design'] } }, 'ut-1': { runs: 3, passes: 3, got: ['unit-test-design'] } } };
@@ -61,7 +106,7 @@ describe('gardening', () => {
     assert.match(p, /Task: FD-004/);
     assert.ok(p.includes('No platform code under apps/ or packages/'));
     assert.match(p, /Keep a security, privacy, money or migration rule until a check enforces it/);
-    assert.match(p, /\| `AGENTS\.md` \| \d+ \| 0 \|/);
+    assert.match(p, /\| `AGENTS\.md` \| \d+ \| \? \|/);
   });
 });
 

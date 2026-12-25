@@ -12,7 +12,7 @@ repositories:
 workerDefaults:
   harness:
     type: claude-code
-    model: claude-opus-5-5
+    model: claude-opus-5-6
   runner: local-windows
 hooks:
   # one guard policy (tools/agent-guard/), wired into each harness's own hook file; it fails closed
@@ -52,8 +52,8 @@ x-local:
       score: { maxTurns: 30, maxBudgetUsd: 2 }
   # review tiers (founder decision, 2026-12-17): Sonnet for quick checks, Opus for the final review
   models:
-    quick: claude-sonnet-5-5
-    final: claude-opus-5-5
+    quick: claude-sonnet-5-6
+    final: claude-opus-5-6
   harnesses:
     claude-code: { provider: anthropic, command: claude }
     codex: { provider: openai, command: codex }
