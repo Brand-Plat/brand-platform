@@ -196,6 +196,7 @@ async function main() {
   writeFileSync(path.join(scratch, `${date}-report.md`), reportText(report));
   const out = execFileSync('claude', ['-p', '--output-format', 'text', '--model', 'claude-opus-5-6', '--permission-mode', 'acceptEdits', '--max-turns', '200'], {
     cwd: dir,
+    env: { ...process.env, FACTORY_AGENT: '1' }, // a scheduled agent never starts a run (FD-001 item 9)
     input: gardenPrompt(report),
     encoding: 'utf8',
     maxBuffer: 1 << 26,

@@ -52,6 +52,8 @@ export function agentEnv(base, scratch, identity) {
   writeFileSync(gitconfig, `${lines.join('\n')}\n`);
   return {
     ...env,
+    // the agent guard refuses `pnpm factory run` to an agent that carries this mark (FD-001 item 9)
+    FACTORY_AGENT: '1',
     GH_CONFIG_DIR: gh,
     GH_PROMPT_DISABLED: '1',
     GIT_CONFIG_GLOBAL: gitconfig,

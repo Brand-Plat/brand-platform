@@ -25,8 +25,8 @@ export function stripHeredocs(command) {
 const HOOKS_PATH = /core\.hookspath/i;
 export const CREDENTIAL_PATH = /(?:^|[\s"'=:/\\])(?:\.ssh[\\/](?!known_hosts\b)|\.aws[\\/]credentials|\.gnupg[\\/]|\.config[\\/]gh[\\/]hosts|\.git-credentials\b|\.docker[\\/]config\.json|\.pgpass\b)/i;
 
-/** Decides whether a shell command (bash or PowerShell) may run. */
-export function decideCommand(rawCommand) {
+/** Decides whether a shell command (bash or PowerShell) may run. `mayStartRun`: it may start a factory run (FD-001 item 9). */
+export function decideCommand(rawCommand, { mayStartRun = false } = {}) {
   const command = stripHeredocs(rawCommand);
   const bare = stripQuoted(command);
   if (/\bgit\b[^|;&\n]*\s--no-veri\w*/.test(bare)) {
@@ -58,9 +58,9 @@ export function decideCommand(rawCommand) {
   // No agent merges or approves a pull request, dispatches a workflow, answers founder_plan, or reads or switches the GitHub login
   // (docs/process/ENGINEERING_WORKFLOW.md section 4, factory/DECISIONS.md).
   let merges = true; // the rule fails closed if it cannot read the command
-  try { merges = mergesPullRequest(rawCommand); } catch { }
+  try { merges = mergesPullRequest(rawCommand, { mayStartRun }); } catch { }
   if (merges) {
-    return deny("No agent merges or approves a pull request, dispatches a workflow, answers the founder's plan gate, or reads or switches the GitHub login; the founder or the factory's merge stage does (factory/DECISIONS.md). Leave it ready for review.");
+    return deny("No agent merges or approves a pull request, dispatches a workflow, answers the founder's plan gate, or reads or switches the GitHub login; the founder or the factory's merge stage does (factory/DECISIONS.md). Only the founder's own Claude Code session starts a factory run, when they ask for it (FD-001 item 9). Leave it ready for review.");
   }
   if (CREDENTIAL_PATH.test(command)) {
     return deny("This command names a credential store (SSH keys, cloud, GitHub, npm or Docker credentials). Agents never read or copy credentials.");
@@ -287,6 +287,10 @@ export function canonicalPath(file, root = ROOT) {
 
 /** Decides whether a file may be written. `file` is repository-relative or absolute. */
 export function decidePath(file, root = ROOT) {
+  // checked before the repository test below: run records live in the main checkout, outside a worktree's root (FD-001 item 9)
+  if (/(?:^|[\\/])founder-(?:plan|answers)\.json(?:$|["'.: ])/i.test(String(file))) {
+    return deny("This file records the founder's answer to a factory run. Only the founder answers: pnpm factory approve or revise.");
+  }
   const p = canonicalPath(file, root);
   if (p === null) return null;
   for (const [file, command] of GENERATED) {

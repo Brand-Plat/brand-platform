@@ -34,11 +34,15 @@ function required(value, name) {
   return value;
 }
 
-export function decide(harness, event) {
+/**
+ * The decision for an event. Only a Claude Code session that no script launched may start a factory run: the factory,
+ * gardening and the skill trigger checks set FACTORY_AGENT on each agent they launch (FD-001 item 9).
+ */
+export function decide(harness, event, { mayStartRun = harness === "claude" && !process.env.FACTORY_AGENT } = {}) {
   const what = action(harness, event);
   const cwd = event.cwd || ROOT;
   if (what.command !== undefined) {
-    const decision = decideCommand(what.command);
+    const decision = decideCommand(what.command, { mayStartRun });
     if (decision?.decision === "deny") return decision;
     const powershell = harness === "claude" && event.tool_name === "PowerShell";
     const problem = pullRequestWrites(what.command, { powershell }).map((pr) => pullRequestProblem(pr, { cwd })).find(Boolean);

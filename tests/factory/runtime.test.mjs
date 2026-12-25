@@ -845,6 +845,7 @@ describe('agents run without any GitHub credential', () => {
     rmSync(scratch, { recursive: true, force: true });
     const found = JSON.parse(out.stdout);
     assert.deepEqual(found.env, []);
+    assert.equal(env.FACTORY_AGENT, '1', 'the agent guard knows the agent was launched by a run');
     assert.doesNotMatch(found.git[1] ?? '', /password=/, 'git returns no stored password');
     if (process.platform !== 'win32') assert.doesNotMatch(found.gh[1] ?? '', /\S/, 'gh prints no token');
   });

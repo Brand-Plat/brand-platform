@@ -182,11 +182,11 @@ export function programCalls(command, { powershell = false } = {}, depth = 0, di
   return out;
 }
 
-function mergesIn(words, depth, ctx) {
+function mergesIn(words, depth, ctx, mayStartRun) {
   if (words === STDIN_TOO_DEEP) return true;
   const { program, args } = unwrap(words);
   if (!program) return false;
-  const nested = (text) => depth >= 4 || mergesPullRequest(text, depth + 1);
+  const nested = (text) => depth >= 4 || mergesPullRequest(text, { mayStartRun }, depth + 1);
   if (EVALUATORS.has(program)) {
     const k = program === "function" ? args.indexOf("{") : -1;
     const rest = program === "function" ? args.slice(k + 1) : args.flatMap((a) => a.split(",")).filter((a) => !/^-(FilePath|ArgumentList|NoNewWindow|Wait|PassThru|Verb|WorkingDirectory)$/i.test(a));
@@ -205,12 +205,13 @@ function mergesIn(words, depth, ctx) {
   const approves = approvingReview(args, text) || /addPullRequestReview|submitPullRequestReview/.test(text);
   // dispatching a workflow starts the factory's merge (factory/DECISIONS.md); answering founder_plan is the founder's
   if (/\/actions\/workflows\/[^/\s]+\/dispatches\b/.test(text) && (program !== "gh" || writes(args))) return true;
-  // a factory run reaches the merge stage, which dispatches the merge: no agent a run launches starts one (FD-001 items 5 and 9); doctor only reads
-  const FACTORY_ACTIONS = ["run", "approve", "revise"];
+  // a factory run reaches the merge stage, which dispatches the merge: only the founder's own session starts one, and no
+  // agent answers founder_plan (FD-001 items 5 and 9); doctor only reads
+  const FACTORY_ACTIONS = mayStartRun ? ["approve", "revise"] : ["run", "approve", "revise"];
   if (["pnpm", "npm", "npx", "yarn"].includes(program)) {
     const f = args.indexOf("factory");
     if (f !== -1 && FACTORY_ACTIONS.includes(args[f + 1])) return true;
-    if (/(^|[\s\\/])run\.mjs\s+(run|approve|revise)\b/.test(text)) return true;
+    if (FACTORY_ACTIONS.includes(/(?:^|[\s\\/])run\.mjs\s+(run|approve|revise)\b/.exec(text)?.[1])) return true;
   }
   if (program === "node" && args.some((a, i) => /(^|[\\/])run\.mjs$/.test(a) && FACTORY_ACTIONS.includes(args[i + 1]))) return true;
   if (program === "gh") {
@@ -266,22 +267,24 @@ function substitutions(text) {
 /**
  * True when the command, as a shell would run it, merges a pull request. A shell that reads commands from
  * stdin also has its heredoc bodies, here-strings and the arguments of piped commands checked as commands.
- * PowerShell treats a backtick as an escape, so the command is also read that way.
+ * PowerShell treats a backtick as an escape, so the command is also read that way. Starting a factory run counts,
+ * unless `mayStartRun` (FD-001 item 9).
  */
-export function mergesPullRequest(command, depth = 0) {
+export function mergesPullRequest(command, { mayStartRun = false } = {}, depth = 0) {
   const heredocs = [...command.matchAll(HEREDOC)];
   const bodies = heredocs.map((m) => m[4]);
-  if (depth < 4 && heredocs.some((m) => !m[1] && substitutions(m[4]).some((t) => mergesPullRequest(t, depth + 1)))) return true;
+  const inner = (t) => mergesPullRequest(t, { mayStartRun }, depth + 1);
+  if (depth < 4 && heredocs.some((m) => !m[1] && substitutions(m[4]).some(inner))) return true;
   const stripped = command.replace(HEREDOC, "<<$2$3");
   const variants = [stripped];
   if (stripped.includes("`")) variants.push(stripped.replace(/`\r?\n/g, " ").replace(/`(.)/g, "$1"));
   for (const variant of variants) {
     const ctx = { stdinShell: false };
     const commands = simpleCommands(variant, depth);
-    if (commands.some((words) => mergesIn(words, depth, ctx))) return true;
+    if (commands.some((words) => mergesIn(words, depth, ctx, mayStartRun))) return true;
     if (ctx.stdinShell && depth < 4) {
       const argTexts = commands.map((w) => w.slice(1).filter((a) => !/^\d*[<>]/.test(a)).join(" "));
-      if ([...bodies, ...argTexts].some((t) => mergesPullRequest(t, depth + 1))) return true;
+      if ([...bodies, ...argTexts].some(inner)) return true;
     } else if (ctx.stdinShell) return true;
   }
   return false;

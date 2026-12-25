@@ -401,14 +401,48 @@ describe("protected path guard", () => {
   })
 })
 
-const hook = (harness, kind, input) => {
+const hook = (harness, kind, input, env = process.env) => {
   const r = spawnSync(process.execPath, ["tools/agent-guard/hook.mjs", harness, kind], {
     input: typeof input === "string" ? input : JSON.stringify(input),
     encoding: "utf8",
+    env,
   })
   return { status: r.status, stdout: r.stdout, stderr: r.stderr, json: r.stdout ? JSON.parse(r.stdout) : null }
 }
 const claudeDecision = (r) => r.json?.hookSpecificOutput?.permissionDecision ?? "allow"
+
+describe("who starts a factory run (FD-001 item 9)", () => {
+  const { FACTORY_AGENT: _, ...session } = process.env
+  const launched = { ...session, FACTORY_AGENT: "1" }
+  const bash = (command) => ({ tool_name: "Bash", tool_input: { command } })
+  const starts = ["pnpm factory run T0-095", "pnpm -s factory run T0-095", "node tools/factory/run.mjs run T0-095", "pnpm exec node tools/factory/run.mjs run T0-095", "cd ../factory-runner && pnpm factory run T0-095", "bash -c 'pnpm factory run T0-095'"]
+
+  it("the founder's own Claude Code session may; an agent that a run launched may not", () => {
+    for (const command of starts) {
+      assert.equal(claudeDecision(hook("claude", "pre", bash(command), session)), "allow", command)
+      assert.equal(claudeDecision(hook("claude", "pre", bash(command), launched)), "deny", command)
+    }
+  })
+
+  it("a Codex session, which carries no mark the guard relies on, may not", () => {
+    assert.equal(claudeDecision(hook("codex", "pre", bash(starts[0]), session)), "deny")
+  })
+
+  it("no session answers the founder's gates, merges or dispatches, also beside a run", () => {
+    for (const command of ["pnpm factory approve T0-095", "pnpm factory revise T0-095 x", "node tools/factory/run.mjs approve T0-095", "pnpm exec node tools/factory/run.mjs revise T0-095 x", "pnpm factory run T0-095 && pnpm factory approve T0-095", "bash -c 'pnpm factory approve T0-095'", "bash <<'EOF'\npnpm factory approve T0-095\nEOF", "gh pr merge 3", "gh workflow run factory-merge.yml"])
+      assert.equal(claudeDecision(hook("claude", "pre", bash(command), session)), "deny", command)
+  })
+
+  it("no agent writes the files that record the founder's answers, inside the repository or out", () => {
+    for (const f of [".factory/runs/T0-1/founder-plan.json", "../brand-platform/.factory/runs/T0-1/founder-plan.json", "C:\\x\\.factory\\runs\\T0-1\\Founder-Answers.json"]) {
+      assert.equal(file(f), "deny", f)
+      assert.equal(shell(`echo {} > '${f}'`), "deny", f)
+    }
+    assert.equal(file(".factory/runs/T0-1/plan.md"), "allow")
+    assert.equal(file("docs/founder-planning.json"), "allow")
+    assert.equal(shell("cat .factory/runs/T0-1/founder-plan.json"), "allow")
+  })
+})
 
 describe("Claude Code adapter", () => {
   it("denies a bypass command from Bash and from PowerShell", () => {

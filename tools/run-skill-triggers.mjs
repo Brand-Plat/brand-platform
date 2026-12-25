@@ -114,7 +114,7 @@ for (const signal of ["SIGINT", "SIGTERM"])
 function runOnce(testCase, cwd = process.cwd()) {
   return new Promise((resolve) => {
     const cliArgs = ["-p", "--output-format", "stream-json", "--verbose", "--max-turns", "4", "--tools", "Skill,Read,Grep,Glob", ...(model ? ["--model", model] : [])]
-    const child = spawn("claude", cliArgs, { cwd, shell: process.platform === "win32" })
+    const child = spawn("claude", cliArgs, { cwd, env: { ...process.env, FACTORY_AGENT: "1" }, shell: process.platform === "win32" })
     children.add(child)
     let buffer = ""
     let settled = false
