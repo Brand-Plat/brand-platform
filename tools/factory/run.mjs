@@ -16,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
+import { isLaunched } from '../agent-guard/agent-mark.mjs';
 import { readTasksAt } from '../catalogue.mjs';
 import { compileBlueprint, INTERRUPTED, runTask, STOPPED } from './runtime/engine.mjs';
 import { makeAgentStage } from './runtime/agent-stage.mjs';
@@ -772,6 +773,7 @@ export function benchFlag(args) {
 
 async function main([command, taskId, ...args]) {
   const { variant, rest } = benchFlag(args);
+  if (isLaunched(process.env) && ['run', 'approve', 'revise'].includes(command)) throw new Error(`an agent that a script launched does not ${command} a factory run; the founder does (factory/decisions/FD-001.md, item 9)`);
   if (command === 'doctor') return commandDoctor();
   if (command === 'pending') return commandPending();
   if (!isTaskId(taskId)) throw new Error('usage: pnpm factory run|stop|approve|revise <task-id> [note] [--bench <variant>], pnpm factory pending, or pnpm factory doctor');

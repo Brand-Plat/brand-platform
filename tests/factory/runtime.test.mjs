@@ -2333,7 +2333,13 @@ describe('machine problems, the run lock and stopping', () => {
     linkModules(main);
     linkModules(linked);
     const records = path.join(main, '.factory/runs');
-    const factoryCommand = (checkout, ...args) => spawnSync(process.execPath, ['tools/factory/run.mjs', ...args], { cwd: checkout, encoding: 'utf8' });
+    const { FACTORY_AGENT: _, ...session } = process.env;
+    const factoryCommand = (checkout, ...args) => spawnSync(process.execPath, ['tools/factory/run.mjs', ...args], { cwd: checkout, encoding: 'utf8', env: session });
+    for (const command of ['run', 'approve', 'revise']) {
+      const launched = spawnSync(process.execPath, ['tools/factory/run.mjs', command, 'T0-901', 'x'], { cwd: main, encoding: 'utf8', env: { ...session, FACTORY_AGENT: '' } });
+      assert.match(launched.stderr, /an agent that a script launched does not/, command);
+      assert.equal(launched.status, 1, command);
+    }
 
     const holder = script(t, `
       import { holdLock } from './tools/factory/runtime/lock.mjs';

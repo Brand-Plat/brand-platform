@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isLaunched } from "./agent-mark.mjs";
 import { decideCommand, decidePath, patchTargets, pullRequestWrites, strictest } from "./policy.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -35,14 +36,14 @@ function required(value, name) {
 }
 
 /**
- * The decision for an event. Only a Claude Code session that no script launched may start a factory run: the factory,
- * gardening and the skill trigger checks set FACTORY_AGENT on each agent they launch (FD-001 item 9).
+ * The decision for an event. Only a Claude Code session that no script launched may start a factory run, itself: not
+ * through a subagent (`agent_id`), and not through a command a skill runs as it loads (FD-001 item 9).
  */
-export function decide(harness, event, { mayStartRun = harness === "claude" && !process.env.FACTORY_AGENT } = {}) {
+export function decide(harness, event, { mayStartRun = harness === "claude" && !isLaunched(process.env) && !event.agent_id } = {}) {
   const what = action(harness, event);
   const cwd = event.cwd || ROOT;
   if (what.command !== undefined) {
-    const decision = decideCommand(what.command, { mayStartRun });
+    const decision = decideCommand(what.command, { mayStartRun, cwd });
     if (decision?.decision === "deny") return decision;
     const powershell = harness === "claude" && event.tool_name === "PowerShell";
     const problem = pullRequestWrites(what.command, { powershell }).map((pr) => pullRequestProblem(pr, { cwd })).find(Boolean);
@@ -218,7 +219,7 @@ export function run(harness, kind, stdin) {
       if (harness !== "claude") throw new Error(`only Claude Code runs commands from skills, not ${harness}`);
       const event = JSON.parse(stdin);
       if (event.tool_name !== "Bash" && event.tool_name !== "PowerShell") throw new Error(`a skill command runs in Bash or PowerShell, not "${event.tool_name}"`);
-      return skillOutput(decide(harness, event));
+      return skillOutput(decide(harness, event, { mayStartRun: false }));
     }
     if (kind !== "pre") throw new Error(`unknown hook event "${kind}"`);
     return preOutput(harness, decide(harness, JSON.parse(stdin)));
