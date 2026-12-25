@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { inspect } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { ConfigError, loadConfig } from './environment.ts';
+import { ConfigError, environmentSchema, loadConfig } from './environment.ts';
 
 type Environment = Record<string, string | undefined>;
 
@@ -73,6 +73,10 @@ it('a valid environment becomes the typed configuration', () => {
 });
 
 describe('boot fails when a variable is missing', () => {
+  it('every variable in the schema is among these cases', () => {
+    expect(Object.keys(environmentSchema.shape)).toEqual(VARIABLES);
+  });
+
   it.each(VARIABLES)('%s absent', (name) => {
     const { message } = bootError(localEnvironment({ [name]: undefined }));
 
@@ -108,10 +112,15 @@ describe('boot fails when a value is invalid', () => {
     ['PAYMENT_PROVIDER_MODE', 'stub'],
     ['PAYMENT_PROVIDER_MODE', 'MOCK'],
     ['SMS_PROVIDER_MODE', 'stub'],
+    ['SMS_PROVIDER_MODE', 'MOCK'],
     ['FISCAL_PROVIDER_MODE', 'mock'],
+    ['FISCAL_PROVIDER_MODE', 'STUB'],
     ['DEBUG_ENDPOINTS_ENABLED', 'yes'],
     ['DEBUG_ENDPOINTS_ENABLED', '1'],
     ['DEBUG_ENDPOINTS_ENABLED', 'TRUE'],
+    ['DEBUG_ENDPOINTS_ENABLED', 'off'],
+    ['DEBUG_ENDPOINTS_ENABLED', '0'],
+    ['DEBUG_ENDPOINTS_ENABLED', 'FALSE'],
   ])('%s=%s', (name, value) => {
     const { message } = bootError(localEnvironment({ [name]: value }));
 
@@ -127,16 +136,16 @@ describe('boot fails when a value is invalid', () => {
   });
 });
 
-describe('a failed boot names every bad variable and never prints a value', () => {
-  const planted = 'planted-value-7f3a';
-  const badEnvironment = () =>
-    localEnvironment({
-      APP_ENV: planted,
-      PAYMENT_PROVIDER_MODE: undefined,
-      SMS_PROVIDER_MODE: planted,
-      DEBUG_ENDPOINTS_ENABLED: planted,
-    });
+const planted = 'planted-value-7f3a';
+const badEnvironment = () =>
+  localEnvironment({
+    APP_ENV: planted,
+    PAYMENT_PROVIDER_MODE: undefined,
+    SMS_PROVIDER_MODE: planted,
+    DEBUG_ENDPOINTS_ENABLED: planted,
+  });
 
+describe('a failed boot names every bad variable and never prints a value', () => {
   it('in the error', () => {
     const error = bootError(badEnvironment());
 
@@ -168,6 +177,25 @@ describe('a failed boot names every bad variable and never prints a value', () =
 
     expect(namedIn(message)).toEqual(['PAYMENT_PROVIDER_MODE', 'SMS_PROVIDER_MODE', 'FISCAL_PROVIDER_MODE']);
     expect(message).not.toMatch(/\b(?:mock|live)\b/);
+  });
+
+  it('when production refuses every provider mode and debug endpoints together', () => {
+    const { message } = bootError(
+      productionEnvironment({
+        PAYMENT_PROVIDER_MODE: 'mock',
+        SMS_PROVIDER_MODE: 'sandbox',
+        FISCAL_PROVIDER_MODE: 'stub',
+        DEBUG_ENDPOINTS_ENABLED: 'true',
+      }),
+    );
+
+    expect(namedIn(message)).toEqual([
+      'PAYMENT_PROVIDER_MODE',
+      'SMS_PROVIDER_MODE',
+      'FISCAL_PROVIDER_MODE',
+      'DEBUG_ENDPOINTS_ENABLED',
+    ]);
+    expect(message).not.toMatch(/\b(?:mock|sandbox|stub|true)\b/);
   });
 });
 
