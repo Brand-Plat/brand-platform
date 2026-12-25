@@ -16,7 +16,7 @@ import { askedOfFounder, benchBlueprint, benchFlag, benchRun, isTaskId, setupMar
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { addUsage, makeAgentStage, noCommitQuestion } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
-import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, tokensOf, isDeep, stageModel, hasApp, needsReview, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, reviewerOf, reviewReasons, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf, ownCosts } from '../../tools/factory/runtime/harness.mjs';
+import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, tokensOf, isDeep, stageModel, appPorts, hasApp, hasSuite, needsReview, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, reviewerOf, reviewReasons, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf, ownCosts } from '../../tools/factory/runtime/harness.mjs';
 import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
 import { MachineProblem, StopRequested } from '../../tools/factory/runtime/processes.mjs';
 import { changedFiles, changeDiff, worktreeDigest, worktreeStatus } from '../../tools/factory/runtime/stages.mjs';
@@ -530,6 +530,11 @@ describe('the merge gate in GitHub lands only the reviewed commit', () => {
     assert.equal(decide({ ...good(), comments: [{ user: { login: 'agent' }, body }] }).ok, true);
   });
 
+  it('a NO-SUITE verdict comment from the runtime satisfies the gate (T0-118)', () => {
+    const body = verdictComment(SHA, { 'audit-tests': 'PASS', review: 'APPROVE', e2e: 'NO-SUITE' }, 'r');
+    assert.equal(decide({ ...good(), comments: [{ user: { login: 'agent' }, body }] }).ok, true);
+  });
+
   it('a SHALLOW verdict comment from the runtime satisfies the gate for a change that is not deep', () => {
     const body = verdictComment(SHA, { 'audit-tests': 'PASS', review: 'SHALLOW', e2e: 'NO-APP' }, 'r');
     assert.equal(decide({ ...good(), comments: [{ user: { login: 'agent' }, body }] }).ok, true);
@@ -919,6 +924,7 @@ describe('stage results', () => {
     assert.equal(readVerdict(`VERDICT: APPROVE ${OTHER}`, SHA, 'review').outcome, 'fail');
     assert.equal(readVerdict(`VERDICT: APPROVE ${SHA}\nthanks`, SHA, 'review').outcome, 'fail');
     assert.equal(readVerdict(`VERDICT: NO-APP ${SHA}`, SHA, 'e2e').outcome, 'fail');
+    assert.equal(readVerdict(`VERDICT: NO-SUITE ${SHA}`, SHA, 'e2e').outcome, 'fail');
     assert.equal(readVerdict(`VERDICT: PASS ${SHA}`, SHA, 'e2e').outcome, 'pass');
   });
 
@@ -1100,6 +1106,24 @@ describe('stage results', () => {
     assert.ok(cut.startsWith('x'.repeat(10)) && !cut.startsWith('x'.repeat(11)));
     assert.match(cut, /The diff is 30 characters; only the first 10/);
     assert.match(cut, /git diff origin\/main\.\.\.HEAD -- <path>/);
+  });
+
+  it('an e2e suite exists only when tests/e2e/journeys/ holds a journey, not a fixture page test (T0-118, T0-148)', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-suite-'));
+    const add = (file) => {
+      mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      writeFileSync(path.join(dir, file), '');
+    };
+    try {
+      assert.equal(hasSuite(dir), false);
+      add('tests/e2e/fixture-page.spec.ts');
+      add('tests/e2e/journeys/README.md');
+      assert.equal(hasSuite(dir), false);
+      add('tests/e2e/journeys/storefront/browse.spec.ts');
+      assert.equal(hasSuite(dir), true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('an app exists only when a directory under apps/ has a package.json', () => {
@@ -1298,7 +1322,7 @@ describe('agent stages', () => {
   const PLAN = `---\ntask: T0-001\ncommit: ${SHA}\ntitle: 'docs(repo): x'\ncriteria:\n  - id: AC-1\n    text: t\n    source: s\n    proof: p\n    failsWhen: f\nfiles: [a.md]\n---\nprose\n`;
 
   const models = { tiers: factory['x-local'].models, stages: Object.fromEntries(Object.entries(factory.blueprint.stages).flatMap(([n, s]) => (s['x-local']?.model ? [[n, s['x-local'].model]] : []))) };
-  function world(answer, { app = true, files = {}, sensitive = ['payments'], changed = ['x'], reviewerOn, swap, builderSession, check, innerChecks, panels, dependencies = [] } = {}) {
+  function world(answer, { app = true, suite = true, repo, files = {}, sensitive = ['payments'], changed = ['x'], reviewerOn, swap, builderSession, check, innerChecks, panels, dependencies = [] } = {}) {
     const w = { head: SHA, status: '', digest: '', launches: [], files: { ...files }, swaps: [] };
     const stage = makeAgentStage({
       task,
@@ -1321,6 +1345,8 @@ describe('agent stages', () => {
         },
         records: { read: (name) => w.files[name], save: (name, text) => (w.files[name] = text) },
         hasApp: () => app,
+        hasSuite: () => suite,
+        ...(repo ? appPorts(repo) : {}),
         sensitiveModules: async () => sensitive,
         dependencyUpdates: async () => dependencies,
         recorded: () => undefined,
@@ -1531,6 +1557,39 @@ describe('agent stages', () => {
     const withApp = world(() => ({ text: `drove it\n\nVERDICT: PASS ${SHA}` }));
     assert.equal((await withApp.agent('e2e', 'e2e-explorer', ctx())).verdict, 'PASS');
     assert.equal(withApp.launches.length, 1);
+  });
+
+  it('with an app but no e2e suite the runtime records NO-SUITE itself and launches no agent (T0-118)', async () => {
+    const w = world(() => ({ text: `drove it\n\nVERDICT: PASS ${SHA}` }), { suite: false });
+    const result = await w.agent('e2e', 'e2e-explorer', ctx());
+    assert.deepEqual([result.outcome, result.verdict, w.launches.length], ['pass', 'NO-SUITE', 0]);
+    assert.match(w.files['e2e.md'], new RegExp(`VERDICT: NO-SUITE ${SHA}\\n$`));
+    assert.equal(w.verdicts.e2e, 'NO-SUITE');
+  });
+
+  it('a repository with apps/storefront goes from NO-SUITE to the e2e agent when its first journey lands (T0-118)', async () => {
+    const repo = mkdtempSync(path.join(os.tmpdir(), 'factory-storefront-'));
+    const e2e = async () => {
+      const w = world(() => ({ text: `drove it\n\nVERDICT: PASS ${SHA}` }), { repo });
+      return [(await w.agent('e2e', 'e2e-explorer', ctx())).verdict, w.launches.length];
+    };
+    try {
+      assert.deepEqual(await e2e(), ['NO-APP', 0]);
+      mkdirSync(path.join(repo, 'apps', 'storefront'), { recursive: true });
+      writeFileSync(path.join(repo, 'apps', 'storefront', 'package.json'), '{}');
+      assert.deepEqual(await e2e(), ['NO-SUITE', 0]);
+      mkdirSync(path.join(repo, 'tests', 'e2e', 'journeys'), { recursive: true });
+      writeFileSync(path.join(repo, 'tests', 'e2e', 'journeys', 'browse.spec.ts'), '');
+      assert.deepEqual(await e2e(), ['PASS', 1]);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+    assert.match(readFileSync(path.join(ROOT, 'tools/factory/run.mjs'), 'utf8'), /^ {6}\.\.\.appPorts\(cwd\),$/m, 'the run reads its own worktree');
+  });
+
+  it('with neither an app nor a suite the verdict stays NO-APP', async () => {
+    const w = world(() => ({ text: 'VERDICT: PASS x' }), { app: false, suite: false });
+    assert.equal((await w.agent('e2e', 'e2e-explorer', ctx())).verdict, 'NO-APP');
   });
 
   it('a judge that edits files has its approval refused and stops the run', async () => {

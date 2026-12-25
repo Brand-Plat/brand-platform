@@ -144,7 +144,7 @@ blueprint:
           when: A user flow failed or exploration broke the change.
           x-local: { outcome: fail }
         - stage: review
-          when: Every flow passed and exploration found nothing, or no runnable app exists under apps/ yet.
+          when: Every flow passed and exploration found nothing, or no runnable app exists under apps/ yet (NO-APP), or an app exists without an e2e suite (NO-SUITE).
           x-local: { outcome: pass }
     review:
       worker: reviewer
