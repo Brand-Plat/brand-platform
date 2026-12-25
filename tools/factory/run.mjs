@@ -27,7 +27,7 @@ import { applyVariant, variantOf } from './variants.mjs';
 import { askToStop, holdLock, readLock } from './runtime/lock.mjs';
 import { run, shell, sleep, stopRequested } from './runtime/processes.mjs';
 import { resolvePython } from './runtime/python.mjs';
-import { changedFiles, changeDiff, checkedBefore, cleanUpAfterRun, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, reviewProviders, verify, waitForChecks, withReviewers } from './runtime/stages.mjs';
+import { changedFiles, changeDiff, checkedBefore, cleanUpAfterRun, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, reviewProviders, verify, waitForChecks, withReviewers, worktreeDigest, worktreeStatus } from './runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const REPO = 'Brand-Plat/brand-platform';
@@ -460,13 +460,8 @@ async function runLocked(taskId, loaded, variant) {
   const commands = {};
   const git = {
     head: async () => (await run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim(),
-    status: async () => (await run('git', ['status', '--porcelain', '--untracked-files=all'], { cwd })).stdout,
-    digest: async () => {
-      const files = (await run('git', ['ls-files', '--modified', '--others', '--exclude-standard', '-z'], { cwd })).stdout.split('\0').filter(Boolean);
-      const hash = createHash('sha256');
-      for (const f of files.sort()) hash.update(`${f}\0${existsSync(path.join(cwd, f)) ? readFileSync(path.join(cwd, f)).toString('base64') : '-'}\0`);
-      return hash.digest('hex');
-    },
+    status: () => worktreeStatus(sys, cwd),
+    digest: () => worktreeDigest(sys, cwd),
     diff: () => changeDiff(sys, cwd),
     changedFiles: () => changedFiles(sys, cwd),
   };

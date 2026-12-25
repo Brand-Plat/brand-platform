@@ -2,6 +2,7 @@
 // No agent decides any of these outcomes: each reads exit codes and what GitHub reports for one exact commit.
 // `sys` runs commands: sys.run(command, args, {cwd, env}) -> {code, stdout, stderr}; sys.shell(line, {cwd}) for
 // gate commands; tests pass a stub.
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { readGates } from '../../catalogue.mjs';
@@ -52,7 +53,7 @@ export const withPython = (command, python) => (python && /^python3\s/.test(comm
 
 const head = async (sys, cwd) => (await sys.run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim();
 
-/** What git prints, for a read that decides a review or an approval: a failed one is not an empty answer (R-DESIGN-008). */
+/** What git prints, for a read that decides what the run does next: a failed one is not an empty answer (R-DESIGN-008). */
 async function mustRead(sys, cwd, what, args) {
   const out = await sys.run('git', args, { cwd });
   if (out.code !== 0) throw new MachineProblem(`git could not read ${what}: ${String(out.stderr ?? '').trim().slice(-300)}`);
@@ -67,6 +68,17 @@ export async function changedFiles(sys, cwd) {
 
 /** The task branch's diff against main, which the reviewers judge. */
 export const changeDiff = (sys, cwd) => mustRead(sys, cwd, 'the diff against main', ['diff', 'origin/main...HEAD']);
+
+/** The worktree's uncommitted changes, every untracked file included. */
+export const worktreeStatus = (sys, cwd) => mustRead(sys, cwd, 'the uncommitted changes', ['status', '--porcelain', '--untracked-files=all']);
+
+/** A hash of the content of every changed and untracked file. */
+export async function worktreeDigest(sys, cwd) {
+  const out = await mustRead(sys, cwd, 'the changed and untracked files', ['ls-files', '--modified', '--others', '--exclude-standard', '-z']);
+  const hash = createHash('sha256');
+  for (const f of out.split('\0').filter(Boolean).sort()) hash.update(`${f}\0${existsSync(path.join(cwd, f)) ? readFileSync(path.join(cwd, f)).toString('base64') : '-'}\0`);
+  return hash.digest('hex');
+}
 
 async function showFile(sys, cwd, ref, file) {
   const out = await sys.run('git', ['show', `${ref}:${file}`], { cwd });
@@ -101,13 +113,13 @@ export async function pullRequestChecks(sys, { cwd, recordDir, python, pullReque
   };
   const tool = async (id, args) => result(id, args, await sys.run(py, args, { cwd }));
   const results = [await tool('G-002', ['-I', 'tools/check_commit.py', '--pr-title', pullRequest.title, '--pr-body', bodyFile, '--branch', pullRequest.branch, '--pr-base', 'main', '--paths', pathsFile])];
-  const commits = (await sys.run('git', ['rev-list', '--no-merges', 'origin/main..HEAD'], { cwd })).stdout.split(/\r?\n/).filter(Boolean);
+  const commits = (await mustRead(sys, cwd, "the branch's commits", ['rev-list', '--no-merges', 'origin/main..HEAD'])).split(/\r?\n/).filter(Boolean);
   const each = [];
   for (const [i, commit] of commits.entries()) {
     const message = path.join(recordDir, `pr-draft-commit-${i}.txt`);
     const paths = path.join(recordDir, `pr-draft-commit-${i}-paths.txt`);
-    writeFileSync(message, (await sys.run('git', ['log', '-1', '--format=%B', commit], { cwd })).stdout);
-    writeFileSync(paths, (await sys.run('git', ['diff-tree', '--no-commit-id', '--name-only', '-r', commit], { cwd })).stdout);
+    writeFileSync(message, await mustRead(sys, cwd, `the message of ${commit}`, ['log', '-1', '--format=%B', commit]));
+    writeFileSync(paths, await mustRead(sys, cwd, `the files of ${commit}`, ['diff-tree', '--no-commit-id', '--name-only', '-r', commit]));
     const args = ['-I', 'tools/check_commit.py', '--message', message, '--paths', paths, '--branch', pullRequest.branch];
     each.push({ commit, args, out: await sys.run(py, args, { cwd }) });
   }
@@ -146,7 +158,7 @@ export async function verify(sys, { cwd, recordDir, python, pullRequest }) {
   if (after !== sha) return machineProblem(`the worktree changed while verify ran: its head was ${sha} and is now ${after || 'unreadable'}`);
   const failed = results.filter((r) => r.code !== 0);
   if (failed.length) {
-    const status = (await sys.run('git', ['status', '--porcelain', '--untracked-files=no'], { cwd })).stdout;
+    const status = await mustRead(sys, cwd, 'the uncommitted changes', ['status', '--porcelain', '--untracked-files=no']);
     const deleted = status.split(/\r?\n/).filter((l) => /^(.D|D.) /.test(l)).map((l) => l.slice(3));
     if (deleted.length) return machineProblem(`${deleted.length} tracked file(s) disappeared from the worktree while verify ran, ${deleted[0]} first`);
     const broken = results.find((r) => r.cannotStart);
@@ -180,11 +192,15 @@ const FETCH = ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git
  * Whether the head merges into the newest main. When it does not, the runtime starts that merge in the worktree and
  * stops at the conflicts, and the run goes back to implement to resolve them and commit the merge: a pull request
  * that conflicts gets no CI, so waiting for its checks would wait for nothing (factory/decisions/FD-010.md item 5).
- * Returns undefined when it merges, or the stage's result.
+ * A main that cannot be fetched pauses the run: an old one would say nothing about the newest. Returns undefined when
+ * it merges, or the stage's result.
  */
 export async function conflictWithMain(sys, { cwd, ghEnv, sha }) {
-  const fetch = await sys.run('git', FETCH, { cwd, env: ghEnv });
-  if (fetch.code !== 0 && UNREACHABLE.test(fetch.stderr)) return machineProblem(`main could not be fetched from GitHub: ${fetch.stderr.trim().slice(-300)}`, { sha });
+  const fetchMain = () => sys.run('git', FETCH, { cwd, env: ghEnv });
+  let fetch = await fetchMain();
+  // every worktree shares origin/main, so another run that fetches at the same moment holds its lock (FD-001 item 5)
+  if (fetch.code !== 0 && /cannot lock ref/.test(fetch.stderr)) fetch = await fetchMain();
+  if (fetch.code !== 0) return machineProblem(`main could not be fetched from GitHub: ${fetch.stderr.trim().slice(-300)}`, { sha });
   const tree = await sys.run('git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', 'origin/main', 'HEAD'], { cwd });
   if (tree.code === 0) return undefined;
   if (tree.code !== 1) return machineProblem(`git merge-tree could not compare the branch with main: ${tree.stderr.trim().slice(-300)}`, { sha });
