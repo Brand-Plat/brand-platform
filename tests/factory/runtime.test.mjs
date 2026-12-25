@@ -693,6 +693,15 @@ describe('the local merge stage', () => {
     assert.equal((await merge(s, input)).outcome, 'waiting');
     const [fetched, shown] = [s.calls.findIndex((c) => c.endsWith('fetch origin main')), s.calls.indexOf('git show origin/main:docs/product/tasks/T0-001.yaml')];
     assert.ok(fetched >= 0 && fetched < shown, 'main is fetched first, so the row is the newest');
+    const goes = sys(SHA, { state: 'OPEN' });
+    await merge(goes, input);
+    assert.ok(goes.calls.some((c) => c.includes('workflow run')));
+    assert.equal(goes.calls.filter((c) => c.endsWith('fetch origin main')).length, 1, 'the row and the conflict are judged on the same main');
+    const closed = sys(SHA, { state: 'OPEN' }, 'FACTORY-MERGE-RESULT: behind the branch is behind main\n');
+    closed.statuses = ['planned', 'retired'];
+    const open = closed.run.bind(closed);
+    closed.run = async (cmd, args) => (args[1] === 'view' && args[0] === 'pr' && closed.statuses.length === 1 ? { code: 0, stdout: '{"state":"CLOSED"}', stderr: '' } : open(cmd, args));
+    assert.match((await merge(closed, input)).reason, /not merged \(closed\).*take it out of the merge queue/);
 
     // retired while factory-merge or the merge queue worked: nothing goes back to implement and the branch is left alone (FD-001 item 5)
     const queued = { state: 'OPEN', mergeQueueEntry: { state: 'AWAITING_CHECKS', position: 1 } };
@@ -954,7 +963,16 @@ describe('the local merge stage', () => {
       assert.deepEqual(await founderMergeGate(conflicting(taskStatus), input), { opened: false });
     }
     assert.ok(!calls.some((c) => c.startsWith('git merge')), 'no merge is started for it');
+    const run = readFileSync(new URL('../../tools/factory/run.mjs', import.meta.url), 'utf8');
+    assert.match(run, /return merge\(sys, \{[^\n]*taskId: task\.id,/);
+    assert.match(run, /return founderMergeGate\(sys, \{ cwd[^\n]*taskId: task\.id,/);
+    const offline = make({ headRefOid: SHA, reviews: [] });
+    const online = offline.run;
+    offline.run = async (cmd, args) => (args.includes('fetch') ? { code: 128, stdout: '', stderr: 'Could not resolve host' } : online(cmd, args));
+    await assert.rejects(founderMergeGate(offline, input), MachineProblem, 'an open gate with no newest main to read pauses the run');
+    calls.length = 0;
     const back = await founderMergeGate(conflicting('planned'), input);
+    assert.equal(calls.filter((c) => c.endsWith('fetch origin main')).length, 1, 'the row and the conflict are judged on the same main');
     assert.equal(back.answer, 'revise');
     assert.match(back.note, /^not the founder's answer: the branch conflicts with main in docs\/architecture\/MODULES\.md/);
     assert.ok(calls.includes('git merge --no-edit origin/main'));
@@ -2784,8 +2802,9 @@ describe('after a merged run the runtime removes its worktree and branches (T0-1
     git('worktree', 'add', '-q', '-b', 'feat/t0-001-x', dir);
     git('worktree', 'lock', dir);
     const gh = [];
-    const sys = (remote = { code: 0, stdout: '', stderr: '' }) => ({
+    const sys = (remote = { code: 0, stdout: '', stderr: '' }, onGitHub = { code: 0, stdout: git('rev-parse', 'main'), stderr: '' }) => ({
       async run(cmd, args, opts) {
+        if (cmd === 'gh' && !args.includes('DELETE')) return onGitHub;
         if (cmd === 'gh') return gh.push({ args, env: opts.env }), remote;
         const out = spawnSync(cmd, args, { cwd: opts.cwd, encoding: 'utf8' });
         return { code: out.status, stdout: out.stdout, stderr: out.stderr };
@@ -2873,6 +2892,49 @@ describe('after a merged run the runtime removes its worktree and branches (T0-1
     }
     const runtime = readFileSync(new URL('../../tools/factory/run.mjs', import.meta.url), 'utf8');
     assert.match(runtime, /cleanUpAfterRun\(sys, result\.status, \{[^\n]*landed: \[last\('merge'\)\?\.sha, last\('merge'\)\?\.mergedHead\]/);
+  });
+
+  it('keeps the branch on GitHub while it holds a commit the merge did not, and removes the rest', async () => {
+    const answer = (stdout, code = 0, stderr = '') => ({ code, stdout, stderr });
+    for (const [name, onGitHub, reason] of [
+      ['pushed from another clone', answer(`${OTHER}\n`), new RegExp(`^the branch feat/t0-001-x on GitHub was kept: it is at ${OTHER}, which holds commits that may not be merged; `)],
+      ['GitHub cannot be reached', answer('', 1, 'error connecting to api.github.com'), /^the branch feat\/t0-001-x on GitHub was kept: GitHub could not say where it is: error connecting/],
+      ['no commit in the answer', answer('null\n'), /^the branch feat\/t0-001-x on GitHub was kept: GitHub could not say where it is/],
+    ]) {
+      const t = setup();
+      try {
+        const result = await cleanUpAfterRun(t.sys(undefined, onGitHub), 'end', t.where);
+        assert.deepEqual(result.removed, [`worktree ${t.dir}`, 'local branch feat/t0-001-x'], name);
+        assert.equal(result.problems.length, 1, name);
+        assert.match(result.problems[0], reason, name);
+        assert.deepEqual(t.gh, [], name);
+      } finally {
+        t.done();
+      }
+    }
+    for (const [name, onGitHub, landed, deletes] of [
+      ['already gone', answer('', 1, 'gh: Not Found (HTTP 404)'), [], 0],
+      ['at the merged head, which this machine never fetched', answer(`${OTHER}\n`), [OTHER], 1],
+    ]) {
+      const t = setup();
+      try {
+        const result = await cleanUpAfterRun(t.sys(undefined, onGitHub), 'end', { ...t.where, landed: [...t.where.landed, ...landed] });
+        assert.deepEqual([result.problems, result.removed.at(-1), t.gh.length], [[], 'remote branch feat/t0-001-x', deletes], name);
+      } finally {
+        t.done();
+      }
+    }
+  });
+
+  it('removes everything when what is left is an older commit of what was merged', async () => {
+    const t = setup();
+    try {
+      t.git('commit', '-q', '--allow-empty', '-m', 'merged');
+      const result = await cleanUpAfterRun(t.sys(undefined, { code: 0, stdout: t.git('rev-parse', 'feat/t0-001-x'), stderr: '' }), 'end', { ...t.where, landed: [t.git('rev-parse', 'main').trim()] });
+      assert.deepEqual([result.removed.length, result.problems], [3, []]);
+    } finally {
+      t.done();
+    }
   });
 
   it('a run that stopped or waits keeps its worktree and branches', async () => {
