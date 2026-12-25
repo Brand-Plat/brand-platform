@@ -4,8 +4,10 @@ Rules:
 1. every event in a module's `Publishes:` line is defined in EVENT_SCHEMAS.md;
 2. every event in EVENT_SCHEMAS.md is mentioned in the EVENTS.md catalogue (`a.b / a.c` and `refund.*` forms allowed);
 3. every event a module consumes is published by some module (`refund.*` counts as all refund.*);
-4. no schema field name looks like personal data;
-5. every schema field name is camelCase.
+4. no field name in a schema or a line shape looks like personal data, in any part of the name (`customerPhone`), nor does a word of a note;
+   the words are those of PERSONAL below: `name` alone or after a word for a person, so `campaignName` passes;
+5. every one of those field names is camelCase, and every field entry of a schema and every
+   line shape is written in the types of the EVENT_SCHEMAS.md rules, so nothing in one goes unread.
 Run from the repository root: python3 tools/check_events.py
 """
 import re, sys
@@ -13,6 +15,11 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
 errs = []
+PERSONAL = re.compile(
+    r"(?i:phone|email|address|msisdn|token$|surname)|[oO]tp|^(?:[dD]isplay_?)?[nN]ames?$"
+    r"|(?i:first|middle|last|given|family|full|customer|recipient|receiver|contact|user|creator|rider|driver|staff|holder"
+    r"|owner)(?i:_?display)?_?[nN]ames?(?![a-z])")
+TYPE = r"(?:(?:uuid|ts|date|money|int|bool|text|enum\([A-Z0-9_]+(?:, ?[A-Z0-9_]+)*\))(?:\[\])?|object\[\])\??(?: \([^()]*\))?"
 schemas = (root / "docs/architecture/EVENT_SCHEMAS.md").read_text(encoding="utf-8")
 catalogue = (root / "docs/architecture/EVENTS.md").read_text(encoding="utf-8")
 defined = set(re.findall(r"^\| ([a-z_]+\.[a-z_]+) \|", schemas, re.M))
@@ -48,11 +55,32 @@ for ev, mods in consumed.items():
         errs.append(f"{sorted(mods)}: consumes {ev}, which no module publishes")
 for line in schemas.splitlines():
     if line.startswith("| ") and "`data` fields" not in line and not line.startswith("|---"):
-        for fld in re.findall(r"`([a-z][A-Za-z0-9_]*)`:", line):
+        names = re.findall(r"`([^`]+)`:", line)
+        for shape in re.findall(r"\{([^}]*)\}", line):
+            names += re.findall(r"(?:^|,)\s*([^,:]+?)\s*:", shape)
+        for fld in names:
             if not re.fullmatch(r"[a-z][a-z0-9]*([A-Z][a-z0-9]+)*", fld):
                 errs.append(f"EVENT_SCHEMAS.md: field {fld} is not camelCase (ADR-0030)")
-            if re.search(r"phone|email|firstName|lastName|address|msisdn|otp|token$", fld):
-                errs.append(f"EVENT_SCHEMAS.md: field {fld} looks like personal data")
+        for word in re.findall(r"\w+", re.sub(r"enum\([^)]*\)", "", line.strip("| ").split(" | ", 1)[-1])):
+            if PERSONAL.search(word):
+                errs.append(f"EVENT_SCHEMAS.md: field {word} looks like personal data")
+for line in schemas.split("\n## Schemas\n")[1].splitlines():
+    cells = line.strip("| ").split(" | ")
+    if not re.match(r"\| (?!Event )", line):
+        continue
+    if len(cells) != 4:
+        errs.append(f"EVENT_SCHEMAS.md: malformed schema row: {line}")
+    elif cells[3] != "(none)":
+        for entry in re.split(r";(?![^(]*\))", cells[3].removesuffix(";")):
+            if not re.fullmatch(rf"`[^`]+`: {TYPE}", entry.strip()):
+                errs.append(f"EVENT_SCHEMAS.md: malformed field entry: {entry.strip()}")
+for line in schemas.split("\n## Line shapes")[1].split("\n## ")[0].splitlines():
+    if re.match(r"\| (?!Used in )", line):
+        cells = line.strip("| ").split(" | ")
+        if len(cells) != 2:
+            errs.append(f"EVENT_SCHEMAS.md: malformed line shape row: {line}")
+        elif not re.fullmatch(rf"`\{{[^\s:,]+: {TYPE}(?:, [^\s:,]+: {TYPE})*\}}`(?: \([^()]*\))?", cells[1]):
+            errs.append(f"EVENT_SCHEMAS.md: malformed line shape: {cells[1]}")
 print(f"events with schemas: {len(defined)} | published by modules: {len(pub_expanded)}")
 for e in errs:
     print("ERROR", e)

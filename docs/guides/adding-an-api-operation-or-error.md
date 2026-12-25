@@ -63,7 +63,7 @@ Stage 0 target commands (not yet implemented in `package.json`):
 
 - `pnpm generate:openapi` — **Stage 0 target (`T0-030`)**: regenerates OpenAPI 3.1 from Zod v4 schemas and runs Spectral lint.
 - `pnpm generate:errors` — **Stage 0 target (`T0-021`)**: regenerates `packages/errors` constants and verifies code stability.
-- `pnpm test:contract` — **Stage 0 target (`T0-012`, `T0-030`)**: runs OpenAPI and provider adapter contract tests.
+- `pnpm test:contract` — **Stage 0 target (`T0-030`)**: runs OpenAPI and provider adapter contract tests.
 
 ## Rollback and fix guidance
 

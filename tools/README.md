@@ -11,9 +11,10 @@ Repository-local documentation and planning utilities.
 | `trace_seed.py` | Regenerates the requirement-to-task traceability seed from module specifications and task files. |
 | `capacity.py` | Calculates the documented order, traffic, database, and media capacity model. |
 | `check_contracts.py` | Checks every API contract file against API_SURFACE: routes, operation ids, camelCase path parameters and fields, permissions, idempotency. |
-| `check_events.py` | Checks that every published event has a schema in EVENT_SCHEMAS and that payload fields are camelCase. |
+| `check_events.py` | Checks that every published event has a schema in EVENT_SCHEMAS and that payload and line-shape fields are camelCase and not named for personal data. |
 | `check_roles.py` | Checks the role and permission matrix against the seed SQL. |
 | `check_naming.py` | Enforces ADR-0030: camelCase contract and event fields, no retired snake_case spellings, kebab-case documentation file names. |
+| `test_document_gates.py` | Tests `check_contracts.py`, `check_events.py` and `check_roles.py`: each passes on a copy of our documents and fails on each planted mistake. |
 | `test_naming.py` | Tests the naming gates with positive and negative fixtures. |
 | `check_commit.py` | Commit and pull-request format gate ("no ID, no change"): subject format, `Task:` and `Req:` trailers, task IDs that exist, branch name, a pull request's base of main and each commit naming its branch's task (FD-010). Used by `.githooks/commit-msg` and CI; tests are `test_check_commit.py`. |
 | `check-hygiene.mjs` | Hygiene gate with no dependencies: task-ID `TODO` markers, commented-out code, suppression comments, undeclared imports, exact dependency versions, the dependency register, runtime-pin drift; tests are `tests/hygiene/check-hygiene.test.mjs`. |

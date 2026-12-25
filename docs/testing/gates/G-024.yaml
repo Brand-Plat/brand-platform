@@ -7,6 +7,6 @@ blocking: "yes"
 owner: T0-012
 status: exists
 ci_job: docs-gate
-proof: runs against docs/architecture/ROLE_PERMISSION_MATRIX.md
+proof: tools/test_document_gates.py (a grant the seed SQL lacks, a deleted or repeated permission, a matrix row it cannot read and one outside the table each fail)
 fix: "Fix the role or permission entry the message names in the owning document first, then its consumers (docs/process/authority.md)."
 source: docs/architecture/ROLE_PERMISSION_MATRIX.md

@@ -3,7 +3,9 @@
 1. The permission set in ROLE_PERMISSION_MATRIX.md equals the set in sql/seed_roles_permissions.sql.
 2. Every permission named in a module spec `Permissions:` line or in a contract `permission` is in the matrix.
 3. Every permission in the matrix is used by at least one module spec or contract (no dead permissions).
-4. The OWNER role holds every permission; every role holds at least one; the links in the SQL equal the dots in the matrix.
+4. Every row of the matrix table can be read: a permission in backticks, a stage and one cell per role;
+   no permission has two rows, and no such row is outside the table.
+5. The OWNER role holds every permission; every role holds at least one; the links in the SQL equal the dots in the matrix.
 Run from the repository root: python3 tools/check_roles.py
 """
 import re, sys
@@ -17,12 +19,19 @@ sql = (root / "docs/architecture/sql/seed_roles_permissions.sql").read_text(enco
 header = next(l for l in md.splitlines() if l.startswith("| Permission | Stage |"))
 roles = [c.strip() for c in header.strip("|").split("|")][2:]
 matrix = {}
-for l in md.splitlines():
+table = md[md.index(header) + len(header):].split("\n\n")[0]
+for l in table.splitlines()[2:]:
     m = re.match(r"^\| `([a-z_.]+)` \| \[[0A-E]\] \|(.*)\|$", l)
-    if m:
-        cells = [c.strip() for c in m.group(2).split("|")]
-        if len(cells) == len(roles):
-            matrix[m.group(1)] = {r for r, c in zip(roles, cells) if c == "●"}
+    cells = [c.strip() for c in m.group(2).split("|")] if m else []
+    if len(cells) != len(roles):
+        errs.append(f"malformed matrix row: {l}")
+        continue
+    if m.group(1) in matrix:
+        errs.append(f"permission {m.group(1)} has two matrix rows")
+    matrix[m.group(1)] = {r for r, c in zip(roles, cells) if c == "●"}
+for l in md.replace(table, "").splitlines():
+    if re.match(r"^\| `?[a-z_.]+`? \| \[[0-9A-E]\] \|", l):
+        errs.append(f"matrix row outside the matrix table: {l}")
 
 sql_perms = set(re.findall(r"^  \('([a-z_.]+)', '[^']*'\)", sql, re.M)) - set(roles)
 role_ids = dict(re.findall(r"\('([0-9a-f-]{36})', '([A-Z_]+)', '", sql))

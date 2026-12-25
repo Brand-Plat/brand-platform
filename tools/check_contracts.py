@@ -17,6 +17,8 @@ for sp in glob.glob(str(root / "docs/modules/*/SPEC.md")):
     perms[mod] = set(x.strip() for x in m.group(1).split(",")) if m else set()
 modules = set(perms)
 head = re.compile(r"^### `([A-Z]+) (/[^`]*)`: (\w+)$")
+route_like = re.compile(
+    r"^ {0,3}(?:###|(?:#+ .*|\*\*)`(?i:GET|HEAD|POST|PUT|PATCH|DELETE) |#+ (?:GET|HEAD|POST|PUT|PATCH|DELETE) /)")
 meta = re.compile(r"^Stage \[([0-9A-E])\] · module `([a-z-]+)` · auth: (.*?) · (`Idempotency-Key` required|no idempotency key) · success `(\d+)` · requirements (.*)$")
 routes = {}
 ops = set()
@@ -26,6 +28,8 @@ for f in sorted(glob.glob(str(root / "docs/api/contracts/*.md"))):
     for i, l in enumerate(lines):
         h = head.match(l)
         if not h:
+            if route_like.match(l):
+                errs.append(f"{name}: malformed route heading: {l} (level 3 is only for routes: ### `METHOD /path`: operationId)")
             continue
         method, path, op = h.groups()
         key = (method, path)
