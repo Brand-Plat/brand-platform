@@ -15,6 +15,14 @@ export class StopRequested extends Error {
   }
 }
 
+/** Thrown when this machine, not the change, kept a step from finishing: the run pauses (factory/DECISIONS.md item 5). */
+export class MachineProblem extends Error {
+  constructor(reason) {
+    super(reason);
+    this.name = 'MachineProblem';
+  }
+}
+
 export const stopRequested = () => stopping;
 
 /** Ends a process and everything it started; child.kill() alone leaves a shell's or an agent's children running. */

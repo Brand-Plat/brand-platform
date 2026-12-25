@@ -27,7 +27,7 @@ import { applyVariant, variantOf } from './variants.mjs';
 import { askToStop, holdLock, readLock } from './runtime/lock.mjs';
 import { run, shell, sleep, stopRequested } from './runtime/processes.mjs';
 import { resolvePython } from './runtime/python.mjs';
-import { changedFiles, checkedBefore, cleanUpAfterRun, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, reviewProviders, verify, waitForChecks, withReviewers } from './runtime/stages.mjs';
+import { changedFiles, changeDiff, checkedBefore, cleanUpAfterRun, filesForFounder, founderMergeGate, founderPlanGate, handoff, merge, publish, reviewProviders, verify, waitForChecks, withReviewers } from './runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const REPO = 'Brand-Plat/brand-platform';
@@ -467,7 +467,7 @@ async function runLocked(taskId, loaded, variant) {
       for (const f of files.sort()) hash.update(`${f}\0${existsSync(path.join(cwd, f)) ? readFileSync(path.join(cwd, f)).toString('base64') : '-'}\0`);
       return hash.digest('hex');
     },
-    diff: async () => (await run('git', ['diff', 'origin/main...HEAD'], { cwd })).stdout,
+    diff: () => changeDiff(sys, cwd),
     changedFiles: () => changedFiles(sys, cwd),
   };
   const scratch = path.join(os.tmpdir(), `factory-${state.runId}`);

@@ -3,6 +3,7 @@
 // real harnesses in tools/factory/run.mjs and stubs in tests/factory/runtime.test.mjs.
 import { BUILDERS, chooseHarness, CHECK_STAGES, DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, isDeep, normalizePlan, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, reviewReasons, SCORE, scorerPrompt, stageModel, stagePrompt, taskStage } from './harness.mjs';
 import { isSha, machineProblem, worktreeGone } from './stages.mjs';
+import { MachineProblem } from './processes.mjs';
 
 /**
  * Why a stage that may not change the worktree did, comparing what git showed before and after it: a moved head;
@@ -19,6 +20,8 @@ export function worktreeChange({ before, after, statusBefore = '', statusAfter =
 }
 
 const logOf = (out) => `exit ${out.code}\n${out.stderr ?? ''}${out.stdout ? `\n${out.stdout}` : ''}`;
+
+const DIFF = 'The diff against main';
 
 const lines = (text) => String(text).split(/\r?\n/).map((l) => l.trimEnd()).filter(Boolean);
 
@@ -159,7 +162,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     if (CHECK_STAGES.has(stage)) {
       if (answered.length) inputs["The founder's decisions on this change"] = answered.map((a) => `- ${a.note}`).join('\n');
       inputs['verify.json'] = records.read('verify.json') ?? '';
-      inputs['The diff against main'] = diffInput(await git.diff());
+      inputs[DIFF] = diffInput(await git.diff());
     }
     if (READ_ONLY.has(stage)) inputs['The skills in the worktree'] = MAIN_SKILLS;
     if (stage === 'review') {
@@ -180,7 +183,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     return stageModel({ tier, tiers, deep: isDeep({ sensitive: await ports.sensitiveModules(files), files }), workerModel });
   };
 
-  const outcomeOf = async (stage, ctx, { type, text, sha, usage }) => {
+  const outcomeOf = async (stage, ctx, { type, text, sha, usage, diff }) => {
     if (stage === 'plan') {
       const { plan, problems } = readPlan(text, task.id);
       if (problems) return { outcome: 'revise', reason: `the plan does not pass: ${problems.join('; ')}`, harness: type, usage };
@@ -197,17 +200,17 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       if (!isSha(after)) return worktreeGone({ harness: type, usage, startSha: sha });
       const dirty = (await git.status()).trimEnd();
       const settled = answers();
-      const ruled = settled.some((a) => !a.used) && (await git.changedFiles()).length > 0;
       // an implementer that changes nothing cannot or will not fix what it was given: the founder decides, the run
       // waits (FD-003; runs T0-125 and T0-133 stopped here for want of a next step)
-      if (after === sha && !ruled) return { outcome: 'waiting', reason: `founder_answer: ${noCommitQuestion(ctx)}`, harness: type, usage, startSha: sha };
+      const ruled = async () => settled.some((a) => !a.used) && (await git.changedFiles()).length > 0;
+      if (after === sha && !(await ruled())) return { outcome: 'waiting', reason: `founder_answer: ${noCommitQuestion(ctx)}`, harness: type, usage, startSha: sha };
       if (dirty) return { outcome: 'fail', reason: `uncommitted changes remain:\n${dirty}`, harness: type, usage };
       if (settled.length) records.save(ANSWERS, `${JSON.stringify(settled.map((a) => ({ ...a, used: true })), null, 2)}\n`);
       return { outcome: 'pass', sha: after, ...(after === sha ? { reason: "nothing to change after the founder's answer" } : {}), harness: type, usage };
     }
     const v = readVerdict(text, sha, stage);
     if (!v.verdict) return { outcome: 'waiting', reason: `machine problem: ${stage} gave no verdict: ${v.reason}`, harness: type, usage };
-    const toGrade = stage === 'review' ? ['review-quality', { 'The review': text, 'The diff against main': diffInput(await git.diff()) }] : undefined;
+    const toGrade = stage === 'review' ? ['review-quality', { 'The review': text, [DIFF]: diff }] : undefined;
     return { ...v, ...(v.outcome === 'fail' ? { log: text.slice(-8000) } : {}), harness: type, usage, toGrade };
   };
 
@@ -215,16 +218,18 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
    * A review by a panel (FD-004): each member is a fresh session on its own harness and model, given the same prompt and
    * never another member's review, all at once. Any CHANGES REQUESTED fails the review; it passes when every member that
    * answered approved. A member that could not answer (outage, crash, missing program) is recorded and left out; with no
-   * answer at all the run waits. review.md holds every member's review and the panel's VERDICT line.
+   * answer at all the run waits. review.md holds every member's review and the panel's VERDICT line. Everything git must
+   * say is read before the first member starts, so a failed read never ends a review that is running.
    */
   const runPanel = async (stage, worker, ctx, sha, panel) => {
-    const prompt = stagePrompt({ workerText: worker.text, stageText: stageText[stage], task, stageFile: `${stage}.md`, headSha: sha, inputs: await inputsFor(stage, ctx) });
+    const inputs = await inputsFor(stage, ctx);
+    const prompt = stagePrompt({ workerText: worker.text, stageText: stageText[stage], task, stageFile: `${stage}.md`, headSha: sha, inputs });
+    const tiersOf = await Promise.all(panel.map(async (m) => (m.model && !['quick', 'final'].includes(m.model) ? { model: m.model } : modelFor(stage, worker, m.harness, m.model ?? 'final'))));
     const members = await Promise.all(panel.map(async (member, i) => {
       const n = i + 1;
       const type = member.harness;
       if (!harnesses[type]) return { n, type, problem: `no harness ${type} in x-local.harnesses` };
-      const tier = member.model && !['quick', 'final'].includes(member.model) ? { model: member.model } : await modelFor(stage, worker, type, member.model ?? 'final');
-      const model = member.effort ? { ...tier, effort: member.effort } : tier;
+      const model = member.effort ? { ...tiersOf[i], effort: member.effort } : tiersOf[i];
       const out = await launch({ type, stage, ...model, prompt, withIdentity: false, name: `${stage}-${n}` });
       records.save(`${stage}-${n}.log`, logOf(out));
       const problem = providerOutage(type, out) ?? (out.code !== 0 ? `${type} exited ${out.code}` : out.error);
@@ -243,7 +248,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     records.save(`${stage}.md`, `${text}\n`);
     const builderProvider = harnesses[builderType]?.provider;
     const named = answered.find((m) => harnesses[m.type]?.provider !== builderProvider) ?? answered[0];
-    const toGrade = ['review-quality', { 'The review': text, 'The diff against main': diffInput(await git.diff()) }];
+    const toGrade = ['review-quality', { 'The review': text, [DIFF]: inputs[DIFF] }];
     return { outcome: failed.length ? 'fail' : 'pass', verdict, harness: named.type, usage, toGrade, panel: members.map((m) => ({ n: m.n, harness: m.type, model: m.model, verdict: m.verdict ?? null, ...(m.verdict ? {} : { problem: m.problem ?? m.reason }) })), ...(failed.length ? { log: failed.map((m) => `${label(m)}:\n${m.text.slice(-6000)}`).join('\n\n') } : {}) };
   };
 
@@ -272,8 +277,11 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     }
     const since = stage === 'implement' ? ctx.startSha : sha;
     let type = chooseHarness({ worker });
-    const prompt = stagePrompt({ workerText: worker.text, stageText: stageText[stage], task, stageFile: `${stage}.md`, headSha: stage === 'plan' ? undefined : sha, inputs: await inputsFor(stage, ctx) });
+    const inputs = await inputsFor(stage, ctx);
+    const prompt = stagePrompt({ workerText: worker.text, stageText: stageText[stage], task, stageFile: `${stage}.md`, headSha: stage === 'plan' ? undefined : sha, inputs });
     const model = await modelFor(stage, worker, type);
+    const canFallBack = REVIEWS.has(stage) && type !== FALLBACK_REVIEWER && harnesses[FALLBACK_REVIEWER];
+    const tuned = canFallBack ? await modelFor(stage, worker, FALLBACK_REVIEWER, 'final') : undefined;
     const resume = sessionToResume(stage, type);
     let out = await launch({ type, stage, ...model, prompt, withIdentity: !READ_ONLY.has(stage), name: stage, ...(resume ? { resume } : {}) });
     let resumeFailed = false;
@@ -290,8 +298,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     let fallback;
     const outage = providerOutage(type, out);
     if (outage) {
-      if (!REVIEWS.has(stage) || type === FALLBACK_REVIEWER || !harnesses[FALLBACK_REVIEWER]) return { outcome: 'waiting', reason: `provider outage: ${type}: ${outage}`, harness: type, usage: out.usage, ...(stage === 'implement' ? { startSha: since } : {}) };
-      const tuned = await modelFor(stage, worker, FALLBACK_REVIEWER, 'final');
+      if (!tuned) return { outcome: 'waiting', reason: `provider outage: ${type}: ${outage}`, harness: type, usage: out.usage, ...(stage === 'implement' ? { startSha: since } : {}) };
       fallback = { from: type, outage, effort: tuned.effort };
       type = FALLBACK_REVIEWER;
       out = await launch({ type, stage, ...tuned, prompt, withIdentity: false, name: `${stage}-fallback` });
@@ -303,13 +310,22 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     if (unanswered) return { outcome: 'waiting', reason: `machine problem: ${stage} gave no answer: ${unanswered} (see ${stage}${fallback ? '-fallback' : ''}.log)`, harness: type, usage: out.usage, ...(stage === 'implement' ? { startSha: since } : {}), ...(fallback ? { fallback } : {}) };
     const text = stage === 'plan' ? normalizePlan(out.text) : out.text;
     records.save(`${stage}.md`, text.endsWith('\n') ? text : `${text}\n`);
-    let result = await outcomeOf(stage, ctx, { type, text, sha: since, usage: out.usage });
+    let result = await outcomeOf(stage, ctx, { type, text, sha: since, usage: out.usage, diff: inputs[DIFF] });
     if (stage === 'implement' && result.outcome === 'pass' && ports.check && innerChecks > 0) result = await checkInside({ worker, ctx, result, type, model });
     if (stage === 'implement' && result.outcome !== 'waiting') {
       delete ctx.startSha;
       records.save(IMPLEMENT_START, '');
     }
     return fallback ? { ...result, fallback } : result;
+  };
+
+  const finishedCheck = async (ctx) => {
+    try {
+      return await ports.check(ctx);
+    } catch (e) {
+      if (e instanceof MachineProblem) return machineProblem(e.message);
+      throw e;
+    }
   };
 
   /**
@@ -324,7 +340,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     const fixes = [];
     const done = (r) => (fixes.length ? { ...r, innerFixes: fixes } : r);
     for (let round = 1; ; round += 1) {
-      const checked = await ports.check(ctx);
+      const checked = await finishedCheck(ctx);
       if (checked.outcome === 'pass') return done({ ...current, checked: { sha: checked.sha, gates: checked.gates } });
       if (checked.outcome !== 'fail' || round > innerChecks) return done(current);
       fixes.push(checked.reason);

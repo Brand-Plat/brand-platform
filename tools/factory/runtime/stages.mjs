@@ -7,6 +7,7 @@ import path from 'node:path';
 import { readGates } from '../../catalogue.mjs';
 import { latestRuns } from '../merge-gate.mjs';
 import { founderFiles, taskFile } from './codeowners.mjs';
+import { MachineProblem } from './processes.mjs';
 
 const VERIFY_JOBS = ['tools-gate', 'docs-gate', 'workspace-gate'];
 
@@ -51,11 +52,21 @@ export const withPython = (command, python) => (python && /^python3\s/.test(comm
 
 const head = async (sys, cwd) => (await sys.run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim();
 
+/** What git prints, for a read that decides a review or an approval: a failed one is not an empty answer (R-DESIGN-008). */
+async function mustRead(sys, cwd, what, args) {
+  const out = await sys.run('git', args, { cwd });
+  if (out.code !== 0) throw new MachineProblem(`git could not read ${what}: ${String(out.stderr ?? '').trim().slice(-300)}`);
+  return out.stdout;
+}
+
 /** The files the task branch changes against main. */
 export async function changedFiles(sys, cwd) {
-  const out = await sys.run('git', ['diff', '--name-only', '--no-renames', 'origin/main...HEAD'], { cwd });
-  return out.stdout.split(/\r?\n/).filter(Boolean);
+  const out = await mustRead(sys, cwd, 'the changed files', ['diff', '--name-only', '--no-renames', 'origin/main...HEAD']);
+  return out.split(/\r?\n/).filter(Boolean);
 }
+
+/** The task branch's diff against main, which the reviewers judge. */
+export const changeDiff = (sys, cwd) => mustRead(sys, cwd, 'the diff against main', ['diff', 'origin/main...HEAD']);
 
 async function showFile(sys, cwd, ref, file) {
   const out = await sys.run('git', ['show', `${ref}:${file}`], { cwd });
@@ -64,7 +75,7 @@ async function showFile(sys, cwd, ref, file) {
 
 /** The changed files that need the founder (factory/DECISIONS.md item 8), judged with main's CODEOWNERS. */
 export async function filesForFounder(sys, cwd, taskId, changed) {
-  const codeowners = (await showFile(sys, cwd, 'origin/main', '.github/CODEOWNERS')) ?? '';
+  const codeowners = await mustRead(sys, cwd, "main's CODEOWNERS", ['show', 'origin/main:.github/CODEOWNERS']);
   const tasks = taskFile(taskId);
   const [tasksBase, tasksHead] = changed.includes(tasks) ? [await showFile(sys, cwd, 'origin/main', tasks), await showFile(sys, cwd, 'HEAD', tasks)] : [];
   return founderFiles({ changed, codeowners, taskId, tasksBase, tasksHead });

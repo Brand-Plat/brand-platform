@@ -18,7 +18,8 @@ import { addUsage, makeAgentStage, noCommitQuestion } from '../../tools/factory/
 import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
 import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, tokensOf, isDeep, stageModel, hasApp, needsReview, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, reviewerOf, reviewReasons, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf, ownCosts } from '../../tools/factory/runtime/harness.mjs';
 import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
-import { StopRequested } from '../../tools/factory/runtime/processes.mjs';
+import { MachineProblem, StopRequested } from '../../tools/factory/runtime/processes.mjs';
+import { changedFiles, changeDiff } from '../../tools/factory/runtime/stages.mjs';
 import { resolvePython } from '../../tools/factory/runtime/python.mjs';
 import { checkedBefore, cannotStart, cleanUpAfterRun, conflictWithMain, founderMergeGate, founderPlanGate, localGates, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
 
@@ -107,6 +108,38 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
       const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
       assert.deepEqual([result.status, result.resume.stage, result.resume.gate, result.returns], ['waiting', during === 'between' ? 'publish' : 'review', STOPPED, 0], during);
     }
+  });
+
+  it('a machine problem thrown inside a stage or a founder gate pauses the run there, and the resumed run finishes', async () => {
+    for (const where of ['review', 'founder_plan', 'founder_merge']) {
+      let broken = true;
+      const { ports, calls } = stubPorts();
+      const { agent, gate } = ports;
+      const fail = () => {
+        if (broken) throw new MachineProblem('git could not list the changed files');
+      };
+      ports.agent = async (stage, ...rest) => {
+        if (where === 'review' && stage === 'review') fail();
+        return agent(stage, ...rest);
+      };
+      ports.gate = async (stage, g, ...rest) => {
+        if (g.name === where) fail();
+        return gate(stage, g, ...rest);
+      };
+      const paused = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
+      assert.deepEqual([paused.status, paused.reason, paused.returns], ['waiting', 'machine problem: git could not list the changed files', 0], where);
+      broken = false;
+      assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports, resume: paused.resume })).status, 'end', where);
+      assert.equal(calls.filter((c) => c === 'plan').length, 1, 'the finished plan is kept');
+    }
+  });
+
+  it('an error that is not a machine problem still ends the run', async () => {
+    const { ports } = stubPorts();
+    ports.agent = async () => {
+      throw new TypeError('a bug');
+    };
+    await assert.rejects(runTask({ blueprint, task: { id: 'T0-000' }, ports }), TypeError);
   });
 
   it('a failing gate in verify returns the run to implement', async () => {
@@ -690,6 +723,21 @@ describe('the local merge stage', () => {
     assert.ok(edit >= 0 && push > edit, calls.join('\n'));
   });
 
+  it('a git read that decides a review or an approval pauses the run when git fails, and never counts as no change', async () => {
+    const answer = (failing) => ({ run: async (_cmd, args) => (args[0] === failing ? { code: 128, stdout: '', stderr: 'fatal: bad object\n' } : { code: 0, stdout: 'tools/x.mjs\n', stderr: '' }) });
+    const input = { cwd: '.', repo: 'o/r', ghEnv: {}, taskId: 'T0-001', pr: 3, founders: ['f'] };
+    const paused = { name: 'MachineProblem', message: /fatal: bad object/ };
+    await assert.rejects(changedFiles(answer('diff'), '.'), paused);
+    await assert.rejects(changeDiff(answer('diff'), '.'), paused);
+    await assert.rejects(founderMergeGate(answer('diff'), input), paused);
+    await assert.rejects(founderMergeGate(answer('show'), input), paused, "main's CODEOWNERS");
+    assert.deepEqual(await changedFiles(answer(), '.'), ['tools/x.mjs']);
+    assert.deepEqual(await changedFiles({ run: async () => ({ code: 0, stdout: '', stderr: '' }) }, '.'), [], 'a branch that changes nothing');
+    const run = readFileSync(new URL('../../tools/factory/run.mjs', import.meta.url), 'utf8');
+    assert.match(run, /^ {4}diff: \(\) => changeDiff\(sys, cwd\),$/m);
+    assert.match(run, /^ {4}changedFiles: \(\) => changedFiles\(sys, cwd\),$/m);
+  });
+
   it('founder_merge waits, then follows a founder merge or a change request on the head', async () => {
     const make = (view) => ({
       async run(cmd, args) {
@@ -1239,7 +1287,7 @@ describe('agent stages', () => {
       panels,
       ports: {
         ...(check ? { check: async (c) => ((w.checks = [...(w.checks ?? []), w.head]), check(c, w)) } : {}),
-        git: { head: async () => w.head, status: async () => w.status, digest: async () => w.digest, diff: async () => 'diff --git a/x b/x\n+changed', changedFiles: async () => changed },
+        git: { head: async () => w.head, status: async () => w.status, digest: async () => w.digest, diff: async () => (w.onGit?.('diff'), 'diff --git a/x b/x\n+changed'), changedFiles: async () => (w.onGit?.('changedFiles'), changed) },
         launch: async (call) => {
           w.launches.push(call);
           return { usage: { costUsd: 0.5, turns: 3 }, code: 0, stderr: '', ...(await answer(call, w)) };
@@ -1261,6 +1309,48 @@ describe('agent stages', () => {
   const approve = (sha = SHA) => `looks right\n\nVERDICT: APPROVE ${sha}`;
   const prompts = (w, stage) => w.launches.filter((l) => l.stage === stage).map((l) => l.prompt);
   const scores = (w) => JSON.parse(w.files['scores.json'] ?? '[]');
+
+  const gitFailsAfterLaunch = (w) => {
+    w.onGit = () => {
+      if (w.launches.length) throw new MachineProblem('git could not read the change');
+    };
+    return w;
+  };
+
+  it('a judging stage reads git before it starts an agent, so a later git failure loses no verdict', async () => {
+    const asked = `weak\n\nVERDICT: CHANGES REQUESTED ${SHA}`;
+    for (const panels of [{}, { review: [{ harness: 'claude-code', model: 'final' }, { harness: 'codex', model: 'gpt-6.3-astra' }] }]) {
+      const w = gitFailsAfterLaunch(world((call) => ({ text: call.stage === 'review' ? asked : 'LABEL: thorough' }), { panels }));
+      const result = await w.agent('review', 'reviewer', ctx());
+      assert.deepEqual([result.outcome, result.verdict], ['fail', 'CHANGES REQUESTED']);
+    }
+    const w = gitFailsAfterLaunch(world((call) => (call.type === 'codex' ? { code: 1, stderr: "ERROR: You've hit your usage limit" } : { text: call.stage === 'review' ? approve() : 'LABEL: thorough' }), { reviewerOn: 'codex' }));
+    assert.equal((await w.agent('review', 'reviewer', ctx())).verdict, 'APPROVE', 'the fallback reviewer');
+  });
+
+  it('a panel starts no reviewer when git cannot say which model one of them needs', async () => {
+    let reads = 0;
+    const w = world(() => ({ text: approve() }), {
+      panels: { review: [{ harness: 'codex', model: 'gpt-6.3-astra' }, { harness: 'claude-code', model: 'final' }] },
+    });
+    w.onGit = (read) => {
+      if (read === 'changedFiles' && (reads += 1) > 1) throw new MachineProblem('git could not read the change');
+    };
+    await assert.rejects(w.agent('review', 'reviewer', ctx()), MachineProblem);
+    assert.equal(w.launches.length, 0);
+  });
+
+  it('an inner check that git kept from finishing leaves the commit to verify and keeps the founder\'s answer used', async () => {
+    const check = async () => {
+      throw new MachineProblem('git could not read the change');
+    };
+    const files = { 'founder-answers.json': JSON.stringify([{ question: 'q', note: 'n', used: false }]) };
+    const w = world(() => ({ text: 'nothing to change' }), { innerChecks: 1, check, files });
+    const result = await w.agent('implement', 'implementer', ctx());
+    assert.deepEqual([result.outcome, result.sha, result.checked], ['pass', SHA, undefined]);
+    const broken = world((_call, state) => ((state.head = OTHER), { text: 'done' }), { innerChecks: 1, check: async () => { throw new TypeError('a bug'); } });
+    await assert.rejects(broken.agent('implement', 'implementer', ctx()), TypeError);
+  });
 
   // T0-151: the builder keeps one Claude Code session; a return sees what the attempt it fixes did
   const session = (id) => ({ usage: { costUsd: 0.5, turns: 3, sessionId: id } });
