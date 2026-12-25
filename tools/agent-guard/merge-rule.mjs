@@ -8,8 +8,8 @@
 // When in doubt it says yes: a false refusal costs a question, a missed merge costs the rule.
 
 const SEPARATORS = new Set([";", "&", "|", "(", ")", "\n"]);
-const WRAPPERS = new Set(["sudo", "env", "command", "builtin", "exec", "time", "nohup", "nice", "xargs", "doas", "call", "start", "&", ".", "stdbuf", "chrt", "ionice", "setsid", "unbuffer", "caffeinate", "{", "}", "!", "if", "then", "else", "do", "while", "until"]);
-const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish", "pwsh", "powershell", "cmd"]);
+const WRAPPERS = new Set(["sudo", "env", "command", "builtin", "exec", "time", "nohup", "nice", "xargs", "doas", "call", "start", "&", ".", "stdbuf", "chrt", "ionice", "setsid", "unbuffer", "caffeinate", "corepack", "{", "}", "!", "if", "then", "else", "do", "while", "until"]);
+export const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish", "pwsh", "powershell", "cmd"]);
 const HTTP = new Set(["curl", "wget", "http", "https", "invoke-restmethod", "invoke-webrequest", "irm", "iwr"]);
 
 /**
@@ -78,7 +78,11 @@ function matching(s, open) {
   return s.length;
 }
 
-const programName = (w) => w.replace(/^.*[\\/]/, "").replace(/\.exe$/i, "").toLowerCase();
+const programName = (w) => w.replace(/^.*[\\/]/, "").replace(/\.(exe|cmd|bat|ps1)$/i, "").replace(/^(pnpm|npm|yarn)@.*$/i, "$1").toLowerCase();
+
+export const PACKAGE_RUNNERS = new Set(["pnpm", "npm", "npx", "pnpx", "yarn", "bun", "bunx"]);
+/** True when a package runner is told to run a string as a command, as `npx -c` does (FD-001 item 9). */
+export const runsString = (args) => args.some((a) => /^(-c|--call|--shell-mode)(=|$)/.test(a));
 
 function psMethodIsPut(words) {
   for (let k = 0; k < words.length; k++) {
@@ -113,7 +117,7 @@ const writes = (args) => !/^get$/i.test(lastMethod(args)) && args.some((a, k) =>
 const approvingReview = (args, text) =>
   /\/pulls\/[^/\s]+\/reviews\b/.test(text) && (/event["']?\s*[=:]\s*["']?approve/i.test(text) || writes(args)) && (/event["']?\s*[=:]\s*["']?approve|\$|=@|--input/i.test(text) || !/\bevent["']?\s*[=:]\s*["']?(COMMENT|REQUEST_CHANGES)\b/.test(text));
 
-function shellPayload(program, args) {
+export function shellPayload(program, args) {
   for (let k = 0; k < args.length; k++) {
     const a = args[k];
     if (POSIX_SHELLS.has(program) && /^-[a-zA-Z]*c[a-zA-Z]*$/.test(a)) return { kind: "inspect", text: args.slice(k + 1).join(" ") };
@@ -159,7 +163,7 @@ const CD = new Set(["cd", "chdir", "pushd", "set-location", "sl"]);
 
 /**
  * Every program a command runs, as { program, args, assigns, dir }: wrappers taken off, `bash -c` and `pwsh -Command`
- * payloads and eval opened up, and `dir` the last `cd` target before it, so a check can work where the program runs.
+ * payloads and eval opened up, and `dir` where the `cd`s before it lead, so a check can work where the program runs.
  * `powershell` reads backticks as escapes and backslashes as plain characters (factory/DECISIONS.md FD-012).
  */
 export function programCalls(command, { powershell = false } = {}, depth = 0, dir = null) {
@@ -171,7 +175,8 @@ export function programCalls(command, { powershell = false } = {}, depth = 0, di
     const call = unwrap(words);
     if (!call.program) continue;
     if (CD.has(call.program)) {
-      dir = call.args.find((a) => !/^-/.test(a)) ?? dir;
+      const to = call.args.find((a) => !/^-/.test(a));
+      dir = !to ? dir : dir && !/^([\\/~$]|[A-Za-z]:)/.test(to) ? `${dir}/${to}` : to;
       continue;
     }
     const payload = SHELLS.has(call.program) ? shellPayload(call.program, call.args) : null;
@@ -182,11 +187,11 @@ export function programCalls(command, { powershell = false } = {}, depth = 0, di
   return out;
 }
 
-function mergesIn(words, depth, ctx) {
+function mergesIn(words, depth, ctx, mayStartRun) {
   if (words === STDIN_TOO_DEEP) return true;
   const { program, args } = unwrap(words);
   if (!program) return false;
-  const nested = (text) => depth >= 4 || mergesPullRequest(text, depth + 1);
+  const nested = (text) => depth >= 4 || mergesPullRequest(text, { mayStartRun }, depth + 1);
   if (EVALUATORS.has(program)) {
     const k = program === "function" ? args.indexOf("{") : -1;
     const rest = program === "function" ? args.slice(k + 1) : args.flatMap((a) => a.split(",")).filter((a) => !/^-(FilePath|ArgumentList|NoNewWindow|Wait|PassThru|Verb|WorkingDirectory)$/i.test(a));
@@ -205,14 +210,21 @@ function mergesIn(words, depth, ctx) {
   const approves = approvingReview(args, text) || /addPullRequestReview|submitPullRequestReview/.test(text);
   // dispatching a workflow starts the factory's merge (factory/DECISIONS.md); answering founder_plan is the founder's
   if (/\/actions\/workflows\/[^/\s]+\/dispatches\b/.test(text) && (program !== "gh" || writes(args))) return true;
-  // a factory run reaches the merge stage, which dispatches the merge: no agent a run launches starts one (FD-001 items 5 and 9); doctor only reads
-  const FACTORY_ACTIONS = ["run", "approve", "revise"];
-  if (["pnpm", "npm", "npx", "yarn"].includes(program)) {
-    const f = args.indexOf("factory");
-    if (f !== -1 && FACTORY_ACTIONS.includes(args[f + 1])) return true;
-    if (/(^|[\s\\/])run\.mjs\s+(run|approve|revise)\b/.test(text)) return true;
+  // a factory run reaches the merge stage, which dispatches the merge: only the founder's own session starts one, and no
+  // agent answers founder_plan (FD-001 items 5 and 9); doctor only reads
+  const FACTORY_ACTIONS = mayStartRun ? ["approve", "revise"] : ["run", "approve", "revise"];
+  // an action the guard cannot read counts as refused: $x, a $(...) left empty, or a task id where a `...` was dropped (FD-001 item 9)
+  const refused = (action) => FACTORY_ACTIONS.includes(action) || action === "" || /[$`]|^[A-Z]+\d*-\d+$/.test(action ?? "");
+  if (PACKAGE_RUNNERS.has(program) || (program === "node" && args.includes("--run"))) {
+    const words = args.filter((a) => a !== "--");
+    const f = words.indexOf("factory");
+    if (f !== -1 && refused(words[f + 1])) return true;
+    // every action, not the first: an allowed run may stand before an approval (FD-001 item 9)
+    if ([...text.matchAll(/(?:^|[\s\\/])run\.mjs\s+(run|approve|revise)\b/g)].some((m) => FACTORY_ACTIONS.includes(m[1]))) return true;
+    // `npx -c "..."` and `pnpm -c exec "..."` run a string as a command (FD-001 item 9)
+    if (runsString(args) && args.some((a) => /\s/.test(a) && nested(a))) return true;
   }
-  if (program === "node" && args.some((a, i) => /(^|[\\/])run\.mjs$/.test(a) && FACTORY_ACTIONS.includes(args[i + 1]))) return true;
+  if (["node", "bun", "deno", "tsx"].includes(program) && args.some((a, i) => /(^|[\\/])run\.mjs$/.test(a) && refused(args[i + 1]))) return true;
   if (program === "gh") {
     if (args.includes("workflow") && args[args.indexOf("workflow") + 1] === "run") return true;
     if (args.includes("run") && args[args.indexOf("run") + 1] === "rerun") return true;
@@ -266,22 +278,24 @@ function substitutions(text) {
 /**
  * True when the command, as a shell would run it, merges a pull request. A shell that reads commands from
  * stdin also has its heredoc bodies, here-strings and the arguments of piped commands checked as commands.
- * PowerShell treats a backtick as an escape, so the command is also read that way.
+ * PowerShell treats a backtick as an escape, so the command is also read that way. Starting a factory run counts,
+ * unless `mayStartRun` (FD-001 item 9).
  */
-export function mergesPullRequest(command, depth = 0) {
+export function mergesPullRequest(command, { mayStartRun = false } = {}, depth = 0) {
   const heredocs = [...command.matchAll(HEREDOC)];
   const bodies = heredocs.map((m) => m[4]);
-  if (depth < 4 && heredocs.some((m) => !m[1] && substitutions(m[4]).some((t) => mergesPullRequest(t, depth + 1)))) return true;
+  const inner = (t) => mergesPullRequest(t, { mayStartRun }, depth + 1);
+  if (depth < 4 && heredocs.some((m) => !m[1] && substitutions(m[4]).some(inner))) return true;
   const stripped = command.replace(HEREDOC, "<<$2$3");
   const variants = [stripped];
   if (stripped.includes("`")) variants.push(stripped.replace(/`\r?\n/g, " ").replace(/`(.)/g, "$1"));
   for (const variant of variants) {
     const ctx = { stdinShell: false };
     const commands = simpleCommands(variant, depth);
-    if (commands.some((words) => mergesIn(words, depth, ctx))) return true;
+    if (commands.some((words) => mergesIn(words, depth, ctx, mayStartRun))) return true;
     if (ctx.stdinShell && depth < 4) {
       const argTexts = commands.map((w) => w.slice(1).filter((a) => !/^\d*[<>]/.test(a)).join(" "));
-      if ([...bodies, ...argTexts].some((t) => mergesPullRequest(t, depth + 1))) return true;
+      if ([...bodies, ...argTexts].some(inner)) return true;
     } else if (ctx.stdinShell) return true;
   }
   return false;

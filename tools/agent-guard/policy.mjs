@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { HEREDOC, mergesPullRequest, programCalls, simpleCommands } from "./merge-rule.mjs";
+import { AGENT_MARK } from "./agent-mark.mjs";
+import { HEREDOC, PACKAGE_RUNNERS, SHELLS, mergesPullRequest, programCalls, runsString, shellPayload, simpleCommands } from "./merge-rule.mjs";
 // The one guard policy for every agent harness (Claude Code, Codex, Antigravity). Pure functions only:
 // tools/agent-guard/hook.mjs turns each harness's event into a call here and the answer into that
 // harness's output. Hooks are a guardrail, not the boundary: required CI checks and the rulesets on main
@@ -25,8 +26,64 @@ export function stripHeredocs(command) {
 const HOOKS_PATH = /core\.hookspath/i;
 export const CREDENTIAL_PATH = /(?:^|[\s"'=:/\\])(?:\.ssh[\\/](?!known_hosts\b)|\.aws[\\/]credentials|\.gnupg[\\/]|\.config[\\/]gh[\\/]hosts|\.git-credentials\b|\.docker[\\/]config\.json|\.pgpass\b)/i;
 
-/** Decides whether a shell command (bash or PowerShell) may run. */
-export function decideCommand(rawCommand) {
+// A run record holds the founder's answers and the stage a run resumes at, so whoever writes one could skip founder_plan (FD-001 item 9).
+const RUN_RECORDS = /\.factory[. ]*[\\/]+runs(?![\w-])|(?<![\w-])founder-(?:plan|answers)\.json/i;
+const RECORDS_CHANGE = "Files in .factory/runs hold the founder's answers and a run's state. Only the factory's runtime writes them; an agent reads them with cat, grep or jq. The founder answers with pnpm factory approve or revise.";
+const READERS = new Set(["cat", "head", "tail", "less", "grep", "rg", "ls", "wc", "jq", "sed", "awk", "sort", "cut", "du", "find", "cd", "echo", "printf", "read", "test", "[", "diff", "stat", "true", "for", "done", "fi", "get-content", "gc", "type", "get-childitem", "gci", "dir", "select-string", "select-object", "test-path", "convertfrom-json"]);
+// the options that make a reader write, or run another program (FD-001 item 9)
+const WRITING_OPTION = { sed: /^(-[a-zA-Z]*i|--in-place)/, awk: /[>|]|system/, sort: /^(-o|--output)/, rg: /^--pre/, find: /^-(delete|exec|ok|fprint|fls)/, git: /^(-O|--open-files|-o|--output)/ };
+const GIT_READS = new Set(["commit", "log", "show", "diff", "status", "grep", "check-ignore"]);
+
+/** The texts of a command that a shell runs: itself, what a shell reads from its standard input, and the string `npx -c` or `pnpm -c exec` runs (FD-001 item 9). */
+function shellTexts(rawCommand) {
+  const calls = programCalls(rawCommand);
+  const texts = [rawCommand];
+  if (calls.some(({ program, args }) => SHELLS.has(program) && shellPayload(program, args)?.kind === "stdin")) {
+    texts.push(...[...rawCommand.matchAll(HEREDOC)].map((m) => m[4]), ...calls.map(({ args }) => args.join(" ")));
+  }
+  for (const { program, args } of calls) if (PACKAGE_RUNNERS.has(program) && runsString(args)) texts.push(...args.filter((a) => /\s/.test(a)));
+  return texts;
+}
+
+function isReader({ program, args }) {
+  if (args.some((a) => WRITING_OPTION[program]?.test(a))) return false;
+  if (READERS.has(program)) return true;
+  if (program === "git") {
+    let k = 0;
+    while (k < args.length && /^-/.test(args[k])) k += GIT_VALUE_OPTIONS.has(args[k]) ? 2 : 1;
+    return GIT_READS.has(args[k]);
+  }
+  return (program === "gh" && ["pr", "issue"].includes(args[0])) || (program === "node" && args.includes("--test") && !args.some((a) => /^(-e|--eval|-p|--print)/.test(a)));
+}
+
+/** The files a simple command's redirects write (FD-001 item 9). */
+const redirectTargets = (words) => words.flatMap((w, i) => { const m = /^(?:\d|&)?>>?(.*)$/.exec(w) ?? /^[^\s>]+>>?([^\s>]+\.\w+)$/.exec(w); return m ? [m[1] || (words[i + 1] ?? "")] : []; });
+
+/**
+ * True when a command changes a run record (FD-001 item 9). Each simple command is judged alone: one that names a record
+ * must be a known reader, and no redirect may write one. A relative name is read against `cwd` and the `cd`s before it.
+ * `2>&1` copies a descriptor and writes no file, so it is taken out first.
+ */
+export function changesRunRecord(rawCommand, cwd = "") {
+  return shellTexts(rawCommand.replaceAll(">|", ">").replace(/\d?[<>]&[\d-]/g, "")).some((text) => [false, true].some((powershell) => {
+    if (simpleCommands(stripHeredocs(text), 0, { literalBackslash: powershell }).some((words) => redirectTargets(words).some((t) => RUN_RECORDS.test(t)))) return true;
+    const calls = programCalls(text, { powershell }).map((call) => (/^\$\w+$/.test(call.program) && call.args[0] === "=" ? { ...call, program: (call.args[1] ?? "").toLowerCase(), args: call.args.slice(2) } : call));
+    const names = ({ program, args, dir }) => {
+      const base = path.posix.normalize((dir && /^([\\/]|[A-Za-z]:)/.test(dir) ? dir : `${cwd}/${dir ?? ""}`).replaceAll("\\", "/"));
+      if (RUN_RECORDS.test(base)) return { named: true, written: redirectTargets(args).some((t) => t && !/^([\\/]|[A-Za-z]:|\$null)/.test(t)) };
+      const relative = /(^|\/)\.factory\/*$/i.test(base) ? /^(\.[\\/])*runs(?![\w-])/i : null;
+      const is = (w) => RUN_RECORDS.test(w) || Boolean(relative?.test(w));
+      return { named: [program, ...args].some(is), written: redirectTargets(args).some(is) };
+    };
+    const found = calls.map((call) => ({ call, ...names(call) }));
+    // a loop or xargs hands the names on, so there every program must be a reader (FD-001 item 9)
+    const handsOn = found.some((f) => f.named) && (found.some((f) => f.named && f.call.program === "for") || /\bxargs\b|\bforeach/i.test(text));
+    return found.some((f) => f.written || ((f.named || handsOn) && !isReader(f.call)));
+  }));
+}
+
+/** Decides whether a shell command (bash or PowerShell) may run. `mayStartRun`: it may start a factory run (FD-001 item 9). `cwd`: where it runs. */
+export function decideCommand(rawCommand, { mayStartRun = false, cwd = "" } = {}) {
   const command = stripHeredocs(rawCommand);
   const bare = stripQuoted(command);
   if (/\bgit\b[^|;&\n]*\s--no-veri\w*/.test(bare)) {
@@ -58,10 +115,14 @@ export function decideCommand(rawCommand) {
   // No agent merges or approves a pull request, dispatches a workflow, answers founder_plan, or reads or switches the GitHub login
   // (docs/process/ENGINEERING_WORKFLOW.md section 4, factory/DECISIONS.md).
   let merges = true; // the rule fails closed if it cannot read the command
-  try { merges = mergesPullRequest(rawCommand); } catch { }
+  try { merges = mergesPullRequest(rawCommand, { mayStartRun }); } catch { }
   if (merges) {
-    return deny("No agent merges or approves a pull request, dispatches a workflow, answers the founder's plan gate, or reads or switches the GitHub login; the founder or the factory's merge stage does (factory/DECISIONS.md). Leave it ready for review.");
+    return deny("No agent merges or approves a pull request, dispatches a workflow, answers the founder's plan gate, or reads or switches the GitHub login; the founder or the factory's merge stage does (factory/DECISIONS.md). Only the founder's own Claude Code session starts a factory run, when they ask for it (FD-001 item 9). Leave it ready for review.");
   }
+  if (dropsAgentMark(rawCommand)) {
+    return deny("FACTORY_AGENT marks an agent that a script launched. No command removes it (FD-001 item 9).");
+  }
+  if (changesRunRecord(rawCommand, cwd)) return deny(RECORDS_CHANGE);
   if (CREDENTIAL_PATH.test(command)) {
     return deny("This command names a credential store (SSH keys, cloud, GitHub, npm or Docker credentials). Agents never read or copy credentials.");
   }
@@ -137,6 +198,26 @@ export function setsLocalCiSkip(rawCommand) {
   const SETTERS = new Set(["export", "set", "setx", "declare", "typeset", "local", "readonly", "set-item", "new-item", "sv", "set-variable"]);
   return [false, true].some((powershell) => programCalls(rawCommand, { powershell }).some(({ program, args, assigns }) =>
     assigns.some((a) => a.startsWith("CI_LOCAL_SKIP=")) || (SETTERS.has(program) && args.some((a) => /^(-\w+\s+)?(env:)?CI_LOCAL_SKIP(=|$)/i.test(a)))));
+}
+
+const MARK_REMOVERS = new Set(["unset", "set", "setx", "set-item", "si", "remove-item", "ri", "rm", "del", "clear-item", "cli"]);
+const POWERSHELL_MARK = new RegExp(`SetEnvironmentVariable\\s*\\(\\s*["']${AGENT_MARK}|\\$\\{?env:${AGENT_MARK}\\}?\\s*=`, "i");
+const NAMES_MARK = new RegExp(`^(?:-\\w+[:\\s])?(?:env:[\\\\/]?(?:${AGENT_MARK}|FACTORY_\\*|\\*)|${AGENT_MARK}(?:=|$))`, "i");
+
+/** True when a command removes the mark on an agent a script launched, or starts an agent with an emptied environment (FD-001 item 9). */
+export function dropsAgentMark(rawCommand) {
+  return shellTexts(rawCommand).some((text) => POWERSHELL_MARK.test(stripHeredocs(text)) || [false, true].some((powershell) =>
+    simpleCommands(stripHeredocs(text), 0, { literalBackslash: powershell }).some(envDropsMark) ||
+    programCalls(text, { powershell }).some(({ program, args, assigns }) =>
+      assigns.includes(`${AGENT_MARK}=`) || (MARK_REMOVERS.has(program) && args.some((a) => NAMES_MARK.test(a))) || (program === "export" && args.includes("-n") && args.includes(AGENT_MARK)))));
+}
+
+function envDropsMark(words) {
+  const at = words.findIndex((w) => /(^|[\\/])env(\.exe)?$/i.test(w));
+  if (at === -1) return false;
+  const rest = words.slice(at + 1);
+  if (rest.some((w, i) => w === `-u${AGENT_MARK}` || w === `--unset=${AGENT_MARK}` || (/^(-u|--unset)$/.test(w) && rest[i + 1] === AGENT_MARK))) return true;
+  return rest.some((w) => /^(-i|-|--ignore-environment)$/.test(w)) && rest.some((w) => /(^|[\\/])(claude|codex)(\.\w+)?$/i.test(w));
 }
 
 const GIT_OUTPUT_COMMANDS = new Set(["diff", "show", "log", "format-patch", "range-diff", "whatchanged", "diff-tree", "diff-index", "diff-files"]);
@@ -287,6 +368,8 @@ export function canonicalPath(file, root = ROOT) {
 
 /** Decides whether a file may be written. `file` is repository-relative or absolute. */
 export function decidePath(file, root = ROOT) {
+  // checked before the repository test below: run records live in the main checkout, outside a worktree's root (FD-001 item 9)
+  if (RUN_RECORDS.test(path.posix.normalize(String(file).replaceAll("\\", "/")))) return deny(RECORDS_CHANGE);
   const p = canonicalPath(file, root);
   if (p === null) return null;
   for (const [file, command] of GENERATED) {

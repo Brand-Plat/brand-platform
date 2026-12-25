@@ -3,6 +3,7 @@
 // factory-merge workflow merges, so no agent needs one. agentEnv() removes every token from the environment and
 // points gh and git at empty configuration, so a program an agent starts finds no stored login either.
 // An agent's final message is its stage file (plan.md, review.md, ...); the runtime writes it to the run record.
+import { launchedEnv } from '../../agent-guard/agent-mark.mjs';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
@@ -51,7 +52,7 @@ export function agentEnv(base, scratch, identity) {
   }
   writeFileSync(gitconfig, `${lines.join('\n')}\n`);
   return {
-    ...env,
+    ...launchedEnv(env),
     GH_CONFIG_DIR: gh,
     GH_PROMPT_DISABLED: '1',
     GIT_CONFIG_GLOBAL: gitconfig,

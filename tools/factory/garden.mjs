@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { launchedEnv } from '../agent-guard/agent-mark.mjs';
 import { driftIn, evalsNeeded, RECORD, tree } from '../skill-evals.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -196,6 +197,7 @@ async function main() {
   writeFileSync(path.join(scratch, `${date}-report.md`), reportText(report));
   const out = execFileSync('claude', ['-p', '--output-format', 'text', '--model', 'claude-opus-5-6', '--permission-mode', 'acceptEdits', '--max-turns', '200'], {
     cwd: dir,
+    env: launchedEnv(process.env),
     input: gardenPrompt(report),
     encoding: 'utf8',
     maxBuffer: 1 << 26,

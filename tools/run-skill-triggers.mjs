@@ -22,6 +22,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
+import { launchedEnv } from "./agent-guard/agent-mark.mjs"
 import { caseHash, countRuns, evalProgress, evalsNeeded, judge, nextRecord, PAIRED, RECORD, REPEAT, runner, tree } from "./skill-evals.mjs"
 const args = process.argv.slice(2)
 const option = (name, fallback) => {
@@ -114,7 +115,7 @@ for (const signal of ["SIGINT", "SIGTERM"])
 function runOnce(testCase, cwd = process.cwd()) {
   return new Promise((resolve) => {
     const cliArgs = ["-p", "--output-format", "stream-json", "--verbose", "--max-turns", "4", "--tools", "Skill,Read,Grep,Glob", ...(model ? ["--model", model] : [])]
-    const child = spawn("claude", cliArgs, { cwd, shell: process.platform === "win32" })
+    const child = spawn("claude", cliArgs, { cwd, env: launchedEnv(process.env), shell: process.platform === "win32" })
     children.add(child)
     let buffer = ""
     let settled = false
