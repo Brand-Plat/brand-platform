@@ -64,6 +64,11 @@ class CheckGates(unittest.TestCase):
             self.assertTrue(any("fix recommends getting past the gate" in e for e in found), advice)
         self.assertEqual(self.errors({**real, "fix": "Change the code the rule points at; never add a biome-ignore or skip the hook."}), [])
 
+    def test_a_command_reads_the_same_in_the_windows_shell(self):
+        found = self.errors({**GATE, "command": "node tools/real.mjs --since HEAD^1"})
+        self.assertTrue(any("cmd.exe drops ^" in e for e in found))
+        self.assertEqual(self.errors({**GATE, "command": "node tools/real.mjs --since HEAD~1"}), [])
+
     def test_bad_id_and_duplicate_id(self):
         self.assertTrue(any("id must look like" in e for e in self.errors({**GATE, "id": "gate-1"})))
         self.assertTrue(any("duplicate id" in e for e in self.errors(GATE, {**GATE})))
