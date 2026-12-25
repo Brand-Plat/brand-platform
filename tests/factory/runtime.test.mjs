@@ -1229,9 +1229,21 @@ describe('stage results', () => {
       assert.equal(hasSuite(dir), false);
       add('tests/e2e/fixture-page.spec.ts');
       add('tests/e2e/journeys/README.md');
+      mkdirSync(path.join(dir, 'tests/e2e/journeys/folder.spec.ts'));
       assert.equal(hasSuite(dir), false);
       add('tests/e2e/journeys/storefront/browse.spec.ts');
       assert.equal(hasSuite(dir), true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('a file where tests/e2e/journeys/ belongs is no e2e suite and does not stop the run (T0-118)', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-suite-'));
+    try {
+      mkdirSync(path.join(dir, 'tests', 'e2e'), { recursive: true });
+      writeFileSync(path.join(dir, 'tests', 'e2e', 'journeys'), '');
+      assert.equal(hasSuite(dir), false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -1693,7 +1705,7 @@ describe('agent stages', () => {
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
-    assert.match(readFileSync(path.join(ROOT, 'tools/factory/run.mjs'), 'utf8'), /^ {6}\.\.\.appPorts\(cwd\),$/m, 'the run reads its own worktree');
+    assert.match(readFileSync(path.join(ROOT, 'tools/factory/run.mjs'), 'utf8'), /^\s*\.\.\.appPorts\(\s*cwd\s*\)/m, 'the run reads its own worktree');
   });
 
   it('with neither an app nor a suite the verdict stays NO-APP', async () => {
