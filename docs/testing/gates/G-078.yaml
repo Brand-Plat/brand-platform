@@ -1,7 +1,7 @@
 id: G-078
 gate: Skill trigger evals - a change to a skill description or a trigger case comes with tests/skill-triggers/results.json recording three runs of every case it affects (every case when a description changed) and the model and CLI that ran them, and no case fails where the base did better in the same session by more than chance (FD-008, FD-011)
 tool: tools/skill-evals.mjs
-command: node tools/skill-evals.mjs --since HEAD^1
+command: node tools/skill-evals.mjs --since HEAD~1
 when: [pr]
 blocking: "yes"
 owner: FD-008
