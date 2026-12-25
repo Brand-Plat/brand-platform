@@ -1249,7 +1249,6 @@ describe('stage results', () => {
     const record = (resume) => JSON.stringify({ runId: 'r', task: 'T0-001', steps: [], ...(resume ? { resume } : {}) });
     assert.equal(resumesAfterDone(record({ stage: 'merge', gate: 'founder_merge', step: 7, returns: 0 })), true);
     assert.equal(resumesAfterDone(record({ stage: 'merge', gate: 'factory-merge could not be dispatched: offline', step: 7, returns: 0 })), false, 'a merge wait for another reason');
-    assert.equal(resumesAfterDone(record({ stage: 'merge', gate: 'machine problem: git could not read the changed files', step: 7, returns: 0 })), true, 'the founder may merge during the pause');
     assert.equal(resumesAfterDone(record({ stage: 'merge', step: 7, returns: 0 })), false, 'a record from before waits named their gate');
     assert.equal(resumesAfterDone(record({ stage: 'plan', gate: 'founder_plan', step: 0, returns: 0 })), false, 'waiting at founder_plan');
     for (const gate of [STOPPED, INTERRUPTED]) assert.equal(resumesAfterDone(record({ stage: 'merge', gate, step: 7, returns: 0 })), true, gate);

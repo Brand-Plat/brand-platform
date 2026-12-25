@@ -202,13 +202,13 @@ const parseRecord = (text) => {
 
 /**
  * Whether a run record may resume after its task is done or retired: only a run whose own merge may have made it done.
- * That is one waiting for the founder's merge (founder_merge), one stopped, killed or paused by a machine problem at the
- * merge stage, or one with only its handoff left. A run waiting at founder_plan, a merge stage waiting for
+ * That is one waiting for the founder's merge (founder_merge), one stopped or killed while the workflow was merging, or
+ * one with only its handoff left. A run waiting at founder_plan, a merge stage waiting for
  * another reason (a failed dispatch, a branch that could not be updated), or a finished record may not.
  */
 export function resumesAfterDone(runJsonText) {
   const resume = parseRecord(runJsonText)?.resume;
-  return resume?.stage === 'handoff' || (resume?.stage === 'merge' && (['founder_merge', STOPPED, INTERRUPTED].includes(resume.gate) || /^machine problem: /.test(resume.gate ?? '')));
+  return resume?.stage === 'handoff' || (resume?.stage === 'merge' && ['founder_merge', STOPPED, INTERRUPTED].includes(resume.gate));
 }
 
 /**
