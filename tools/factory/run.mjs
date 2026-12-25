@@ -202,13 +202,13 @@ const parseRecord = (text) => {
 
 /**
  * Whether a run record may resume after its task is done or retired: only a run whose own merge may have made it done.
- * That is one waiting for the founder's merge (founder_merge), one stopped or killed while the workflow was merging, or
- * one with only its handoff left. A run waiting at founder_plan, a merge stage waiting for
+ * That is one waiting for the founder's merge (founder_merge), one stopped, killed or paused by a machine problem at the
+ * merge stage, or one with only its handoff left. A run waiting at founder_plan, a merge stage waiting for
  * another reason (a failed dispatch, a branch that could not be updated), or a finished record may not.
  */
 export function resumesAfterDone(runJsonText) {
   const resume = parseRecord(runJsonText)?.resume;
-  return resume?.stage === 'handoff' || (resume?.stage === 'merge' && ['founder_merge', STOPPED, INTERRUPTED].includes(resume.gate));
+  return resume?.stage === 'handoff' || (resume?.stage === 'merge' && (['founder_merge', STOPPED, INTERRUPTED].includes(resume.gate) || /^machine problem: /.test(resume.gate ?? '')));
 }
 
 /**
@@ -295,7 +295,9 @@ export async function prepareWorktree(root, runner, task, resumed, bench) {
   const dir = bench ? path.resolve(root, runner['x-local'].worktreeRoot, bench.dirName) : worktreeFor(root, runner, task);
   const branch = existsSync(dir) ? (bench ? bench.branch : await branchOf(dir, task.id)) : await addWorktree(root, dir, task, resumed, bench);
   await run('git', ['worktree', 'lock', '--reason', `pnpm factory run ${task.id} is using it (process ${process.pid})`, dir], { cwd: root });
-  const done = path.join((await run('git', ['rev-parse', '--absolute-git-dir'], { cwd: dir })).stdout.trim(), setupMarker(runner.setupCommands));
+  const gitDir = await run('git', ['rev-parse', '--absolute-git-dir'], { cwd: dir });
+  if (gitDir.code !== 0) throw new Error(`cannot find the git directory of ${dir}: ${gitDir.stderr.trim()}`);
+  const done = path.join(gitDir.stdout.trim(), setupMarker(runner.setupCommands));
   if (!existsSync(done)) {
     for (const line of runner.setupCommands ?? []) {
       const out = await sys.shell(line, { cwd: dir });
