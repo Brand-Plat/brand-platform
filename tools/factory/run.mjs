@@ -28,7 +28,7 @@ import { applyVariant, variantOf } from './variants.mjs';
 import { askToStop, holdLock, readLock } from './runtime/lock.mjs';
 import { run, shell, sleep, stopRequested } from './runtime/processes.mjs';
 import { resolvePython } from './runtime/python.mjs';
-import { changedFiles, changeDiff, checkedBefore, cleanUpAfterRun, filesForFounder, founderMergeGate, founderPlanGate, handoff, isFinished, merge, publish, reviewProviders, verify, waitForChecks, withReviewers, worktreeDigest, worktreeStatus } from './runtime/stages.mjs';
+import { changedFiles, changeDiff, checkedBefore, cleanUpAfterRun, filesForFounder, founderMergeGate, founderPlanGate, handoff, isFinished, merge, publish, reviewProviders, taskStatusOnMain, verify, waitForChecks, withReviewers, worktreeDigest, worktreeStatus } from './runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const REPO = 'Brand-Plat/brand-platform';
@@ -547,7 +547,7 @@ async function runLocked(taskId, loaded, variant) {
       merge: async (ctx) => {
         const pub = ctx.history.findLast((h) => h.stage === 'publish') ?? last('publish');
         for (const s of ['audit-tests', 'review', 'e2e']) verdicts[s] ??= (ctx.history.findLast((h) => h.stage === s) ?? last(s))?.verdict;
-        return merge(sys, { cwd, recordDir, repo: REPO, ghEnv, pr: pub.pr, sha: pub.sha, branch, verdicts, runId: state.runId, taskId: task.id, taskStatus: task.status, founderApproved: ctx.founderApproved, spike });
+        return merge(sys, { cwd, recordDir, repo: REPO, ghEnv, pr: pub.pr, sha: pub.sha, branch, verdicts, runId: state.runId, taskId: task.id, founderApproved: ctx.founderApproved, spike });
       },
       handoff: async (ctx) => {
         const merged = ctx.history.findLast((h) => h.stage === 'merge') ?? last('merge');
@@ -560,7 +560,7 @@ async function runLocked(taskId, loaded, variant) {
         const pub = ctx.history.findLast((h) => h.stage === 'publish') ?? last('publish');
         // after a fallback the pull request names the providers that really reviewed (factory/DECISIONS.md item 8)
         const providers = reviewProviders([...(state.steps ?? []), ...ctx.history], harnesses);
-        if (providers.fallback && !isFinished(task.status)) {
+        if (providers.fallback && !isFinished(await taskStatusOnMain(sys, { cwd, ghEnv, taskId: task.id }))) {
           const view = await run('gh', ['pr', 'view', String(pub.pr), '--repo', REPO, '--json', 'body,state'], { cwd, env: ghEnv });
           const pr = view.code === 0 ? JSON.parse(view.stdout) : undefined;
           const current = String(pr?.body ?? '').replace(/\r?\n$/, '');
@@ -570,7 +570,7 @@ async function runLocked(taskId, loaded, variant) {
             await waitForChecks(sys, { cwd, env: ghEnv, repo: REPO, sha: pub.sha });
           }
         }
-        return founderMergeGate(sys, { cwd, repo: REPO, ghEnv, taskId: task.id, taskStatus: task.status, pr: pub.pr, founders });
+        return founderMergeGate(sys, { cwd, repo: REPO, ghEnv, taskId: task.id, pr: pub.pr, founders });
       }
       const planText = readIf(path.join(recordDir, 'plan.md')) ?? '';
       const { plan } = readPlan(planText, task.id);
@@ -588,7 +588,7 @@ async function runLocked(taskId, loaded, variant) {
   if (result.status !== 'waiting') await grade('task-outcome', { 'The run record': JSON.stringify(state, null, 2), 'handoff.md': readIf(path.join(recordDir, 'handoff.md')) ?? '(none)' });
   // only a run that reached the end has merged; one that stops or waits keeps its worktree and branch (T0-145)
   // a replay keeps its worktree, which pnpm factory:bench score checks with the merge's own tests
-  const cleaned = bench ? undefined : await cleanUpAfterRun(sys, result.status, { root: mainCheckout(), dir: cwd, branch, repo: REPO, ghEnv, keepRemote: spike });
+  const cleaned = bench ? undefined : await cleanUpAfterRun(sys, result.status, { root: mainCheckout(), dir: cwd, branch, repo: REPO, ghEnv, keepRemote: spike, landed: [last('merge')?.sha, last('merge')?.mergedHead] });
   if (cleaned) {
     writeFileSync(path.join(recordDir, 'cleanup.json'), `${JSON.stringify(cleaned, null, 2)}\n`);
     for (const line of cleaned.removed) console.log(`${task.id}: removed ${line}`);

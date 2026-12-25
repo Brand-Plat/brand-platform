@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { parse } from 'yaml';
 import { readGates } from '../../catalogue.mjs';
 import { latestRuns } from '../merge-gate.mjs';
 import { founderFiles, taskFile } from './codeowners.mjs';
@@ -61,6 +62,38 @@ async function mustRead(sys, cwd, what, args) {
   const out = await sys.run('git', args, { cwd });
   if (out.code !== 0) throw new MachineProblem(`git could not read ${what}: ${String(out.stderr ?? '').trim().slice(-300)}`);
   return out.stdout;
+}
+
+const FETCH = ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'fetch', 'origin', 'main'];
+const LOCK_RETRIES = 3;
+const LOCK_WAIT_MS = 2000;
+
+/**
+ * Fetches main; a failure pauses the run. Every worktree shares origin/main, so another run that fetches at the same
+ * moment holds its lock: the fetch waits a moment and tries again (FD-001 item 5). LC_ALL keeps git's words English.
+ */
+async function fetchMain(sys, { cwd, ghEnv }) {
+  for (let retries = 0; ; retries += 1) {
+    const out = await sys.run('git', FETCH, { cwd, env: { ...ghEnv, LC_ALL: 'C' } });
+    if (out.code === 0) return;
+    const why = String(out.stderr ?? '');
+    if (retries === LOCK_RETRIES || !/cannot lock ref/.test(why)) throw new MachineProblem(`main could not be fetched from GitHub: ${why.trim().slice(-300)}`);
+    await sys.sleep(LOCK_WAIT_MS);
+  }
+}
+
+/** The task's status on the newest main: a run can last hours, and the founder may retire its task meanwhile (FD-001 item 5). */
+export async function taskStatusOnMain(sys, { cwd, ghEnv, taskId }) {
+  await fetchMain(sys, { cwd, ghEnv });
+  const row = await mustRead(sys, cwd, `the row of ${taskId} on main`, ['show', `origin/main:${taskFile(taskId)}`]);
+  let status;
+  try {
+    status = parse(row)?.status;
+  } catch {
+    status = undefined;
+  }
+  if (typeof status !== 'string') throw new MachineProblem(`the row of ${taskId} on main has no status that can be read`);
+  return status;
 }
 
 /** The files the task branch changes against main. */
@@ -189,8 +222,6 @@ const HOOK_CANNOT_RUN = /^pre-push: python3 is not installed/m;
 // the pre-push hook's line that Docker is down, so CI cannot run locally: the machine, not the change (FD-012)
 const NO_DOCKER = /^pre-push: Docker is not running/m;
 
-const FETCH = ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'fetch', 'origin', 'main'];
-
 /**
  * Whether the head merges into the newest main. When it does not, the runtime starts that merge in the worktree and
  * stops at the conflicts, and the run goes back to implement to resolve them and commit the merge: a pull request
@@ -199,11 +230,12 @@ const FETCH = ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git
  * it merges, or the stage's result.
  */
 export async function conflictWithMain(sys, { cwd, ghEnv, sha }) {
-  const fetchMain = () => sys.run('git', FETCH, { cwd, env: ghEnv });
-  let fetch = await fetchMain();
-  // every worktree shares origin/main, so another run that fetches at the same moment holds its lock (FD-001 item 5)
-  if (fetch.code !== 0 && /cannot lock ref/.test(fetch.stderr)) fetch = await fetchMain();
-  if (fetch.code !== 0) return machineProblem(`main could not be fetched from GitHub: ${fetch.stderr.trim().slice(-300)}`, { sha });
+  try {
+    await fetchMain(sys, { cwd, ghEnv });
+  } catch (e) {
+    if (!(e instanceof MachineProblem)) throw e;
+    return machineProblem(e.message, { sha });
+  }
   const tree = await sys.run('git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', 'origin/main', 'HEAD'], { cwd });
   if (tree.code === 0) return undefined;
   if (tree.code !== 1) return machineProblem(`git merge-tree could not compare the branch with main: ${tree.stderr.trim().slice(-300)}`, { sha });
@@ -292,10 +324,10 @@ export function verdictComment(sha, verdicts, runId) {
  * founder_merge, confirms the founder merged it. Never merges from this machine. A spike is never merged: its stage
  * only confirms the reviewed commit is the head and its pull request is still open, and records that (T0-162).
  * A pull request that is already merged passes at once, unless the worktree holds commits it may not: the clean-up
- * after the run would delete them. On a task that was done or retired on main when the run started (`taskStatus`),
- * nothing else is landed and nothing goes back to implement: the run waits (FD-001 item 5).
+ * after the run would delete them. On a task that is done or retired on main by now, nothing else is landed and
+ * nothing goes back to implement: the run waits (FD-001 item 5).
  */
-export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch, verdicts, runId, taskId, taskStatus, founderApproved, queueTimeoutMs, spike = false }) {
+export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch, verdicts, runId, taskId, founderApproved, queueTimeoutMs, spike = false }) {
   const current = await head(sys, cwd);
   if (!isSha(current)) return worktreeGone();
   if (!spike) {
@@ -306,9 +338,12 @@ export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch,
       if (!held) return record(recordDir, { outcome: 'waiting', reason: `pull request #${pr} is merged, but the worktree's head ${current} holds commits it may not, and ending the run would delete them; keep what you need on another branch, move the worktree back to ${sha}, then run it again` });
       return record(recordDir, { outcome: 'pass', sha, mergeCommit: pull.mergeCommit, by: founderApproved ? 'founder' : 'already merged', ...(pull.head && pull.head !== sha ? { mergedHead: pull.head } : {}) });
     }
-    if (isFinished(taskStatus)) return record(recordDir, { outcome: 'waiting', reason: `${taskId} is ${taskStatus} on main, but its pull request #${pr} is not merged (${String(pull.state).toLowerCase()}), so the run dispatches nothing; run it again if the pull request merges, or set the task back to planned to go on` });
+    const over = await waitIfFinished(sys, { cwd, recordDir, ghEnv, taskId, pr, state: pull.state });
+    if (over) return over;
+  } else if (current !== sha) {
+    const taskStatus = await taskStatusOnMain(sys, { cwd, ghEnv, taskId });
+    if (isFinished(taskStatus)) return record(recordDir, { outcome: 'waiting', reason: `${taskId} is ${taskStatus} on main, and the worktree's head is ${current}, not the reviewed ${sha}; move it back, then run it again` });
   }
-  if (current !== sha && isFinished(taskStatus)) return record(recordDir, { outcome: 'waiting', reason: `${taskId} is ${taskStatus} on main, and the worktree's head is ${current}, not the reviewed ${sha}; move it back, then run it again` });
   if (current !== sha) return record(recordDir, { outcome: 'fail', reason: `the head is ${current}, not the reviewed ${sha}` });
   if (spike) {
     const state = await prState(sys, { cwd, env: ghEnv, repo, pr });
@@ -318,9 +353,10 @@ export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch,
     return record(recordDir, { outcome: 'pass', sha, pr, spike: true });
   }
   if (founderApproved) return record(recordDir, { outcome: 'waiting', reason: 'founder_merge' });
+  const ports = { cwd, recordDir, repo, ghEnv, pr, sha, branch, taskId };
   const wait = { cwd, env: ghEnv, repo, pr, ...(queueTimeoutMs !== undefined ? { timeoutMs: queueTimeoutMs } : {}) };
   // a run that resumes while its pull request is already in the merge queue only waits for it (T0-154)
-  if ((await queueState(sys, wait)).queued) return queueOutcome(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch }, await waitForQueue(sys, wait));
+  if ((await queueState(sys, wait)).queued) return queueOutcome(sys, ports, await waitForQueue(sys, wait));
   // main moved after publish: factory-merge could not queue a pull request that conflicts with it (FD-010 item 5)
   const conflict = await conflictWithMain(sys, { cwd, ghEnv, sha });
   if (conflict) return record(recordDir, conflict);
@@ -333,13 +369,23 @@ export async function merge(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch,
   const state = await prState(sys, { cwd, env: ghEnv, repo, pr });
   if (state.mergeCommit) return record(recordDir, { outcome: 'pass', sha, mergeCommit: state.mergeCommit, by: 'factory-merge', run: run.url });
   const { kind, detail } = mergeResult(run.log);
-  if (kind === 'queued') return queueOutcome(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch }, await waitForQueue(sys, wait), run.url);
-  if (kind === 'behind') return updateFromMain(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch }, 'the branch was behind main', run.url);
-  if (kind === 'commit') return record(recordDir, { outcome: 'fail', reason: `factory-merge did not land ${sha}: ${detail}`, log: run.log, run: run.url });
+  if (kind === 'queued') return queueOutcome(sys, ports, await waitForQueue(sys, wait), run.url);
+  if (kind === 'behind') return updateFromMain(sys, ports, 'the branch was behind main', run.url);
+  if (kind === 'commit') return (await waitIfFinished(sys, { ...ports, state: state.state })) ?? record(recordDir, { outcome: 'fail', reason: `factory-merge did not land ${sha}: ${detail}`, log: run.log, run: run.url });
   return record(recordDir, { outcome: 'waiting', reason: `factory-merge did not land ${sha} (${kind ?? run.conclusion}): ${detail ?? 'see the workflow run'}`, run: run.url });
 }
 
-async function updateFromMain(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch }, why, url) {
+/** The wait of a task that is done or retired on main while its pull request is not merged, or undefined to go on (FD-001 item 5). */
+async function waitIfFinished(sys, { cwd, recordDir, ghEnv, taskId, pr, state }) {
+  const status = await taskStatusOnMain(sys, { cwd, ghEnv, taskId });
+  if (!isFinished(status)) return undefined;
+  return record(recordDir, { outcome: 'waiting', reason: `${taskId} is ${status} on main, but its pull request #${pr} is not merged (${String(state).toLowerCase()}), so the run dispatches nothing; run it again if the pull request merges, or set the task back to planned to go on` });
+}
+
+async function updateFromMain(sys, { cwd, recordDir, repo, ghEnv, pr, sha, branch, taskId }, why, url) {
+  // the workflow or the queue may have taken an hour, long enough for the founder to retire the task (FD-001 item 5)
+  const over = await waitIfFinished(sys, { cwd, recordDir, ghEnv, taskId, pr, state: 'OPEN' });
+  if (over) return over;
   const update = await sys.run('gh', ['api', '-X', 'PUT', `repos/${repo}/pulls/${pr}/update-branch`, '-f', `expected_head_sha=${sha}`], { cwd, env: ghEnv });
   // GitHub cannot update a branch that conflicts with main: the run goes back to implement to merge it (FD-010 item 5)
   if (update.code !== 0 && /merge conflict/i.test(update.stderr)) {
@@ -436,7 +482,7 @@ async function waitForWorkflow(sys, { cwd, env, repo, since, pollMs = 10000, tim
  * founder_merge: opens when a changed file needs the founder. The founder answers on GitHub: merging the pull
  * request approves, a change request on the head commit asks for a revision; anything else waits.
  */
-export async function founderMergeGate(sys, { cwd, repo, ghEnv, taskId, taskStatus, pr, founders, spike = false }) {
+export async function founderMergeGate(sys, { cwd, repo, ghEnv, taskId, pr, founders, spike = false }) {
   // a spike is never merged, so there is no merge for the founder to approve (T0-162)
   if (spike) return { opened: false };
   const changed = await changedFiles(sys, cwd);
@@ -445,7 +491,7 @@ export async function founderMergeGate(sys, { cwd, repo, ghEnv, taskId, taskStat
   const state = await prState(sys, { cwd, env: ghEnv, repo, pr });
   if (state.mergeCommit) return { opened: true, answer: 'approved', files };
   // a done or retired task has no work to go back to; merge() then says why the run waits (FD-001 item 5)
-  if (isFinished(taskStatus)) return { opened: false };
+  if (isFinished(await taskStatusOnMain(sys, { cwd, ghEnv, taskId }))) return { opened: false };
   const asked = state.reviews.filter((r) => founders.includes(r.author?.login) && r.state === 'CHANGES_REQUESTED' && r.commit?.oid === state.head);
   if (asked.length) return { opened: true, answer: 'revise', note: asked.at(-1).body, files };
   // the founder cannot merge a pull request that conflicts with main, so the run resolves it first (FD-010 item 5);
@@ -489,14 +535,18 @@ export function founderPlanGate({ plan, planHash, needFounder, answerFile }) {
  * After a run whose handoff passed, removes what the run left (T0-145): the task's worktree, its local branch and the
  * branch on GitHub, which the runtime pushed. The merge is done, so each step that fails is reported and the others go
  * on; nothing is undone. `git worktree remove` refuses a worktree with uncommitted or untracked work, which is then
- * kept for the founder to look at. GitHub answers 422 for a branch that is already gone, which counts as removed.
+ * kept for the founder to look at. Nothing is removed while the worktree or the branch holds a commit that is in none
+ * of `landed`, the reviewed and the merged head: a commit made after the merge stage would be lost (FD-001 item 5).
+ * GitHub answers 422 for a branch that is already gone, which counts as removed.
  * Returns { removed: [what went], problems: [what did not, and how to remove it by hand] }.
  */
-export async function cleanUp(sys, { root, dir, branch, repo, ghEnv, keepRemote = false }) {
+export async function cleanUp(sys, { root, dir, branch, repo, ghEnv, keepRemote = false, landed }) {
   const removed = [];
   const problems = [];
   const why = (out) => String(out.stderr || out.stdout).trim().split(/\r?\n/)[0];
   await sys.run('git', ['worktree', 'unlock', dir], { cwd: root });
+  const held = await notLanded(sys, { root, dir, branch, landed });
+  if (held) return { removed, problems: [`nothing was removed: ${held}; keep what you need on another branch, then run git worktree remove ${dir}, git branch -D ${branch}${keepRemote ? '' : ` and git push origin --delete ${branch}`}`] };
   const worktree = await sys.run('git', ['worktree', 'remove', dir], { cwd: root });
   if (worktree.code === 0) removed.push(`worktree ${dir}`);
   else problems.push(`the worktree ${dir} was kept: ${why(worktree)}; look at what is left in it, then run git worktree remove --force ${dir}`);
@@ -509,6 +559,22 @@ export async function cleanUp(sys, { root, dir, branch, repo, ghEnv, keepRemote 
   if (remote.code === 0 || /Reference does not exist|HTTP 422/.test(`${remote.stderr}${remote.stdout}`)) removed.push(`remote branch ${branch}`);
   else problems.push(`the branch ${branch} on GitHub was kept: ${why(remote)}; delete it with git push origin --delete ${branch}`);
   return { removed, problems };
+}
+
+/** Why the worktree's head or the local branch may hold a commit that is in none of `landed`, or undefined (FD-001 item 5). */
+async function notLanded(sys, { root, dir, branch, landed = [] }) {
+  for (const [what, cwd, ref] of [
+    [`the worktree ${dir}`, dir, 'HEAD'],
+    [`the local branch ${branch}`, root, `refs/heads/${branch}`],
+  ]) {
+    const read = await sys.run('git', ['rev-parse', '--verify', ref], { cwd });
+    const at = String(read.stdout ?? '').trim();
+    if (read.code !== 0 || !isSha(at)) return `git could not read where ${what} is`;
+    let safe = false;
+    for (const commit of landed.filter(Boolean)) safe ||= (await sys.run('git', ['merge-base', '--is-ancestor', at, commit], { cwd: root })).code === 0;
+    if (!safe) return `${what} is at ${at}, which holds commits that may not be merged`;
+  }
+  return undefined;
 }
 
 /** cleanUp() for a run that reached `end`, the only status after a merge; a run that stopped or waits keeps everything. */
