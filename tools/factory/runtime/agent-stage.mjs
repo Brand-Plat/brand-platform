@@ -2,8 +2,8 @@
 // how its result becomes an outcome. git, the agent launcher and the run record are ports, so the same code runs
 // real harnesses in tools/factory/run.mjs and stubs in tests/factory/runtime.test.mjs.
 import { BUILDERS, chooseHarness, CHECK_STAGES, DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, isDeep, needsReview, normalizePlan, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, SCORE, scorerPrompt, stageModel, stagePrompt, taskStage } from './harness.mjs';
-import { MachineProblem } from './processes.mjs';
 import { isSha, machineProblem, worktreeGone } from './stages.mjs';
+import { MachineProblem } from './processes.mjs';
 
 /**
  * Why a stage that may not change the worktree did, comparing what git showed before and after it: a moved head;

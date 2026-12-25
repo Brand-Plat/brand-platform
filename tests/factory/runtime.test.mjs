@@ -1271,7 +1271,7 @@ describe('agent stages', () => {
   const PLAN = `---\ntask: T0-001\ncommit: ${SHA}\ntitle: 'docs(repo): x'\ncriteria:\n  - id: AC-1\n    text: t\n    source: s\n    proof: p\n    failsWhen: f\nfiles: [a.md]\n---\nprose\n`;
 
   const models = { tiers: factory['x-local'].models, stages: Object.fromEntries(Object.entries(factory.blueprint.stages).flatMap(([n, s]) => (s['x-local']?.model ? [[n, s['x-local'].model]] : []))) };
-  function world(answer, { app = true, files = {}, sensitive = ['payments'], changed = ['x'], reviewerOn, swap, builderSession, check, innerChecks, panels, onGit = () => {} } = {}) {
+  function world(answer, { app = true, files = {}, sensitive = ['payments'], changed = ['x'], reviewerOn, swap, builderSession, check, innerChecks, panels } = {}) {
     const w = { head: SHA, status: '', digest: '', launches: [], files: { ...files }, swaps: [] };
     const stage = makeAgentStage({
       task,
@@ -1287,7 +1287,7 @@ describe('agent stages', () => {
       panels,
       ports: {
         ...(check ? { check: async (c) => ((w.checks = [...(w.checks ?? []), w.head]), check(c, w)) } : {}),
-        git: { head: async () => w.head, status: async () => w.status, digest: async () => w.digest, diff: async () => (onGit(w, 'diff'), 'diff --git a/x b/x\n+changed'), changedFiles: async () => (onGit(w, 'changedFiles'), changed) },
+        git: { head: async () => w.head, status: async () => w.status, digest: async () => w.digest, diff: async () => (w.onGit?.('diff'), 'diff --git a/x b/x\n+changed'), changedFiles: async () => (w.onGit?.('changedFiles'), changed) },
         launch: async (call) => {
           w.launches.push(call);
           return { usage: { costUsd: 0.5, turns: 3 }, code: 0, stderr: '', ...(await answer(call, w)) };
@@ -1310,17 +1310,20 @@ describe('agent stages', () => {
   const scores = (w) => JSON.parse(w.files['scores.json'] ?? '[]');
 
   const gitFailsAfterLaunch = (w) => {
-    if (w.launches.length) throw new MachineProblem('git could not read the change');
+    w.onGit = () => {
+      if (w.launches.length) throw new MachineProblem('git could not read the change');
+    };
+    return w;
   };
 
   it('a judging stage reads git before it starts an agent, so a later git failure loses no verdict', async () => {
     const asked = `weak\n\nVERDICT: CHANGES REQUESTED ${SHA}`;
     for (const panels of [{}, { review: [{ harness: 'claude-code', model: 'final' }, { harness: 'codex', model: 'gpt-6.3-astra' }] }]) {
-      const w = world((call) => ({ text: call.stage === 'review' ? asked : 'LABEL: thorough' }), { panels, onGit: gitFailsAfterLaunch });
+      const w = gitFailsAfterLaunch(world((call) => ({ text: call.stage === 'review' ? asked : 'LABEL: thorough' }), { panels }));
       const result = await w.agent('review', 'reviewer', ctx());
       assert.deepEqual([result.outcome, result.verdict], ['fail', 'CHANGES REQUESTED']);
     }
-    const w = world((call) => (call.type === 'codex' ? { code: 1, stderr: "ERROR: You've hit your usage limit" } : { text: call.stage === 'review' ? approve() : 'LABEL: thorough' }), { reviewerOn: 'codex', onGit: gitFailsAfterLaunch });
+    const w = gitFailsAfterLaunch(world((call) => (call.type === 'codex' ? { code: 1, stderr: "ERROR: You've hit your usage limit" } : { text: call.stage === 'review' ? approve() : 'LABEL: thorough' }), { reviewerOn: 'codex' }));
     assert.equal((await w.agent('review', 'reviewer', ctx())).verdict, 'APPROVE', 'the fallback reviewer');
   });
 
@@ -1328,10 +1331,10 @@ describe('agent stages', () => {
     let reads = 0;
     const w = world(() => ({ text: approve() }), {
       panels: { review: [{ harness: 'codex', model: 'gpt-6.3-astra' }, { harness: 'claude-code', model: 'final' }] },
-      onGit: (_w, read) => {
-        if (read === 'changedFiles' && (reads += 1) > 1) throw new MachineProblem('git could not read the change');
-      },
     });
+    w.onGit = (read) => {
+      if (read === 'changedFiles' && (reads += 1) > 1) throw new MachineProblem('git could not read the change');
+    };
     await assert.rejects(w.agent('review', 'reviewer', ctx()), MachineProblem);
     assert.equal(w.launches.length, 0);
   });
