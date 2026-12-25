@@ -81,23 +81,51 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
   // the builder session the last builder launch ran in, recorded on its step for pnpm factory pending (T0-151)
   let lastSession;
 
-  const snapshot = async () => ({ head: await git.head(), status: await git.status(), digest: await git.digest() });
+  // a head that cannot be read is a worktree that is gone, which its callers report as that (FD-001 item 5)
+  const snapshot = async () => {
+    const head = await git.head();
+    return isSha(head) ? { head, status: await git.status(), digest: await git.digest() } : { head };
+  };
+  /** What `work` returns, or the pause when git failed in it; `more` keeps the harness and cost of an agent that ran (FD-001 item 5). */
+  const orPause = async (work, more) => {
+    try {
+      return await work();
+    } catch (e) {
+      if (e instanceof MachineProblem) return machineProblem(e.message, more);
+      throw e;
+    }
+  };
   const changeSince = (a, b) => worktreeChange({ before: a.head, after: b.head, statusBefore: a.status, statusAfter: b.status, digestBefore: a.digest, digestAfter: b.digest });
 
   const tiers = models?.tiers ?? {};
 
   let onMainDepth = 0;
+  const swap = (step) => {
+    try {
+      return step() || undefined;
+    } catch (e) {
+      return e.message;
+    }
+  };
+  /**
+   * Runs `work` with main's skills in the worktree. `refused(why, done)` gives the result when git could not put them
+   * there, or could not put the branch's back after `work` returned `done`; the next run then puts them back first
+   * (judgeInstructions, FD-001 item 5).
+   */
   const onMain = async (work, refused) => {
     if (onMainDepth) return work();
-    const why = ports.instructions.useMain();
+    const why = swap(() => ports.instructions.useMain());
     if (why) return refused(why);
     onMainDepth += 1;
+    let stuck;
+    let done;
     try {
-      return await work();
+      done = await work();
     } finally {
       onMainDepth -= 1;
-      ports.instructions.restore();
+      stuck = swap(() => void ports.instructions.restore());
     }
+    return stuck ? refused(stuck, done) : done;
   };
 
   const grade = async (scorerName, material) => {
@@ -105,15 +133,18 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     if (!scorer) return undefined;
     const type = harnesses['claude-code'] ? 'claude-code' : builderType;
     const entry = { scorer: scorerName, harness: type, at: ports.now() };
-    return onMain(
-      () => gradeOn(scorer, material, type, entry),
-      (why) => saveGrade({ ...entry, error: why }),
+    return saveGrade(
+      await onMain(
+        () => gradeOn(scorer, material, type, entry),
+        (why, graded = entry) => ({ ...graded, error: graded.error ?? why }),
+      ),
     );
   };
 
   const gradeOn = async (scorer, material, type, entry) => {
     const scorerName = entry.scorer;
-    const before = await snapshot();
+    const before = await orPause(snapshot);
+    if (before.outcome) return { ...entry, error: before.reason };
     try {
       const out = await launch({ type, stage: SCORE, ...(type === 'claude-code' ? { model: tiers.quick, effort: 'high' } : {}), prompt: scorerPrompt({ scorer, material: { ...material, 'The skills in the worktree': MAIN_SKILLS } }), name: `score-${scorerName}` });
       entry.usage = out.usage;
@@ -123,10 +154,14 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     } catch (e) {
       entry.error = e.message;
     }
-    const after = await snapshot();
+    const after = await orPause(snapshot);
+    if (after.outcome) {
+      entry.error = entry.unchecked = `${after.reason}; whether the grader changed the worktree is not known`;
+      return entry;
+    }
     const touched = isSha(after.head) ? changeSince(before, after) : undefined;
     if (touched) entry.error = entry.changedWorktree = `the grader changed the worktree: ${touched}`;
-    return saveGrade(entry);
+    return entry;
   };
 
   const saveGrade = (entry) => {
@@ -310,22 +345,13 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     if (unanswered) return { outcome: 'waiting', reason: `machine problem: ${stage} gave no answer: ${unanswered} (see ${stage}${fallback ? '-fallback' : ''}.log)`, harness: type, usage: out.usage, ...(stage === 'implement' ? { startSha: since } : {}), ...(fallback ? { fallback } : {}) };
     const text = stage === 'plan' ? normalizePlan(out.text) : out.text;
     records.save(`${stage}.md`, text.endsWith('\n') ? text : `${text}\n`);
-    let result = await outcomeOf(stage, ctx, { type, text, sha: since, usage: out.usage, diff: inputs[DIFF] });
+    let result = await orPause(() => outcomeOf(stage, ctx, { type, text, sha: since, usage: out.usage, diff: inputs[DIFF] }), { harness: type, usage: out.usage, ...(stage === 'implement' ? { startSha: since } : {}) });
     if (stage === 'implement' && result.outcome === 'pass' && ports.check && innerChecks > 0) result = await checkInside({ worker, ctx, result, type, model });
     if (stage === 'implement' && result.outcome !== 'waiting') {
       delete ctx.startSha;
       records.save(IMPLEMENT_START, '');
     }
     return fallback ? { ...result, fallback } : result;
-  };
-
-  const finishedCheck = async (ctx) => {
-    try {
-      return await ports.check(ctx);
-    } catch (e) {
-      if (e instanceof MachineProblem) return machineProblem(e.message);
-      throw e;
-    }
   };
 
   /**
@@ -340,7 +366,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     const fixes = [];
     const done = (r) => (fixes.length ? { ...r, innerFixes: fixes } : r);
     for (let round = 1; ; round += 1) {
-      const checked = await finishedCheck(ctx);
+      const checked = await orPause(() => ports.check(ctx));
       if (checked.outcome === 'pass') return done({ ...current, checked: { sha: checked.sha, gates: checked.gates } });
       if (checked.outcome !== 'fail' || round > innerChecks) return done(current);
       fixes.push(checked.reason);
@@ -358,7 +384,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       const usage = addUsage(current.usage, out.usage);
       if (out.code !== 0 || out.error) return done({ ...current, usage });
       records.save('implement.md', out.text.endsWith('\n') ? out.text : `${out.text}\n`);
-      const next = await outcomeOf('implement', { ...ctx, history: [...ctx.history, { stage: 'implement' }] }, { type, text: out.text, sha: current.sha, usage });
+      const next = await orPause(() => outcomeOf('implement', { ...ctx, history: [...ctx.history, { stage: 'implement' }] }, { type, text: out.text, sha: current.sha, usage }), { harness: type, startSha: current.sha });
       if (next.outcome !== 'pass') return done({ ...next, usage });
       current = { ...next, usage };
     }
@@ -367,7 +393,10 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
   const agent = async (stage, workerName, ctx) => {
     if (stage === 'implement' && ctx.lastFailure?.kind === 'behind') return { outcome: 'pass', reason: 'the branch was updated from main' };
     if (!READ_ONLY.has(stage)) return attempt(stage, workerName, ctx);
-    return onMain(() => attempt(stage, workerName, ctx), machineProblem);
+    return onMain(
+      () => attempt(stage, workerName, ctx),
+      (why, done) => (['waiting', 'error'].includes(done?.outcome) ? done : machineProblem(why, done && { harness: done.harness, usage: done.usage })),
+    );
   };
 
   const attempt = async (stage, workerName, ctx) => {
@@ -378,7 +407,8 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     const { toGrade, ...staged } = await runStage(stage, workers[workerName], ctx, sha);
     const result = lastSession ? { ...staged, session: lastSession } : staged;
     if (before) {
-      const now = await snapshot();
+      const now = await orPause(snapshot, { harness: result.harness, usage: result.usage });
+      if (now.outcome) return { ...now, reason: `${now.reason}; whether ${stage} changed the worktree is not known, so look at git status there before you resume` };
       if (!isSha(now.head)) return worktreeGone({ harness: result.harness, usage: result.usage });
       const touched = changeSince(before, now);
       if (touched) return { outcome: 'error', reason: `${stage}: ${touched}`, harness: result.harness, usage: result.usage };
@@ -386,6 +416,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     if (result.verdict) verdicts[stage] = result.verdict;
     const graded = toGrade ? await grade(toGrade[0], toGrade[1]) : undefined;
     if (graded?.changedWorktree) return { outcome: 'error', reason: `the ${toGrade[0]} grader after ${stage}: ${graded.changedWorktree}`, harness: result.harness, usage: result.usage };
+    if (graded?.unchecked) return { outcome: 'waiting', reason: `machine problem: the ${toGrade[0]} grader after ${stage}: ${graded.unchecked.replace(/^machine problem: /, '')}, so look at git status there before you resume`, harness: result.harness, usage: result.usage };
     return result;
   };
 

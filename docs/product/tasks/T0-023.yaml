@@ -10,5 +10,5 @@ depends:
 - T0-064
 - T0-148
 description: '`packages/db`: dbmate setup, Squawk config, `tools/lint-migrations`, `tools/check-migrations`, migration ledger, kysely-codegen with `--camel-case` and a Kysely instance using `CamelCasePlugin({ maintainNestedObjectKeys: true })`; `lint-migrations` also enforces snake_case identifiers; base schemas (`market`, `idempotency_keys`, `outbox`, `inbox`, `audit_log`, `feature_flags`, `config_values`)'
-acceptance: Bad migrations fixtures fail; types regenerate
+acceptance: Bad migrations fixtures fail; types regenerate; G-027 and G-028 become `status` exists with a `ci_job`
 verification: '`pnpm db:lint && pnpm db:migrate && pnpm db:codegen` exit 0, and the bad-migration fixtures fail `pnpm db:lint`'

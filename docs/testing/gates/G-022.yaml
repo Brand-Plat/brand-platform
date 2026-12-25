@@ -7,7 +7,7 @@ blocking: "yes"
 owner: T0-012
 status: exists
 ci_job: docs-gate
-proof: runs against docs/api/contracts; fails on a renamed field
+proof: tools/test_document_gates.py (a snake_case field, an unknown error code, a route missing from API_SURFACE.md and a route heading it cannot read each fail; a field renamed to another valid name passes here, and G-021 is planned to catch it)
 fix: "Fix the contract entry the message names in the owning document first, then its consumers (docs/process/authority.md)."
 source: docs/testing/TEST_INFRASTRUCTURE.md
 replacedBy: G-021

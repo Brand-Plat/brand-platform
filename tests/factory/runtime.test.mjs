@@ -19,7 +19,7 @@ import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } fro
 import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, tokensOf, isDeep, stageModel, hasApp, needsReview, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, reviewerOf, reviewReasons, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf, ownCosts } from '../../tools/factory/runtime/harness.mjs';
 import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
 import { MachineProblem, StopRequested } from '../../tools/factory/runtime/processes.mjs';
-import { changedFiles, changeDiff } from '../../tools/factory/runtime/stages.mjs';
+import { changedFiles, changeDiff, worktreeDigest, worktreeStatus } from '../../tools/factory/runtime/stages.mjs';
 import { resolvePython } from '../../tools/factory/runtime/python.mjs';
 import { checkedBefore, cannotStart, cleanUpAfterRun, conflictWithMain, founderMergeGate, founderPlanGate, localGates, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
 
@@ -736,6 +736,32 @@ describe('the local merge stage', () => {
     const run = readFileSync(new URL('../../tools/factory/run.mjs', import.meta.url), 'utf8');
     assert.match(run, /^ {4}diff: \(\) => changeDiff\(sys, cwd\),$/m);
     assert.match(run, /^ {4}changedFiles: \(\) => changedFiles\(sys, cwd\),$/m);
+    assert.match(run, /^ {4}status: \(\) => worktreeStatus\(sys, cwd\),$/m);
+    assert.match(run, /^ {4}digest: \(\) => worktreeDigest\(sys, cwd\),$/m);
+  });
+
+  it('a worktree that git cannot read never counts as a clean one', async (t) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-status-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const paused = { name: 'MachineProblem', message: /fatal: index file corrupt/ };
+    const broken = { run: async () => ({ code: 128, stdout: '', stderr: 'fatal: index file corrupt\n' }) };
+    await assert.rejects(worktreeStatus(broken, dir), paused);
+    await assert.rejects(worktreeDigest(broken, dir), paused);
+    const listing = (stdout) => ({ run: async () => ({ code: 0, stdout, stderr: '' }) });
+    assert.equal(await worktreeStatus(listing(' M a.md\n'), dir), ' M a.md\n');
+    writeFileSync(path.join(dir, 'a.md'), 'one');
+    const one = await worktreeDigest(listing('a.md\0gone.md\0'), dir);
+    assert.equal(await worktreeDigest(listing('gone.md\0a.md\0'), dir), one, 'the order git lists files in does not matter');
+    writeFileSync(path.join(dir, 'a.md'), 'two');
+    assert.notEqual(await worktreeDigest(listing('a.md\0gone.md\0'), dir), one);
+
+    assert.equal(spawnSync('git', ['init', '-q', dir]).status, 0);
+    mkdirSync(path.join(dir, 'new'));
+    writeFileSync(path.join(dir, 'new/b.md'), 'one');
+    assert.match(await worktreeStatus({ run }, dir), /^\?\? new\/b\.md$/m, 'every untracked file is named, not only its folder');
+    const untracked = await worktreeDigest({ run }, dir);
+    writeFileSync(path.join(dir, 'new/b.md'), 'two');
+    assert.notEqual(await worktreeDigest({ run }, dir), untracked, "an untracked file's content counts");
   });
 
   it('founder_merge waits, then follows a founder merge or a change request on the head', async () => {
@@ -1288,7 +1314,7 @@ describe('agent stages', () => {
       panels,
       ports: {
         ...(check ? { check: async (c) => ((w.checks = [...(w.checks ?? []), w.head]), check(c, w)) } : {}),
-        git: { head: async () => w.head, status: async () => w.status, digest: async () => w.digest, diff: async () => (w.onGit?.('diff'), 'diff --git a/x b/x\n+changed'), changedFiles: async () => (w.onGit?.('changedFiles'), changed) },
+        git: { head: async () => w.head, status: async () => (w.onGit?.('status'), w.status), digest: async () => (w.onGit?.('digest'), w.digest), diff: async () => (w.onGit?.('diff'), 'diff --git a/x b/x\n+changed'), changedFiles: async () => (w.onGit?.('changedFiles'), changed) },
         launch: async (call) => {
           w.launches.push(call);
           return { usage: { costUsd: 0.5, turns: 3 }, code: 0, stderr: '', ...(await answer(call, w)) };
@@ -1299,7 +1325,7 @@ describe('agent stages', () => {
         dependencyUpdates: async () => dependencies,
         recorded: () => undefined,
         now: () => '2026-12-17T00:00:00Z',
-        instructions: { useMain: () => (w.swaps.push('main'), swap), restore: () => w.swaps.push('branch') },
+        instructions: { useMain: () => (w.onSwap?.('main'), w.swaps.push('main'), swap), restore: () => (w.onSwap?.('branch'), w.swaps.push('branch')) },
         // what tools/check_commit.py says of a plan title: nothing, unless a test sets w.titleProblems (T0-152)
         checkTitle: async (title) => ((w.titles = [...(w.titles ?? []), title]), w.titleProblems ?? []),
       },
@@ -1312,20 +1338,104 @@ describe('agent stages', () => {
   const scores = (w) => JSON.parse(w.files['scores.json'] ?? '[]');
 
   const gitFailsAfterLaunch = (w) => {
-    w.onGit = () => {
-      if (w.launches.length) throw new MachineProblem('git could not read the change');
+    w.onGit = (read) => {
+      if (w.launches.length && ['diff', 'changedFiles'].includes(read)) throw new MachineProblem('git could not read the change');
+    };
+    return w;
+  };
+  const statusFails = (w, when) => {
+    w.onGit = (read) => {
+      if (read === 'status' && when(w)) throw new MachineProblem('git could not read the uncommitted changes');
     };
     return w;
   };
 
+  it('a judge whose worktree git cannot read afterwards pauses the run, with its cost, and never passes as clean', async () => {
+    const w = statusFails(world(() => ({ text: approve() })), (x) => x.launches.length > 0);
+    const result = await w.agent('review', 'reviewer', ctx());
+    assert.deepEqual([result.outcome, result.usage?.costUsd, w.verdicts.review], ['waiting', 0.5, undefined]);
+    assert.match(result.reason, /^machine problem: git could not read the uncommitted changes.*whether review changed the worktree is not known/s);
+    assert.equal(w.swaps.at(-1), 'branch', "the branch's skills are put back");
+    const early = statusFails(world(() => ({ text: approve() })), () => true);
+    await assert.rejects(early.agent('review', 'reviewer', ctx()), MachineProblem);
+    assert.equal(early.launches.length, 0, 'no agent starts on a worktree git cannot read');
+  });
+
+  it('a worktree that is gone is still named as gone when git cannot read its status either', async () => {
+    const w = statusFails(world((_call, state) => ((state.head = ''), { text: approve() })), (x) => x.head === '');
+    assert.match((await w.agent('review', 'reviewer', ctx())).reason, /^machine problem: the worktree is missing/);
+  });
+
+  it('an implementer whose uncommitted changes git cannot read pauses the run instead of finishing', async () => {
+    const files = { 'founder-answers.json': JSON.stringify([{ question: 'q', note: 'n', used: false }]) };
+    const w = statusFails(world((_call, state) => ((state.head = OTHER), { text: 'done' }), { files }), (x) => x.launches.length === 1);
+    const first = await w.agent('implement', 'implementer', ctx());
+    assert.deepEqual([first.outcome, first.startSha, first.usage?.costUsd], ['waiting', SHA, 0.5]);
+    assert.match(first.reason, /^machine problem: git could not read the uncommitted changes/);
+    assert.equal(JSON.parse(w.files['founder-answers.json'])[0].used, false, "the founder's answer is not used up");
+    const again = await w.agent('implement', 'implementer', ctx({ startSha: first.startSha }));
+    assert.deepEqual([again.outcome, again.sha], ['pass', OTHER], 'the commit made before the pause counts');
+  });
+
+  it('a fix inside implement that git cannot check pauses with the cost of both agents', async () => {
+    const check = async () => ({ outcome: 'fail', reason: 'gates failed: G-901', log: '' });
+    const w = statusFails(world((_call, state) => ((state.head = OTHER), { text: 'done' }), { innerChecks: 1, check }), (x) => x.launches.length === 2);
+    const result = await w.agent('implement', 'implementer', ctx());
+    assert.deepEqual([result.outcome, result.startSha, result.usage?.costUsd, result.innerFixes], ['waiting', OTHER, 1, ['gates failed: G-901']]);
+  });
+
+  const swapFails = (w, which) => {
+    w.onSwap = (to) => {
+      if (to === which) throw new Error("cannot put the branch's instructions back");
+    };
+    return w;
+  };
+
+  it("a judge after which git cannot put the branch's skills back pauses the run, with its cost", async () => {
+    const answer = (call) => ({ text: call.stage === SCORE ? 'LABEL: rigorous' : approve() });
+    const w = swapFails(world(answer), 'branch');
+    const result = await w.agent('review', 'reviewer', ctx());
+    assert.deepEqual([result.outcome, result.harness, result.usage?.costUsd], ['waiting', 'claude-code', 0.5]);
+    assert.match(result.reason, /^machine problem: cannot put the branch's instructions back/);
+    const unread = swapFails(statusFails(world(answer), (x) => x.launches.length > 0), 'branch');
+    assert.match((await unread.agent('review', 'reviewer', ctx())).reason, /git could not read the uncommitted changes/, 'the first problem is the one reported');
+    const early = swapFails(statusFails(world(answer), () => true), 'branch');
+    await assert.rejects(early.agent('review', 'reviewer', ctx()), MachineProblem);
+    const before = swapFails(world(answer), 'main');
+    assert.deepEqual([(await before.agent('review', 'reviewer', ctx())).outcome, before.launches.length], ['waiting', 0], 'a swap left by a killed run that git cannot undo');
+  });
+
+  it("a grade after which git cannot put the branch's skills back is recorded once, and the run ends", async () => {
+    const w = swapFails(world(() => ({ text: 'LABEL: rigorous' })), 'branch');
+    const entry = await w.grade('review-quality', { 'The review': 'r' });
+    assert.deepEqual([entry.label, scores(w).length], ['rigorous', 1]);
+    assert.match(scores(w)[0].error, /cannot put the branch's instructions back/);
+  });
+
+  it('git failing around a grader never crashes the run: it is recorded, and a stage pauses when the grader ran', async () => {
+    const unread = statusFails(world(() => ({ text: 'LABEL: rigorous' })), () => true);
+    assert.match((await unread.grade('review-quality', { 'The review': 'r' })).error, /git could not read the uncommitted changes/);
+    assert.equal(unread.launches.length, 0, 'no grader starts on a worktree git cannot read');
+    assert.equal(scores(unread).length, 1);
+    const graded = (x) => x.launches.some((l) => l.stage === SCORE);
+    const w = statusFails(world((call) => ({ text: call.stage === SCORE ? 'LABEL: rigorous' : approve() })), graded);
+    const result = await w.agent('review', 'reviewer', ctx());
+    assert.deepEqual([result.outcome, result.usage?.costUsd], ['waiting', 0.5]);
+    assert.match(result.reason, /^machine problem: the review-quality grader after review: .*whether the grader changed the worktree is not known/s);
+    assert.equal(scores(w).length, 1);
+    let reads = 0;
+    const skipped = statusFails(world((call) => ({ text: call.stage === SCORE ? 'LABEL: rigorous' : approve() })), () => (reads += 1) === 3);
+    assert.equal((await skipped.agent('review', 'reviewer', ctx())).verdict, 'APPROVE', 'a grader that never started costs no verdict');
+  });
+
   it('a judging stage reads git before it starts an agent, so a later git failure loses no verdict', async () => {
     const asked = `weak\n\nVERDICT: CHANGES REQUESTED ${SHA}`;
     for (const panels of [{}, { review: [{ harness: 'claude-code', model: 'final' }, { harness: 'codex', model: 'gpt-6.3-astra' }] }]) {
-      const w = gitFailsAfterLaunch(world((call) => ({ text: call.stage === 'review' ? asked : 'LABEL: thorough' }), { panels }));
+      const w = gitFailsAfterLaunch(world((call) => ({ text: call.stage === 'review' ? asked : 'LABEL: rigorous' }), { panels }));
       const result = await w.agent('review', 'reviewer', ctx());
       assert.deepEqual([result.outcome, result.verdict], ['fail', 'CHANGES REQUESTED']);
     }
-    const w = gitFailsAfterLaunch(world((call) => (call.type === 'codex' ? { code: 1, stderr: "ERROR: You've hit your usage limit" } : { text: call.stage === 'review' ? approve() : 'LABEL: thorough' }), { reviewerOn: 'codex' }));
+    const w = gitFailsAfterLaunch(world((call) => (call.type === 'codex' ? { code: 1, stderr: "ERROR: You've hit your usage limit" } : { text: call.stage === 'review' ? approve() : 'LABEL: rigorous' }), { reviewerOn: 'codex' }));
     assert.equal((await w.agent('review', 'reviewer', ctx())).verdict, 'APPROVE', 'the fallback reviewer');
   });
 
@@ -1945,12 +2055,12 @@ describe('machine problems, the run lock and stopping', () => {
     mkdirSync(path.join(dir, 'docs/testing/gates'), { recursive: true });
     for (const g of parse(text).gates) writeFileSync(path.join(dir, `docs/testing/gates/${g.id}.yaml`), stringify(g));
   };
-  async function verifyWith(dir, { heads = [SHA], status = '', gates = {} }) {
+  async function verifyWith(dir, { heads = [SHA], status = '', statusCode = 0, gates = {} }) {
     mkdirSync(path.join(dir, 'docs/testing'), { recursive: true });
     putGates(dir, CATALOGUE);
     const answers = [...heads];
     const sys = {
-      run: async (cmd, args) => (args[0] === 'rev-parse' ? { code: 0, stdout: `${answers.length > 1 ? answers.shift() : answers[0]}\n`, stderr: '' } : { code: 0, stdout: status, stderr: '' }),
+      run: async (cmd, args) => (args[0] === 'rev-parse' ? { code: 0, stdout: `${answers.length > 1 ? answers.shift() : answers[0]}\n`, stderr: '' } : { code: statusCode, stdout: status, stderr: statusCode ? 'fatal: index file corrupt\n' : '' }),
       shell: async (line) => ({ code: 0, stdout: '', stderr: '', ...gates[line] }),
     };
     return verify(sys, { cwd: dir, recordDir: path.join(dir, 'record'), python: 'python' });
@@ -1978,6 +2088,7 @@ describe('machine problems, the run lock and stopping', () => {
     await paused({ heads: [SHA, ''], gates: red }, /its head was a{40} and is now unreadable/);
     await paused({ heads: [SHA, OTHER] }, /is now b{40}/);
     await paused({ gates: red, status: ' D .agents/hooks.json\n D factory/factory.yaml\n' }, /2 tracked file\(s\) disappeared .*\.agents\/hooks\.json first/);
+    await assert.rejects(verifyWith(dir, { gates: red, statusCode: 128 }), { name: 'MachineProblem', message: /index file corrupt/ }, 'whether files are lost is not known');
     await paused({ gates: { ...red, two: { code: 1, stderr: `'"python"' is not recognized as an internal or external command,\r\noperable program or batch file.` } } }, /gate G-902 could not start \(two\): '"python"' is not recognized/);
   });
 
@@ -1997,7 +2108,7 @@ describe('machine problems, the run lock and stopping', () => {
   });
 
   // T0-152: verify runs CI's pull-request job too, on the body publish will send, before anything is pushed
-  async function verifyPullRequest(dir, { fail = {}, notStarted } = {}) {
+  async function verifyPullRequest(dir, { fail = {}, notStarted, gitFails } = {}) {
     mkdirSync(path.join(dir, 'docs/testing'), { recursive: true });
     mkdirSync(path.join(dir, 'record'), { recursive: true });
     putGates(dir, CATALOGUE);
@@ -2005,6 +2116,7 @@ describe('machine problems, the run lock and stopping', () => {
     const sys = {
       run: async (cmd, args) => {
         calls.push([cmd, ...args]);
+        if (cmd === 'git' && args[0] === gitFails) return { code: 128, stdout: '', stderr: 'fatal: bad object\n' };
         if (args[0] === 'rev-parse') return { code: 0, stdout: `${SHA}\n`, stderr: '' };
         if (args[0] === 'rev-list') return { code: 0, stdout: `${SHA}\n${OTHER}\n`, stderr: '' };
         if (args[0] === 'log') return { code: 0, stdout: 'feat(x): y\n\nTask: T0-001\n', stderr: '' };
@@ -2045,6 +2157,11 @@ describe('machine problems, the run lock and stopping', () => {
     const broken = await verifyPullRequest(dir, { notStarted: 'tools/check_adr_immutable.py' });
     assert.equal(broken.result.outcome, 'waiting');
     assert.match(broken.result.reason, /gate G-063 could not start/);
+  });
+
+  it('a commit that git cannot list or read pauses verify, and never passes as a checked one', async (t) => {
+    const dir = temp(t);
+    for (const gitFails of ['rev-list', 'log', 'diff-tree']) await assert.rejects(verifyPullRequest(dir, { gitFails }), { name: 'MachineProblem', message: /fatal: bad object/ }, gitFails);
   });
 
   it('the plan title check runs the real commit checker', async () => {
@@ -2152,6 +2269,22 @@ describe('machine problems, the run lock and stopping', () => {
     assert.deepEqual([broken.outcome, /^machine problem: git merge-tree/.test(broken.reason)], ['waiting', true], 'git failing is not a conflict');
     const offline = await conflictWithMain(stub({ fetch: { code: 128, stderr: "fatal: unable to access 'https://github.com/o/r/': Could not resolve host" } }), input);
     assert.equal(offline.outcome, 'waiting');
+    // any failed fetch would compare the branch with an old main; a lock another run held for a moment is tried again (FD-001 item 5)
+    const denied = stub({ fetch: { code: 128, stderr: 'remote: Repository not found.' } });
+    const stale = await conflictWithMain(denied, input);
+    assert.deepEqual([stale.outcome, /^machine problem: main could not be fetched from GitHub: remote: Repository not found/.test(stale.reason)], ['waiting', true]);
+    const fetches = (s) => s.calls.filter((c) => c.endsWith('fetch origin main')).length;
+    assert.equal(fetches(denied), 1);
+    const LOCKED = { code: 1, stdout: '', stderr: "error: cannot lock ref 'refs/remotes/origin/main': is at b but expected a" };
+    const held = stub({ fetch: LOCKED });
+    assert.deepEqual([(await conflictWithMain(held, input)).outcome, fetches(held)], ['waiting', 2]);
+    const freed = stub();
+    const free = freed.run.bind(freed);
+    freed.run = async (cmd, args) => {
+      const out = await free(cmd, args);
+      return args.includes('fetch') && fetches(freed) === 1 ? LOCKED : out;
+    };
+    assert.deepEqual([await conflictWithMain(freed, input), fetches(freed)], [undefined, 2]);
 
     // main moved while the checks ran: GitHub marks the pull request conflicting and starts no CI on it (FD-010 item 5)
     let views = 0;
@@ -2315,6 +2448,9 @@ describe('machine problems, the run lock and stopping', () => {
     await setup(once);
     assert.equal((await setup(once)).branch, 'feat/t0-002-setup', 'a finished setup does not run again');
     await assert.rejects(setup('node -e "process.exit(1)"'), /setup .* failed/, 'a changed setup runs in a worktree made before it');
+    const plain = path.resolve(root, runner['x-local'].worktreeRoot, 'plain');
+    mkdirSync(plain, { recursive: true });
+    await assert.rejects(prepareWorktree(root, runner, task, undefined, { dirName: 'plain', branch: 'x' }), /cannot find the git directory of .*plain/, 'the marker is never written outside a git directory');
   });
 
   it('the commands use the lock: run refuses a task that is running or waits for an answer, and stop works from any checkout', async (t) => {
