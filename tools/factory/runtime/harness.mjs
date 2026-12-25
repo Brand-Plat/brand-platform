@@ -128,20 +128,38 @@ export function isDeep({ sensitive = [], files = [] }) {
 
 const ADR = /^docs\/adr\/\d{4}-[^/]+\.md$/;
 
-/** Whether a change is reviewed at all: a deep one is, and so is any that touches an ADR (founder decisions, 2026-12-18 and 2026-12-24). */
-export function needsReview({ sensitive = [], files = [] }) {
-  return isDeep({ sensitive, files }) || files.some((f) => ADR.test(f));
+/**
+ * A name, version or path from the change, for a prompt: anything that could read as a sentence or a heading is left out,
+ * so a change cannot write to its own reviewer (FD-001 item 5).
+ */
+export const plain = (text) => (/^[\w.^~<>=*:@/+-]{1,120}$/.test(String(text)) ? String(text) : '(text left out: not a plain name or version)');
+
+/**
+ * Why a change is reviewed, or nothing when it is not (factory/DECISIONS.md item 5; founder decisions, 2026-12-18 and
+ * 2026-12-24): it is deep, it touches an ADR, or it makes a dependency update that needs a review (`dependencies`, from
+ * dependencies.mjs).
+ */
+export function reviewReasons({ sensitive = [], files = [], dependencies = [] }) {
+  const code = files.filter((f) => !f.startsWith('docs/')).length;
+  return [
+    ...sensitive.map((area) => `it touches ${area}`),
+    ...(code >= DEEP_FILES ? [`${code} changed files are outside docs/`] : []),
+    ...files.filter((f) => ADR.test(f)).map((f) => `it changes ${plain(f)}`),
+    ...dependencies,
+  ];
 }
 
+export const needsReview = (change) => reviewReasons(change).length > 0;
+
 /** What the pull request says in `Reviewed-by:`: the reviewer's provider, or none when the change gets no review. */
-export function reviewerOf({ sensitive, files, provider }) {
-  return needsReview({ sensitive, files }) ? provider : 'none';
+export function reviewerOf({ sensitive, files, dependencies, provider }) {
+  return needsReview({ sensitive, files, dependencies }) ? provider : 'none';
 }
 
 /**
  * The model and effort a Claude Code stage runs on, from its tier (factory.yaml x-local.models and the stage's
- * x-local.model): `quick` (Sonnet) for the test audit and the graders, `final` (Opus) for the review of a deep
- * change. The quick model runs at high effort; the final model at extra-high on a deep change and high otherwise. A
+ * x-local.model): `quick` (Sonnet) for the test audit and the graders, `final` (Opus) for the
+ * review. The quick model runs at high effort; the final model at extra-high on a deep change and high otherwise. A
  * stage without a tier runs on its worker's model.
  */
 export function stageModel({ tier, tiers, deep, workerModel }) {
@@ -338,7 +356,7 @@ export function readPlan(text, taskId) {
 }
 
 /**
- * The harness for a stage: its worker's own. The review of a deep change is a fresh session given nothing from the
+ * The harness for a stage: its worker's own. The review is a fresh session given nothing from the
  * build; it may run on the builder's provider (founder decision, 2026-12-17, factory/DECISIONS.md item 5), so the
  * merge does not wait for a second provider.
  */

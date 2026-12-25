@@ -13,7 +13,7 @@ Each stage ends on something a command can settle: an exit status, a `VERDICT:` 
 
 ## An independent judge and a brake
 
-- **The judge is not the builder.** Verify reads exit codes with no agent judgement; the review and the test audit run in fresh contexts, and only a deep change or an ADR is reviewed, by a panel of fresh sessions on models from different providers, where any CHANGES REQUESTED fails the stage (FD-004 item 2). Agreement between agents is not proof, so no second review stage follows (FD-001 item 3). A stage never grades its own output (R-LOOP-002).
+- **The judge is not the builder.** Verify reads exit codes with no agent judgement; the review and the test audit run in fresh contexts, and only a change that needs a review (FD-001 item 5) gets one, by a panel of fresh sessions on models from different providers, where any CHANGES REQUESTED fails the stage (FD-004 item 2). Agreement between agents is not proof, so no second review stage follows (FD-001 item 3). A stage never grades its own output (R-LOOP-002).
 - **Every loop has a cap.** `loopLimit: 3` in factory.yaml: after three returns to implement, the run stops and hands over to the founder with the history. A new loop states its cap (R-LOOP-002).
 - **Some decisions stay human.** The founder_plan and founder_merge gates, and changes to payment, ledger, tax, stored value, permissions, authentication, privacy, fiscal records or migrations (AGENTS.md). No automation merges, moves money or changes a permission (R-LOOP-002).
 - **Clarify before launch.** A run cannot ask mid-way; the plan stage stops on open questions at founder_plan, before code is written.

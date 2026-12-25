@@ -81,7 +81,7 @@
           }
         },
         "model": { "enum": ["quick", "final"], "description": "The stage's review tier: quick (Sonnet) or final (Opus)." },
-        "onlyWhenDeep": { "const": true, "description": "The stage launches an agent only on a deep change or an ADR (tools/factory/runtime/harness.mjs needsReview); on any other change the runtime records VERDICT: SHALLOW without one (factory/DECISIONS.md, FD-001 item 5)." },
+        "onlyWhenDeep": { "const": true, "description": "The stage launches an agent only on a change that needs a review (tools/factory/runtime/harness.mjs needsReview); on any other change the runtime records VERDICT: SHALLOW without one (factory/DECISIONS.md, FD-001 item 5)." },
         "requiresApp": { "type": "boolean" },
         "panel": {
           "type": "array",
