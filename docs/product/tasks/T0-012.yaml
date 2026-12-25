@@ -2,7 +2,7 @@ id: T0-012
 kind: task
 stage: '0'
 title: CI pipeline
-status: planned
+status: done
 depends:
 - T0-010
 description: 'CI pipeline for the workspace: typecheck, lint, tests, architecture tests, the documentation gates it owns in the gate catalogue, naming gates (`tools/check_naming.py`, `tools/lint-names.mjs`, `tests/sql/naming.test.sql`). Every gate that exists gets a job the `gates` job waits for, and its ci_job in the gate catalogue (docs/testing/gates/). Each later gate is wired into CI by the task that builds it: traceability T0-003, stage tags T0-004, Squawk T0-023, OpenAPI lint and contract tests T0-030, secret, dependency and licence scanning T0-025 and T0-019; mutation testing is T0-074'
