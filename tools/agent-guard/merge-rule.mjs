@@ -9,7 +9,7 @@
 
 const SEPARATORS = new Set([";", "&", "|", "(", ")", "\n"]);
 const WRAPPERS = new Set(["sudo", "env", "command", "builtin", "exec", "time", "nohup", "nice", "xargs", "doas", "call", "start", "&", ".", "stdbuf", "chrt", "ionice", "setsid", "unbuffer", "caffeinate", "corepack", "{", "}", "!", "if", "then", "else", "do", "while", "until"]);
-const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish", "pwsh", "powershell", "cmd"]);
+export const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish", "pwsh", "powershell", "cmd"]);
 const HTTP = new Set(["curl", "wget", "http", "https", "invoke-restmethod", "invoke-webrequest", "irm", "iwr"]);
 
 /**
@@ -78,7 +78,11 @@ function matching(s, open) {
   return s.length;
 }
 
-const programName = (w) => w.replace(/^.*[\\/]/, "").replace(/\.(exe|cmd|bat|ps1)$/i, "").toLowerCase();
+const programName = (w) => w.replace(/^.*[\\/]/, "").replace(/\.(exe|cmd|bat|ps1)$/i, "").replace(/^(pnpm|npm|yarn)@.*$/i, "$1").toLowerCase();
+
+export const PACKAGE_RUNNERS = new Set(["pnpm", "npm", "npx", "pnpx", "yarn", "bun", "bunx"]);
+/** True when a package runner is told to run a string as a command, as `npx -c` does (FD-001 item 9). */
+export const runsString = (args) => args.some((a) => /^(-c|--call|--shell-mode)(=|$)/.test(a));
 
 function psMethodIsPut(words) {
   for (let k = 0; k < words.length; k++) {
@@ -113,7 +117,7 @@ const writes = (args) => !/^get$/i.test(lastMethod(args)) && args.some((a, k) =>
 const approvingReview = (args, text) =>
   /\/pulls\/[^/\s]+\/reviews\b/.test(text) && (/event["']?\s*[=:]\s*["']?approve/i.test(text) || writes(args)) && (/event["']?\s*[=:]\s*["']?approve|\$|=@|--input/i.test(text) || !/\bevent["']?\s*[=:]\s*["']?(COMMENT|REQUEST_CHANGES)\b/.test(text));
 
-function shellPayload(program, args) {
+export function shellPayload(program, args) {
   for (let k = 0; k < args.length; k++) {
     const a = args[k];
     if (POSIX_SHELLS.has(program) && /^-[a-zA-Z]*c[a-zA-Z]*$/.test(a)) return { kind: "inspect", text: args.slice(k + 1).join(" ") };
@@ -208,16 +212,18 @@ function mergesIn(words, depth, ctx, mayStartRun) {
   // a factory run reaches the merge stage, which dispatches the merge: only the founder's own session starts one, and no
   // agent answers founder_plan (FD-001 items 5 and 9); doctor only reads
   const FACTORY_ACTIONS = mayStartRun ? ["approve", "revise"] : ["run", "approve", "revise"];
-  if (["pnpm", "npm", "npx", "yarn"].includes(program)) {
+  // an action the guard cannot read, such as $x or a dropped $(...), counts as refused (FD-001 item 9)
+  const refused = (action) => action !== undefined && (FACTORY_ACTIONS.includes(action) || !/^-{0,2}[a-z][\w:-]*$/.test(action));
+  if (PACKAGE_RUNNERS.has(program) || (program === "node" && args.includes("--run"))) {
     const words = args.filter((a) => a !== "--");
     const f = words.indexOf("factory");
-    if (f !== -1 && (FACTORY_ACTIONS.includes(words[f + 1]) || /[$`]/.test(words[f + 1] ?? ""))) return true;
+    if (f !== -1 && refused(words[f + 1])) return true;
     // every action, not the first: an allowed run may stand before an approval (FD-001 item 9)
     if ([...text.matchAll(/(?:^|[\s\\/])run\.mjs\s+(run|approve|revise)\b/g)].some((m) => FACTORY_ACTIONS.includes(m[1]))) return true;
     // `npx -c "..."` and `pnpm -c exec "..."` run a string as a command (FD-001 item 9)
-    if (args.some((a) => /\s/.test(a) && nested(a))) return true;
+    if (runsString(args) && args.some((a) => /\s/.test(a) && nested(a))) return true;
   }
-  if (["node", "bun", "deno"].includes(program) && args.some((a, i) => /(^|[\\/])run\.mjs$/.test(a) && FACTORY_ACTIONS.includes(args[i + 1]))) return true;
+  if (["node", "bun", "deno", "tsx"].includes(program) && args.some((a, i) => /(^|[\\/])run\.mjs$/.test(a) && refused(args[i + 1]))) return true;
   if (program === "gh") {
     if (args.includes("workflow") && args[args.indexOf("workflow") + 1] === "run") return true;
     if (args.includes("run") && args[args.indexOf("run") + 1] === "rerun") return true;
