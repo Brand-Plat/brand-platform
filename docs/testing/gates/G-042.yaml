@@ -8,5 +8,5 @@ owner: T0-015
 status: exists
 ci_job: workspace-gate
 proof: production boot with a mock provider mode fails; an undeclared variable in the example file fails
-fix: "Declare the variable in both apps/server/src/config/environment.ts and .env.example, with its `# Set in:` comment. If a guard test fails, restore the guard; never change it without changing ENVIRONMENTS.md section 2 first."
+fix: "Declare the variable in both apps/server/src/config/environment-schema.ts and .env.example, with its `# Set in:` comment. If a guard test fails, restore the guard; never change it without changing ENVIRONMENTS.md section 2 first."
 source: docs/architecture/ENVIRONMENTS.md

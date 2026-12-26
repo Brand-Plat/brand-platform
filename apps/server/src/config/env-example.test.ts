@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import { expect, it } from 'vitest';
-import { environmentSchema, loadConfig } from './environment.ts';
+import { loadConfig } from './environment.ts';
+import { environmentSchema } from './environment-schema.ts';
 
 const example = () => readFileSync(new URL('../../../../.env.example', import.meta.url), 'utf8');
 

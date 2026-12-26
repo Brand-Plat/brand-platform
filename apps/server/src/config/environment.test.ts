@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { inspect } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { ConfigError, environmentSchema, loadConfig } from './environment.ts';
+import { ConfigError, loadConfig } from './environment.ts';
+import { environmentSchema } from './environment-schema.ts';
 
 type Environment = Record<string, string | undefined>;
 
@@ -140,6 +141,22 @@ describe('boot fails when a value is invalid', () => {
 
     expect(message).toContain(`${name} is invalid`);
     expect(namedIn(message)).toEqual([name]);
+  });
+
+  describe.each(VARIABLES)('%s with unusual text', (name) => {
+    it.each([
+      ['a very long value', 'x'.repeat(100_000)],
+      ['a valid value with a line break after it', `${localEnvironment()[name]}\n`],
+      ['a valid value with a space before it', ` ${localEnvironment()[name]}`],
+      ['Ethiopic text', 'አካባቢ'],
+      ['a Cyrillic letter among Latin ones', 'lосal'],
+    ])('%s is refused and not printed', (_, value) => {
+      const error = bootError(localEnvironment({ [name]: value }));
+
+      expect(error.message).toContain(`${name} is invalid`);
+      expect(namedIn(error.message)).toEqual([name]);
+      expect(inspect(error, { depth: null, showHidden: true })).not.toContain(value);
+    });
   });
 
   it('a real process exits non-zero and names the variable', () => {

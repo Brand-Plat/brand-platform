@@ -31,7 +31,7 @@ This guide explains how to introduce a new business-tunable configuration key, e
    - Feature flags go in the `## Feature flags` table using dotted lowercase names (for example `catalogue.kids_enabled`) with `Default` (`false` for unreleased capabilities), `Stage`, and `Purpose`.
    - Never invent an unlisted configuration key in code or module docs.
 2. **Register deployment environment variables:**
-   - Add the variable to the Zod schema in `apps/server/src/config/environment.ts` and, with a safe placeholder and a `# Set in:` comment, to `.env.example`; a test compares the two. Document environment-specific constraints (mock/sandbox vs live guards) in [`docs/architecture/ENVIRONMENTS.md`](../architecture/ENVIRONMENTS.md).
+   - Add the variable to the Zod schema in `apps/server/src/config/environment-schema.ts` and, with a safe placeholder and a `# Set in:` comment, to `.env.example`; a test compares the two. Document environment-specific constraints (mock/sandbox vs live guards) in [`docs/architecture/ENVIRONMENTS.md`](../architecture/ENVIRONMENTS.md).
    - Never commit `.env` or `.env.local` or real secrets; production secrets live in OpenBao ([`docs/adr/0008-secrets-and-key-custody-in-openbao-onshore.md`](../adr/0008-secrets-and-key-custody-in-openbao-onshore.md)).
 3. **Link the key in the owning module:**
    - Reference the exact key in `docs/modules/<module>/AGENTS.md` (`- Config keys:`) and `SPEC.md` (`Configuration:`).
@@ -62,4 +62,4 @@ Stage 0 target checks (not yet implemented in `package.json`):
 - [`docs/product/CONFIG_CATALOGUE.md`](../product/CONFIG_CATALOGUE.md)
 - [`docs/architecture/ENVIRONMENTS.md`](../architecture/ENVIRONMENTS.md)
 - [`docs/modules/config/SPEC.md`](../modules/config/SPEC.md)
-- `.env.example`, kept equal to the schema in `apps/server/src/config/environment.ts`
+- `.env.example`, kept equal to the schema in `apps/server/src/config/environment-schema.ts`

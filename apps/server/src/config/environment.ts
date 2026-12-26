@@ -1,13 +1,5 @@
-import { z } from 'zod';
-
-/** Every variable the server reads at boot; `.env.example` lists the same ones. Its rules: docs/architecture/ENVIRONMENTS.md section 2. */
-export const environmentSchema = z.object({
-  APP_ENV: z.enum(['local', 'ci', 'preview', 'staging', 'production']),
-  PAYMENT_PROVIDER_MODE: z.enum(['mock', 'sandbox', 'live']),
-  SMS_PROVIDER_MODE: z.enum(['mock', 'sandbox', 'live']),
-  FISCAL_PROVIDER_MODE: z.enum(['stub', 'sandbox', 'live']),
-  DEBUG_ENDPOINTS_ENABLED: z.stringbool({ truthy: ['true'], falsy: ['false'], case: 'sensitive' }),
-});
+import type { z } from 'zod';
+import { environmentSchema } from './environment-schema.ts';
 
 type Environment = z.infer<typeof environmentSchema>;
 
