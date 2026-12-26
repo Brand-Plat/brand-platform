@@ -320,7 +320,9 @@ async function addWorktree(root, dir, task, resumed, bench) {
   return branch;
 }
 
-export function prBody({ task, plan, verified, builder, reviewer, notes }) {
+/** `audit` is the run's audit-tests.md and `sha` the head commit: a change nobody reviews carries that audit's notes (FD-016). */
+export function prBody({ task, plan, verified, builder, reviewer, audit, sha }) {
+  const notes = reviewer === 'none' ? auditNotes(audit, sha) : undefined;
   return [
     '## What and why',
     plan?.summary ?? task.title,
@@ -329,6 +331,7 @@ export function prBody({ task, plan, verified, builder, reviewer, notes }) {
     `The factory's verify stage ran ${verified ?? 0} local gates on the head commit; every one exited 0.`,
     '',
     ...(notes ? ['The test audit passed and left these notes. No agent reviewed this change, so they are for you to judge:', '', notes, ''] : []),
+    ...(notes === '' ? ['The test audit passed and listed no notes.', ''] : []),
     `Built-by: ${builder}`,
     `Reviewed-by: ${reviewer}`,
     'Review-context: none',
@@ -502,8 +505,8 @@ async function runLocked(taskId, loaded, variant) {
     // only a change that needs a review gets one (factory/DECISIONS.md item 5), so only its body names a reviewer
     const files = await changedFiles(sys, cwd);
     const reviewer = reviewerOf({ sensitive: await sensitiveModules(python, cwd, files), files, dependencies: await dependencyUpdates(sys, cwd, files), provider: harnesses[chooseHarness({ worker: workers.reviewer })].provider });
-    const notes = reviewer === 'none' ? auditNotes(readIf(path.join(recordDir, 'audit-tests.md')), (await run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim()) : undefined;
-    const body = prBody({ task, plan, verified, builder: harnesses[builderType].provider, reviewer, notes });
+    const sha = (await run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim();
+    const body = prBody({ task, plan, verified, builder: harnesses[builderType].provider, reviewer, audit: readIf(path.join(recordDir, 'audit-tests.md')), sha });
     return { title: plan?.title ?? `feat(repo): ${task.title.toLowerCase()}`, body, branch };
   };
   const { agent, grade, verdicts } = makeAgentStage({

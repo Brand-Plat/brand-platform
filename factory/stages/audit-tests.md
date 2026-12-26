@@ -21,11 +21,11 @@ Your input has no earlier test audits. This is the one audit that looks at every
 
 ## A later audit
 
-Your input holds the earlier test audits of this change; each ends with the commit it judged. What they settled stays settled: do not block on a gap an earlier audit missed, called a note or ruled out. Block only when:
+Your input holds the earlier test audits of this change; each ends with the commit it judged. What they settled stays settled: except in the third case below, do not block on a gap an earlier audit missed, called a note or ruled out. Block only when:
 
 - an earlier blocking finding is not fixed;
 - a line changed since the last audited commit (`git diff <that commit> HEAD`) brings in a blocking finding; or
-- the gap is blocking by the rules above and lets money, stock, sign-in, permissions, privacy or fiscal records go wrong.
+- the gap is blocking by the rules above and lets money, stock, sign-in, permissions, privacy or fiscal records go wrong, whatever an earlier audit called it.
 
 Any other gap you find now is a note. Repeat each note of an earlier audit that still holds.
 
