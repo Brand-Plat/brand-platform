@@ -204,7 +204,7 @@ test('G-030: pnpm test drops the configuration a `git -c` caller passes on, and 
 });
 
 const filtered = (...args) => {
-  const env = { ...process.env, CI: '1' };
+  const env = { ...process.env, CI: '1', NO_COLOR: '1' };
   delete env.NODE_TEST_CONTEXT;
   const r = spawnSync(process.execPath, [join(ROOT, 'tools/test/run-tests.mjs'), '--', ...args], { cwd: ROOT, encoding: 'utf8', env });
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
@@ -221,10 +221,11 @@ test('G-030: pnpm test with a filter runs only the matching Vitest tests, and a 
 });
 
 test("G-030: a filter that is a package's or an app's folder name runs that workspace's tests and no other's", () => {
-  for (const [name, own, other] of [['errors', '@repo/errors', '@repo/server'], ['server', '@repo/server', '@repo/errors']]) {
+  const projects = (name) => {
     const { code, out } = filtered(name, '--reporter=verbose');
     assert.equal(code, 0, out);
-    assert.ok(out.includes(`|${own}|`), `${name} runs ${own}: ${out}`);
-    assert.ok(!out.includes(`|${other}|`), `${name} does not run ${other}: ${out}`);
-  }
+    return [...new Set(out.match(/\|@repo\/[a-z-]+\|/g))];
+  };
+  assert.deepEqual(projects('errors'), ['|@repo/errors|']);
+  assert.deepEqual(projects('server'), ['|@repo/server|']);
 });

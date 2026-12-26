@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CATALOGUE = 'docs/api/error-catalogue.yaml';
@@ -35,6 +36,7 @@ function repository(t) {
   write(OUTPUT, STALE);
   return {
     git,
+    write,
     commit,
     generate() {
       const run = spawnSync(process.execPath, [path.join(ROOT, 'tools/generate-errors.mjs'), '--root', root], { encoding: 'utf8' });
@@ -78,6 +80,41 @@ test('G-018: a changed kind fails', (t) => {
 
 test('G-018: a removed or renamed code fails', (t) => {
   refuses(generateFixture(t, 'removed-code'), /ORDER_NOT_FOUND: removed/);
+});
+
+test('G-018: a removed pending code fails', (t) => {
+  const base = fixture('compatible', 'base');
+  const head = base.split('\n').filter((line) => !line.includes('APPROVAL_REQUIRED')).join('\n');
+  refuses(generate(t, base, head), /APPROVAL_REQUIRED: removed/);
+});
+
+test('G-018: a change that is not committed yet is checked too', (t) => {
+  const repo = repository(t);
+  repo.commit(CATALOGUE, fixture('status-change', 'base'));
+  repo.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  repo.write(CATALOGUE, fixture('status-change', 'head'));
+  refuses(repo.generate(), /STOCK_INSUFFICIENT: status changed from 409 to 422/);
+});
+
+test('G-018: 400 and 599 are problem statuses', (t) => {
+  const head = `${withEntry('code: FIRST_STATUS, status: 400')}  - { code: LAST_STATUS, status: 599, retryable: true }\n`;
+
+  const { status, text, output } = generate(t, fixture('compatible', 'base'), head);
+
+  assert.equal(status, 0, text);
+  assert.match(output, /^ {2}FIRST_STATUS: \{ status: 400, retryable: false \},$/m);
+  assert.match(output, /^ {2}LAST_STATUS: \{ status: 599, retryable: true \},$/m);
+});
+
+test('G-018: the gate and the CI job run the command, then fail when the committed constants differ', () => {
+  const read = (rel) => parse(readFileSync(path.join(ROOT, rel), 'utf8'));
+  const commands = ['pnpm generate:errors', 'git diff --exit-code -- packages/errors/src/generated'];
+
+  const gate = read('docs/testing/gates/G-018.yaml');
+  const steps = read('.github/workflows/ci.yml').jobs['workspace-gate'].steps.filter((step) => step.run?.includes(commands[0]));
+
+  assert.equal(gate.command, commands.join(' && '));
+  assert.deepEqual(steps.map((step) => step.run.trim().split('\n')), [commands]);
 });
 
 test('G-018: compatible changes pass and are generated', (t) => {

@@ -1,5 +1,12 @@
+import {
+  type PendingResponse,
+  type PendingStateCode,
+  type ProblemCode,
+  pendingStates,
+  problem,
+  problems,
+} from '@repo/errors';
 import { expect, it } from 'vitest';
-import { pendingStates, problem, problems } from './index.ts';
 
 const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
 
@@ -47,6 +54,42 @@ it('ADR-0014: absent detail and errors are left out', () => {
   });
 });
 
+it('ADR-0014: a detail without field errors is kept', () => {
+  const body = problem('ORDER_CANNOT_CANCEL', { traceId, detail: 'The order has left the warehouse.' });
+
+  expect(body).toStrictEqual({
+    type: 'urn:<brand>:problem:order-cannot-cancel',
+    title: 'Order cannot cancel',
+    status: 409,
+    code: 'ORDER_CANNOT_CANCEL',
+    detail: 'The order has left the warehouse.',
+    traceId,
+  });
+});
+
+it('ADR-0014: field errors without a detail are kept', () => {
+  const errors = [{ field: 'landmark', code: 'VALIDATION_LANDMARK_REQUIRED', detail: 'Name a landmark' }] as const;
+
+  const body = problem('VALIDATION_FAILED', { traceId, errors });
+
+  expect(body).toStrictEqual({
+    type: 'urn:<brand>:problem:validation-failed',
+    title: 'Validation failed',
+    status: 422,
+    code: 'VALIDATION_FAILED',
+    traceId,
+    errors: [{ field: 'landmark', code: 'VALIDATION_LANDMARK_REQUIRED', detail: 'Name a landmark' }],
+  });
+});
+
+it("ADR-0014: a status or title that reaches the builder does not replace the code's own", () => {
+  const occurrence = { traceId, status: 500, title: 'Gone' };
+
+  const body = problem('ORDER_NOT_FOUND', occurrence);
+
+  expect(body).toMatchObject({ status: 404, title: 'Order not found' });
+});
+
 it('ADR-0014: the title depends only on the code', () => {
   const titles = [
     problem('RATE_LIMIT_EXCEEDED', { traceId }),
@@ -68,4 +111,12 @@ void [
   () => problem('VALIDATION_FAILED', { traceId, errors: [{ field: 'a', code: 'NOT_IN_THE_CATALOGUE', detail: 'b' }] }),
   // @ts-expect-error every problem carries the trace id
   () => problem('ORDER_NOT_FOUND', {}),
+  // @ts-expect-error the status comes from the catalogue
+  () => problem('ORDER_NOT_FOUND', { traceId, status: 500 }),
+  // @ts-expect-error the title comes from the code
+  () => problem('ORDER_NOT_FOUND', { traceId, title: 'Gone' }),
+  (code: ProblemCode) => problem(code, { traceId }),
+  (stateCode: PendingStateCode): PendingResponse => ({ stateCode }),
+  // @ts-expect-error a problem's code is not a pending state
+  (): PendingResponse => ({ stateCode: 'ORDER_NOT_FOUND' }),
 ];
