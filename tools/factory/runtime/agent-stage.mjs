@@ -61,8 +61,11 @@ export function openAnswers(answers, steps) {
 }
 
 const IMPLEMENT_START = 'implement-start.txt';
-// every test audit of the run that gave a verdict, oldest first: a later audit reads them (FD-016)
-const EARLIER_AUDITS = 'audit-tests-earlier.md';
+// every test audit (FD-016) and review (FD-017) of the run that gave a verdict, oldest first: a later one reads them
+const EARLIER = {
+  'audit-tests': { file: 'audit-tests-earlier.md', input: 'Earlier test audits of this change' },
+  review: { file: 'review-earlier.md', input: 'Earlier reviews of this change' },
+};
 // what goes back to the builder of a judge's report: its findings come first, so a cut takes the end (FD-016)
 const REPORT_LIMIT = 40000;
 const report = (text) => (text.length > REPORT_LIMIT ? `${text.slice(0, REPORT_LIMIT)}\n\n[Cut: the report has ${text.length} characters.]` : text);
@@ -195,8 +198,9 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
 
   const answers = () => JSON.parse(records.read(ANSWERS) ?? '[]');
 
-  // read from the run record, so a first audit whose step was never saved is done again as the first one (FD-016)
-  const audited = () => (ports.steps() ?? []).some((s) => s.stage === 'audit-tests' && s.verdict);
+  // read from the run record, so a first audit or review whose step was never saved is done again as the first one
+  // (FD-016, FD-017); a change that needed no review was not judged by one
+  const judged = (stage) => (ports.steps() ?? []).some((s) => s.stage === stage && s.verdict && s.verdict !== 'SHALLOW');
 
   const sessionToResume = (stage, type) => {
     if (builderSession !== 'resume' || !BUILDERS.has(stage) || type !== 'claude-code') return undefined;
@@ -220,8 +224,8 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       inputs['verify.json'] = records.read('verify.json') ?? '';
       inputs[DIFF] = diffInput(await git.diff());
     }
-    const audits = stage === 'audit-tests' && audited() && records.read(EARLIER_AUDITS);
-    if (audits) inputs['Earlier test audits of this change'] = audits;
+    const earlier = EARLIER[stage] && judged(stage) && records.read(EARLIER[stage].file);
+    if (earlier) inputs[EARLIER[stage].input] = earlier;
     if (READ_ONLY.has(stage)) inputs['The skills in the worktree'] = MAIN_SKILLS;
     if (stage === 'review') {
       inputs['Why this change is reviewed'] = records.read('review-reasons.md') ?? '';
@@ -275,9 +279,10 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
    * A review by a panel (FD-004), or the first test audit by two auditors (FD-016): each member is a fresh session on
    * its own harness and model, given the same prompt and never another member's report, all at once. Any CHANGES
    * REQUESTED or FAIL fails the stage; it passes when every member that answered approved. A member that could not
-   * answer (outage, crash, missing program) is recorded and left out; with no answer at all, or an auditor's report
-   * without a verdict that counts and no FAIL beside it, the run waits. The stage's file holds every member's report and the panel's VERDICT line. Everything git must say is read before the first
-   * member starts, so a failed read never ends a panel that is running.
+   * answer (outage, crash, missing program) is recorded and left out; with no answer at all, or a report without a
+   * verdict that counts and none beside it that sends the work back, the run waits. The stage's file holds every
+   * member's report and the panel's VERDICT line. Everything git must say is read before the first member starts, so a
+   * failed read never ends a panel that is running.
    */
   const runPanel = async (stage, worker, ctx, sha, panel) => {
     const inputs = await inputsFor(stage, ctx);
@@ -300,14 +305,14 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     const label = (m) => `${stage === 'review' ? 'reviewer' : 'auditor'} ${m.n} (${m.type}${m.model ? `, ${m.model}` : ''})`;
     const missing = members.filter((m) => !m.verdict).map((m) => `${label(m)}: ${m.problem ?? m.reason}`);
     const failed = answered.filter((m) => m.outcome === 'fail');
-    // an auditor that reported without a verdict that counts may have found a gap: a pass from the other does
-    // not settle that, so the run waits; a fail from the other sends the work back at once, with both reports (FD-016)
-    const unclear = stage === 'audit-tests' ? members.filter((m) => m.text !== undefined && !m.verdict) : [];
+    // a member that reported without a verdict that counts may have found a problem: a pass from the other does not
+    // settle that, so the run waits; a fail from the other sends the work back at once, with both reports (FD-016, FD-017)
+    const unclear = members.filter((m) => m.text !== undefined && !m.verdict);
     if (unclear.length && !failed.length) return { outcome: 'waiting', reason: `machine problem: ${stage} gave no verdict: ${unclear.map((m) => `${label(m)}: ${m.reason} (see ${stage}-${m.n}.md)`).join('; ')}`, harness: members[0].type, usage };
     if (!answered.length) return { outcome: 'waiting', reason: `machine problem: no ${stage} panel member gave a verdict: ${missing.join('; ')}`, harness: members[0]?.type, usage };
     const verdict = STAGE_VERDICTS[stage][failed.length ? 1 : 0];
     // the builder fixes everything the test audits found in one return, notes included; an approval has nothing to fix (FD-016)
-    const sentBack = stage === 'review' ? failed : [...answered, ...unclear];
+    const sentBack = stage === 'review' ? [...failed, ...unclear] : [...answered, ...unclear];
     const text = [...[...answered, ...unclear].map((m) => `## ${label(m)}: ${m.verdict ?? 'no verdict that counts'}\n\n${m.text.trim()}`), ...(missing.length ? [`## Not answered\n\n${missing.map((x) => `- ${x}`).join('\n')}`] : []), `VERDICT: ${verdict} ${sha}`].join('\n\n');
     records.save(`${stage}.md`, `${text}\n`);
     const builderProvider = harnesses[builderType]?.provider;
@@ -339,7 +344,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       if (panels.review?.length) return runPanel(stage, worker, ctx, sha, panels.review);
     }
     // the first test audit is done twice, side by side; a later one has their reports and is done once (FD-016)
-    if (stage === 'audit-tests' && panels['audit-tests']?.length && !audited()) return runPanel(stage, worker, ctx, sha, panels['audit-tests']);
+    if (stage === 'audit-tests' && panels['audit-tests']?.length && !judged(stage)) return runPanel(stage, worker, ctx, sha, panels['audit-tests']);
     if (stage === 'implement') {
       const saved = String(records.read(IMPLEMENT_START) ?? '').trim();
       ctx.startSha ??= isSha(saved) ? saved : sha;
@@ -449,7 +454,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       if (touched) return { outcome: 'error', reason: `${stage}: ${touched}`, harness: result.harness, usage: result.usage };
     }
     if (result.verdict) verdicts[stage] = result.verdict;
-    if (result.verdict && stage === 'audit-tests') records.save(EARLIER_AUDITS, [audited() ? records.read(EARLIER_AUDITS) : undefined, records.read('audit-tests.md')].filter(Boolean).join('\n---\n\n'));
+    if (result.verdict && EARLIER[stage]) records.save(EARLIER[stage].file, [judged(stage) ? records.read(EARLIER[stage].file) : undefined, records.read(`${stage}.md`)].filter(Boolean).join('\n---\n\n'));
     const graded = toGrade ? await grade(toGrade[0], toGrade[1]) : undefined;
     if (graded?.changedWorktree) return { outcome: 'error', reason: `the ${toGrade[0]} grader after ${stage}: ${graded.changedWorktree}`, harness: result.harness, usage: result.usage };
     if (graded?.unchecked) return { outcome: 'waiting', reason: `machine problem: the ${toGrade[0]} grader after ${stage}: ${graded.unchecked.replace(/^machine problem: /, '')}, so look at git status there before you resume`, harness: result.harness, usage: result.usage };

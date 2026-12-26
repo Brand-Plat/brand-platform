@@ -160,13 +160,14 @@ blueprint:
       x-local:
         model: final
         onlyWhenDeep: true
-        # a panel of models from different providers, so no one model's blind spot decides a review (FD-004)
+        # a panel of models from different providers, so no one model's blind spot decides a review (FD-004); a later
+        # review is given the earlier ones and stays a panel (FD-017)
         panel:
           - { harness: claude-code, model: final, effort: high }
           - { harness: codex, model: gpt-6.3-astra, effort: high }
       to:
         - stage: implement
-          when: The verdict is CHANGES REQUESTED.
+          when: A requirement, a written rule or a founder decision is broken, or real use goes wrong and no other check catches it (factory/DECISIONS.md, FD-017).
           x-local: { outcome: fail }
         - stage: publish
           when: The verdict is APPROVE or SHALLOW for the head commit.

@@ -321,14 +321,14 @@ export function readLabel(text, scorer) {
 }
 
 /**
- * The notes of the test audit that passed `sha`, for the body of a pull request nobody reviews (FD-016): '' when it has
- * none, undefined when no audit passed that commit. They are an agent's words, so they go in a code block, where GitHub
+ * The notes of the review that approved `sha`, for the pull request's body (FD-017), or of the test audit that passed
+ * it when nobody reviews the change (FD-016): '' when it has none, undefined when `stage` passed no such commit. They are an agent's words, so they go in a code block, where GitHub
  * reads no mention, link or closing keyword, and every line is indented, so none reads as one of the body's own lines
  * (Task:, Reviewed-by:). The body's readers break lines on more than a newline, so every other control or separator
  * character becomes a space.
  */
-export function auditNotes(text, sha) {
-  if (!text || readVerdict(text, sha, 'audit-tests').outcome !== 'pass') return undefined;
+export function judgeNotes(text, sha, stage) {
+  if (!text || readVerdict(text, sha, stage).outcome !== 'pass') return undefined;
   const plain = text.replace(/\r\n/g, '\n').replace(/[^\n\P{Cc}]|[\p{Zl}\p{Zp}]/gu, ' ');
   const sections = [...plain.matchAll(/^(?:#{2,6}[ \t]|\*\*).*\bnotes\b.*\n([\s\S]*?)(?=^## |^VERDICT: )/gim)].map((m) => m[1]);
   const lines = sections.join('\n').split('\n').filter((l) => l.trim());
