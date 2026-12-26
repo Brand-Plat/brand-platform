@@ -5,4 +5,4 @@ export {
   pendingStates,
   problems,
 } from './generated/catalogue.ts';
-export { type FieldError, type Occurrence, type Problem, problem } from './problem.ts';
+export { problem } from './problem.ts';

@@ -220,12 +220,11 @@ test('G-030: pnpm test with a filter runs only the matching Vitest tests, and a 
   assert.match(none.out, /No test files found/);
 });
 
-test("G-030: a filter that is a package's or an app's folder name runs that workspace's tests and no other's", () => {
-  const projects = (name) => {
+for (const [folder, name] of [['packages', 'errors'], ['apps', 'server']]) {
+  test(`G-030: the filter ${name}, a folder name in ${folder}/, runs that workspace's tests and no other's`, () => {
     const { code, out } = filtered(name, '--reporter=verbose');
+
     assert.equal(code, 0, out);
-    return [...new Set(out.match(/\|@repo\/[a-z-]+\|/g))];
-  };
-  assert.deepEqual(projects('errors'), ['|@repo/errors|']);
-  assert.deepEqual(projects('server'), ['|@repo/server|']);
-});
+    assert.deepEqual([...new Set(out.match(/\|@repo\/[a-z-]+\|/g))], [`|@repo/${name}|`]);
+  });
+}

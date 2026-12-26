@@ -82,6 +82,16 @@ it('ADR-0014: field errors without a detail are kept', () => {
   });
 });
 
+it('R-SEC-011: a field error carries only its field, code and detail', () => {
+  const errors = [
+    { field: 'phone', code: 'VALIDATION_FAILED', detail: 'ሙከራ', rejectedValue: 'synthetic-marker' },
+  ] as const;
+
+  const body = problem('VALIDATION_FAILED', { traceId, errors });
+
+  expect(body.errors).toStrictEqual([{ field: 'phone', code: 'VALIDATION_FAILED', detail: 'ሙከራ' }]);
+});
+
 it("ADR-0014: a status or title that reaches the builder does not replace the code's own", () => {
   const occurrence = { traceId, status: 500, title: 'Gone' };
 

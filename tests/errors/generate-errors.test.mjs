@@ -150,19 +150,42 @@ test('G-018: a pending code is never generated as a problem', (t) => {
   assert.doesNotMatch(pendingStates, /STOCK_INSUFFICIENT|ORDER_NOT_FOUND|CART_EMPTY/);
 });
 
-test('G-018: a status that does not fit the kind fails', async (t) => {
-  await t.test('202 without kind: pending', (t2) => {
-    refuses(generateFixture(t2, 'pending-as-problem'), /PAYMENT_UNKNOWN_STATE: status 202 does not fit kind error/);
-  });
-  for (const [entry, message] of [
-    ['code: NEW_STATE, kind: pending, status: 409', /NEW_STATE: status 409 does not fit kind pending/],
-    ['code: NEW_STATE, status: 399', /NEW_STATE: status 399 does not fit kind error/],
-    ['code: NEW_STATE, status: 600', /NEW_STATE: status 600 does not fit kind error/],
-    ['code: NEW_STATE, kind: warning, status: 409', /NEW_STATE: unknown kind warning/],
-  ]) {
-    await t.test(entry, (t2) => refuses(generate(t2, fixture('compatible', 'base'), withEntry(entry)), message));
-  }
+test('G-018: a status that does not fit the kind fails: 202 without kind: pending', (t) => {
+  refuses(generateFixture(t, 'pending-as-problem'), /PAYMENT_UNKNOWN_STATE: status 202 does not fit kind error/);
 });
+
+for (const [entry, message] of [
+  ['kind: pending, status: 409', /NEW_STATE: status 409 does not fit kind pending/],
+  ['status: 399', /NEW_STATE: status 399 does not fit kind error/],
+  ['status: 600', /NEW_STATE: status 600 does not fit kind error/],
+]) {
+  test(`G-018: a status that does not fit the kind fails: ${entry}`, (t) => {
+    refuses(generate(t, fixture('compatible', 'base'), withEntry(`code: NEW_STATE, ${entry}`)), message);
+  });
+}
+
+for (const [kind, message] of [
+  ['warning', /NEW_STATE: unknown kind "warning"/],
+  ['[error]', /NEW_STATE: unknown kind \["error"\]/],
+  ['null', /NEW_STATE: unknown kind null/],
+]) {
+  test(`G-018: an unknown kind fails: ${kind}`, (t) => {
+    refuses(generate(t, fixture('compatible', 'base'), withEntry(`code: NEW_STATE, kind: ${kind}, status: 409`)), message);
+  });
+}
+
+for (const [entry, message] of [
+  ['status: 409', /NEW_STATE: retryable is undefined, not true or false/],
+  ['status: 409, retryable: 2', /NEW_STATE: retryable is 2, not true or false/],
+  ['status: 409, retryable: "true"', /NEW_STATE: retryable is "true", not true or false/],
+  ['status: 409, retryable: null', /NEW_STATE: retryable is null, not true or false/],
+  ['kind: pending, status: 202, retryable: 2', /NEW_STATE: retryable is 2, not true or false/],
+]) {
+  test(`G-018: a retryable that is not true or false fails: ${entry}`, (t) => {
+    const base = fixture('compatible', 'base');
+    refuses(generate(t, base, `${base}  - { code: NEW_STATE, ${entry} }\n`), message);
+  });
+}
 
 test('G-018: no merge base or no base catalogue fails with a message', async (t) => {
   const catalogue = fixture('compatible', 'base');

@@ -79,7 +79,9 @@ export const pendingStates = {
   RISK_REVIEW_REQUIRED: { retryable: false },
 } as const;
 
+/** A code for a request that failed, or for one of its fields: the `code` of a problem body. */
 export type ProblemCode = keyof typeof problems;
+/** A code for a request that was accepted and is not final yet: the `stateCode` of a 202 body. */
 export type PendingStateCode = keyof typeof pendingStates;
 
 /** What every 202 body carries; a route adds its own fields. */
