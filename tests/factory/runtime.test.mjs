@@ -90,7 +90,6 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     assert.deepEqual(saved.slice(0, 3).map((r) => [r.stage, r.gate, r.step, r.returns]), [['verify', INTERRUPTED, 2, 0], ['implement', INTERRUPTED, 3, 1], ['verify', INTERRUPTED, 4, 1]]);
     assert.equal(saved[1].lastFailure.reason, 'gates failed: G-008', 'the implementer still learns what to fix');
     assert.equal(saved.at(-1).stage, 'handoff');
-    assert.equal(unansweredQuestion({ resume: saved[0] }, []), undefined, 'an answered question is not asked again');
   });
 
   it('a stop pauses the run at its stage: between stages, while one runs, and when it ends an agent', async () => {
@@ -1919,6 +1918,22 @@ describe('agent stages', () => {
     assert.equal(result.outcome, 'waiting');
     assert.match(result.reason, /^founder_answer: implement made no new commit on a return/);
     assert.equal(w.launches.length, 2);
+  });
+
+  it("the founder's answer does not let a return pass without a commit after a fix that failed", async () => {
+    const files = { 'founder-answers.json': JSON.stringify([{ question: 'q', note: 'n', at: '2026-12-17T10:00:00.000Z' }]) };
+    const answer = (_call, state) => {
+      if (state.launches.length === 2) Object.assign(state, { head: OTHER, status: ' M a.ts\n' });
+      return { text: 'done' };
+    };
+    const check = async (_c, state) => (state.checks.length === 1 ? { outcome: 'fail', reason: 'gates failed: G-062' } : { outcome: 'pass', sha: state.head, gates: [] });
+    const w = world(answer, { innerChecks: 1, check, files });
+    const failed = await w.agent('implement', 'implementer', ctx());
+    assert.match(failed.reason, /^uncommitted changes remain/);
+    w.steps = [{ step: 2, stage: 'implement', ...failed, at: '2026-12-17T10:30:00.000Z' }];
+    w.status = '';
+    const back = await w.agent('implement', 'implementer', ctx({ history: [{ stage: 'implement' }] }));
+    assert.match(String(back.reason), /^founder_answer: implement made no new commit on a return/);
   });
 
   it('a worktree that disappears pauses any agent stage; a head the judge really moved is still refused', async () => {

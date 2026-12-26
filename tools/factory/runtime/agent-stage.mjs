@@ -51,11 +51,12 @@ export const ANSWER_GATE = 'founder_answer: ';
 
 /**
  * The founder's answers no finished attempt has used yet. An answer is used once the run record holds a later implement
- * step that passed or asked again. It is read from the record, not kept as a mark on the answer, so a run killed before
- * its step was saved still has the answer (FD-001 item 5; run T0-015, 2026-12-25).
+ * step that passed, asked again, or failed in a fix after the answer was used (`answerUsed`). It is read from the record,
+ * not kept as a mark on the answer, so a run killed before its step was saved still has the answer (FD-001 item 5; run
+ * T0-015, 2026-12-25).
  */
 export function openAnswers(answers, steps) {
-  const settled = (steps ?? []).findLast((s) => s.stage === 'implement' && (s.outcome === 'pass' || String(s.resume?.gate ?? '').startsWith(ANSWER_GATE)));
+  const settled = (steps ?? []).findLast((s) => s.stage === 'implement' && (s.outcome === 'pass' || s.answerUsed || String(s.resume?.gate ?? '').startsWith(ANSWER_GATE)));
   return (answers ?? []).filter((a) => !settled || a.at > settled.at);
 }
 
@@ -400,7 +401,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       if (out.code !== 0 || out.error) return done({ ...current, usage });
       records.save('implement.md', out.text.endsWith('\n') ? out.text : `${out.text}\n`);
       const next = await orPause(() => outcomeOf('implement', { ...ctx, answerUsed: true, history: [...ctx.history, { stage: 'implement' }] }, { type, text: out.text, sha: current.sha, usage }), { harness: type, startSha: current.sha });
-      if (next.outcome !== 'pass') return done({ ...next, usage });
+      if (next.outcome !== 'pass') return done({ ...next, usage, ...(next.outcome === 'fail' ? { answerUsed: true } : {}) });
       current = { ...next, usage };
     }
   };
