@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { Answer } from '@repo/api-client';
 import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { apiAsVisitor } from '@/lib/auth/api';
 
@@ -26,6 +27,11 @@ export const firstNameOf = (customer: Customer | null) => customer?.name?.trim()
 
 /** The sign-in page, coming back to `target` afterwards. */
 export const signInHref = (target: string) => `/login?target=${encodeURIComponent(target)}`;
+
+/** Sends a visitor who is not signed in to the sign-in page, which comes back to `target`. */
+export async function requireSignIn(target: string) {
+  if (!(await isSignedIn())) redirect(signInHref(target));
+}
 
 /** Where "Your account" goes: the account, or first the sign-in page. */
 export const accountHref = (signedIn: boolean) => (signedIn ? '/myaccount' : signInHref('/myaccount/'));

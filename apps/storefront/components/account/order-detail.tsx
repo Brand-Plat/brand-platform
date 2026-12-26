@@ -18,6 +18,7 @@ import {
 import { showToast } from '@/lib/client/toast';
 import { useMine } from '@/lib/hooks/use-mine';
 import { dayOf, hoursOf, longDayOf, momentOf, windowOf } from '@/lib/utils/dates';
+import { doneHref } from '@/lib/utils/paths';
 import Ask, { Choices } from './ask';
 import { Go, Trouble } from './pieces';
 
@@ -181,7 +182,7 @@ export default function OrderDetail({ orderId }: { orderId: string }) {
         </p>
         <div className="order__ways">
           {order.status === 'PENDING_PAYMENT' && (
-            <Go href={`/checkout/done/?order=${order.orderId}`} className="pill--key">
+            <Go href={doneHref(order.orderId)} className="pill--key">
               Finish paying
             </Go>
           )}

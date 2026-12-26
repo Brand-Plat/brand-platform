@@ -7,6 +7,7 @@ import { choose, chosen, type Session, type Window } from '@/lib/client/checkout
 import { loginUrl } from '@/lib/client/login';
 import { itemsOf, type Order, sumsOf } from '@/lib/client/orders';
 import { markSignedIn, signedInHere } from '@/lib/client/session';
+import { doneHref } from '@/lib/utils/paths';
 
 const problemOf = (error: unknown) => (isProblem(error) ? error : new ApiProblem(0, {}));
 
@@ -31,9 +32,7 @@ export function useCheckout() {
     const orderId = new URLSearchParams(window.location.search).get('order');
     if (orderId) {
       api('getMyOrder', { params: { orderId } }).then(setPlaced, (error) =>
-        problemOf(error).status === 401
-          ? signInAgain()
-          : window.location.replace(`/checkout/done/?order=${encodeURIComponent(orderId)}`),
+        problemOf(error).status === 401 ? signInAgain() : window.location.replace(doneHref(orderId)),
       );
       return;
     }

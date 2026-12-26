@@ -3,18 +3,19 @@ import CheckoutSteps from '@/components/checkout/checkout-steps';
 import { Icon } from '@/components/icons/icon';
 import CookieSettings from '@/components/layout/footer/cookie-settings';
 import LogoNotch from '@/components/layout/logo-notch';
+import { POLICY } from '@/lib/utils/paths';
 
 const LINKS = [
   { text: 'Need help?', href: '/faq/' },
-  { text: 'Privacy notice', href: '/brand-privacy-policy/' },
-  { text: 'Terms & Conditions', href: '/brand-terms/' },
+  { text: 'Privacy notice', href: POLICY.privacy },
+  { text: 'Terms & Conditions', href: POLICY.terms },
   { text: 'Legal notice', href: '/legal-notice/' },
 ];
 
 /** step: the one the visitor is on, from 1. */
 export default function CheckoutFrame({ step, children }: { step: number; children: ReactNode }) {
   return (
-    <div className="checkout" data-testid="checkout-confirm-page">
+    <div className="checkout" data-testid="checkout-page">
       <div id="top" tabIndex={-1} />
       <header className="checkout-top">
         <div className="checkout-top__bar">

@@ -4,6 +4,7 @@ import { useAction } from '@repo/api-client/react';
 import { useState } from 'react';
 import { Icon } from '@/components/icons/icon';
 import PillText from '@/components/ui/pill-text';
+import { CITY } from '@/lib/client/orders';
 import { showToast } from '@/lib/client/toast';
 import { useMine } from '@/lib/hooks/use-mine';
 import AddressDialog, { type Address } from './address-dialog';
@@ -24,7 +25,7 @@ export default function Addresses() {
           <li key={a.addressId} className="account-card bitten" data-address={a.addressId}>
             <h2>{a.label || a.recipientName}</h2>
             <p>
-              {[a.label && a.recipientName, a.line1, a.landmark, `${a.subCity}, Addis Ababa`, a.contactPhoneMasked]
+              {[a.label && a.recipientName, a.line1, a.landmark, `${a.subCity}, ${CITY}`, a.contactPhoneMasked]
                 .filter(Boolean)
                 .map((line) => (
                   <span key={line}>{line}</span>

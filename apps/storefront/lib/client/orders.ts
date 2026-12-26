@@ -50,9 +50,12 @@ export const sumsOf = ({ totals: t }: Pick<Order, 'totals'>): Sums => ({
   vat: formatMoney(t.vatTotal),
 });
 
+/** The one city the shop delivers to. */
+export const CITY = 'Addis Ababa';
+
 /** "Behind Edna Mall, House 12, Bole, Addis Ababa" */
 export const placeOf = (a: { line1: string; landmark: string; subCity: string }) =>
-  [a.line1, a.landmark, a.subCity, 'Addis Ababa'].join(', ');
+  [a.line1, a.landmark, a.subCity, CITY].join(', ');
 
 const METHOD_NAMES: Record<string, string> = {
   TELEBIRR: 'Telebirr',

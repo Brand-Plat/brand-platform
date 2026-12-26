@@ -8,6 +8,7 @@ import type { Window } from '@/lib/client/checkout';
 import { arrivalOf, placeOf, sumsOf } from '@/lib/client/orders';
 import { useCheckout, useSession } from '@/lib/hooks/use-checkout';
 import { dayOf, hoursOf } from '@/lib/utils/dates';
+import { CHECKOUT, doneHref } from '@/lib/utils/paths';
 
 const same = (a: Window | null, b: Window) => a?.startsAt === b.startsAt && a.endsAt === b.endsAt;
 
@@ -91,7 +92,7 @@ export default function CheckoutAddress() {
             <p className="step-card__note">This order has been placed, so its address can’t be changed here.</p>
           </section>
         </div>
-        <StepAside sums={checkout.sums} say="Back to your order" go={`/checkout/done/?order=${placed.orderId}`} />
+        <StepAside sums={checkout.sums} say="Back to your order" go={doneHref(placed.orderId)} />
       </div>
     );
 
@@ -152,7 +153,7 @@ export default function CheckoutAddress() {
       <StepAside
         sums={session ? { ...sumsOf(session), freeFrom: checkout.sums.freeFrom } : checkout.sums}
         say={addresses?.length ? 'Continue to payment' : 'Add an address'}
-        go={addresses?.length ? (problem ? null : '/checkout/payment/') : () => edit(null)}
+        go={addresses?.length ? (problem ? null : CHECKOUT.payment) : () => edit(null)}
       />
       <AddressDialog
         open={editing.open}

@@ -2,13 +2,14 @@
 
 import { useSearchParams } from 'next/navigation';
 import { Icon } from '@/components/icons/icon';
+import { CHECKOUT, doneHref } from '@/lib/utils/paths';
 
 const STEPS = [
   { name: 'Sign in', path: '/login' },
-  { name: 'Address', path: '/checkout/address/' },
-  { name: 'Payment', path: '/checkout/payment/' },
-  { name: 'Confirm', path: '/checkout/confirm/' },
-  { name: 'Done!', path: '/checkout/done/' },
+  { name: 'Address', path: CHECKOUT.address },
+  { name: 'Payment', path: CHECKOUT.payment },
+  { name: 'Confirm', path: CHECKOUT.confirm },
+  { name: 'Done!', path: CHECKOUT.done },
 ];
 
 /**
@@ -19,7 +20,7 @@ const STEPS = [
 export default function CheckoutSteps({ step }: { step: number }) {
   const order = useSearchParams().get('order');
   const query = order ? `?order=${encodeURIComponent(order)}` : '';
-  const after = order ? `/checkout/done/${query}` : '/checkout/confirm/';
+  const after = order ? doneHref(order) : CHECKOUT.confirm;
   return (
     <nav className="steps" aria-label="Checkout steps" id="checkout-stepper">
       <ol>

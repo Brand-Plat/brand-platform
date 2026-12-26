@@ -31,12 +31,8 @@ function byPath(dir: string): string[] {
 
 export type Route = { kind: string; path: string; signedIn?: boolean };
 
-const SIGNED_IN = new Set(
-  files('pages')
-    .map((f) => read('pages', f))
-    .filter((p) => p.signedIn)
-    .map((p) => p.path as string),
-);
+const PAGES: { path?: string; signedIn?: boolean }[] = files('pages').map((f) => read('pages', f));
+const SIGNED_IN = new Set(PAGES.flatMap((p) => (p.signedIn && p.path ? [p.path] : [])));
 
 export function routes(): Route[] {
   const out: Route[] = [];
@@ -83,7 +79,7 @@ export function routes(): Route[] {
   add('release', byPath('releases'));
   add('board', byPath('boards'));
 
-  const pages = byPath('pages').filter((p) => !SIGNED_IN.has(p));
+  const pages = PAGES.flatMap((p) => (p.path && !SIGNED_IN.has(p.path) ? [p.path] : []));
   add('help', ['/faq/', '/faq/Delivery/'], 2);
   add('policy', ['/brand-terms/', '/brand-privacy-policy/', '/legal-notice/', '/accessibility-statement/'], 4);
   add('page', pages, 8);

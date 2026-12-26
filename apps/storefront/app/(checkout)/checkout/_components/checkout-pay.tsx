@@ -7,6 +7,7 @@ import Refused from '@/components/checkout/refused';
 import ArrowRightIcon from '@/components/icons/arrow-right-icon';
 import PillText from '@/components/ui/pill-text';
 import { methodName } from '@/lib/client/orders';
+import { doneHref } from '@/lib/utils/paths';
 
 type Payment = { orderId: string; orderNo: string; method: string; amountMinor: number; status: string };
 type Outcome = 'PAID' | 'UNPAID' | 'SILENT';
@@ -37,7 +38,7 @@ export default function CheckoutPay({ intentId }: { intentId: string }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ outcome }),
       });
-      if (r.ok) return void (window.location.href = `/checkout/done/?order=${payment.orderId}`);
+      if (r.ok) return void (window.location.href = doneHref(payment.orderId));
       setProblem(((await r.json()) as { detail?: string }).detail ?? 'Something went wrong. Try again.');
     } catch {
       setProblem('We can’t reach the wallet. Try again.');
