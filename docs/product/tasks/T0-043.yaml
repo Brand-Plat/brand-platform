@@ -13,7 +13,7 @@ depends:
 - T0-089
 description: 'Payments: `PaymentProvider` interface; Chapa sandbox adapter; verify twice; `unknown` state. Add a PAY-005 test title for T0-133 decision (8): the attempt follows its intent in the same transaction (SUCCEEDED → CONFIRMED, FAILED → FAILED, EXPIRED → TIMEOUT, UNKNOWN → UNKNOWN).'
 ui_status: not started
-acceptance: Late, duplicate, out-of-order webhooks handled
+acceptance: 'Late, duplicate, out-of-order webhooks handled; the API has no `/api/demo/` route in any environment, because the storefront passes every `/api/` address on and its stand-in wallet page let the customer choose the outcome of a payment (T0-017)'
 requirements:
 - PAY-001..006
 - PAY-008
