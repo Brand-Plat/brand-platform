@@ -5,7 +5,7 @@
 //
 // Clients branch on codes and old app versions persist, so a shipped code keeps its meaning (ADR-0014). Before it writes
 // anything the command compares the catalogue with the one at the merge base of origin/main and HEAD, and fails on:
-//   - a code that is missing or not SCREAMING_SNAKE_CASE with a domain prefix (docs/api/ERROR_CODES.md rule 2);
+//   - a code that is missing or not SCREAMING_SNAKE_CASE of two or more words (docs/api/ERROR_CODES.md rule 2);
 //   - a code listed more than once;
 //   - a status or kind that differs from the merge base (docs/testing/TEST_INFRASTRUCTURE.md section 1);
 //   - a code of the merge base that is gone, because it could come back with another meaning;
@@ -16,6 +16,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { parse } from 'yaml';
 
 const CATALOGUE = 'docs/api/error-catalogue.yaml';
@@ -26,7 +27,16 @@ const FITS = new Map([
   ['pending', (status) => status === 202],
 ]);
 
-const readCodes = (text) => parse(text).codes.map(({ kind = 'error', ...entry }) => ({ ...entry, kind }));
+function readCodes(text, source) {
+  let codes;
+  try {
+    codes = parse(text)?.codes;
+  } catch (cause) {
+    throw new Error(`${source} is not valid YAML: ${cause.message}`, { cause });
+  }
+  if (!Array.isArray(codes) || !codes.every((entry) => entry && typeof entry === 'object')) throw new Error(`${source} has no list of entries under codes`);
+  return codes.map(({ kind = 'error', ...entry }) => ({ ...entry, kind }));
+}
 
 function shippedCodes(root) {
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -42,7 +52,7 @@ function shippedCodes(root) {
   } catch (cause) {
     throw new Error(`cannot read ${CATALOGUE} at the merge base ${base}`, { cause });
   }
-  return readCodes(text);
+  return readCodes(text, `${CATALOGUE} at the merge base ${base}`);
 }
 
 function problemsIn(codes, shipped) {
@@ -51,14 +61,14 @@ function problemsIn(codes, shipped) {
   for (const entry of codes) {
     const { code, kind, status, retryable } = entry;
     if (typeof code !== 'string' || !CODE.test(code)) {
-      found.push(`code ${JSON.stringify(code)} is not SCREAMING_SNAKE_CASE with a domain prefix`);
+      found.push(`code ${JSON.stringify(code)} is not SCREAMING_SNAKE_CASE of two or more words`);
       continue;
     }
     if (byCode.has(code)) found.push(`${code}: listed more than once`);
     byCode.set(code, entry);
     const fits = FITS.get(kind);
     if (!fits) found.push(`${code}: unknown kind ${JSON.stringify(kind)}`);
-    else if (!fits(status)) found.push(`${code}: status ${status} does not fit kind ${kind}`);
+    else if (!fits(status)) found.push(`${code}: status ${JSON.stringify(status)} does not fit kind ${kind}`);
     if (typeof retryable !== 'boolean') found.push(`${code}: retryable is ${JSON.stringify(retryable)}, not true or false`);
   }
   for (const before of shipped) {
@@ -94,7 +104,7 @@ export interface PendingResponse {
 `;
 
 function main(root) {
-  const codes = readCodes(readFileSync(path.join(root, CATALOGUE), 'utf8'));
+  const codes = readCodes(readFileSync(path.join(root, CATALOGUE), 'utf8'), CATALOGUE);
   const found = problemsIn(codes, shippedCodes(root));
   if (found.length > 0) {
     for (const line of found) console.error(`ERROR ${line}`);
@@ -108,10 +118,9 @@ function main(root) {
   return 0;
 }
 
-const at = process.argv.indexOf('--root');
-const root = at > 0 ? path.resolve(process.argv[at + 1]) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 try {
-  process.exitCode = main(root);
+  const { values } = parseArgs({ options: { root: { type: 'string', default: path.join(path.dirname(fileURLToPath(import.meta.url)), '..') } } });
+  process.exitCode = main(path.resolve(values.root));
 } catch (error) {
   console.error(`generate:errors: ${error.message}`);
   process.exitCode = 1;

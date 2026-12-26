@@ -225,7 +225,7 @@ for (const [folder, name] of [['packages', 'errors'], ['apps', 'server']]) {
     const { code, out } = filtered(name, '--reporter=verbose');
 
     assert.equal(code, 0, out);
-    assert.deepEqual([...new Set(out.match(/\|@repo\/[a-z-]+\|/g))], [`|@repo/${name}|`]);
+    assert.deepEqual([...new Set(out.match(/\|[@/a-z-]+\|/g))], [`|@repo/${name}|`]);
   });
 }
 
@@ -233,7 +233,7 @@ test('G-030: several folder names run the tests of each of those workspaces', ()
   const { code, out } = filtered('errors', 'server', '--reporter=verbose');
 
   assert.equal(code, 0, out);
-  assert.deepEqual([...new Set(out.match(/\|@repo\/[a-z-]+\|/g))].sort(), ['|@repo/errors|', '|@repo/server|']);
+  assert.deepEqual([...new Set(out.match(/\|[@/a-z-]+\|/g))].sort(), ['|@repo/errors|', '|@repo/server|']);
 });
 
 for (const option of ['-t', '--exclude']) {

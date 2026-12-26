@@ -125,9 +125,9 @@ test('G-018: the CI job checks out the full history the merge base needs', () =>
   assert.deepEqual(checkouts.map((step) => step.with?.['fetch-depth']), [0]);
 });
 
-for (const [name, base] of [['is not valid YAML', 'codes: [\n'], ['has no codes', 'version: 1\n']]) {
+for (const [name, base] of [['is not valid YAML', 'codes: [\n'], ['has no codes', 'version: 1\n'], ['has an empty entry', 'codes:\n  -\n']]) {
   test(`G-018: a base catalogue that ${name} fails`, (t) => {
-    refuses(generate(t, base, fixture('compatible', 'head')), /^generate:errors: /m);
+    refuses(generate(t, base, fixture('compatible', 'head')), /^generate:errors: docs\/api\/error-catalogue\.yaml at the merge base [0-9a-f]{40} /m);
   });
 }
 
@@ -172,6 +172,8 @@ for (const [entry, message] of [
   ['kind: pending, status: 409', /NEW_STATE: status 409 does not fit kind pending/],
   ['status: 399', /NEW_STATE: status 399 does not fit kind error/],
   ['status: 600', /NEW_STATE: status 600 does not fit kind error/],
+  ['status: 409.5', /NEW_STATE: status 409\.5 does not fit kind error/],
+  ['status: "409"', /NEW_STATE: status "409" does not fit kind error/],
 ]) {
   test(`G-018: a status that does not fit the kind fails: ${entry}`, (t) => {
     refuses(generate(t, fixture('compatible', 'base'), withEntry(`code: NEW_STATE, ${entry}`)), message);
@@ -206,7 +208,7 @@ for (const [name, field, message] of [
   ['is a list holding a shipped code', 'code: [STOCK_INSUFFICIENT], ', /code \["STOCK_INSUFFICIENT"\] is not SCREAMING_SNAKE_CASE/],
   ['is not an identifier', 'code: STOCK-LOW, ', /code "STOCK-LOW" is not SCREAMING_SNAKE_CASE/],
   ['is lowercase', 'code: stock_low, ', /code "stock_low" is not SCREAMING_SNAKE_CASE/],
-  ['has no domain prefix', 'code: CONFLICT, ', /code "CONFLICT" is not SCREAMING_SNAKE_CASE with a domain prefix/],
+  ['is a single word', 'code: CONFLICT, ', /code "CONFLICT" is not SCREAMING_SNAKE_CASE of two or more words/],
 ]) {
   test(`G-018: a code that ${name} fails`, (t) => {
     refuses(generate(t, fixture('compatible', 'base'), withEntry(`${field}kind: pending, status: 202`)), message);
