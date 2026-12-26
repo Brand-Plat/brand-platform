@@ -9,7 +9,7 @@ depends:
 - T0-027
 depends_note: 'Needs the baseline audit (T0-001), which lists the storefront''s report endpoints.'
 description: 'Rate limits for the report endpoints of the storefront, such as the content-security-policy report and the client error report, which accept requests from any caller and forward them to the observability provider. The T0-001 baseline audit lists which report endpoints the imported storefront has'
-acceptance: 'Requests over the limit are refused and not forwarded; the limit holds per client; normal reports still arrive'
+acceptance: 'Requests over the limit are refused and not forwarded; the limit holds per client; normal reports still arrive, also from an address with percent-encoded characters; a refused request gets the `Retry-After` header and problem body of SECURITY_TESTING.md section 6'
 verification: '`pnpm test:int` passes the over-limit, per-client and normal-traffic cases for the report endpoints'
 requirements:
 - docs/security/SECURITY_TESTING.md#6-rate-limits-and-waf

@@ -1,0 +1,10 @@
+{
+  "path": "/giftvouchers/classic.html/",
+  "title": "Gift card | Brand",
+  "view": {
+    "kind": "gift-card",
+    "design": "/gift-card.svg"
+  },
+  "linkGroups": [],
+  "appBanner": false
+}

@@ -2,7 +2,7 @@
 
 First-party fashion and lifestyle e-commerce for Addis Ababa, Ethiopia. ETB only, English-only interface, prepaid orders, admin-curated creator looks, own stock.
 
-**Status:** Stage 0 (walking skeleton). The only application code so far is the server's boot configuration (`apps/server/src/config`) and the error codes and problem builder (`packages/errors`): the Next.js storefront is imported into `apps/storefront` by T0-017 and audited by T0-001, and the rest of the server, the other shared packages, database, worker and mobile skeleton are planned. See [`docs/process/current-status.md`](docs/process/current-status.md) for the verified boundary and next executable task.
+**Status:** Stage 0 (walking skeleton). The application code so far is the server's boot configuration (`apps/server/src/config`), the error codes and problem builder (`packages/errors`) and the Next.js storefront (`apps/storefront`, with `packages/api-client` and `packages/contracts`), which T0-017 imports and T0-001 audits; the rest of the server, the other shared packages, database, worker and mobile skeleton are planned. See [`docs/process/current-status.md`](docs/process/current-status.md) for the verified boundary and next executable task.
 
 ## Where to start
 - Full two-level documentation index: [docs/README.md](docs/README.md) (covers current, generated, planned, project-record, and historical boundaries).

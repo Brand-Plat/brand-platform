@@ -1,0 +1,55 @@
+.category-text {
+  margin: 0 var(--edge) clamp(48px, 6vw, 88px);
+  padding: clamp(24px, 3vw, 44px);
+  columns: 3 280px;
+  column-gap: clamp(28px, 3vw, 48px);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.category-text > div + div {
+  margin-top: 28px;
+}
+.category-text :is(h2, h3) {
+  margin: 0 0 10px;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+  break-after: avoid;
+  break-inside: avoid;
+}
+.category-text h3 {
+  font-size: 17px;
+}
+.category-text p {
+  margin: 0;
+}
+.category-text p + p {
+  margin-top: 10px;
+}
+.category-text ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.category-text li + li {
+  margin-top: 6px;
+}
+.category-text a {
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--sky);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  transition: text-decoration-color 0.2s ease;
+}
+.category-text a:hover {
+  text-decoration-color: currentColor;
+}

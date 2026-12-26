@@ -1,0 +1,97 @@
+.title-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 32px;
+  min-height: clamp(260px, 25vw, 340px);
+  background: var(--surface-strong);
+  color: var(--ink);
+}
+.title-card--plain {
+  grid-template-columns: minmax(0, 1fr);
+  min-height: clamp(180px, 16vw, 230px);
+}
+.title-card__words {
+  align-self: end;
+  padding: 36px 0 clamp(24px, 2.8vw, 40px) clamp(20px, 2.8vw, 40px);
+}
+.title-card__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 5vw, 4.5rem);
+  font-weight: 400;
+  line-height: 0.96;
+  letter-spacing: -0.06em;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+.title-card__title > span {
+  display: block;
+  color: var(--blue);
+}
+.title-card__words p {
+  max-width: 54ch;
+  margin: 14px 0 0;
+  color: var(--ink-muted);
+  font-size: 16px;
+  line-height: 1.45;
+  letter-spacing: -0.02em;
+}
+.title-card__words .title-card__line {
+  color: var(--ink);
+  font-size: var(--text-lead);
+}
+.title-card__pictures {
+  position: absolute;
+  inset: 0 clamp(14px, 1.4vw, 20px) 0 calc(50% + 16px);
+  display: flex;
+  gap: 10px;
+}
+.title-card__pictures img {
+  flex: 1 1 0;
+  min-width: 0;
+  height: calc(100% - 26px);
+  border-radius: 0 0 14px 14px;
+  object-fit: cover;
+  object-position: center 20%;
+  transition: flex-grow 0.55s var(--ease-out);
+}
+.title-card__pictures img:nth-child(even) {
+  align-self: end;
+  border-radius: 14px 14px 0 0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .title-card__pictures img:hover {
+    flex-grow: 1.7;
+  }
+}
+@media (max-width: 767px) {
+  .title-card {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .title-card:not(.title-card--plain) {
+    grid-template-rows: 168px auto;
+  }
+  .title-card__words {
+    grid-row: 2;
+    padding: 20px 18px 24px;
+  }
+  .title-card--plain .title-card__words {
+    grid-row: 1;
+    padding-top: 64px;
+  }
+  .title-card:has(> .bite) .title-card__words {
+    padding-bottom: 72px;
+  }
+  .title-card__pictures {
+    position: static;
+    grid-row: 1;
+    padding: 0 10px;
+  }
+  .title-card__pictures img {
+    height: 146px;
+  }
+  .title-card__words p {
+    font-size: 15px;
+  }
+}

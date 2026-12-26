@@ -1,0 +1,32 @@
+{
+  "name": "@repo/storefront",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -H localhost -p 4101",
+    "build": "next build",
+    "start": "next start -H localhost -p 4101",
+    "typecheck": "tsc --noEmit",
+    "e2e": "playwright test",
+    "app-qr": "node scripts/app-qr.mts"
+  },
+  "dependencies": {
+    "@repo/api-client": "workspace:*",
+    "@repo/contracts": "workspace:*",
+    "hls.js": "1.6.15",
+    "next": "16.4.6",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "server-only": "0.0.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@tailwindcss/postcss": "4.3.3",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "happy-dom": "21.0.4",
+    "tailwindcss": "4.3.3",
+    "vitest": "5.1.2"
+  }
+}

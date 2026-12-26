@@ -1,0 +1,213 @@
+.look-gallery {
+  display: grid;
+  grid-template-columns: 102px minmax(0, 1fr);
+  gap: 12px;
+}
+.look-gallery__main {
+  position: relative;
+  grid-column: 2;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+}
+.look-gallery__main > .card-heart {
+  top: 8px;
+  right: 16px;
+}
+.look-gallery__main > ul {
+  display: flex;
+  overflow: auto hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.look-gallery__main > ul > li {
+  flex: none;
+  width: 100%;
+  scroll-snap-align: start;
+}
+.look-gallery__picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 100 / 144.357;
+  overflow: hidden;
+  background: var(--surface);
+  cursor: zoom-in;
+}
+.look-gallery__picture > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.look-gallery__video {
+  position: relative;
+  aspect-ratio: 100 / 144.357;
+}
+.look-gallery__video > video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.look-gallery__video > button {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.look-gallery__video > button > svg {
+  width: 72px;
+  height: 72px;
+  padding: 22px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink);
+}
+
+.thumbnails {
+  position: relative;
+}
+.thumbnails > ul {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.thumbnails li {
+  flex: none;
+}
+.thumbnails li > button {
+  position: relative;
+  display: grid;
+  width: 100%;
+  aspect-ratio: 0.693;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.thumbnails li img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.thumbnails li [aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--ink);
+  border-radius: inherit;
+}
+.thumbnails li svg {
+  position: absolute;
+  inset: 0;
+  width: 36px;
+  height: 36px;
+  margin: auto;
+  color: var(--white);
+}
+:is(.thumbnails__up, .thumbnails__down) {
+  position: absolute;
+  left: calc(50% - 20px);
+}
+.thumbnails__up {
+  top: 8px;
+}
+.thumbnails__down {
+  bottom: 8px;
+}
+
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: grid;
+  grid-template-columns: 125px minmax(0, 1fr);
+  background: var(--white);
+  letter-spacing: -0.04em;
+}
+.viewer > .thumbnails {
+  margin: 24px;
+}
+.viewer__stage {
+  height: 100dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.viewer__stage > * {
+  display: block;
+  width: min(100%, 100dvh / 1.44357);
+  margin: 0 auto;
+}
+.viewer__stage > button {
+  cursor: zoom-in;
+}
+.viewer__stage[data-zoomed] > button {
+  width: min(100%, 2000px);
+  cursor: zoom-out;
+}
+.viewer__stage img {
+  width: 100%;
+  aspect-ratio: 100 / 144.357;
+  object-fit: cover;
+  border-radius: var(--radius-card);
+}
+.viewer__bar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+.viewer__bar > :not(:last-child) {
+  display: none;
+}
+.viewer__bar > :last-child {
+  background: var(--white);
+}
+
+@media (max-width: 767px) {
+  .look-gallery {
+    display: block;
+  }
+  .look-gallery > .thumbnails,
+  .viewer > .thumbnails {
+    display: none;
+  }
+  .viewer {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+  .viewer__stage {
+    display: grid;
+    height: auto;
+    align-items: safe center;
+  }
+  .viewer__stage > * {
+    width: 100%;
+  }
+  .viewer__stage:not([data-zoomed]) > button {
+    position: relative;
+    align-self: stretch;
+  }
+  .viewer__stage:not([data-zoomed]) img {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    aspect-ratio: auto;
+  }
+  .viewer__stage[data-zoomed] > button {
+    width: 250%;
+  }
+  .viewer__bar {
+    position: static;
+    display: flex;
+    gap: 8px;
+    padding: 16px;
+  }
+  .viewer__bar > :not(:last-child) {
+    display: grid;
+  }
+  .viewer__bar > span {
+    align-self: center;
+    margin: 0 auto 0 16px;
+  }
+}

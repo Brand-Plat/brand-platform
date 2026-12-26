@@ -1,0 +1,22 @@
+{
+  "kinds": {
+    "women": {
+      "tops": [],
+      "bottoms": [],
+      "shoes": []
+    },
+    "men": {
+      "tops": [],
+      "bottoms": [],
+      "shoes": []
+    }
+  },
+  "brands": {
+    "popular": [],
+    "all": []
+  },
+  "sizes": {
+    "clothing": [],
+    "shoes": []
+  }
+}

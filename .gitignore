@@ -46,6 +46,9 @@ graphify-out/
 /.vitest/
 /.playwright-mcp/
 
+# Demo products and pictures of other companies for the storefront; this repository is public, so never commit them
+/seed/
+
 # Licensed reference books used to author rules; never commit them
 /reference/
 

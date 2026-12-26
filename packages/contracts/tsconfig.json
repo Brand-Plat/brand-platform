@@ -1,0 +1,13 @@
+{
+  "extends": "../config-ts/base.json",
+  "compilerOptions": {
+    "types": [],
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "jsx": "react-jsx"
+  },
+  "include": ["src"]
+}

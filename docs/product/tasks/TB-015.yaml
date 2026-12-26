@@ -10,5 +10,5 @@ depends:
 requirements:
 - CFG-009
 ui_status: not started
-acceptance: Android and iOS ship together as one functional release (ADR-0034); app version gate works
+acceptance: Android and iOS ship together as one functional release (ADR-0034); app version gate works; the storefront's QR code to the app page (`apps/storefront/scripts/app-qr.mts`) is drawn again for the shop's real address, a test decodes it and compares the address, and the script refuses a missing, empty, non-ASCII or non-https address
 verification: docs/architecture/MOBILE.md checklist

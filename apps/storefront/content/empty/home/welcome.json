@@ -1,0 +1,27 @@
+{
+  "title": "Shoes, clothes and accessories online | Brand",
+  "description": "Clothes, shoes and accessories, chosen with creators. Free delivery in Addis Ababa from Br 8,000",
+  "start": "Where would you like to start?",
+  "shops": [
+    {
+      "label": "Women",
+      "href": "/women-home/",
+      "target": "women"
+    },
+    {
+      "label": "Men",
+      "href": "/men-home/",
+      "target": "men"
+    },
+    {
+      "label": "Kids",
+      "href": "/kids-home/",
+      "target": "kids"
+    }
+  ],
+  "slides": [],
+  "moreLinks": {
+    "brands": [],
+    "inspiration": []
+  }
+}
