@@ -203,18 +203,44 @@ test('G-030: pnpm test drops the configuration a `git -c` caller passes on, and 
   assert.deepEqual(env, { PATH: '/bin', GIT_AUTHOR_NAME: 'kept' });
 });
 
+const filtered = (...args) => {
+  const env = { ...process.env, CI: '1', NO_COLOR: '1' };
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, [join(ROOT, 'tools/test/run-tests.mjs'), '--', ...args], { cwd: ROOT, encoding: 'utf8', env });
+  return { code: r.status, out: `${r.stdout}${r.stderr}` };
+};
+
 test('G-030: pnpm test with a filter runs only the matching Vitest tests, and a filter that matches nothing fails', () => {
-  const runner = (...args) => {
-    const env = { ...process.env, CI: '1' };
-    delete env.NODE_TEST_CONTEXT;
-    const r = spawnSync(process.execPath, [join(ROOT, 'tools/test/run-tests.mjs'), ...args], { cwd: ROOT, encoding: 'utf8', env });
-    return { code: r.status, out: `${r.stdout}${r.stderr}` };
-  };
-  const matching = runner('--', 'packages/test-support/src/property');
+  const matching = filtered('packages/test-support/src/property');
   assert.equal(matching.code, 0, matching.out);
   assert.match(matching.out, /only Vitest runs/);
   assert.doesNotMatch(matching.out, /python tool tests/, 'the node and Python steps are not run');
-  const none = runner('--', 'no-such-module');
+  const none = filtered('no-such-module');
   assert.notEqual(none.code, 0, none.out);
   assert.match(none.out, /No test files found/);
 });
+
+for (const [folder, name] of [['packages', 'errors'], ['apps', 'server']]) {
+  test(`G-030: the filter ${name}, a folder name in ${folder}/, runs that workspace's tests and no other's`, () => {
+    const { code, out } = filtered(name, '--reporter=verbose');
+
+    assert.equal(code, 0, out);
+    assert.deepEqual([...new Set(out.match(/\|[@/a-z-]+\|/g))], [`|@repo/${name}|`]);
+  });
+}
+
+test('G-030: several folder names run the tests of each of those workspaces', () => {
+  const { code, out } = filtered('errors', 'server', '--reporter=verbose');
+
+  assert.equal(code, 0, out);
+  assert.deepEqual([...new Set(out.match(/\|[@/a-z-]+\|/g))].sort(), ['|@repo/errors|', '|@repo/server|']);
+});
+
+for (const option of ['-t', '--exclude']) {
+  test(`G-030: the value of ${option} is not taken for a folder name`, () => {
+    const { code, out } = filtered('no-such-module', option, 'errors');
+
+    assert.notEqual(code, 0, out);
+    assert.match(out, /No test files found/);
+  });
+}

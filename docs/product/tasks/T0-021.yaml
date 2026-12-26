@@ -2,7 +2,7 @@ id: T0-021
 kind: task
 stage: '0'
 title: '`packages/errors`'
-status: planned
+status: done
 depends:
 - T0-010
 - T0-027

@@ -1,10 +1,12 @@
 id: G-018
-gate: Error catalogue generation and meaning changes
+gate: Error catalogue generation and meaning changes - a duplicate or removed code, a status or kind that differs from the merge base, a pending code generated as a problem, or stale generated constants fail
 tool: pnpm generate:errors
-command: pnpm generate:errors
+command: pnpm generate:errors && git diff --exit-code -- packages/errors/src/generated
 when: [pr]
 blocking: "yes"
 owner: T0-021
-status: planned
-proof: tests/fixtures/errors
+status: exists
+ci_job: workspace-gate
+proof: tests/fixtures/errors (tests/errors/generate-errors.test.mjs checks that each wrong catalogue fails with its message and the compatible one passes)
+fix: "Restore the shipped code and add a new one for the new meaning; when only the generated file differs, run pnpm generate:errors and commit it."
 source: docs/testing/TEST_INFRASTRUCTURE.md

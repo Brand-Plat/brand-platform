@@ -7,8 +7,12 @@
 // every fixture's git a credential helper.
 // With a filter (`pnpm test -- <name>`, as the tasks' verification commands write it) it runs only the Vitest projects,
 // with the filter passed on: Vitest fails when no test file matches, so a filter that names nothing never passes silently.
-// Usage: node tools/test/run-tests.mjs [-- <vitest filter>...]
+// Vitest matches a filter against the path inside each project, which leaves out the project's own folder, so a filter
+// that is a folder of packages/ or apps/ is passed on as that path too (T0-021). Filters come before Vitest's options:
+// from the first option on, everything is passed on unchanged, because an option's value looks like a filter.
+// Usage: node tools/test/run-tests.mjs [-- <vitest filter>... <vitest option>...]
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -35,6 +39,13 @@ const CONFIG_PAIR = /^GIT_CONFIG_(KEY|VALUE)_\d+$/;
 export const withoutHookVariables = (env) =>
   Object.fromEntries(Object.entries(env).filter(([key]) => !HOOK_VARIABLES.has(key) && !CONFIG_PAIR.test(key)));
 
+const withWorkspaceFolders = (args) => {
+  const option = args.findIndex((arg) => arg.startsWith('-'));
+  const filters = option === -1 ? args : args.slice(0, option);
+  const folders = filters.flatMap((name) => [`packages/${name}`, `apps/${name}`]).filter((dir) => existsSync(path.join(ROOT, dir)));
+  return [...filters, ...folders, ...args.slice(filters.length)];
+};
+
 const executable = ({ command, args }) =>
   command === 'vitest' ? [path.join(ROOT, 'node_modules/vitest/vitest.mjs'), ...args] : args;
 
@@ -42,7 +53,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const env = withoutHookVariables(process.env);
   const filter = process.argv.slice(2);
   if (filter[0] === '--') filter.shift();
-  const steps = filter.length > 0 ? [{ ...STEPS[0], args: [...STEPS[0].args, ...filter] }] : STEPS;
+  const steps = filter.length > 0 ? [{ ...STEPS[0], args: [...STEPS[0].args, ...withWorkspaceFolders(filter)] }] : STEPS;
   if (filter.length > 0) console.log(`pnpm test: a filter was given, so only Vitest runs, with ${filter.join(' ')}`);
   for (const step of steps) {
     const r = spawnSync(process.execPath, executable(step), { cwd: ROOT, stdio: 'inherit', env });

@@ -1,6 +1,6 @@
 # Error catalogue rules
 
-Source of truth: `error-catalogue.yaml` in this folder. `pnpm generate:errors` produces backend constants and TypeScript enums.
+Source of truth: `error-catalogue.yaml` in this folder. `pnpm generate:errors` produces the constants and TypeScript enums of `packages/errors`. The enums are constant objects with union types, not the `enum` keyword, which Node.js 26 cannot run when it loads TypeScript directly ([Node.js documentation](https://nodejs.org/docs/latest-v26.x/api/typescript.html)). The command fails when a code is listed twice or removed, or when its status or kind differs from the catalogue at the merge base with `main`.
 
 1. A shipped code never changes meaning and is never reused. Add a new code instead; old app versions persist for months.
 2. Codes are `SCREAMING_SNAKE_CASE` with a domain prefix.
