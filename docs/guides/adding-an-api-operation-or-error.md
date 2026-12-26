@@ -47,6 +47,7 @@ This guide explains how to add a new REST API operation or error code while keep
    - List any new error code in the owning module's `AGENTS.md` (`- Errors used:`) and `SPEC.md`.
 3. **Regenerate the error constants:**
    - Run `pnpm generate:errors` and commit `packages/errors/src/generated/catalogue.ts` with the catalogue.
+   - Update the problem count or the list of pending states in `packages/errors/src/problem.test.ts`.
 
 ## Verification
 

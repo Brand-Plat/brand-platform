@@ -5,6 +5,7 @@
 //
 // Clients branch on codes and old app versions persist, so a shipped code keeps its meaning (ADR-0014). Before it writes
 // anything the command compares the catalogue with the one at the merge base of origin/main and HEAD, and fails on:
+//   - a code that is missing or not SCREAMING_SNAKE_CASE with a domain prefix (docs/api/ERROR_CODES.md rule 2);
 //   - a code listed more than once;
 //   - a status or kind that differs from the merge base (docs/testing/TEST_INFRASTRUCTURE.md section 1);
 //   - a code of the merge base that is gone, because it could come back with another meaning;
@@ -19,6 +20,7 @@ import { parse } from 'yaml';
 
 const CATALOGUE = 'docs/api/error-catalogue.yaml';
 const OUTPUT = 'packages/errors/src/generated/catalogue.ts';
+const CODE = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/;
 const FITS = new Map([
   ['error', (status) => Number.isInteger(status) && status >= 400 && status <= 599],
   ['pending', (status) => status === 202],
@@ -48,6 +50,10 @@ function problemsIn(codes, shipped) {
   const byCode = new Map();
   for (const entry of codes) {
     const { code, kind, status, retryable } = entry;
+    if (typeof code !== 'string' || !CODE.test(code)) {
+      found.push(`code ${JSON.stringify(code)} is not SCREAMING_SNAKE_CASE with a domain prefix`);
+      continue;
+    }
     if (byCode.has(code)) found.push(`${code}: listed more than once`);
     byCode.set(code, entry);
     const fits = FITS.get(kind);
@@ -81,7 +87,7 @@ export type ProblemCode = keyof typeof problems;
 /** A code for a request that was accepted and is not final yet: the \`stateCode\` of a 202 body. */
 export type PendingStateCode = keyof typeof pendingStates;
 
-/** What every 202 body carries; a route adds its own fields. */
+/** The body of a 202 that reports a pending state; a route adds its own fields. Other 202 responses do not use it. */
 export interface PendingResponse {
   readonly stateCode: PendingStateCode;
 }

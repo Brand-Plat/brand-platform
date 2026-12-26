@@ -201,6 +201,18 @@ for (const [entry, message] of [
   });
 }
 
+for (const [name, field, message] of [
+  ['is missing', '', /code undefined is not SCREAMING_SNAKE_CASE/],
+  ['is a list holding a shipped code', 'code: [STOCK_INSUFFICIENT], ', /code \["STOCK_INSUFFICIENT"\] is not SCREAMING_SNAKE_CASE/],
+  ['is not an identifier', 'code: STOCK-LOW, ', /code "STOCK-LOW" is not SCREAMING_SNAKE_CASE/],
+  ['is lowercase', 'code: stock_low, ', /code "stock_low" is not SCREAMING_SNAKE_CASE/],
+  ['has no domain prefix', 'code: CONFLICT, ', /code "CONFLICT" is not SCREAMING_SNAKE_CASE with a domain prefix/],
+]) {
+  test(`G-018: a code that ${name} fails`, (t) => {
+    refuses(generate(t, fixture('compatible', 'base'), withEntry(`${field}kind: pending, status: 202`)), message);
+  });
+}
+
 test('G-018: no merge base or no base catalogue fails with a message', async (t) => {
   const catalogue = fixture('compatible', 'base');
   await t.test('origin/main is missing', (t2) => {

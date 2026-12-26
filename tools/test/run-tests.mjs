@@ -8,8 +8,9 @@
 // With a filter (`pnpm test -- <name>`, as the tasks' verification commands write it) it runs only the Vitest projects,
 // with the filter passed on: Vitest fails when no test file matches, so a filter that names nothing never passes silently.
 // Vitest matches a filter against the path inside each project, which leaves out the project's own folder, so a filter
-// that is a folder of packages/ or apps/ is passed on as that path too (T0-021).
-// Usage: node tools/test/run-tests.mjs [-- <vitest filter>...]
+// that is a folder of packages/ or apps/ is passed on as that path too (T0-021). Filters come before Vitest's options:
+// from the first option on, everything is passed on unchanged, because an option's value looks like a filter.
+// Usage: node tools/test/run-tests.mjs [-- <vitest filter>... <vitest option>...]
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -38,10 +39,14 @@ const CONFIG_PAIR = /^GIT_CONFIG_(KEY|VALUE)_\d+$/;
 export const withoutHookVariables = (env) =>
   Object.fromEntries(Object.entries(env).filter(([key]) => !HOOK_VARIABLES.has(key) && !CONFIG_PAIR.test(key)));
 
-const withWorkspaceFolders = (filter) =>
-  filter.flatMap((name) => [name, ...[`packages/${name}`, `apps/${name}`].filter((dir) => existsSync(path.join(ROOT, dir)))]);
+const withWorkspaceFolders = (args) => {
+  const option = args.findIndex((arg) => arg.startsWith('-'));
+  const filters = option === -1 ? args : args.slice(0, option);
+  const folders = filters.flatMap((name) => [`packages/${name}`, `apps/${name}`]).filter((dir) => existsSync(path.join(ROOT, dir)));
+  return [...filters, ...folders, ...args.slice(filters.length)];
+};
 
-const executable =({ command, args }) =>
+const executable = ({ command, args }) =>
   command === 'vitest' ? [path.join(ROOT, 'node_modules/vitest/vitest.mjs'), ...args] : args;
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

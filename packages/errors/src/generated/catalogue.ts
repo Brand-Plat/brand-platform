@@ -84,7 +84,7 @@ export type ProblemCode = keyof typeof problems;
 /** A code for a request that was accepted and is not final yet: the `stateCode` of a 202 body. */
 export type PendingStateCode = keyof typeof pendingStates;
 
-/** What every 202 body carries; a route adds its own fields. */
+/** The body of a 202 that reports a pending state; a route adds its own fields. Other 202 responses do not use it. */
 export interface PendingResponse {
   readonly stateCode: PendingStateCode;
 }

@@ -228,3 +228,19 @@ for (const [folder, name] of [['packages', 'errors'], ['apps', 'server']]) {
     assert.deepEqual([...new Set(out.match(/\|@repo\/[a-z-]+\|/g))], [`|@repo/${name}|`]);
   });
 }
+
+test('G-030: several folder names run the tests of each of those workspaces', () => {
+  const { code, out } = filtered('errors', 'server', '--reporter=verbose');
+
+  assert.equal(code, 0, out);
+  assert.deepEqual([...new Set(out.match(/\|@repo\/[a-z-]+\|/g))].sort(), ['|@repo/errors|', '|@repo/server|']);
+});
+
+for (const option of ['-t', '--exclude']) {
+  test(`G-030: the value of ${option} is not taken for a folder name`, () => {
+    const { code, out } = filtered('no-such-module', option, 'errors');
+
+    assert.notEqual(code, 0, out);
+    assert.match(out, /No test files found/);
+  });
+}
