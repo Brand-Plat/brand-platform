@@ -12,6 +12,7 @@ import Confetti from '@/components/scenes/confetti/confetti';
 import PillText from '@/components/ui/pill-text';
 import { arrivalOf, itemsOf, methodName, type Order, placeOf, sumsOf, takePlaced } from '@/lib/client/orders';
 import { signInAgain } from '@/lib/hooks/use-checkout';
+import { doneHref } from '@/lib/utils/paths';
 import Wallets from './wallets';
 
 type View = 'paid' | 'waiting' | 'unknown' | 'refused' | 'over';
@@ -48,7 +49,7 @@ function Retry({ order }: { order: Order }) {
         params: { intentId: order.payment.intentId },
         body: { method },
       });
-      window.location.href = redirectUrl ?? `/checkout/done/?order=${order.orderId}`;
+      window.location.href = redirectUrl ?? doneHref(order.orderId);
     } catch (error) {
       setBusy(false);
       setRefused(isProblem(error) ? error.message : 'Something went wrong. Try again.');

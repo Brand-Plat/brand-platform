@@ -8,6 +8,7 @@ import Voucher from '@/components/checkout/voucher';
 import { choose, chosen } from '@/lib/client/checkout';
 import { methodName, sumsOf } from '@/lib/client/orders';
 import { useCheckout, useSession } from '@/lib/hooks/use-checkout';
+import { CHECKOUT, doneHref } from '@/lib/utils/paths';
 import Wallets from './wallets';
 
 export default function CheckoutPayment() {
@@ -18,7 +19,7 @@ export default function CheckoutPayment() {
   useEffect(() => setMethod(walletOf(chosen().method)!.method), []);
   const homeless = addresses?.length === 0 && !problem;
   useEffect(() => {
-    if (homeless) window.location.replace('/checkout/address/');
+    if (homeless) window.location.replace(CHECKOUT.address);
   }, [homeless]);
   if (!checkout || (!placed && !session && !problem))
     return <div className="confirm confirm--reading" aria-busy="true" />;
@@ -36,7 +37,7 @@ export default function CheckoutPayment() {
             <p className="step-card__note">This order has been placed, so its payment can’t be changed here.</p>
           </section>
         </div>
-        <StepAside sums={checkout.sums} say="Back to your order" go={`/checkout/done/?order=${placed.orderId}`} />
+        <StepAside sums={checkout.sums} say="Back to your order" go={doneHref(placed.orderId)} />
       </div>
     );
 
@@ -67,7 +68,7 @@ export default function CheckoutPayment() {
       <StepAside
         sums={session ? sumsOf(session) : checkout.sums}
         say="Continue to confirm"
-        go={problem ? null : '/checkout/confirm/'}
+        go={problem ? null : CHECKOUT.confirm}
       >
         <Voucher id="payment-voucher-code" onChange={() => void read()} />
       </StepAside>

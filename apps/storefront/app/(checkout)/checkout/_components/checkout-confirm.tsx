@@ -13,9 +13,10 @@ import { Icon } from '@/components/icons/icon';
 import SiteDialog from '@/components/ui/site-dialog';
 import { removeFromBag } from '@/lib/client/bag';
 import { chosen, forgetChoices } from '@/lib/client/checkout';
-import { arrivalOf, markPlaced, methodName, sumsOf } from '@/lib/client/orders';
+import { arrivalOf, CITY, markPlaced, methodName, sumsOf } from '@/lib/client/orders';
 import { useCheckout, useSession } from '@/lib/hooks/use-checkout';
 import { windowOf } from '@/lib/utils/dates';
+import { CHECKOUT, doneHref, POLICY } from '@/lib/utils/paths';
 
 const REVIEW = ['CART_PRICE_CHANGED', 'CHECKOUT_REVIEW_REQUIRED', 'STOCK_INSUFFICIENT'];
 
@@ -30,7 +31,7 @@ export default function CheckoutConfirm() {
   useEffect(() => setMethod(walletOf(chosen().method)!.method), []);
   const homeless = addresses?.length === 0 && !problem;
   useEffect(() => {
-    if (homeless) window.location.replace('/checkout/address/');
+    if (homeless) window.location.replace(CHECKOUT.address);
   }, [homeless]);
   if (!checkout || (!placed && !session && !problem))
     return <div className="confirm confirm--reading" aria-busy="true" />;
@@ -52,7 +53,7 @@ export default function CheckoutConfirm() {
       });
       markPlaced(orderId);
       forgetChoices();
-      window.location.href = payment.redirectUrl ?? `/checkout/done/?order=${orderId}`;
+      window.location.href = payment.redirectUrl ?? doneHref(orderId);
     } catch (error) {
       placing.current = false;
       setBusy(false);
@@ -126,20 +127,22 @@ export default function CheckoutConfirm() {
         <div className="step-cards">
           <section className="step-card">
             <h2>Delivery address</h2>
-            {edit('/checkout/address/', 'delivery address')}
+            {edit(CHECKOUT.address, 'delivery address')}
             {where && (
               <address>
                 <span>{where.recipientName}</span>
                 <span>{where.line1}</span>
                 <span>{where.landmark}</span>
-                <span>{where.subCity}, Addis Ababa</span>
+                <span>
+                  {where.subCity}, {CITY}
+                </span>
                 <span>{where.contactPhoneMasked}</span>
               </address>
             )}
           </section>
           <section className="step-card">
             <h2>Payment method</h2>
-            {edit('/checkout/payment/', 'payment method')}
+            {edit(CHECKOUT.payment, 'payment method')}
             <p>
               <strong>{methodName(pays)}</strong>
             </p>
@@ -148,7 +151,7 @@ export default function CheckoutConfirm() {
       </div>
 
       {placed ? (
-        <StepAside sums={sums} say="Back to your order" go={`/checkout/done/?order=${placed.orderId}`} />
+        <StepAside sums={sums} say="Back to your order" go={doneHref(placed.orderId)} />
       ) : (
         <StepAside
           sums={sums}
@@ -158,9 +161,8 @@ export default function CheckoutConfirm() {
           <Voucher id="checkout-input-voucher-code" onChange={() => void read()} />
           <p className="summary__terms">
             {session && `Sold by ${session.seller.name}, ${session.seller.address}, TIN ${session.seller.tinMasked}. `}
-            By paying you agree to our <a href="/brand-terms/">Terms and Conditions</a>,{' '}
-            <a href="/faq/return-policy-and-conditions.html">Return Policy</a> and{' '}
-            <a href="/brand-privacy-policy/">Privacy Policy</a>.
+            By paying you agree to our <a href={POLICY.terms}>Terms and Conditions</a>,{' '}
+            <a href={POLICY.returns}>Return Policy</a> and <a href={POLICY.privacy}>Privacy Policy</a>.
           </p>
         </StepAside>
       )}

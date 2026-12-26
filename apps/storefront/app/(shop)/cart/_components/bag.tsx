@@ -30,8 +30,9 @@ import { loginUrl } from '@/lib/client/login';
 import { signedInHere } from '@/lib/client/session';
 import { showToast } from '@/lib/client/toast';
 import { firstDelivery } from '@/lib/utils/dates';
+import { CHECKOUT } from '@/lib/utils/paths';
 
-const LOGIN = '/login?target=%2Fcheckout%2Faddress%2F';
+const LOGIN = `/login?target=${encodeURIComponent(CHECKOUT.address)}`;
 
 function Item({ item, onRemove, onFavourite }: { item: BagItem; onRemove: () => void; onFavourite: () => void }) {
   return (
@@ -214,7 +215,7 @@ export default function Bag({ wall, home }: { wall: WallProduct[]; home: string 
     );
 
   const sums = bagTotals();
-  const checkout = signedIn ? '/checkout/address/' : LOGIN;
+  const checkout = signedIn ? CHECKOUT.address : LOGIN;
   return (
     <div className="bag" data-testid="cart-layout">
       <div className="bag__main">
