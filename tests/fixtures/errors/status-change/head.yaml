@@ -1,0 +1,6 @@
+# STOCK_INSUFFICIENT moves from 409 to 422
+version: 1
+codes:
+  - { code: STOCK_INSUFFICIENT, status: 422, retryable: true, clientAction: "Refresh cart", stage: "0" }
+  - { code: ORDER_NOT_FOUND, status: 404, retryable: false, clientAction: "Show not found", stage: "0" }
+  - { code: APPROVAL_REQUIRED, kind: pending, status: 202, retryable: false, clientAction: "Show pending", stage: "0" }

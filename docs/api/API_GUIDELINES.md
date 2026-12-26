@@ -36,7 +36,7 @@ The naming of JSON properties is the one place we deliberately differ from the Z
 ```json
 {
   "type": "urn:<brand>:problem:stock-insufficient",
-  "title": "Not enough stock",
+  "title": "Stock insufficient",
   "status": 409,
   "code": "STOCK_INSUFFICIENT",
   "detail": "Size 42 is no longer available in the requested quantity.",
@@ -44,7 +44,7 @@ The naming of JSON properties is the one place we deliberately differ from the Z
   "errors": [ { "field": "lines[0].quantity", "code": "STOCK_INSUFFICIENT", "detail": "Only 1 left" } ]
 }
 ```
-`type` is a stable identifier (not necessarily dereferenceable). Clients branch on `code`, never on `detail`.
+`problem` in `packages/errors` builds this body. `type` is a stable identifier (not necessarily dereferenceable). `type` and `title` are derived from the code, so both are the same for every occurrence. Clients branch on `code`, never on `detail`.
 
 ## Process
 Contract change → update Zod schema → regenerate OpenAPI and clients → contract tests → Spectral lint → merge. Breaking-change detection (OpenAPI diff) runs in CI against the last released contract.

@@ -45,8 +45,8 @@ This guide explains how to add a new REST API operation or error code while keep
    - Never reuse or change the meaning of an existing shipped error code. Never include personal data in `detail`.
 2. **Update module references:**
    - List any new error code in the owning module's `AGENTS.md` (`- Errors used:`) and `SPEC.md`.
-3. **Regenerate error constants (Stage 0 target `T0-021`):**
-   - Once `packages/errors` exists (`T0-021`), regenerate TypeScript error constants and problem-details types.
+3. **Regenerate the error constants:**
+   - Run `pnpm generate:errors` and commit `packages/errors/src/generated/catalogue.ts` with the catalogue.
 
 ## Verification
 
@@ -57,12 +57,12 @@ python3 -I tools/check_contracts.py
 python3 -I tools/check_roles.py
 python3 -I tools/check_naming.py
 python3 -I tools/check_docs.py
+pnpm generate:errors    # needs origin/main fetched; fails when a shipped code is duplicated, removed or changes its status or kind
 ```
 
 Stage 0 target commands (not yet implemented in `package.json`):
 
 - `pnpm generate:openapi` — **Stage 0 target (`T0-030`)**: regenerates OpenAPI 3.1 from Zod v4 schemas and runs Spectral lint.
-- `pnpm generate:errors` — **Stage 0 target (`T0-021`)**: regenerates `packages/errors` constants and verifies code stability.
 - `pnpm test:contract` — **Stage 0 target (`T0-030`)**: runs OpenAPI and provider adapter contract tests.
 
 ## Rollback and fix guidance

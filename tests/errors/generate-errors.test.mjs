@@ -1,0 +1,152 @@
+// G-018 (T0-021): `pnpm generate:errors` refuses a duplicate, removed or changed-meaning error code, compared with the
+// catalogue at the merge base of origin/main and HEAD, and generates the constants of packages/errors.
+// Each test runs the real command in a git repository of its own; the catalogues are in tests/fixtures/errors/.
+// Run: node --test tests/errors/generate-errors.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const CATALOGUE = 'docs/api/error-catalogue.yaml';
+const OUTPUT = 'packages/errors/src/generated/catalogue.ts';
+const STALE = '// the output of an earlier run\n';
+
+const fixture = (name, side) => readFileSync(path.join(ROOT, 'tests/fixtures/errors', name, `${side}.yaml`), 'utf8');
+const withEntry = (entry) => `${fixture('compatible', 'base')}  - { ${entry}, retryable: false, clientAction: "x", stage: "0" }\n`;
+
+function repository(t) {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'errors-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const write = (rel, text) => {
+    mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    writeFileSync(path.join(root, rel), text);
+  };
+  const commit = (rel, text) => {
+    write(rel, text);
+    git('add', '-A');
+    git('-c', 'user.name=Test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'change');
+  };
+  git('init', '-q', '-b', 'main');
+  write(OUTPUT, STALE);
+  return {
+    git,
+    commit,
+    generate() {
+      const run = spawnSync(process.execPath, [path.join(ROOT, 'tools/generate-errors.mjs'), '--root', root], { encoding: 'utf8' });
+      return { status: run.status, text: `${run.stdout}${run.stderr}`, stdout: run.stdout, output: readFileSync(path.join(root, OUTPUT), 'utf8') };
+    },
+  };
+}
+
+function generate(t, base, head) {
+  const repo = repository(t);
+  repo.commit(CATALOGUE, base);
+  repo.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  repo.commit(CATALOGUE, head);
+  return repo.generate();
+}
+const generateFixture = (t, name) => generate(t, fixture(name, 'base'), fixture(name, 'head'));
+
+function refuses(result, ...messages) {
+  assert.equal(result.status, 1, result.text);
+  for (const message of messages) assert.match(result.text, message);
+  assert.equal(result.output, STALE, 'nothing is written');
+}
+
+test('G-018: a duplicate code fails and writes nothing', (t) => {
+  refuses(generateFixture(t, 'duplicate-code'), /STOCK_INSUFFICIENT: listed more than once/);
+});
+
+test('G-018: a duplicate code fails when both entries are identical', (t) => {
+  const base = fixture('duplicate-code', 'base');
+  const line = base.split('\n').find((l) => l.includes('STOCK_INSUFFICIENT'));
+  refuses(generate(t, base, `${base}${line}\n`), /STOCK_INSUFFICIENT: listed more than once/);
+});
+
+test('G-018: a changed status fails', (t) => {
+  refuses(generateFixture(t, 'status-change'), /STOCK_INSUFFICIENT: status changed from 409 to 422/);
+});
+
+test('G-018: a changed kind fails', (t) => {
+  refuses(generateFixture(t, 'kind-change'), /APPROVAL_REQUIRED: kind changed from pending to error/, /APPROVAL_REQUIRED: status changed from 202 to 409/);
+});
+
+test('G-018: a removed or renamed code fails', (t) => {
+  refuses(generateFixture(t, 'removed-code'), /ORDER_NOT_FOUND: removed/);
+});
+
+test('G-018: compatible changes pass and are generated', (t) => {
+  const result = generateFixture(t, 'compatible');
+
+  assert.equal(result.status, 0, result.text);
+  assert.equal(result.stdout.trimEnd().split('\n').at(-1), `generate:errors: 3 problems and 1 pending states written to ${OUTPUT}`);
+  assert.match(result.output, /^ {2}CART_EMPTY: \{ status: 409, retryable: false \},$/m);
+  assert.match(result.output, /^ {2}STOCK_INSUFFICIENT: \{ status: 409, retryable: false \},$/m);
+});
+
+test('G-018: a code that main gained after the branch started is not a removed code', (t) => {
+  const repo = repository(t);
+  repo.commit(CATALOGUE, fixture('compatible', 'base'));
+  repo.git('checkout', '-q', '-b', 'feature');
+  repo.commit('note.txt', 'work on the branch\n');
+  repo.git('checkout', '-q', 'main');
+  repo.commit(CATALOGUE, withEntry('code: CART_EMPTY, status: 409'));
+  repo.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  repo.git('checkout', '-q', 'feature');
+
+  const result = repo.generate();
+
+  assert.equal(result.status, 0, result.text);
+});
+
+test('G-018: a pending code is never generated as a problem', (t) => {
+  const { output } = generateFixture(t, 'compatible');
+
+  const [problems, pendingStates] = output.split('export const pendingStates');
+  assert.doesNotMatch(problems, /APPROVAL_REQUIRED/);
+  assert.match(pendingStates, /^ {2}APPROVAL_REQUIRED: \{ retryable: false \},$/m);
+  assert.doesNotMatch(pendingStates, /STOCK_INSUFFICIENT|ORDER_NOT_FOUND|CART_EMPTY/);
+});
+
+test('G-018: a status that does not fit the kind fails', async (t) => {
+  await t.test('202 without kind: pending', (t2) => {
+    refuses(generateFixture(t2, 'pending-as-problem'), /PAYMENT_UNKNOWN_STATE: status 202 does not fit kind error/);
+  });
+  for (const [entry, message] of [
+    ['code: NEW_STATE, kind: pending, status: 409', /NEW_STATE: status 409 does not fit kind pending/],
+    ['code: NEW_STATE, status: 399', /NEW_STATE: status 399 does not fit kind error/],
+    ['code: NEW_STATE, status: 600', /NEW_STATE: status 600 does not fit kind error/],
+    ['code: NEW_STATE, kind: warning, status: 409', /NEW_STATE: unknown kind warning/],
+  ]) {
+    await t.test(entry, (t2) => refuses(generate(t2, fixture('compatible', 'base'), withEntry(entry)), message));
+  }
+});
+
+test('G-018: no merge base or no base catalogue fails with a message', async (t) => {
+  const catalogue = fixture('compatible', 'base');
+  await t.test('origin/main is missing', (t2) => {
+    const repo = repository(t2);
+    repo.commit(CATALOGUE, catalogue);
+    refuses(repo.generate(), /generate:errors: cannot find the merge base of origin\/main and HEAD/);
+  });
+  await t.test('origin/main shares no history with HEAD', (t2) => {
+    const repo = repository(t2);
+    repo.commit(CATALOGUE, catalogue);
+    repo.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    repo.git('checkout', '-q', '--orphan', 'unrelated');
+    repo.commit('note.txt', 'another history\n');
+    refuses(repo.generate(), /generate:errors: cannot find the merge base of origin\/main and HEAD/);
+  });
+  await t.test('the merge base has no catalogue', (t2) => {
+    const repo = repository(t2);
+    repo.commit('note.txt', 'before the catalogue\n');
+    repo.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    repo.commit(CATALOGUE, catalogue);
+    refuses(repo.generate(), /generate:errors: cannot read docs\/api\/error-catalogue\.yaml at the merge base/);
+  });
+});

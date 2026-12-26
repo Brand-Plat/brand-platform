@@ -1,0 +1,7 @@
+# a new code, another order, kind: error written out, and new retryable, clientAction and stage values
+version: 1
+codes:
+  - { code: APPROVAL_REQUIRED, kind: pending, status: 202, retryable: false, clientAction: "Show pending", stage: "0" }
+  - { code: CART_EMPTY, status: 409, retryable: false, clientAction: "Return to shop", stage: "A" }
+  - { code: ORDER_NOT_FOUND, kind: error, status: 404, retryable: false, clientAction: "Show not found", stage: "A" }
+  - { code: STOCK_INSUFFICIENT, status: 409, retryable: false, clientAction: "Offer other sizes", stage: "0" }
