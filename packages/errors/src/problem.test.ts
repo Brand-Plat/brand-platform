@@ -92,12 +92,18 @@ it('R-SEC-011: a field error carries only its field, code and detail', () => {
   expect(body.errors).toStrictEqual([{ field: 'phone', code: 'VALIDATION_FAILED', detail: 'ሙከራ' }]);
 });
 
-it("ADR-0014: a status or title that reaches the builder does not replace the code's own", () => {
-  const occurrence = { traceId, status: 500, title: 'Gone' };
+it('R-SEC-011: nothing else on the occurrence reaches the body or replaces what the code decides', () => {
+  const occurrence = { traceId, status: 500, title: 'Gone', rejectedValue: 'synthetic-marker' };
 
   const body = problem('ORDER_NOT_FOUND', occurrence);
 
-  expect(body).toMatchObject({ status: 404, title: 'Order not found' });
+  expect(body).toStrictEqual({
+    type: 'urn:<brand>:problem:order-not-found',
+    title: 'Order not found',
+    status: 404,
+    code: 'ORDER_NOT_FOUND',
+    traceId,
+  });
 });
 
 it('ADR-0014: the title depends only on the code', () => {

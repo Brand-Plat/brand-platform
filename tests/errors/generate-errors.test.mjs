@@ -117,6 +117,20 @@ test('G-018: the gate and the CI job run the command, then fail when the committ
   assert.deepEqual(steps.map((step) => step.run.trim().split('\n')), [commands]);
 });
 
+test('G-018: the CI job checks out the full history the merge base needs', () => {
+  const { steps } = parse(readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8')).jobs['workspace-gate'];
+
+  const checkouts = steps.filter((step) => step.uses?.startsWith('actions/checkout@'));
+
+  assert.deepEqual(checkouts.map((step) => step.with?.['fetch-depth']), [0]);
+});
+
+for (const [name, base] of [['is not valid YAML', 'codes: [\n'], ['has no codes', 'version: 1\n']]) {
+  test(`G-018: a base catalogue that ${name} fails`, (t) => {
+    refuses(generate(t, base, fixture('compatible', 'head')), /^generate:errors: /m);
+  });
+}
+
 test('G-018: compatible changes pass and are generated', (t) => {
   const result = generateFixture(t, 'compatible');
 
