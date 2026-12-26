@@ -22,7 +22,10 @@ Evidence labels: **Decided**, **Verified**, **Proposed** as defined in [ENGINEER
 ## 2. Runtime configuration
 - One variable, `APP_ENV`, with the values `local`, `ci`, `preview`, `staging`, `production`. The configuration module (T0-015) validates the whole environment with Zod at boot and refuses to start on a missing or invalid value.
 - Provider modes are separate variables: `PAYMENT_PROVIDER_MODE` (`mock`, `sandbox`, `live`), `SMS_PROVIDER_MODE` (`mock`, `sandbox`, `live`), `FISCAL_PROVIDER_MODE` (`stub`, `sandbox`, `live`).
-- **Guard rules, tested in T0-015:** `production` refuses to boot if any provider mode is not `live`, if debug endpoints are enabled, or if a secret was read from a file or the process environment instead of OpenBao. Every other environment refuses to boot if any provider mode is `live`. `local` and `ci` are the only environments that may use `mock`.
+- `DEBUG_ENDPOINTS_ENABLED` (`true` or `false`) turns the debug endpoints on.
+- **Guard rules, tested in T0-015:** `production` refuses to boot if any provider mode is not `live` or if debug endpoints are enabled. Every other environment refuses to boot if any provider mode is `live`. `local`, `ci` and `preview` are the only environments that may use `mock`.
+- **Guard rule, tested in T0-029:** `production` refuses to boot if a secret was read from a file or the process environment instead of OpenBao. No variable holds a secret yet.
+- Every variable is required in every environment and has no default in code. A new variable arrives with the task that first reads it.
 - `.env.example` lists every variable with a placeholder value and a comment saying which environments set it. A test compares the example with the Zod schema in both directions (no variable in one and not the other). Real values never appear in the repository (SECURITY_COMPLIANCE.md section 5).
 - Feature flags and remote configuration (T0-036, CONFIG_CATALOGUE.md) differ per environment through data, not through code branches on `APP_ENV`.
 

@@ -1,6 +1,6 @@
 # Configuration catalogue
 
-Every business-tunable setting, with default, owner and status (the status words of [BUSINESS_RULES.md](BUSINESS_RULES.md)). Every default is `PROPOSED` until the founder marks it `DECIDED`; legal or accounting items are `TO CONFIRM`. Keys live in `core.config_values` (runtime) or environment (deployment). Changing a value is audited; sensitive ones need approval. A setting not listed here must not exist.
+Every business-tunable setting, with default, owner and status (the status words of [BUSINESS_RULES.md](BUSINESS_RULES.md)). Every default is `PROPOSED` until the founder marks it `DECIDED`; legal or accounting items are `TO CONFIRM`. Keys live in `core.config_values` (runtime) or environment (deployment). Changing a value is audited; sensitive ones need approval. A business setting not listed here must not exist. The variables that describe the environment itself, such as `APP_ENV` and the provider modes, are not business settings: [ENVIRONMENTS.md](../architecture/ENVIRONMENTS.md#2-runtime-configuration) section 2 owns them and `.env.example` lists them.
 
 | Key | Type | Default | Stage | Owner | Status | Notes |
 |---|---|---|---|---|---|---|

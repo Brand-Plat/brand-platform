@@ -31,11 +31,11 @@ This guide explains how to introduce a new business-tunable configuration key, e
    - Feature flags go in the `## Feature flags` table using dotted lowercase names (for example `catalogue.kids_enabled`) with `Default` (`false` for unreleased capabilities), `Stage`, and `Purpose`.
    - Never invent an unlisted configuration key in code or module docs.
 2. **Register deployment environment variables:**
-   - Add safe placeholder entries to `.env.example` (planned; generated from `CONFIG_CATALOGUE.md` in Stage 0) and document environment-specific constraints (mock/sandbox vs live guards) in [`docs/architecture/ENVIRONMENTS.md`](../architecture/ENVIRONMENTS.md).
+   - Add the variable to the Zod schema in `apps/server/src/config/environment-schema.ts` and, with a safe placeholder and a `# Set in:` comment, to `.env.example`; a test compares the two. Document environment-specific constraints (mock/sandbox vs live guards) in [`docs/architecture/ENVIRONMENTS.md`](../architecture/ENVIRONMENTS.md).
    - Never commit `.env` or `.env.local` or real secrets; production secrets live in OpenBao ([`docs/adr/0008-secrets-and-key-custody-in-openbao-onshore.md`](../adr/0008-secrets-and-key-custody-in-openbao-onshore.md)).
 3. **Link the key in the owning module:**
    - Reference the exact key in `docs/modules/<module>/AGENTS.md` (`- Config keys:`) and `SPEC.md` (`Configuration:`).
-   - Add or update Zod boot-config validation once `T0-015` / `T0-036` is implemented.
+   - Add or update the validation of stored settings once `T0-036` is implemented.
 4. **Emit audit and cache-invalidation events on runtime changes:**
    - Runtime config and flag changes in `core.config_values` / `core.feature_flags` must be audited and emit `config.changed` ([`docs/architecture/EVENTS.md`](../architecture/EVENTS.md)).
 
@@ -55,11 +55,11 @@ Stage 0 target checks (not yet implemented in `package.json`):
 
 - **`check_docs.py` reports `config key ... not in CONFIG_CATALOGUE`:** Add the exact key to [`docs/product/CONFIG_CATALOGUE.md`](../product/CONFIG_CATALOGUE.md) or fix the typo in `docs/modules/<module>/AGENTS.md`.
 - **Bad runtime config or feature flag value deployed:** Toggle the feature flag back to `false` or revert the `core.config_values` entry via the audited admin path (`config.changed` invalidates caches).
-- **Missing `.env.example` variable:** Add the variable with a non-secret placeholder to `.env.example` (planned; generated from `CONFIG_CATALOGUE.md` in Stage 0) so `T0-015` completeness checks pass.
+- **Missing `.env.example` variable:** `pnpm test -- config` names it. Add the variable with a non-secret placeholder and its `# Set in:` comment to `.env.example`.
 
 ## Canonical sources
 
 - [`docs/product/CONFIG_CATALOGUE.md`](../product/CONFIG_CATALOGUE.md)
 - [`docs/architecture/ENVIRONMENTS.md`](../architecture/ENVIRONMENTS.md)
 - [`docs/modules/config/SPEC.md`](../modules/config/SPEC.md)
-- `.env.example` (planned; generated from `CONFIG_CATALOGUE.md` in Stage 0)
+- `.env.example`, kept equal to the schema in `apps/server/src/config/environment-schema.ts`

@@ -9,8 +9,8 @@ depends:
 - S-002
 - T0-068
 - T0-027
-description: 'Environment definitions as code: `APP_ENV` and provider-mode guards, per-environment configuration, OpenBao path and policy files, seed commands (`reference`, `demo`, `load`) that refuse production for `demo` and `load`, staging deploy and production promotion jobs that promote one signed digest'
-acceptance: Production boot with a mock or sandbox provider mode fails; a non-production boot with a live mode fails; `demo` seed refuses production; promotion deploys the same digest that ran in staging
+description: 'Environment definitions as code: the `APP_ENV` and provider-mode guards that T0-015 built, the guard that refuses a production secret read from anywhere but OpenBao, per-environment configuration, OpenBao path and policy files, seed commands (`reference`, `demo`, `load`) that refuse production for `demo` and `load`, staging deploy and production promotion jobs that promote one signed digest'
+acceptance: Production boot with a mock or sandbox provider mode fails; a non-production boot with a live mode fails; production boot with a secret read from a file or the process environment instead of OpenBao fails; `demo` seed refuses production; promotion deploys the same digest that ran in staging
 verification: '`pnpm test -- config` passes the production-boot refusal cases; Human: the staging rehearsal is recorded in `docs/testing/VERIFICATION_LOG.md`'
 requirements:
 - docs/architecture/ENVIRONMENTS.md#2-runtime-configuration
