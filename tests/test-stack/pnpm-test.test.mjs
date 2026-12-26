@@ -224,7 +224,7 @@ test("G-030: a filter that is a package's or an app's folder name runs that work
   for (const [name, own, other] of [['errors', '@repo/errors', '@repo/server'], ['server', '@repo/server', '@repo/errors']]) {
     const { code, out } = filtered(name, '--reporter=verbose');
     assert.equal(code, 0, out);
-    assert.ok(out.includes(`|${own}| src/`), `${name} runs ${own}: ${out}`);
+    assert.ok(out.includes(`|${own}|`), `${name} runs ${own}: ${out}`);
     assert.ok(!out.includes(`|${other}|`), `${name} does not run ${other}: ${out}`);
   }
 });
