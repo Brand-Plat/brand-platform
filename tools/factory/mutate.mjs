@@ -13,7 +13,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symli
 import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { EXISTING, MIRRORED, skipReason, TESTS, VALIDATOR } from './mutate-inputs.mjs';
+import { defaultJobs, EXISTING, MIRRORED, skipReason, TESTS, VALIDATOR } from './mutate-inputs.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SITE = 'problems.push(';
@@ -103,7 +103,7 @@ async function main() {
     }
   }
   const flag = process.argv.indexOf('--jobs');
-  const jobs = flag > -1 ? Number(process.argv[flag + 1]) : Math.max(1, availableParallelism() - 1);
+  const jobs = flag > -1 ? Number(process.argv[flag + 1]) : defaultJobs(availableParallelism());
   if (!Number.isInteger(jobs) || jobs < 1) {
     console.error('--jobs must be a positive integer');
     process.exit(2);

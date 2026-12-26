@@ -90,7 +90,6 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     assert.deepEqual(saved.slice(0, 3).map((r) => [r.stage, r.gate, r.step, r.returns]), [['verify', INTERRUPTED, 2, 0], ['implement', INTERRUPTED, 3, 1], ['verify', INTERRUPTED, 4, 1]]);
     assert.equal(saved[1].lastFailure.reason, 'gates failed: G-008', 'the implementer still learns what to fix');
     assert.equal(saved.at(-1).stage, 'handoff');
-    assert.equal(unansweredQuestion({ resume: saved[0] }, [{ question: 'q?', used: true }]), undefined, 'an answered question is not asked again');
   });
 
   it('a stop pauses the run at its stage: between stages, while one runs, and when it ends an agent', async () => {
@@ -1538,7 +1537,7 @@ describe('agent stages', () => {
         ...(repo ? appPorts(repo) : {}),
         sensitiveModules: async () => sensitive,
         dependencyUpdates: async () => dependencies,
-        recorded: () => undefined,
+        steps: () => w.steps,
         now: () => '2026-12-17T00:00:00Z',
         instructions: { useMain: () => (w.onSwap?.('main'), w.swaps.push('main'), swap), restore: () => (w.onSwap?.('branch'), w.swaps.push('branch')) },
         // what tools/check_commit.py says of a plan title: nothing, unless a test sets w.titleProblems (T0-152)
@@ -1582,12 +1581,11 @@ describe('agent stages', () => {
   });
 
   it('an implementer whose uncommitted changes git cannot read pauses the run instead of finishing', async () => {
-    const files = { 'founder-answers.json': JSON.stringify([{ question: 'q', note: 'n', used: false }]) };
+    const files = { 'founder-answers.json': JSON.stringify([{ question: 'q', note: 'n', at: '2026-12-17T10:00:00.000Z' }]) };
     const w = statusFails(world((_call, state) => ((state.head = OTHER), { text: 'done' }), { files }), (x) => x.launches.length === 1);
     const first = await w.agent('implement', 'implementer', ctx());
     assert.deepEqual([first.outcome, first.startSha, first.usage?.costUsd], ['waiting', SHA, 0.5]);
     assert.match(first.reason, /^machine problem: git could not read the uncommitted changes/);
-    assert.equal(JSON.parse(w.files['founder-answers.json'])[0].used, false, "the founder's answer is not used up");
     const again = await w.agent('implement', 'implementer', ctx({ startSha: first.startSha }));
     assert.deepEqual([again.outcome, again.sha], ['pass', OTHER], 'the commit made before the pause counts');
   });
@@ -1666,11 +1664,11 @@ describe('agent stages', () => {
     assert.equal(w.launches.length, 0);
   });
 
-  it('an inner check that git kept from finishing leaves the commit to verify and keeps the founder\'s answer used', async () => {
+  it('an inner check that git kept from finishing leaves the commit to verify', async () => {
     const check = async () => {
       throw new MachineProblem('git could not read the change');
     };
-    const files = { 'founder-answers.json': JSON.stringify([{ question: 'q', note: 'n', used: false }]) };
+    const files = { 'founder-answers.json': JSON.stringify([{ question: 'q', note: 'n', at: '2026-12-17T10:00:00.000Z' }]) };
     const w = world(() => ({ text: 'nothing to change' }), { innerChecks: 1, check, files });
     const result = await w.agent('implement', 'implementer', ctx());
     assert.deepEqual([result.outcome, result.sha, result.checked], ['pass', SHA, undefined]);
@@ -1886,14 +1884,56 @@ describe('agent stages', () => {
     const asked = await w.agent('implement', 'implementer', onReturn());
     assert.deepEqual([asked.outcome, asked.reason, asked.startSha], ['waiting', 'founder_answer: BUILDER REASONING', SHA]);
 
-    w.files['founder-answers.json'] = JSON.stringify([{ question: 'BUILDER REASONING', note: 'Leave the limit at 5.', used: false }]);
+    w.files['founder-answers.json'] = JSON.stringify([{ question: 'BUILDER REASONING', note: 'Leave the limit at 5.', at: '2026-12-17T10:00:00.000Z' }]);
     const settled = await w.agent('implement', 'implementer', onReturn());
     assert.deepEqual([settled.outcome, settled.sha], ['pass', SHA], 'the founder settled it, so no new commit is needed');
     assert.match(prompts(w, 'implement')[1], /You asked: BUILDER REASONING\n {2}The founder: Leave the limit at 5\./);
     await w.agent('review', 'reviewer', ctx());
     assert.match(prompts(w, 'review')[0], /## The founder's decisions on this change\n\n- Leave the limit at 5\./);
     assert.ok(!prompts(w, 'review')[0].includes('BUILDER REASONING'), "a judge is not given the builder's reasoning");
+    w.steps = [{ step: 2, stage: 'implement', outcome: 'pass', at: '2026-12-17T10:30:00.000Z' }];
     assert.match((await w.agent('implement', 'implementer', onReturn())).reason, /^founder_answer: implement made no new commit on a return/);
+  });
+
+  it('a run killed while its checks ran still has the answer it was working on (run T0-015)', async () => {
+    let killed = false;
+    const check = async (_c, state) => {
+      if (killed) return { outcome: 'pass', sha: state.head, gates: ['G-005'] };
+      killed = true;
+      throw new Error('killed');
+    };
+    const files = { 'founder-answers.json': JSON.stringify([{ question: 'q', note: 'Already committed.', at: '2026-12-17T10:00:00.000Z' }]) };
+    const w = world(() => ({ text: 'nothing to change' }), { innerChecks: 1, check, files });
+    await assert.rejects(w.agent('implement', 'implementer', ctx()), /killed/);
+    const state = { resume: { stage: 'implement', gate: 'founder_answer: q' }, steps: w.steps };
+    assert.equal(unansweredQuestion(state, JSON.parse(w.files['founder-answers.json'])), undefined, 'the run can continue without a second answer');
+    const resumed = await w.agent('implement', 'implementer', ctx());
+    assert.deepEqual([resumed.outcome, resumed.sha, resumed.checked?.gates], ['pass', SHA, ['G-005']]);
+  });
+
+  it("the founder's answer does not let a fix pass without a commit", async () => {
+    const files = { 'founder-answers.json': JSON.stringify([{ question: 'q', note: 'n', at: '2026-12-17T10:00:00.000Z' }]) };
+    const w = world(() => ({ text: 'nothing to change' }), { innerChecks: 2, check: async () => ({ outcome: 'fail', reason: 'gates failed: G-062' }), files });
+    const result = await w.agent('implement', 'implementer', ctx());
+    assert.equal(result.outcome, 'waiting');
+    assert.match(result.reason, /^founder_answer: implement made no new commit on a return/);
+    assert.equal(w.launches.length, 2);
+  });
+
+  it("the founder's answer does not let a return pass without a commit after a fix that failed", async () => {
+    const files = { 'founder-answers.json': JSON.stringify([{ question: 'q', note: 'n', at: '2026-12-17T10:00:00.000Z' }]) };
+    const answer = (_call, state) => {
+      if (state.launches.length === 2) Object.assign(state, { head: OTHER, status: ' M a.ts\n' });
+      return { text: 'done' };
+    };
+    const check = async (_c, state) => (state.checks.length === 1 ? { outcome: 'fail', reason: 'gates failed: G-062' } : { outcome: 'pass', sha: state.head, gates: [] });
+    const w = world(answer, { innerChecks: 1, check, files });
+    const failed = await w.agent('implement', 'implementer', ctx());
+    assert.match(failed.reason, /^uncommitted changes remain/);
+    w.steps = [{ step: 2, stage: 'implement', ...failed, at: '2026-12-17T10:30:00.000Z' }];
+    w.status = '';
+    const back = await w.agent('implement', 'implementer', ctx({ history: [{ stage: 'implement' }] }));
+    assert.match(String(back.reason), /^founder_answer: implement made no new commit on a return/);
   });
 
   it('a worktree that disappears pauses any agent stage; a head the judge really moved is still refused', async () => {
@@ -2001,7 +2041,7 @@ describe('agent stages', () => {
   });
 
   it('an answer never lets a task through with no change at all', async () => {
-    const w = world(() => ({ text: 'nothing' }), { changed: [], files: { 'founder-answers.json': JSON.stringify([{ question: 'q', note: 'n', used: false }]) } });
+    const w = world(() => ({ text: 'nothing' }), { changed: [], files: { 'founder-answers.json': JSON.stringify([{ question: 'q', note: 'n', at: '2026-12-17T10:00:00.000Z' }]) } });
     assert.equal((await w.agent('implement', 'implementer', ctx())).outcome, 'waiting', 'it goes back to the founder, never through');
   });
 
@@ -2777,9 +2817,15 @@ describe('machine problems, the run lock and stopping', () => {
     const state = { resume: { stage: 'implement', gate: 'founder_answer: is it a false positive?' } };
     assert.equal(askedOfFounder(state), 'is it a false positive?');
     assert.equal(askedOfFounder({ resume: { stage: 'plan', gate: 'founder_plan' } }), undefined);
-    assert.equal(unansweredQuestion(state, undefined), 'is it a false positive?');
-    assert.equal(unansweredQuestion(state, [{ question: 'is it a false positive?', used: true }]), 'is it a false positive?', 'an answer already used settles nothing new');
-    assert.equal(unansweredQuestion(state, [{ question: 'is it a false positive?', used: false }]), undefined);
+    const answers = [{ question: 'is it a false positive?', note: 'yes', at: '2026-12-17T10:00:00.000Z' }];
+    const asked = (at) => ({ step: 'final', stage: 'implement', outcome: 'waiting', resume: state.resume, at });
+    const unanswered = (steps, given = answers) => unansweredQuestion({ ...state, steps }, given);
+    assert.equal(unanswered([asked('2026-12-17T09:00:00.000Z')], []), 'is it a false positive?');
+    assert.equal(unanswered([asked('2026-12-17T09:00:00.000Z')]), undefined, 'answered after it was asked');
+    assert.equal(unanswered([asked('2026-12-17T09:00:00.000Z'), asked('2026-12-17T11:00:00.000Z')]), 'is it a false positive?', 'asked again after the answer');
+    assert.equal(unanswered([asked('2026-12-17T09:00:00.000Z'), { step: 2, stage: 'implement', outcome: 'pass', at: '2026-12-17T11:00:00.000Z' }]), 'is it a false positive?', 'an answer a finished step used settles nothing new');
+    const paused = { step: 'final', stage: 'implement', outcome: 'waiting', resume: { stage: 'implement', gate: 'machine problem: x' }, at: '2026-12-17T11:00:00.000Z' };
+    assert.equal(unanswered([asked('2026-12-17T09:00:00.000Z'), paused]), undefined, 'a pause for the machine uses no answer');
     assert.equal(unansweredQuestion({ resume: { stage: 'verify', gate: STOPPED } }, []), undefined);
   });
 

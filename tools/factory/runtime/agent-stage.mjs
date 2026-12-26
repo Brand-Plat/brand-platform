@@ -47,6 +47,19 @@ export function addUsage(a, b) {
 }
 
 const ANSWERS = 'founder-answers.json';
+export const ANSWER_GATE = 'founder_answer: ';
+
+/**
+ * The founder's answers no finished attempt has used yet. An answer is used once the run record holds a later implement
+ * step that passed, asked again, or failed in a fix after the answer was used (`answerUsed`). It is read from the record,
+ * not kept as a mark on the answer, so a run killed before its step was saved still has the answer (FD-001 item 5; run
+ * T0-015, 2026-12-25).
+ */
+export function openAnswers(answers, steps) {
+  const settled = (steps ?? []).findLast((s) => s.stage === 'implement' && (s.outcome === 'pass' || s.answerUsed || String(s.resume?.gate ?? '').startsWith(ANSWER_GATE)));
+  return (answers ?? []).filter((a) => !settled || a.at > settled.at);
+}
+
 const IMPLEMENT_START = 'implement-start.txt';
 // the builder's Claude Code session, which plan and implement continue when x-local.builderSession is resume (T0-151)
 const SESSION = 'builder-session.json';
@@ -63,7 +76,7 @@ const CHECKLIST_INTRO = (stage) => `The questions of the review-enforced rules f
  *   runs one headless agent; `text` is its final message, `error` why that could not be read
  * - records: { read(name), save(name, text) } for the run record directory
  * - dependencyUpdates(files) => the dependency updates that need a review (dependencies.mjs)
- * - hasApp(), hasSuite(), sensitiveModules(files), recorded(stage): the last recorded step of a stage from an earlier invocation
+ * - hasApp(), hasSuite(), sensitiveModules(files), steps(): the steps in the run record, each with its time
  * - checkTitle(title) => problems: what tools/check_commit.py says of the plan's title as a pull request title (T0-152)
  * - now(): the time grades are stamped with
  * - instructions: { useMain() => why it could not | undefined, restore() }: puts main's skills in the worktree for a
@@ -230,17 +243,16 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     }
     if (stage === 'implement') {
       const question = founderQuestion(text);
-      if (question) return { outcome: 'waiting', reason: `founder_answer: ${question}`, harness: type, usage, startSha: sha };
+      if (question) return { outcome: 'waiting', reason: `${ANSWER_GATE}${question}`, harness: type, usage, startSha: sha };
       const after = await git.head();
       if (!isSha(after)) return worktreeGone({ harness: type, usage, startSha: sha });
       const dirty = (await git.status()).trimEnd();
-      const settled = answers();
+      const open = ctx.answerUsed ? [] : openAnswers(answers(), ports.steps());
       // an implementer that changes nothing cannot or will not fix what it was given: the founder decides, the run
       // waits (FD-003; runs T0-125 and T0-133 stopped here for want of a next step)
-      const ruled = async () => settled.some((a) => !a.used) && (await git.changedFiles()).length > 0;
-      if (after === sha && !(await ruled())) return { outcome: 'waiting', reason: `founder_answer: ${noCommitQuestion(ctx)}`, harness: type, usage, startSha: sha };
+      const ruled = async () => open.length > 0 && (await git.changedFiles()).length > 0;
+      if (after === sha && !(await ruled())) return { outcome: 'waiting', reason: `${ANSWER_GATE}${noCommitQuestion(ctx)}`, harness: type, usage, startSha: sha };
       if (dirty) return { outcome: 'fail', reason: `uncommitted changes remain:\n${dirty}`, harness: type, usage };
-      if (settled.length) records.save(ANSWERS, `${JSON.stringify(settled.map((a) => ({ ...a, used: true })), null, 2)}\n`);
       return { outcome: 'pass', sha: after, ...(after === sha ? { reason: "nothing to change after the founder's answer" } : {}), harness: type, usage };
     }
     const v = readVerdict(text, sha, stage);
@@ -363,7 +375,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
    * same builder session to fix (FD-003): a failure costs a fix inside the stage, not a return through verify. A pass
    * records the checked commit, so verify reuses the result for that commit. A check the machine could not finish
    * leaves the commit to verify; an implementer that commits nothing, leaves changes uncommitted or asks the founder
-   * ends the stage with that outcome.
+   * ends the stage with that outcome. The founder's answer lets the first attempt pass without a commit, never a fix.
    */
   const checkInside = async ({ worker, ctx, result, type, model }) => {
     let current = result;
@@ -388,8 +400,8 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       const usage = addUsage(current.usage, out.usage);
       if (out.code !== 0 || out.error) return done({ ...current, usage });
       records.save('implement.md', out.text.endsWith('\n') ? out.text : `${out.text}\n`);
-      const next = await orPause(() => outcomeOf('implement', { ...ctx, history: [...ctx.history, { stage: 'implement' }] }, { type, text: out.text, sha: current.sha, usage }), { harness: type, startSha: current.sha });
-      if (next.outcome !== 'pass') return done({ ...next, usage });
+      const next = await orPause(() => outcomeOf('implement', { ...ctx, answerUsed: true, history: [...ctx.history, { stage: 'implement' }] }, { type, text: out.text, sha: current.sha, usage }), { harness: type, startSha: current.sha });
+      if (next.outcome !== 'pass') return done({ ...next, usage, ...(next.outcome === 'fail' ? { answerUsed: true } : {}) });
       current = { ...next, usage };
     }
   };

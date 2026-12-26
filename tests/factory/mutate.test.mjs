@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { changedSince, EXISTING, INPUTS, inputsChanged, MIRRORED, skipReason } from '../../tools/factory/mutate-inputs.mjs';
+import { changedSince, defaultJobs, EXISTING, INPUTS, inputsChanged, MIRRORED, skipReason } from '../../tools/factory/mutate-inputs.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -83,4 +83,8 @@ describe('the factory mutation check skips only a change it cannot be affected b
     assert.equal(missing.status, 2);
     assert.match(missing.stderr, /--since needs a git ref/);
   });
+});
+
+it('by default a core stays free and no more than six mutants run at once (FD-014 item 5)', () => {
+  assert.deepEqual([1, 2, 4, 7, 16].map(defaultJobs), [1, 1, 3, 6, 6]);
 });
