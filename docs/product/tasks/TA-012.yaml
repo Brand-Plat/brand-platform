@@ -9,5 +9,5 @@ depends:
 requirements:
 - PAY-010..012
 description: 'Payments depth: reconciliation basics, refund reserve, provider health'
-acceptance: Daily reconciliation report; late-success handling proven
+acceptance: 'Daily reconciliation report; late-success handling proven; paying again after a refusal offers only the methods the API says can carry the amount (review of pull request #126)'
 verification: 'failure-injection suite: duplicate and late webhooks'

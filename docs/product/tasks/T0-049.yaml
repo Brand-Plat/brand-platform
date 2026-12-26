@@ -11,7 +11,8 @@ depends:
 - T0-042
 - T0-043
 ui_status: needs states
-acceptance: 'E2E passes with states; an order is placed with `reviewAcknowledged` true only after the customer has been shown the changed total; the order page says "not found" only when the API answers 404, and keeps the order on any other error; browser calls reach the API address the server was started with, not the one of the build'
+description: 'Wire the Stage 0 storefront screens to the real API and fill their missing states. The review of pull request #126 (T0-017) found faults in the imported checkout that do no harm while no real API answers it; the acceptance lists them, so that checkout is not connected with them in place.'
+acceptance: 'E2E passes with states; an order is placed with `reviewAcknowledged` true only after the customer has been shown the changed total; the order page says "not found" only when the API answers 404, and keeps the order on any other error; browser calls reach the API address the server was started with, not the one of the build; a payment intent in `REQUIRES_ACTION` is shown as waiting for the customer, never as failed, and offers no second payment (STATE_MACHINES.md section 4); an intent that is `EXPIRED` or `CANCELLED` is not shown as still being checked; pressing Pay again after a lost reply sends the same `Idempotency-Key`; a payment method the shop does not know is never shown or sent as another one, and Chapa (T0-043) is shown under its own name; a remembered method that the checkout session marks unavailable is not kept or sent; the order page without an order id says so instead of failing, and its polling slows down and ends; a chosen delivery day that is no longer offered falls back to one that is; the campaign link encodes its slug; two order numbers never get the same ticket barcode; one failed product read does not discard the whole price refresh, and a failed refresh is logged'
 requirements:
 - docs/STAGES.md#stage-definitions
 - CAT-002
