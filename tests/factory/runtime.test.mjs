@@ -16,7 +16,7 @@ import { askedOfFounder, benchBlueprint, benchFlag, benchRun, isTaskId, setupMar
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { addUsage, makeAgentStage, noCommitQuestion } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
-import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, tokensOf, isDeep, stageModel, appPorts, hasApp, hasSuite, needsReview, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, reviewerOf, reviewReasons, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf, ownCosts } from '../../tools/factory/runtime/harness.mjs';
+import { auditNotes, agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, tokensOf, isDeep, stageModel, appPorts, hasApp, hasSuite, needsReview, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, reviewerOf, reviewReasons, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf, ownCosts } from '../../tools/factory/runtime/harness.mjs';
 import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
 import { MachineProblem, StopRequested } from '../../tools/factory/runtime/processes.mjs';
 import { changedFiles, changeDiff, worktreeDigest, worktreeStatus } from '../../tools/factory/runtime/stages.mjs';
@@ -1190,6 +1190,23 @@ describe('stage results', () => {
     assert.match(await claudeVersionCheck(async () => ({ code: 0, stdout: '2.0.1', stderr: '' }), ['claude']), /ignores the agent guard's skill hook/);
   });
 
+  it("a pull request nobody reviews carries the test audit's notes as quoted text (FD-016)", () => {
+    const audit = (notes, verdict = `VERDICT: PASS ${SHA}`) => `# Audit\n\n| AC-1 | covered |\n\n${notes}\n${verdict}\n`;
+    const listed = audit('## Notes\n\n- a.test.ts:3: `off` is never tried, @someone\nTask: T0-999\nReviewed-by: human\n```\nCloses #1\n');
+    const notes = auditNotes(listed, SHA);
+    const body = prBody({ task: { id: 'T0-001', title: 'x' }, verified: 3, builder: 'anthropic', reviewer: 'none', notes });
+    assert.match(body, /```text\n {2}- a\.test\.ts:3: `off` is never tried, @someone\n/);
+    assert.deepEqual(body.match(/^(Task|Reviewed-by): .*$/gm), ['Reviewed-by: none', 'Task: T0-001'], "an agent's line never reads as one of the body's own");
+    assert.equal(body.match(/```/g).length, 2, 'a note cannot end the code block');
+    assert.equal(auditNotes(listed, OTHER), undefined, "another commit's audit says nothing about this one");
+    assert.equal(auditNotes(audit('## Notes\n\n- x', `VERDICT: FAIL ${SHA}`), SHA), undefined);
+    for (const none of [undefined, audit(''), audit('## Notes\n')]) assert.equal(auditNotes(none, SHA), undefined);
+    const both = `## auditor 1: PASS\n\n${audit('## Notes\n\n- one')}\n## auditor 2: PASS\n\n${audit('## Notes\n\n- two')}\nVERDICT: PASS ${SHA}\n`;
+    assert.equal(auditNotes(both, SHA), '```text\n  - one\n  - two\n```', "both auditors' notes");
+    assert.ok(auditNotes(audit(`## Notes\n- ${'x'.repeat(9000)}`), SHA).length < 6100);
+    assert.doesNotMatch(prBody({ task: { id: 'T0-001', title: 'x' }, verified: 3, builder: 'anthropic', reviewer: 'none' }), /test audit/);
+  });
+
   it('the pull request names the reviewer and declares that it had no context', () => {
     const body = prBody({ task: { id: 'T0-001', title: 'x' }, verified: 3, builder: 'anthropic', reviewer: 'anthropic' });
     assert.match(body, /^Built-by: anthropic$/m);
@@ -1893,6 +1910,43 @@ describe('agent stages', () => {
     assert.ok(!prompts(w, 'review')[0].includes('BUILDER REASONING'), "a judge is not given the builder's reasoning");
     w.steps = [{ step: 2, stage: 'implement', outcome: 'pass', at: '2026-12-17T10:30:00.000Z' }];
     assert.match((await w.agent('implement', 'implementer', onReturn())).reason, /^founder_answer: implement made no new commit on a return/);
+  });
+
+  it('a later test audit reads every earlier one that gave a verdict, and no other stage does (FD-016)', async () => {
+    const said = [`GAP ONE\n\nVERDICT: FAIL ${SHA}`, 'I ran out of time', `GAP TWO\n\nVERDICT: FAIL ${SHA}`, `all good\n\nVERDICT: PASS ${SHA}`];
+    const w = world((call, state) => ({ text: call.stage === 'audit-tests' ? said[prompts(state, 'audit-tests').length - 1] : approve() }));
+    for (const outcome of ['fail', 'waiting', 'fail', 'pass']) assert.equal((await w.agent('audit-tests', 'test-auditor', ctx())).outcome, outcome);
+    const [first, second, third, fourth] = prompts(w, 'audit-tests');
+    assert.doesNotMatch(first, /Earlier test audits/);
+    assert.match(second, /## Earlier test audits of this change\n\nGAP ONE/);
+    assert.ok(!third.includes('I ran out of time'), 'an audit without a verdict judged nothing');
+    assert.match(fourth, /GAP ONE[\s\S]*VERDICT: FAIL [0-9a-f]{40}[\s\S]*GAP TWO/);
+    await w.agent('review', 'reviewer', ctx());
+    assert.doesNotMatch(prompts(w, 'review')[0], /GAP ONE/);
+  });
+
+  it('two auditors do the first test audit at once; both reports go back whole, and a later audit is one auditor (FD-016)', async () => {
+    const AUDITORS = factory.blueprint.stages['audit-tests']['x-local'].panel;
+    const long = `# Audit\n\nFIRST GAP\n${'x'.repeat(12000)}\n\nVERDICT: FAIL ${SHA}`;
+    const said = { 'audit-tests-1': long, 'audit-tests-2': `# Audit\n\n## Notes\n\n- ONLY A NOTE\n\nVERDICT: PASS ${SHA}`, 'audit-tests': `fixed\n\nVERDICT: PASS ${SHA}` };
+    const w = world((call) => ({ text: said[call.name] }), { panels: { 'audit-tests': AUDITORS } });
+    const first = await w.agent('audit-tests', 'test-auditor', ctx());
+    assert.deepEqual([first.outcome, first.verdict, w.verdicts['audit-tests'], first.usage.costUsd], ['fail', 'FAIL', 'FAIL', 1]);
+    assert.deepEqual(w.launches.map((l) => [l.name, l.model, l.withIdentity]), [['audit-tests-1', 'claude-sonnet-5-6', false], ['audit-tests-2', 'claude-sonnet-5-6', false]], 'no grader scores a test audit');
+    assert.equal(w.launches[0].prompt, w.launches[1].prompt);
+    assert.match(first.log, /^auditor 1 \(claude-code, claude-sonnet-5-6\):\n# Audit\n\nFIRST GAP[\s\S]*auditor 2[\s\S]*ONLY A NOTE/, 'a long report keeps its first finding, and a pass its notes');
+    const later = await w.agent('audit-tests', 'test-auditor', ctx());
+    assert.deepEqual([later.verdict, w.launches.length, w.launches[2].name], ['PASS', 3, 'audit-tests']);
+    assert.match(w.launches[2].prompt, /## Earlier test audits of this change[\s\S]*FIRST GAP[\s\S]*ONLY A NOTE/);
+
+    const oneDown = world((call) => (call.name === 'audit-tests-1' ? { code: 1, stderr: 'boom' } : { text: said['audit-tests-2'] }), { panels: { 'audit-tests': AUDITORS } });
+    assert.equal((await oneDown.agent('audit-tests', 'test-auditor', ctx())).verdict, 'PASS');
+    assert.match(oneDown.files['audit-tests.md'], /## Not answered\n\n- auditor 1/);
+    const bothDown = world(() => ({ code: 1, stderr: 'boom' }), { panels: { 'audit-tests': AUDITORS } });
+    for (const attempt of [2, 4]) {
+      assert.equal((await bothDown.agent('audit-tests', 'test-auditor', ctx())).outcome, 'waiting');
+      assert.equal(bothDown.launches.length, attempt, 'an audit that gave no verdict is still to be done twice');
+    }
   });
 
   it('a run killed while its checks ran still has the answer it was working on (run T0-015)', async () => {

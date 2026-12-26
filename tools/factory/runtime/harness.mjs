@@ -320,6 +320,21 @@ export function readLabel(text, scorer) {
   return { label: label.value, score: label.score, passed: label.score >= scorer.passingScore };
 }
 
+/**
+ * The notes of the test audit that passed `sha`, for the body of a pull request nobody reviews (FD-016). They are an
+ * agent's words, so they go in a code block, where GitHub reads no mention, link or closing keyword, and every line is
+ * indented, so none reads as one of the body's own lines (Task:, Reviewed-by:).
+ */
+export function auditNotes(text, sha) {
+  if (!text || readVerdict(text, sha, 'audit-tests').outcome !== 'pass') return undefined;
+  const sections = [...text.matchAll(/^## Notes[ \t]*\r?\n([\s\S]*?)(?=^#{1,2} |^VERDICT: )/gm)].map((m) => m[1]);
+  const lines = sections.join('\n').split(/\r?\n/).filter((l) => l.trim());
+  if (!lines.length) return undefined;
+  const quoted = lines.map((l) => `  ${l.trim().replaceAll('```', "'''")}`).join('\n');
+  const limit = 6000;
+  return ['```text', quoted.length > limit ? `${quoted.slice(0, limit)}\n  [cut]` : quoted, '```'].join('\n');
+}
+
 /** The outcome a stage file's last line records for exactly `sha`, or a failure saying why it does not count. */
 export function readVerdict(text, sha, stage) {
   const allowed = STAGE_VERDICTS[stage];

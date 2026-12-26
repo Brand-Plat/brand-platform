@@ -1,7 +1,7 @@
 // One agent stage of a factory run (factory/DECISIONS.md item 5): what an agent is given, how it is launched, and
 // how its result becomes an outcome. git, the agent launcher and the run record are ports, so the same code runs
 // real harnesses in tools/factory/run.mjs and stubs in tests/factory/runtime.test.mjs.
-import { BUILDERS, chooseHarness, CHECK_STAGES, DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, isDeep, normalizePlan, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, reviewReasons, SCORE, scorerPrompt, stageModel, stagePrompt, taskStage } from './harness.mjs';
+import { BUILDERS, chooseHarness, CHECK_STAGES, DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, isDeep, normalizePlan, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, reviewReasons, SCORE, scorerPrompt, stageModel, stagePrompt, STAGE_VERDICTS, taskStage } from './harness.mjs';
 import { isSha, machineProblem, worktreeGone } from './stages.mjs';
 import { MachineProblem } from './processes.mjs';
 
@@ -61,6 +61,10 @@ export function openAnswers(answers, steps) {
 }
 
 const IMPLEMENT_START = 'implement-start.txt';
+// every test audit of the run that gave a verdict, oldest first: a later audit reads them (FD-016)
+const EARLIER_AUDITS = 'audit-tests-earlier.md';
+// a report lists its findings first, so one that is cut loses the ones that matter; the longest so far is 8 KB (FD-016)
+const REPORT_LIMIT = 20000;
 // the builder's Claude Code session, which plan and implement continue when x-local.builderSession is resume (T0-151)
 const SESSION = 'builder-session.json';
 
@@ -212,6 +216,8 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       inputs['verify.json'] = records.read('verify.json') ?? '';
       inputs[DIFF] = diffInput(await git.diff());
     }
+    const audits = stage === 'audit-tests' && records.read(EARLIER_AUDITS);
+    if (audits) inputs['Earlier test audits of this change'] = audits;
     if (READ_ONLY.has(stage)) inputs['The skills in the worktree'] = MAIN_SKILLS;
     if (stage === 'review') {
       inputs['Why this change is reviewed'] = records.read('review-reasons.md') ?? '';
@@ -258,15 +264,16 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     const v = readVerdict(text, sha, stage);
     if (!v.verdict) return { outcome: 'waiting', reason: `machine problem: ${stage} gave no verdict: ${v.reason}`, harness: type, usage };
     const toGrade = stage === 'review' ? ['review-quality', { 'The review': text, [DIFF]: diff }] : undefined;
-    return { ...v, ...(v.outcome === 'fail' ? { log: text.slice(-8000) } : {}), harness: type, usage, toGrade };
+    return { ...v, ...(v.outcome === 'fail' ? { log: text.slice(-REPORT_LIMIT) } : {}), harness: type, usage, toGrade };
   };
 
   /**
-   * A review by a panel (FD-004): each member is a fresh session on its own harness and model, given the same prompt and
-   * never another member's review, all at once. Any CHANGES REQUESTED fails the review; it passes when every member that
-   * answered approved. A member that could not answer (outage, crash, missing program) is recorded and left out; with no
-   * answer at all the run waits. review.md holds every member's review and the panel's VERDICT line. Everything git must
-   * say is read before the first member starts, so a failed read never ends a review that is running.
+   * A review by a panel (FD-004), or the first test audit by two auditors (FD-016): each member is a fresh session on
+   * its own harness and model, given the same prompt and never another member's report, all at once. Any CHANGES
+   * REQUESTED or FAIL fails the stage; it passes when every member that answered approved. A member that could not
+   * answer (outage, crash, missing program) is recorded and left out; with no answer at all the run waits. The stage's
+   * file holds every member's report and the panel's VERDICT line. Everything git must say is read before the first
+   * member starts, so a failed read never ends a panel that is running.
    */
   const runPanel = async (stage, worker, ctx, sha, panel) => {
     const inputs = await inputsFor(stage, ctx);
@@ -286,17 +293,19 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     }));
     const usage = members.reduce((u, m) => addUsage(u, m.usage), undefined);
     const answered = members.filter((m) => m.verdict);
-    const label = (m) => `reviewer ${m.n} (${m.type}${m.model ? `, ${m.model}` : ''})`;
+    const label = (m) => `${stage === 'review' ? 'reviewer' : 'auditor'} ${m.n} (${m.type}${m.model ? `, ${m.model}` : ''})`;
     const missing = members.filter((m) => !m.verdict).map((m) => `${label(m)}: ${m.problem ?? m.reason}`);
     if (!answered.length) return { outcome: 'waiting', reason: `machine problem: no ${stage} panel member gave a verdict: ${missing.join('; ')}`, harness: members[0]?.type, usage };
     const failed = answered.filter((m) => m.outcome === 'fail');
-    const verdict = failed.length ? 'CHANGES REQUESTED' : 'APPROVE';
+    const verdict = STAGE_VERDICTS[stage][failed.length ? 1 : 0];
+    // the builder fixes everything the test audits found in one return, notes included; an approval has nothing to fix (FD-016)
+    const sentBack = stage === 'review' ? failed : answered;
     const text = [...answered.map((m) => `## ${label(m)}: ${m.verdict}\n\n${m.text.trim()}`), ...(missing.length ? [`## Not answered\n\n${missing.map((x) => `- ${x}`).join('\n')}`] : []), `VERDICT: ${verdict} ${sha}`].join('\n\n');
     records.save(`${stage}.md`, `${text}\n`);
     const builderProvider = harnesses[builderType]?.provider;
     const named = answered.find((m) => harnesses[m.type]?.provider !== builderProvider) ?? answered[0];
-    const toGrade = ['review-quality', { 'The review': text, [DIFF]: inputs[DIFF] }];
-    return { outcome: failed.length ? 'fail' : 'pass', verdict, harness: named.type, usage, toGrade, panel: members.map((m) => ({ n: m.n, harness: m.type, model: m.model, verdict: m.verdict ?? null, ...(m.verdict ? {} : { problem: m.problem ?? m.reason }) })), ...(failed.length ? { log: failed.map((m) => `${label(m)}:\n${m.text.slice(-6000)}`).join('\n\n') } : {}) };
+    const toGrade = stage === 'review' ? ['review-quality', { 'The review': text, [DIFF]: inputs[DIFF] }] : undefined;
+    return { outcome: failed.length ? 'fail' : 'pass', verdict, harness: named.type, usage, toGrade, panel: members.map((m) => ({ n: m.n, harness: m.type, model: m.model, verdict: m.verdict ?? null, ...(m.verdict ? {} : { problem: m.problem ?? m.reason }) })), ...(failed.length ? { log: sentBack.map((m) => `${label(m)}:\n${m.text.slice(-REPORT_LIMIT)}`).join('\n\n') } : {}) };
   };
 
   const runStage = async (stage, worker, ctx, sha) => {
@@ -321,6 +330,8 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       }
       if (panels.review?.length) return runPanel(stage, worker, ctx, sha, panels.review);
     }
+    // the first test audit is done twice, side by side; a later one has their reports and is done once (FD-016)
+    if (stage === 'audit-tests' && panels['audit-tests']?.length && !records.read(EARLIER_AUDITS)) return runPanel(stage, worker, ctx, sha, panels['audit-tests']);
     if (stage === 'implement') {
       const saved = String(records.read(IMPLEMENT_START) ?? '').trim();
       ctx.startSha ??= isSha(saved) ? saved : sha;
@@ -430,6 +441,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       if (touched) return { outcome: 'error', reason: `${stage}: ${touched}`, harness: result.harness, usage: result.usage };
     }
     if (result.verdict) verdicts[stage] = result.verdict;
+    if (result.verdict && stage === 'audit-tests') records.save(EARLIER_AUDITS, [records.read(EARLIER_AUDITS), records.read('audit-tests.md')].filter(Boolean).join('\n---\n\n'));
     const graded = toGrade ? await grade(toGrade[0], toGrade[1]) : undefined;
     if (graded?.changedWorktree) return { outcome: 'error', reason: `the ${toGrade[0]} grader after ${stage}: ${graded.changedWorktree}`, harness: result.harness, usage: result.usage };
     if (graded?.unchecked) return { outcome: 'waiting', reason: `machine problem: the ${toGrade[0]} grader after ${stage}: ${graded.unchecked.replace(/^machine problem: /, '')}, so look at git status there before you resume`, harness: result.harness, usage: result.usage };

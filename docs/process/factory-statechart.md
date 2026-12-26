@@ -46,7 +46,7 @@ stateDiagram-v2
 | implement | fail | implement | The attempt left changes it did not commit. |
 | verify | fail | implement | Any gate failed. |
 | verify | pass | audit-tests | Every gate passed. |
-| audit-tests | fail | implement | A test is missing, weak or does not prove its criterion. |
+| audit-tests | fail | implement | A criterion could break with every test passing, or a test breaks a stated rule (factory/DECISIONS.md, FD-016). |
 | audit-tests | pass | e2e | The tests prove every acceptance criterion. |
 | e2e | fail | implement | A user flow failed or exploration broke the change. |
 | e2e | pass | review | Every flow passed and exploration found nothing, or no runnable app exists under apps/ yet (NO-APP), or an app exists without an e2e suite (NO-SUITE). |

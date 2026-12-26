@@ -100,7 +100,7 @@ export function findings(runsDir, since) {
   for (const dir of dirs) {
     const run = path.basename(dir);
     for (const f of readdirSync(dir)) {
-      if (!/^(review(-\d+)?|audit-tests)\.md$/.test(f) || statSync(path.join(dir, f)).mtimeMs < since) continue;
+      if (!/^((review|audit-tests)(-\d+)?)\.md$/.test(f) || statSync(path.join(dir, f)).mtimeMs < since) continue;
       for (const line of findingLines(readFileSync(path.join(dir, f), 'utf8'))) out.push({ run, file: f, line });
     }
   }
