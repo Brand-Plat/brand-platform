@@ -30,3 +30,6 @@ export function skipReason(ref, cwd = ROOT) {
   if (!changed) return undefined;
   return inputsChanged(changed).length ? undefined : `none of the ${changed.length} files changed since ${ref} is read by this check`;
 }
+
+/** How many mutants run at once without --jobs: one core stays free, and more than six gains little speed for the memory (FD-014 item 5). */
+export const defaultJobs = (cores) => Math.min(6, Math.max(1, cores - 1));
