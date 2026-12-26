@@ -331,7 +331,7 @@ export function prBody({ task, plan, verified, builder, reviewer, audit, sha }) 
     `The factory's verify stage ran ${verified ?? 0} local gates on the head commit; every one exited 0.`,
     '',
     ...(notes ? ['The test audit passed and left these notes. No agent reviewed this change, so they are for you to judge:', '', notes, ''] : []),
-    ...(notes === '' ? ['The test audit passed and listed no notes.', ''] : []),
+    ...(notes === '' ? ['The test audit passed. Its report has no notes section.', ''] : []),
     `Built-by: ${builder}`,
     `Reviewed-by: ${reviewer}`,
     'Review-context: none',

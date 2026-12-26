@@ -1201,11 +1201,11 @@ describe('stage results', () => {
       assert.deepEqual(lines.filter((l) => /^(Task|Reviewed-by):/i.test(l)), ['Reviewed-by: none', 'Task: T0-001'], `an agent's line never reads as one of the body's own: ${JSON.stringify(end)}`);
       assert.equal(body.match(/```/g).length, 2, 'a note cannot end the code block');
     }
-    for (const heading of ['## Notes', '## Notes (non-blocking)', '## Notes:', '### Notes', '**Notes**', '## notes']) assert.match(bodyOf(audit(`${heading}\n\n- one\n# two\n`)), /\n {2}- one\n {2}# two\n/, heading);
+    for (const heading of ['## Notes', '## Notes (non-blocking)', '## Notes:', '### Notes', '**Notes**', '## notes', '## Non-blocking notes', '## 3. Notes']) assert.match(bodyOf(audit(`${heading}\n\n- one\n# two\n`)), /\n {2}- one\n {2}# two\n/, heading);
     const both = `## auditor 1: PASS\n\n${audit('## Notes\n\n- one')}\n## auditor 2: PASS\n\n${audit('## Notes\n\n- two')}\nVERDICT: PASS ${SHA}\n`;
     assert.equal(auditNotes(both, SHA), '```text\n  - one\n  - two\n```', "both auditors' notes");
     assert.ok(auditNotes(audit(`## Notes\n- ${'x'.repeat(9000)}`), SHA).length < 6100);
-    for (const none of [audit(''), audit('## Notes\n')]) assert.match(bodyOf(none), /The test audit passed and listed no notes\./);
+    for (const none of [audit(''), audit('## Notes\n')]) assert.match(bodyOf(none), /The test audit passed\. Its report has no notes section\./);
     const listed = audit('## Notes\n\n- x');
     for (const [text, extra] of [[undefined], [listed, { sha: OTHER }], [audit('## Notes\n\n- x', `VERDICT: FAIL ${SHA}`)], [listed, { reviewer: 'anthropic' }]]) assert.doesNotMatch(bodyOf(text, extra), /test audit/);
   });
@@ -1961,6 +1961,10 @@ describe('agent stages', () => {
       assert.deepEqual([result.outcome, garbled.verdicts['audit-tests']], ['waiting', undefined], ending);
       assert.match(result.reason, /^machine problem: audit-tests gave no verdict: auditor 1 .*\(see audit-tests-1\.md\)/);
     }
+    const mixed = world((call) => ({ text: call.name === 'audit-tests-1' ? 'UNCLEAR GAP, I ran out of time' : `REAL GAP\n\nVERDICT: FAIL ${SHA}` }), { panels: { 'audit-tests': AUDITORS } });
+    const sent = await mixed.agent('audit-tests', 'test-auditor', ctx());
+    assert.deepEqual([sent.outcome, sent.verdict], ['fail', 'FAIL'], 'a FAIL is never put off by the other report');
+    for (const kept of [sent.log, mixed.files['audit-tests.md'], mixed.files['audit-tests-earlier.md']]) assert.match(kept, /(?=[\s\S]*REAL GAP)[\s\S]*UNCLEAR GAP/);
     const bothDown = world(() => ({ code: 1, stderr: 'boom' }), { panels: { 'audit-tests': AUDITORS } });
     for (const attempt of [2, 4]) {
       assert.equal((await bothDown.agent('audit-tests', 'test-auditor', ctx())).outcome, 'waiting');

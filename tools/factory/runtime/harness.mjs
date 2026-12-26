@@ -330,7 +330,7 @@ export function readLabel(text, scorer) {
 export function auditNotes(text, sha) {
   if (!text || readVerdict(text, sha, 'audit-tests').outcome !== 'pass') return undefined;
   const plain = text.replace(/\r\n/g, '\n').replace(/[^\n\P{Cc}]|[\p{Zl}\p{Zp}]/gu, ' ');
-  const sections = [...plain.matchAll(/^(?:#{2,6}[ \t]*|\*\*)Notes\b.*\n([\s\S]*?)(?=^## |^VERDICT: )/gim)].map((m) => m[1]);
+  const sections = [...plain.matchAll(/^(?:#{2,6}[ \t]|\*\*).*\bnotes\b.*\n([\s\S]*?)(?=^## |^VERDICT: )/gim)].map((m) => m[1]);
   const lines = sections.join('\n').split('\n').filter((l) => l.trim());
   if (!lines.length) return '';
   const quoted = lines.map((l) => `  ${l.trim().replaceAll('```', "'''")}`).join('\n');

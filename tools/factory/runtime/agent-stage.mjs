@@ -195,7 +195,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
 
   const answers = () => JSON.parse(records.read(ANSWERS) ?? '[]');
 
-  // read from the run record, so an audit whose step was never saved is done again as the first one (FD-016)
+  // read from the run record, so a first audit whose step was never saved is done again as the first one (FD-016)
   const audited = () => (ports.steps() ?? []).some((s) => s.stage === 'audit-tests' && s.verdict);
 
   const sessionToResume = (stage, type) => {
@@ -276,7 +276,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
    * its own harness and model, given the same prompt and never another member's report, all at once. Any CHANGES
    * REQUESTED or FAIL fails the stage; it passes when every member that answered approved. A member that could not
    * answer (outage, crash, missing program) is recorded and left out; with no answer at all, or an auditor's report
-   * without a verdict that counts, the run waits. The stage's file holds every member's report and the panel's VERDICT line. Everything git must say is read before the first
+   * without a verdict that counts and no FAIL beside it, the run waits. The stage's file holds every member's report and the panel's VERDICT line. Everything git must say is read before the first
    * member starts, so a failed read never ends a panel that is running.
    */
   const runPanel = async (stage, worker, ctx, sha, panel) => {
@@ -299,15 +299,16 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     const answered = members.filter((m) => m.verdict);
     const label = (m) => `${stage === 'review' ? 'reviewer' : 'auditor'} ${m.n} (${m.type}${m.model ? `, ${m.model}` : ''})`;
     const missing = members.filter((m) => !m.verdict).map((m) => `${label(m)}: ${m.problem ?? m.reason}`);
-    // an auditor that reported without a verdict that counts may have found a gap: its colleague's pass does not answer for it (FD-016)
-    const unclear = stage === 'audit-tests' ? members.filter((m) => m.text !== undefined && !m.verdict) : [];
-    if (unclear.length) return { outcome: 'waiting', reason: `machine problem: ${stage} gave no verdict: ${unclear.map((m) => `${label(m)}: ${m.reason} (see ${stage}-${m.n}.md)`).join('; ')}`, harness: members[0].type, usage };
-    if (!answered.length) return { outcome: 'waiting', reason: `machine problem: no ${stage} panel member gave a verdict: ${missing.join('; ')}`, harness: members[0]?.type, usage };
     const failed = answered.filter((m) => m.outcome === 'fail');
+    // an auditor that reported without a verdict that counts may have found a gap: a pass from the other does
+    // not settle that, so the run waits; a fail from the other sends the work back at once, with both reports (FD-016)
+    const unclear = stage === 'audit-tests' ? members.filter((m) => m.text !== undefined && !m.verdict) : [];
+    if (unclear.length && !failed.length) return { outcome: 'waiting', reason: `machine problem: ${stage} gave no verdict: ${unclear.map((m) => `${label(m)}: ${m.reason} (see ${stage}-${m.n}.md)`).join('; ')}`, harness: members[0].type, usage };
+    if (!answered.length) return { outcome: 'waiting', reason: `machine problem: no ${stage} panel member gave a verdict: ${missing.join('; ')}`, harness: members[0]?.type, usage };
     const verdict = STAGE_VERDICTS[stage][failed.length ? 1 : 0];
     // the builder fixes everything the test audits found in one return, notes included; an approval has nothing to fix (FD-016)
-    const sentBack = stage === 'review' ? failed : answered;
-    const text = [...answered.map((m) => `## ${label(m)}: ${m.verdict}\n\n${m.text.trim()}`), ...(missing.length ? [`## Not answered\n\n${missing.map((x) => `- ${x}`).join('\n')}`] : []), `VERDICT: ${verdict} ${sha}`].join('\n\n');
+    const sentBack = stage === 'review' ? failed : [...answered, ...unclear];
+    const text = [...[...answered, ...unclear].map((m) => `## ${label(m)}: ${m.verdict ?? 'no verdict that counts'}\n\n${m.text.trim()}`), ...(missing.length ? [`## Not answered\n\n${missing.map((x) => `- ${x}`).join('\n')}`] : []), `VERDICT: ${verdict} ${sha}`].join('\n\n');
     records.save(`${stage}.md`, `${text}\n`);
     const builderProvider = harnesses[builderType]?.provider;
     const named = answered.find((m) => harnesses[m.type]?.provider !== builderProvider) ?? answered[0];
