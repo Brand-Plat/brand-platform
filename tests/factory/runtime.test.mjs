@@ -1911,6 +1911,25 @@ describe('agent stages', () => {
     assert.deepEqual([resumed.outcome, resumed.sha, resumed.checked?.gates], ['pass', SHA, ['G-005']]);
   });
 
+  it('a stop does not hide a question the implementer just asked, so an older answer cannot stand in for it', async () => {
+    const answered = [{ question: 'q1', note: 'Already committed.', at: '2026-12-17T10:00:00.000Z' }];
+    const stopDuringFix = async (text) => {
+      let stopping = false;
+      const reply = (_call, state) => {
+        stopping = state.launches.length === 2;
+        return { text: stopping ? text : 'nothing to change' };
+      };
+      const w = world(reply, { innerChecks: 1, check: async () => ({ outcome: 'fail', reason: 'gates failed: G-062' }), files: { 'founder-answers.json': JSON.stringify(answered) } });
+      const { ports, records } = stubPorts();
+      const engine = { ...ports, agent: w.agent, stopRequested: () => stopping };
+      const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports: engine, resume: { stage: 'implement', gate: 'founder_answer: q1', step: 1, returns: 0 } });
+      const state = { resume: result.resume, steps: records.map((r) => ({ ...r, at: '2026-12-17T10:30:00.000Z' })) };
+      return [result.status, result.resume.gate, unansweredQuestion(state, answered)];
+    };
+    assert.deepEqual(await stopDuringFix('NEEDS FOUNDER: q2'), ['waiting', 'founder_answer: q2', 'q2']);
+    assert.deepEqual(await stopDuringFix('cut off'), ['waiting', STOPPED, undefined], 'work the stop cut short asked nothing');
+  });
+
   it("the founder's answer does not let a fix pass without a commit", async () => {
     const files = { 'founder-answers.json': JSON.stringify([{ question: 'q', note: 'n', at: '2026-12-17T10:00:00.000Z' }]) };
     const w = world(() => ({ text: 'nothing to change' }), { innerChecks: 2, check: async () => ({ outcome: 'fail', reason: 'gates failed: G-062' }), files });

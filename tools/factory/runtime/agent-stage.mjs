@@ -243,7 +243,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     }
     if (stage === 'implement') {
       const question = founderQuestion(text);
-      if (question) return { outcome: 'waiting', reason: `${ANSWER_GATE}${question}`, harness: type, usage, startSha: sha };
+      if (question) return { outcome: 'waiting', asked: true, reason: `${ANSWER_GATE}${question}`, harness: type, usage, startSha: sha };
       const after = await git.head();
       if (!isSha(after)) return worktreeGone({ harness: type, usage, startSha: sha });
       const dirty = (await git.status()).trimEnd();

@@ -83,7 +83,8 @@ async function runStage(ports, def, ctx, pending) {
     if (founder.answer === 'revise') return { result: { outcome: 'revise', reason: `${founder.gate}: ${founder.note ?? 'the founder asked for changes'}` } };
     ctx.founderApproved = founder.answer === 'approved';
     result ??= def.deterministic ? await runDeterministic(ports, stage, ctx) : await ports.agent(stage, def.worker, ctx);
-    if (result.outcome === 'waiting') return { waiting: ports.stopRequested?.() ? STOPPED : result.reason, startSha: result.startSha, usage: result.usage };
+    // a question the agent put to the founder outlives a stop; any other wait may only be the stop's doing (FD-001 item 5)
+    if (result.outcome === 'waiting') return { waiting: ports.stopRequested?.() && !result.asked ? STOPPED : result.reason, startSha: result.startSha, usage: result.usage };
     if (result.outcome === 'pass' && after.length) {
       const gate = await openGates(ports, after, stage, ctx);
       if (gate.answer === 'waiting') return { waiting: gate.gate, pending: result };
