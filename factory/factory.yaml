@@ -153,7 +153,7 @@ blueprint:
     review:
       worker: reviewer
       description: Only on a deep change, an ADR or a dependency update that needs it, one fresh session reviews the diff against the task, the spec and the Definition of Done, for one exact commit. On any other change the runtime records that no review was needed (factory/DECISIONS.md, FD-001 item 5).
-      inputs: The task, the plan, the diff, why the change is reviewed, the verify results, the test audit's findings and e2e's results, but not the builder's reasoning.
+      inputs: The task, the plan, the diff, why the change is reviewed, the verify results, the test audit's findings, e2e's results and the earlier reviews of the change, but not the builder's reasoning.
       outputs: 'VERDICT: APPROVE or VERDICT: CHANGES REQUESTED for one commit SHA, with findings by severity; VERDICT: SHALLOW, written by the runtime, on a change that needs no review.'
       prompt:
         file: stages/review.md
@@ -167,7 +167,7 @@ blueprint:
           - { harness: codex, model: gpt-6.3-astra, effort: high }
       to:
         - stage: implement
-          when: A requirement, a written rule or a founder decision is broken, or real use goes wrong and no other check catches it (factory/DECISIONS.md, FD-017).
+          when: A requirement, a written rule or a founder decision is broken, or real use goes wrong and no other check catches it, or money, stock, sign-in, permissions, privacy or fiscal records can go wrong (factory/DECISIONS.md, FD-017).
           x-local: { outcome: fail }
         - stage: publish
           when: The verdict is APPROVE or SHALLOW for the head commit.

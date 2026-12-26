@@ -454,7 +454,8 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       if (touched) return { outcome: 'error', reason: `${stage}: ${touched}`, harness: result.harness, usage: result.usage };
     }
     if (result.verdict) verdicts[stage] = result.verdict;
-    if (result.verdict && EARLIER[stage]) records.save(EARLIER[stage].file, [judged(stage) ? records.read(EARLIER[stage].file) : undefined, records.read(`${stage}.md`)].filter(Boolean).join('\n---\n\n'));
+    // SHALLOW is no review: its commit must not read as the last reviewed one (FD-017)
+    if (result.verdict && result.verdict !== 'SHALLOW' && EARLIER[stage]) records.save(EARLIER[stage].file, [judged(stage) ? records.read(EARLIER[stage].file) : undefined, records.read(`${stage}.md`)].filter(Boolean).join('\n---\n\n'));
     const graded = toGrade ? await grade(toGrade[0], toGrade[1]) : undefined;
     if (graded?.changedWorktree) return { outcome: 'error', reason: `the ${toGrade[0]} grader after ${stage}: ${graded.changedWorktree}`, harness: result.harness, usage: result.usage };
     if (graded?.unchecked) return { outcome: 'waiting', reason: `machine problem: the ${toGrade[0]} grader after ${stage}: ${graded.unchecked.replace(/^machine problem: /, '')}, so look at git status there before you resume`, harness: result.harness, usage: result.usage };

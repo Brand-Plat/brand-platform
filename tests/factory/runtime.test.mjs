@@ -1222,6 +1222,10 @@ describe('stage results', () => {
     assert.match(bodyOf(panel(() => '')), /The review approved this change\. Its report has no notes section\./);
     for (const [review, extra] of [[undefined], [listed, { sha: OTHER }], [panel(() => '## Notes\n\n- x\n', `CHANGES REQUESTED ${SHA}`)]]) assert.doesNotMatch(bodyOf(review, extra), /for you to judge|notes section/);
     assert.match(bodyOf(listed, { reviewer: 'none' }), /AUDIT NOTE/);
+    for (const heading of ['## Notes', '# Notes', '### Notes', '**Notes**', '**Notes:**', 'Notes:', '## Notes (non-blocking)', '## 3. Notes', '## Note']) assert.equal(judgeNotes(panel((n) => `${heading}\n\n- ${n}\n`), SHA, 'review'), '```text\n  - one\n  - two\n```', heading);
+    const settled = panel((n) => `## Earlier notes that are fixed\n\n- FIXED\n\n**Test-audit notes**: judged\n\n### Checklist\n\n- R-1\n\n## Notes\n\n- ${n}\n`);
+    assert.equal(judgeNotes(settled, SHA, 'review'), '```text\n  - one\n  - two\n```', 'only what is open');
+    assert.match(judgeNotes(panel((n) => `## Notes\n\n- ${n} ${n === 'one' ? 'x'.repeat(9000) : ''}\n`), SHA, 'review'), /\[cut\]\n {2}- two\n/, "a long report never hides the other's notes");
   });
 
   it('the pull request names the reviewer and declares that it had no context', () => {
@@ -2024,6 +2028,21 @@ describe('agent stages', () => {
     assert.deepEqual([none.verdict, judged.verdict], ['SHALLOW', 'APPROVE']);
     assert.doesNotMatch(prompts(w, 'review')[0], /Earlier reviews/);
     assert.doesNotMatch(w.files['review-earlier.md'], /SHALLOW|STOPPED/);
+  });
+
+  it('a commit no agent reviewed never reads as the last reviewed one (FD-017)', async () => {
+    const sensitive = ['payments'];
+    const w = reviews(() => ({ text: `REAL PROBLEM\n\nVERDICT: CHANGES REQUESTED ${SHA}` }), { sensitive });
+    w.steps = [{ stage: 'review', ...(await w.agent('review', 'reviewer', ctx())) }];
+    sensitive.pop();
+    w.steps = [...w.steps, { stage: 'review', ...(await w.agent('review', 'reviewer', ctx())) }];
+    sensitive.push('payments');
+
+    await w.agent('review', 'reviewer', ctx());
+
+    assert.equal(w.steps[1].verdict, 'SHALLOW');
+    assert.match(prompts(w, 'review')[2], /## Earlier reviews of this change\n\n[\s\S]*REAL PROBLEM/);
+    assert.doesNotMatch(prompts(w, 'review')[2], /VERDICT: SHALLOW [0-9a-f]/);
   });
 
   it('a review report without a verdict that counts is never passed over (FD-017)', async () => {

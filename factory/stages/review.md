@@ -30,13 +30,14 @@ Your input has no earlier reviews. This is the one review that looks at everythi
 Your input holds the earlier reviews of this change; each ends with the commit it judged. Do the steps of the first review again, but what the earlier ones settled stays settled: except in the third case below, do not block on a problem an earlier review missed, called a note or cleared. Block only when:
 
 - an earlier blocker or should-fix is not fixed, or the builder's answer to it is wrong. You may call one a note only when it does not block by the rules above, and you say why;
-- a line changed since the last reviewed commit (`git diff <that commit> HEAD`) brings in a blocking finding; or
+- a line changed since the last reviewed commit (`git diff <that commit> HEAD`, without what a merge of `main` brought in unless this change breaks with it) brings in a blocking finding;
+- the change breaks a founder's decision made since then; or
 - the problem can let money, stock, sign-in, permissions, privacy or fiscal records go wrong (the third rule above), whatever an earlier review called it.
 
 Any other problem you find now is a note. Go through the notes of every earlier review one by one: repeat each that still holds under `## Notes`, and name each that is fixed or wrong in your answer. Only the notes of the review that approves go in the pull request for the founder, so one you leave out is lost.
 
 ## Your answer
 
-List the blockers and should-fixes, each with file, line, what fails, the quoted words or the real use, and how to show it: the test or command you ran and its output, or the test you would add. Then the acceptance criteria and the checklist, and one line for each changed file (one line for a folder of fixtures) with what you checked in it. Then `## Notes`, one line for each: `- <file>:<line>: <problem>`. Leave the heading out when there is none.
+List the blockers and should-fixes, each with file, line, what fails, the quoted words or the real use, and how to show it: the test or command you ran and its output, or the test you would add. Then the acceptance criteria and the checklist, and one line for each changed file (one line for a folder of fixtures) with what you checked in it. Then `## Notes`, one line for each: `- <file>:<line>: <problem>`. Leave the heading out when there is none. Only that section reaches the founder, so put nothing in it that is fixed, cleared or not a note.
 
 The last line is exactly `VERDICT: APPROVE <full SHA>` or `VERDICT: CHANGES REQUESTED <full SHA>`. Any blocker or should-fix means CHANGES REQUESTED; notes alone are an APPROVE.

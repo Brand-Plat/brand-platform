@@ -320,22 +320,30 @@ export function readLabel(text, scorer) {
   return { label: label.value, score: label.score, passed: label.score >= scorer.passingScore };
 }
 
+const NOTES = {
+  // a review also reports on earlier notes that are fixed and on the test audit's, under headings that may say "notes":
+  // only its own Notes section holds what is open (FD-017)
+  review: /^(?:#{1,6}[ \t]+|\*\*)?(?:\d+\.[ \t]*)?notes?:?(?:\*\*)?:?[ \t]*(?:\([^)\n]*\))?:?[ \t]*\n([\s\S]*?)(?=^#{1,2}[ \t]|^VERDICT: )/gim,
+  'audit-tests': /^(?:#{2,6}[ \t]|\*\*).*\bnotes\b.*\n([\s\S]*?)(?=^## |^VERDICT: )/gim,
+};
+const NOTES_LIMIT = 6000;
+
 /**
  * The notes of the review that approved `sha`, for the pull request's body (FD-017), or of the test audit that passed
- * it when nobody reviews the change (FD-016): '' when it has none, undefined when `stage` passed no such commit. They are an agent's words, so they go in a code block, where GitHub
- * reads no mention, link or closing keyword, and every line is indented, so none reads as one of the body's own lines
- * (Task:, Reviewed-by:). The body's readers break lines on more than a newline, so every other control or separator
- * character becomes a space.
+ * it when nobody reviews the change (FD-016): '' when it has none, undefined when `stage` passed no such commit. They
+ * are an agent's words, so they go in a code block, where GitHub reads no mention or link, and every line is indented,
+ * so none reads as one of the body's own lines (Task:, Reviewed-by:). The body's readers break lines on more than a
+ * newline, so every other control or separator character becomes a space. Each report's notes are cut on their own, so
+ * a long report never hides another's.
  */
 export function judgeNotes(text, sha, stage) {
   if (!text || readVerdict(text, sha, stage).outcome !== 'pass') return undefined;
   const plain = text.replace(/\r\n/g, '\n').replace(/[^\n\P{Cc}]|[\p{Zl}\p{Zp}]/gu, ' ');
-  const sections = [...plain.matchAll(/^(?:#{2,6}[ \t]|\*\*).*\bnotes\b.*\n([\s\S]*?)(?=^## |^VERDICT: )/gim)].map((m) => m[1]);
-  const lines = sections.join('\n').split('\n').filter((l) => l.trim());
-  if (!lines.length) return '';
-  const quoted = lines.map((l) => `  ${l.trim().replaceAll('```', "'''")}`).join('\n');
-  const limit = 6000;
-  return ['```text', quoted.length > limit ? `${quoted.slice(0, limit)}\n  [cut]` : quoted, '```'].join('\n');
+  const quoted = [...plain.matchAll(NOTES[stage])]
+    .map((m) => m[1].split('\n').filter((l) => l.trim()).map((l) => `  ${l.trim().replaceAll('```', "'''")}`).join('\n'))
+    .filter(Boolean)
+    .map((notes) => (notes.length > NOTES_LIMIT ? `${notes.slice(0, NOTES_LIMIT)}\n  [cut]` : notes));
+  return quoted.length ? ['```text', ...quoted, '```'].join('\n') : '';
 }
 
 /** The outcome a stage file's last line records for exactly `sha`, or a failure saying why it does not count. */
