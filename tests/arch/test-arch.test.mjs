@@ -1,7 +1,8 @@
 // tools/test-arch.mjs (T0-011, G-015): each boundary-violation fixture fails with its own rule, and the ok fixture passes
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -46,6 +47,33 @@ describe('architecture tests', () => {
     const { imports, vat } = scan('import type { A } from "pg";\nconst b = await import("redis");\nconst c = require("fs");\nlet vatRate = 1;\ntype VatRate = number;', 'x.ts');
     assert.deepEqual(imports, [{ spec: 'pg', typeOnly: true }, { spec: 'redis', typeOnly: false }, { spec: 'fs', typeOnly: false }]);
     assert.deepEqual(vat, [{ name: 'vatRate', line: 4 }], 'a type named for VAT is not a computation');
+  });
+
+  it('an API operation named for VAT passes only as a top-level operation({ ... }) in packages/contracts', () => {
+    const run = (file, text) => {
+      const root = mkdtempSync(path.join(tmpdir(), 'arch-vat-'));
+      try {
+        mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
+        writeFileSync(path.join(root, file), text);
+        return check(root).map((p) => p.replace(/;.*/, ''));
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    };
+    const contract = 'packages/contracts/src/operations/pricing.ts';
+    const listed = "export const listVatRates = operation({ id: 'listVatRates' });";
+    assert.deepEqual(run(contract, listed), []);
+    assert.deepEqual(run('packages/shared/src/a.ts', listed), ['vat-outside packages/shared/src/a.ts:1: declares listVatRates']);
+    assert.deepEqual(run('apps/server/src/a.ts', listed), ['vat-outside apps/server/src/a.ts:1: declares listVatRates']);
+    for (const text of [
+      'export const vatOf = (n: number) => n * 0.15;',
+      'export const vatRate = 1500;',
+      'export function addVat(n: number) { return n; }',
+      'export const vatOf = other({ a: 1 });',
+      'export const vatOf = operation((n: number) => n);',
+      'export const f = () => { const vatOf = operation({ a: 1 }); return vatOf; };',
+      'export const op = operation({ run() { const vatOf = 1; return vatOf; } });',
+    ]) assert.equal(run(contract, text).length, 1, text);
   });
 
   it('the module list is read from the Modules table of the real ARCHITECTURE.md', async () => {
