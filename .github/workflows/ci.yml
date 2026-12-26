@@ -120,6 +120,11 @@ jobs:
         run: pnpm check:log-fields
       - name: Test quality ratchet (G-058)
         run: node tools/check-test-quality.mjs
+      # it compares with the merge base of origin/main, so it needs the full history (docs/testing/TEST_INFRASTRUCTURE.md)
+      - name: Error codes keep their meaning and the generated constants are current (G-018)
+        run: |
+          pnpm generate:errors
+          git diff --exit-code -- packages/errors/src/generated
 
       - name: Unused code and duplication (G-013, G-014)
         run: |
