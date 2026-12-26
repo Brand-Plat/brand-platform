@@ -1,0 +1,267 @@
+{
+  "collectionTitle": "Shoes, clothes and accessories online | Brand",
+  "pages": {
+    "kids-home": {
+      "title": "Kids’ shoes, clothes and accessories | Brand",
+      "description": "Shoes, clothes and accessories for girls, boys and babies. Free delivery in Addis Ababa from Br 8,000 and 14 days to return."
+    },
+    "men-home": {
+      "title": "Men’s shoes, clothes and accessories | Brand",
+      "description": "New styles for men, chosen with creators. Free delivery in Addis Ababa from Br 8,000 and 14 days to return."
+    },
+    "myaccount": {
+      "title": "Overview",
+      "description": ""
+    },
+    "women-home": {
+      "title": "Women’s shoes, clothes and accessories | Brand",
+      "description": "New styles for women, chosen with creators. Free delivery in Addis Ababa from Br 8,000 and 14 days to return."
+    },
+    "get-the-look-women": {
+      "title": "Steal the look: outfits for women | Brand",
+      "description": "Whole outfits for women, styled by creators and ready to shop. Free delivery in Addis Ababa from Br 8,000 and 14 days to return."
+    },
+    "get-the-look-men": {
+      "title": "Steal the look: outfits for men | Brand",
+      "description": "Whole outfits for men, styled by creators and ready to shop. Free delivery in Addis Ababa from Br 8,000 and 14 days to return."
+    }
+  },
+  "notificationsMenu": {
+    "title": "Your notifications",
+    "href": "/your-notifications/",
+    "empty": ["All quiet", "for now"],
+    "emptyText": "News about your orders comes by SMS. Anything else shows up here.",
+    "cta": {
+      "label": "Choose what you hear about",
+      "href": "/messages/"
+    }
+  },
+  "accountMenu": {
+    "signIn": "Sign in",
+    "register": "Create an account",
+    "signOut": "Sign out",
+    "signedInLinks": [
+      {
+        "name": "Your sizes",
+        "href": "/your-sizes/",
+        "before": "/faq/",
+        "icon": "ruler"
+      }
+    ],
+    "loginUrl": "/login",
+    "accountHref": "/myaccount",
+    "links": [
+      {
+        "name": "Your account",
+        "href": "/myaccount",
+        "icon": "account"
+      },
+      {
+        "name": "Orders",
+        "href": "/myaccount/orders/",
+        "icon": "delivery"
+      },
+      {
+        "name": "Return an item",
+        "href": "/myaccount/returns/",
+        "icon": "returns"
+      },
+      {
+        "name": "Help and contact",
+        "href": "/faq/",
+        "icon": "chat"
+      }
+    ],
+    "welcome": ["Good to", "see you"],
+    "welcomeLine": "Sign in for your orders, sizes and favourites.",
+    "hello": "Hi, {0}",
+    "helloLine": "Everything of yours, in one place."
+  },
+  "sponsoredInfo": {
+    "title": "Paid by a brand",
+    "intro": "A brand paid for this place in the shop. This one is from ",
+    "sponsor": "one of our brands",
+    "outro": ".\nHere is what decides whether you see it.",
+    "basicTitle": "What you are looking at",
+    "basicIntro": "We only use the page you are on:",
+    "reasons": [
+      {
+        "label": "The page: ",
+        "text": "the department and category you are in"
+      },
+      {
+        "label": "The products on it: ",
+        "text": "their brand, colour, material and price"
+      },
+      {
+        "label": "Your filters: ",
+        "text": "and how you sort the list"
+      },
+      {
+        "label": "Other shoppers: ",
+        "text": "what they often open from here"
+      }
+    ],
+    "preferences": {
+      "label": "Change your choices",
+      "href": "/myaccount/recommendation-preferences"
+    },
+    "close": "Close"
+  },
+  "recommendationsInfo": {
+    "title": "Why you see these",
+    "intro": "We pick these products for you. This is what the choice is based on.",
+    "sections": [
+      {
+        "icon": "basic",
+        "title": "What you are looking at",
+        "intro": "On any page, signed in or not:",
+        "reasons": [
+          {
+            "label": "The page: ",
+            "text": "the department and category you are in"
+          },
+          {
+            "label": "The products on it: ",
+            "text": "their brand, colour, material and price"
+          },
+          {
+            "label": "Your filters: ",
+            "text": "and how you sort the list"
+          },
+          {
+            "label": "Other shoppers: ",
+            "text": "what they often open from here"
+          }
+        ]
+      },
+      {
+        "icon": "profile",
+        "title": "Your account",
+        "intro": "Once you have used the shop for a while:",
+        "reasons": [
+          {
+            "label": "Who you follow: ",
+            "text": "brands and creators"
+          },
+          {
+            "label": "Your orders: ",
+            "text": "what you kept and what you sent back"
+          },
+          {
+            "label": "Your visits: ",
+            "text": "products you opened"
+          },
+          {
+            "label": "Your sizes: ",
+            "text": "the ones you usually order"
+          }
+        ]
+      }
+    ],
+    "preferences": {
+      "label": "Change your choices",
+      "href": "/myaccount/recommendation-preferences"
+    },
+    "close": "Close"
+  },
+  "miniCart": {
+    "label": "Your bag",
+    "cartHref": "/cart/",
+    "emptyTitle": ["Plenty of room", "in here"],
+    "emptyText": "Whatever you add waits for you right here.",
+    "cta": {
+      "label": "See what’s new",
+      "href": "/catalog/?activation_date=0-7"
+    }
+  },
+  "appBanner": {
+    "name": "Our app",
+    "line": "Shop, save looks and follow your order",
+    "cta": "Get the app",
+    "href": "/p/our-app/",
+    "close": "Close"
+  },
+  "newsletter": {
+    "heading": ["New finds, fresh looks,", "straight to your inbox"],
+    "text": "Choose what we write to you about. You can change it or stop at any time.",
+    "emailLabel": "Your email address",
+    "preferencesTitle": "What should we send?",
+    "preferencesQuestion": "What do you usually shop for?",
+    "interests": [
+      {
+        "id": "category-1",
+        "label": "Women’s fashion",
+        "value": "WOMEN"
+      },
+      {
+        "id": "category-2",
+        "label": "Men’s fashion",
+        "value": "MEN"
+      }
+    ],
+    "optionsLabel": "Content options",
+    "options": [
+      {
+        "id": "item_alerts",
+        "label": "Item alerts"
+      },
+      {
+        "id": "fashion_fix",
+        "label": "Fashion updates"
+      },
+      {
+        "id": "follow_brand",
+        "label": "Your brands and creators"
+      },
+      {
+        "id": "subscription_confirmations",
+        "label": "Size Reminder Confirmation"
+      },
+      {
+        "id": "recommendations",
+        "label": "Recommendations"
+      },
+      {
+        "id": "stories",
+        "label": "Stories"
+      },
+      {
+        "id": "offers_sales",
+        "label": "Offers and sales"
+      },
+      {
+        "id": "survey",
+        "label": "Surveys"
+      }
+    ],
+    "more": {
+      "label": "All choices (sign in first)",
+      "href": "/login?target=%2Fmessages"
+    },
+    "submit": "Subscribe",
+    "legal": {
+      "before": "How we handle your data is in our ",
+      "privacy": {
+        "label": "Privacy Notice",
+        "href": "/brand-privacy-policy#chapter-06"
+      },
+      "middle": ". To stop, ",
+      "unsubscribe": {
+        "label": "unsubscribe",
+        "href": "/faq/what-should-i-know-about-the-newsletter.html"
+      },
+      "after": " whenever you like."
+    }
+  },
+  "favouritesMenu": {
+    "title": "Your favourites",
+    "href": "/myprofile/",
+    "empty": ["Love it?", "Tap the heart"],
+    "emptyText": "Everything you save is kept here, ready for when you are.",
+    "signedOutText": "Sign in and everything you save is kept here for you.",
+    "cta": "Find something to love",
+    "signIn": "Sign in",
+    "all": "See all favourites"
+  }
+}

@@ -1,0 +1,35 @@
+.select-menu {
+  position: fixed;
+  z-index: 100020;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  background: #fff;
+  color: #131313;
+  border: 1px solid #0000001f;
+  border-radius: 14px;
+  outline: none;
+}
+.select-menu > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 27px;
+  padding: 0 12px;
+  cursor: pointer;
+  user-select: none;
+}
+.select-menu > li[data-active] {
+  background: var(--surface);
+}
+.select-menu > li[aria-selected="true"] {
+  font-weight: 700;
+}
+.select-menu > li[aria-disabled="true"] {
+  color: var(--ink-muted);
+  cursor: default;
+}

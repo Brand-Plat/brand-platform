@@ -1,0 +1,209 @@
+.cookie-bar,
+.cookie-window > div {
+  background: var(--ink);
+  color: var(--white);
+  font: 400 14px / 1.5 var(--font-body);
+  letter-spacing: -0.015em;
+}
+.cookie-bar {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  left: 14px;
+  z-index: 10001;
+  display: grid;
+  gap: 10px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 26px;
+  border-radius: 28px;
+  animation: cookie-in 0.5s var(--ease-out);
+}
+.cookie-bar h2,
+.cookie-window h2 {
+  margin: 0;
+  color: var(--white);
+  font: 400 30px / 1.1 var(--font-display);
+  letter-spacing: -0.045em;
+}
+.cookie-bar p,
+.cookie-window p {
+  max-width: 86ch;
+  margin: 0;
+  color: rgb(255 255 255 / 0.78);
+}
+.cookie-bar p a {
+  color: var(--white);
+  text-underline-offset: 3px;
+}
+.cookie-buttons {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+}
+.cookie-bar .cookie-buttons {
+  max-width: 850px;
+  margin: 12px 0 0 auto;
+}
+.cookie-buttons button {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: var(--radius-pill);
+  background: rgb(255 255 255 / 0.1);
+  color: var(--white);
+  font: 500 15px / 1.2 var(--font-body);
+  letter-spacing: -0.015em;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+.cookie-buttons button.is-key {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: var(--ink);
+}
+.cookie-window {
+  width: min(620px, 100vw - 28px);
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: 28px;
+  background: var(--ink);
+  scrollbar-width: none;
+}
+.cookie-window[open] {
+  animation: cookie-in 0.35s var(--ease-out);
+}
+.cookie-window::backdrop {
+  background: rgb(19 19 19 / 0.45);
+}
+.cookie-window > div {
+  display: grid;
+  gap: 14px;
+  padding: 26px;
+}
+.cookie-window header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.cookie-window header button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: -4px -8px -4px 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--white);
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+.cookie-window header svg {
+  width: 15px;
+  height: 15px;
+}
+.cookie-window ul {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.cookie-window li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 24px;
+  align-items: center;
+  padding: 18px 0;
+  border-top: 1px solid rgb(255 255 255 / 0.16);
+}
+.cookie-window li label {
+  color: var(--white);
+  font-size: 16px;
+  font-weight: 500;
+}
+.cookie-window li p {
+  grid-column: 1;
+}
+.cookie-window li input {
+  appearance: none;
+  grid-area: 1 / 2 / span 2;
+  width: 48px;
+  height: 28px;
+  margin: 0;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.28);
+  cursor: pointer;
+  transition: background-color 0.25s ease;
+}
+.cookie-window li input::before {
+  content: "";
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin: 3px;
+  border-radius: 50%;
+  background: var(--white);
+  transition: transform 0.3s var(--ease-out);
+}
+.cookie-window li input:checked {
+  background: var(--lime);
+}
+.cookie-window li input:checked::before {
+  background: var(--ink);
+  transform: translateX(20px);
+}
+.cookie-window li input:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+:is(.cookie-bar, .cookie-window) :is(a, button, input):focus-visible {
+  outline: 2px solid var(--sky);
+  outline-offset: 2px;
+}
+@keyframes cookie-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .cookie-buttons button:hover {
+    border-color: var(--white);
+    background: var(--white);
+    color: var(--ink);
+  }
+  .cookie-window header button:hover {
+    background: rgb(255 255 255 / 0.14);
+  }
+}
+@media (max-width: 767px) {
+  .cookie-bar {
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    padding: 22px 18px 18px;
+    border-radius: 24px;
+  }
+  .cookie-bar h2,
+  .cookie-window h2 {
+    font-size: 26px;
+  }
+  .cookie-bar .cookie-buttons {
+    grid-auto-flow: row;
+    gap: 8px;
+  }
+  .cookie-window > div {
+    padding: 22px 18px 18px;
+  }
+}
+.cookie-bar:has(+ .cookie-window[open]) {
+  visibility: hidden;
+}

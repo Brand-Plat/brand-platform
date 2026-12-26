@@ -1,0 +1,17 @@
+{
+  "styles": [
+    {
+      "value": "style_all",
+      "label": "All Styles"
+    }
+  ],
+  "byStyle": {
+    "style_all": {
+      "grid": [],
+      "spotlight": null,
+      "more": []
+    }
+  },
+  "outfits": {},
+  "creators": {}
+}

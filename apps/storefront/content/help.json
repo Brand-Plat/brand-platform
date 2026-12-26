@@ -1,0 +1,11 @@
+[
+  { "key": "My-Account", "href": "/faq/My-Account/", "name": "My account" },
+  { "key": "Orders", "href": "/faq/Orders/", "name": "Orders" },
+  { "key": "Delivery", "href": "/faq/Delivery/", "name": "Delivery" },
+  { "key": "Returns-and-Refunds", "href": "/faq/Returns-and-Refunds/", "name": "Returns and refunds" },
+  { "key": "Payments", "href": "/faq/Payments/", "name": "Payments" },
+  { "key": "Vouchers", "href": "/faq/Vouchers/", "name": "Gift cards and promo codes" },
+  { "key": "Sizing", "href": "/faq/Sizing/", "name": "Sizing" },
+  { "key": "Creators", "href": "/faq/Creators/", "name": "Creators and looks" },
+  { "key": "Product-safety", "href": "/faq/Product-safety/", "name": "Product safety" }
+]

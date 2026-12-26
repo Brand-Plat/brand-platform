@@ -1,0 +1,216 @@
+@property --pre-pct {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@keyframes preloader-letter {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translate3d(0, 1.1em, 0);
+  }
+}
+
+@keyframes preloader-land {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 62%, 0) rotate(9deg) scale(0.82);
+  }
+  45% {
+    opacity: 1;
+  }
+}
+
+@keyframes preloader-leave {
+  to {
+    transform: translate3d(-50%, calc(-50% - 100dvh), 0);
+  }
+}
+
+@keyframes preloader-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes preloader-count {
+  from {
+    --pre-pct: 0;
+  }
+  to {
+    --pre-pct: 100;
+  }
+}
+
+@keyframes preloader-line {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes preloader-travel {
+  from {
+    transform: translateX(0);
+  }
+}
+
+html[data-skip-preloader="1"] .site-preloader {
+  display: none !important;
+}
+
+.site-preloader {
+  --preloader-edge: clamp(16px, 2.35vw, 44px);
+  --preloader-bg: linear-gradient(168deg, #0672bb 0%, #3f9ad6 48%, #95cdf2 100%);
+  --preloader-ink: #ffffff;
+  --land: cubic-bezier(0.22, 1, 0.36, 1);
+
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  height: 100lvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  color: var(--preloader-ink);
+  font-family: "Inter", system-ui, sans-serif;
+}
+
+.site-preloader__bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--preloader-bg);
+  will-change: opacity;
+  animation: preloader-fade 350ms ease-out 2300ms forwards;
+}
+
+.site-preloader__lockup-out {
+  position: absolute;
+  top: 50dvh;
+  left: 50%;
+  z-index: 1;
+  transform: translate3d(-50%, -50%, 0);
+  will-change: transform;
+  animation: preloader-leave 700ms cubic-bezier(0.7, 0, 0.3, 1) 1900ms forwards;
+}
+
+.site-preloader__lockup {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  font-size: min(26vw, 50svh);
+  line-height: 0.92;
+}
+
+.site-preloader__word {
+  position: relative;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.site-preloader__word-row {
+  display: inline-flex;
+  align-items: flex-end;
+  width: max-content;
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.07em;
+  color: var(--preloader-ink);
+}
+
+.site-preloader__glyph {
+  display: inline-block;
+  overflow: visible;
+}
+
+.site-preloader__glyph-ink {
+  display: inline-block;
+  padding: 0.055em 0.028em 0.095em 0;
+  will-change: transform, opacity, filter;
+  animation: preloader-letter 800ms var(--land) calc(var(--i, 0) * 55ms) both;
+}
+
+.site-preloader__art {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  font-size: 0.84em;
+  pointer-events: none;
+}
+
+.site-preloader__layer {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 0.92em;
+  aspect-ratio: 0.8;
+  transform: translate(calc(-50% + var(--layer-x) * 1.5), calc(-50% + var(--layer-y))) rotate(var(--tilt, 0deg));
+}
+
+.site-preloader__face {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 0.11em;
+  background-color: var(--look-bg, #f3f3ea);
+  will-change: opacity, transform;
+  animation: preloader-land 780ms var(--land) calc(250ms + var(--i, 0) * 90ms) both;
+}
+
+.site-preloader__face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 27%;
+}
+
+.site-preloader__progress {
+  --run: 1850ms cubic-bezier(0.45, 0.05, 0.35, 1) both;
+  position: absolute;
+  z-index: 2;
+  top: 100dvh;
+  right: var(--preloader-edge);
+  left: var(--preloader-edge);
+  transform: translateY(calc(-100% - var(--preloader-edge)));
+  animation: preloader-fade 250ms ease 1900ms forwards;
+}
+.site-preloader__travel {
+  transform: translateX(100%);
+  animation: preloader-travel var(--run);
+}
+.site-preloader__count {
+  display: inline-block;
+  transform: translateX(-100%);
+  font: 400 clamp(3.25rem, 8vw, 7.5rem) / 0.9 var(--font-display);
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+  animation:
+    preloader-count var(--run),
+    preloader-travel var(--run);
+  counter-reset: pre-pct var(--pre-pct);
+}
+.site-preloader__count::after {
+  content: counter(pre-pct, decimal-leading-zero);
+}
+.site-preloader__line {
+  position: relative;
+  height: 2px;
+  margin-top: 10px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.site-preloader__line::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--white);
+  transform-origin: 0 0;
+  animation: preloader-line var(--run);
+}
+
+@media (max-width: 570px) {
+  .site-preloader__lockup {
+    font-size: min(25vw, 27svh);
+  }
+}

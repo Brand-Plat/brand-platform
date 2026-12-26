@@ -1,0 +1,114 @@
+{
+  "nav": [
+    {
+      "title": "Your account",
+      "links": [
+        {
+          "text": "Overview",
+          "href": "/myaccount/",
+          "icon": "home"
+        },
+        {
+          "text": "Your notifications",
+          "href": "/your-notifications/",
+          "icon": "bell"
+        },
+        {
+          "text": "Orders",
+          "href": "/myaccount/orders/",
+          "icon": "bag"
+        },
+        {
+          "text": "Return an item",
+          "href": "/returns/",
+          "icon": "returns"
+        },
+        {
+          "text": "Returns",
+          "href": "/returns/your-returns/",
+          "icon": "delivery"
+        },
+        {
+          "text": "Personal details",
+          "href": "/myaccount/details/",
+          "icon": "account"
+        },
+        {
+          "text": "Addresses",
+          "href": "/myaccount/addresses/",
+          "icon": "flag"
+        },
+        {
+          "text": "Gift Cards",
+          "href": "/myaccount/giftvouchers/",
+          "icon": "gift"
+        },
+        {
+          "text": "Messages from us",
+          "href": "/messages/",
+          "icon": "mail"
+        }
+      ]
+    },
+    {
+      "title": "Items you own",
+      "links": [
+        {
+          "text": "Fashion",
+          "href": "/wardrobe/lists/owned/",
+          "icon": "hanger"
+        }
+      ]
+    },
+    {
+      "title": "Make it yours",
+      "links": [
+        {
+          "text": "Your sizes",
+          "href": "/your-sizes/",
+          "icon": "ruler"
+        },
+        {
+          "text": "Your brands",
+          "href": "/myaccount/preferences/",
+          "icon": "tag"
+        },
+        {
+          "text": "Your creators",
+          "href": "/myaccount/creators/",
+          "icon": "star"
+        }
+      ]
+    },
+    {
+      "title": "More",
+      "links": [
+        {
+          "text": "Ask us something",
+          "href": "/myaccount/support/",
+          "icon": "chat"
+        },
+        {
+          "text": "Help and contact",
+          "href": "/faq/",
+          "icon": "info"
+        }
+      ]
+    },
+    {
+      "title": "Data and privacy",
+      "links": [
+        {
+          "text": "Recommendation preferences",
+          "href": "/myaccount/recommendation-preferences/",
+          "icon": "sparkle"
+        },
+        {
+          "text": "Request or delete data",
+          "href": "/myaccount/privacy/",
+          "icon": "lock"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "path": "/brand-newsletter/",
+  "title": "Newsletter",
+  "view": { "kind": "newsletter" },
+  "linkGroups": [],
+  "appBanner": false
+}

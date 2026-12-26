@@ -1,0 +1,21 @@
+{
+  "title": "Browse by category",
+  "close": "Close",
+  "groups": {
+    "Women": [],
+    "Men": [],
+    "Kids": []
+  },
+  "links": [
+    {
+      "name": "Help",
+      "href": "https://www.brand.example/faq",
+      "id": "help"
+    },
+    {
+      "name": "Newsletter",
+      "href": "https://www.brand.example/brand-newsletter/",
+      "id": "newsletter"
+    }
+  ]
+}

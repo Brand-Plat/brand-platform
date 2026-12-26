@@ -84,4 +84,4 @@ A finding is handled by the rules in SECURITY_TESTING.md section 6 (severity, ti
 - Q-016: the pnpm line (12.29.0, decided in ADR-0045; every setting in section 2 exists in it).
 - Whether Verdaccio serves registry signing keys; otherwise signature verification runs against the upstream registry in a nightly offshore job with synthetic data only.
 - Whether cosign accepts an OpenBao transit key directly (S-008).
-- The legacy storefront dependencies marked "review" in the register (the licence of `gsap`; the offshore image service behind `next-cloudinary` was removed by ADR-0044) need a founder decision at T0-017 before the storefront joins the strict checks.
+- `next` brings in `sharp` (its prebuilt libraries include LGPL-3.0 code) and `caniuse-lite` (CC-BY-4.0). Neither licence is on the allowed list, so T0-019's licence scan needs a founder decision (docs/architecture/DEPENDENCY_REGISTER.md).
