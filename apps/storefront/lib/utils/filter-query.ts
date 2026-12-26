@@ -102,7 +102,7 @@ const isPathFacet = (key: string) => (PATH_FACETS as readonly string[]).includes
 const sizeIn = (v: string) => v.replace(/\./g, '~');
 const sizeOut = (v: string) => v.replace(/~/g, '.');
 
-/** A filter path segment's choices ("aldo_black_size-3"), or null when it isn't one. */
+/** A filter path segment's choices ("cotton_black_size-3"), or null when it isn't one. */
 export function readSegment(segment: string, facets: Facet[]): Record<string, string[]> | null {
   const parts = segment.split('_');
   if (parts.length > 3 || (parts.length === 3 && !parts[2]!.startsWith('size-'))) return null;

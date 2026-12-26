@@ -48,7 +48,7 @@ function Retry({ order }: { order: Order }) {
         params: { intentId: order.payment.intentId },
         body: { method },
       });
-      window.location.href = redirectUrl ?? `/checkout/pay/${order.payment.intentId}`;
+      window.location.href = redirectUrl ?? `/checkout/done/?order=${order.orderId}`;
     } catch (error) {
       setBusy(false);
       setRefused(isProblem(error) ? error.message : 'Something went wrong. Try again.');

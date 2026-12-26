@@ -223,14 +223,14 @@ test('move to favourites from the bag', async ({ page, context }) => {
 
 test("a board's bag button asks for a size, in both views", async ({ page, baseURL }) => {
   const problems = watch(page, baseURL!);
-  await open(page, '/boards/5gHjczpkPpHrsmwtPZIfu8');
+  await open(page, DEMO.board);
   await page.locator('#buttons-block [aria-label="Add to bag"]').click();
-  const dialog = page.getByRole('dialog', { name: /^More options TEZZA/ });
+  const dialog = page.getByRole('dialog', { name: /^More options / });
   await expect(dialog.getByRole('heading', { name: 'Choose a size' })).toBeVisible();
   await dialog.getByTestId('option-menu-button').nth(1).click();
   await expect(dialog).toHaveCount(0);
   await expect(bagCount(page)).toHaveText('1');
-  await open(page, '/boards/5gHjczpkPpHrsmwtPZIfu8?viewMode=list');
+  await open(page, `${DEMO.board}?viewMode=list`);
   await page
     .getByRole('button', { name: /^Add .* to bag$/ })
     .first()

@@ -6,6 +6,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'rea
 import CodeField, { CODE_LENGTH } from '@/components/auth/code-field';
 import Field from '@/components/auth/field';
 import GoButton from '@/components/auth/go-button';
+import { codeToShow } from '@/lib/utils/demo-shop';
 import { ethiopianNumber, spacedNumber } from '@/lib/utils/phone';
 
 type Purpose = Body<'createOtpChallenge'>['purpose'];
@@ -115,6 +116,7 @@ export default function PhoneCode({ purpose, title, say, label = 'Mobile number'
       </section>
     );
 
+  const demoCode = codeToShow(sent);
   return (
     <section className="auth-step" key="code" data-view="code">
       <h1 className="display" data-testid="otp-page-header">
@@ -134,9 +136,9 @@ export default function PhoneCode({ purpose, title, say, label = 'Mobile number'
             setError(null);
           }}
         />
-        {sent.demoCode && (
-          <p className="auth-demo" data-demo-code={sent.demoCode}>
-            Demo shop, so no SMS is sent. Your code is <b>{sent.demoCode}</b>
+        {demoCode && (
+          <p className="auth-demo" data-demo-code={demoCode}>
+            Demo shop, so no SMS is sent. Your code is <b>{demoCode}</b>
           </p>
         )}
         <GoButton testId="otp-form-submit-button">{busy ? 'Checking' : 'Continue'}</GoButton>

@@ -125,7 +125,7 @@ test("a home banner's Follow signs in first, and its pages keep the shop", async
     'href',
     '/mens-clothing/',
   );
-  await page.goto('/releases/48tb0ZHpHTIPJTaSNzyt3A/', { waitUntil: 'domcontentloaded' });
+  await page.goto(DEMO.release, { waitUntil: 'domcontentloaded' });
   await expect(page.locator("nav[aria-label='Main']").getByRole('link', { name: 'Clothing' })).toHaveAttribute(
     'href',
     '/mens-clothing/',
@@ -232,7 +232,7 @@ test("a brand's page keeps its categories in view and shows its products", async
 
 test("a collection's filters change its products and clear again", async ({ page, baseURL }) => {
   const problems = watch(page, baseURL!);
-  await open(page, '/collections/mf11zKeDQFy/');
+  await open(page, DEMO.collection);
   const count = page.getByTestId('product-count');
   const all = (await count.textContent())!;
   await page.getByRole('button', { name: 'filter by Colour' }).click();

@@ -33,5 +33,5 @@ export default function storefrontConfig(phase: string): NextConfig {
     });
     if (problem) throw new Error(problem);
   }
-  return config;
+  return { ...config, env: { DEMO_CONTENT: process.env.DEMO_CONTENT === '1' ? '1' : '' } };
 }

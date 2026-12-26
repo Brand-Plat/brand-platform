@@ -18,7 +18,7 @@ Row format: `| package | tier | licence | maintainers and last release | why not
 | `server-only` | runtime (declared by `@repo/storefront`) | MIT | one npm maintainer (sebmarkbage), no dependencies; 0.0.1 of 2022-09-03 | Fails the build when server code reaches the browser. One maintainer accepted by the founder, 2026-12-26 (VERIFICATION_LOG.md) | T0-017 | approved |
 <!-- register:end -->
 
-The rows marked `dev` belong to the test-support package, a development package that only tests import. T0-017 adds the storefront's rows.
+The rows marked `dev` belong to the test-support package, a development package that only tests import. The storefront's rows were added by T0-017.
 
 ## Imported storefront
 Every runtime dependency of the storefront T0-017 imports has a row above; its licence was read from the installed package's `package.json` and its maintainers and release date from the npm registry (2026-12-26). The packages the earlier prototype raised questions about (`gsap`, `@gsap/react`, `next-cloudinary`, `lenis`, `motion`) are not declared. `next` brings in `sharp`, whose prebuilt libraries include LGPL-3.0 code, and `caniuse-lite` (CC-BY-4.0); neither licence is on the allowed list, so T0-019's licence scan needs a decision on them.

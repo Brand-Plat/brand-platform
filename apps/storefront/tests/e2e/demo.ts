@@ -10,6 +10,9 @@ type Demo = {
   brandByLink: string;
   brandListing: Named;
   brandWithApostrophe: string;
+  collection: string;
+  release: string;
+  board: string;
 };
 
 const SEED_DIR = process.env.SEED_DIR ?? path.join(process.cwd(), '..', '..', 'seed');

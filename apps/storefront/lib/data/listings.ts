@@ -331,7 +331,7 @@ export function hasListing(p: string, search = ''): boolean {
   );
 }
 
-/** The query the listing at a site path was saved with ("?sc=false&_q=ralph%20lauren"), when it was only saved with one; else "". */
+/** The query the listing at a site path was saved with ("?sc=false&_q=linen%20shirt"), when it was only saved with one; else "". */
 export const savedSearch = (p: string): string =>
   [...savedListings().keys()].find((k) => k.startsWith(`${p}?`))?.slice(p.length) ?? '';
 

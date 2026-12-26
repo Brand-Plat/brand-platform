@@ -263,6 +263,8 @@ function rowHeader(id: string) {
   return { ...(card.lowLogo === true ? { lowLogo: true } : {}), ...(followOf(card) ? { follow: followOf(card) } : {}) };
 }
 
+const sharedFacets = () => [...savedCollections().values()].find((c) => c.facets?.length)?.facets ?? [];
+
 function readCollection(id: string, search = ''): Collection | null {
   const own = savedCollections().get(id);
   let info: Saved;
@@ -270,7 +272,7 @@ function readCollection(id: string, search = ''): Collection | null {
     info = {
       ...own,
       header: own.header && { ...rowHeader(id), ...own.header },
-      facets: own.facets ?? savedCollections().get('mf11zKeDQFy')?.facets ?? [],
+      facets: own.facets ?? sharedFacets(),
       linkGroups: own.linkGroups ?? [...savedCollections().values()].find((c) => c.linkGroups)?.linkGroups ?? [],
     };
   else if (linkedCollections().has(id)) {
@@ -290,7 +292,7 @@ function readCollection(id: string, search = ''): Collection | null {
           }
         : null,
       filters: FILTERS,
-      facets: savedCollections().get('mf11zKeDQFy')?.facets ?? [],
+      facets: sharedFacets(),
       linkGroups: [...savedCollections().values()][0]?.linkGroups ?? [],
     };
   } else return null;
