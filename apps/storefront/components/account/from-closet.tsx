@@ -99,7 +99,149 @@ function Brands({ brands, onPick }: { brands: ClosetChoices['brands']; onPick: (
   );
 }
 
-function Steps({ kinds, brands, sizes, onClose }: ClosetChoices & { onClose: () => void }) {
+type Asked = {
+  choices: ClosetChoices;
+  item: Item;
+  setItem: (item: Item) => void;
+  answer: (part: Partial<Item>, next: Step) => void;
+  goTo: (step: Step) => void;
+  onClose: () => void;
+};
+type Screen = { title: string; content: ReactNode; foot?: ReactNode };
+
+const nounOf = (item: Item) => (item.kind === 'Shirts' ? 'shirt' : 'item');
+
+function askToStart({ goTo }: Asked): Screen {
+  return {
+    title: 'What’s in your closet that fits?',
+    content: <p className="dialog-title">Tell us about it to get size recommendations</p>,
+    foot: (
+      <button type="button" className="wide-button" onClick={() => goTo('area')}>
+        Add an item
+      </button>
+    ),
+  };
+}
+
+function askArea({ item, setItem, answer }: Asked): Screen {
+  return {
+    title: 'What type of item?',
+    content: (
+      <>
+        <fieldset className="closet__groups">
+          <legend className="brand-sr-only">Whose is it?</legend>
+          {(Object.keys(GROUPS) as Group[]).map((group) => (
+            <label key={group}>
+              <input
+                type="radio"
+                name="closet-group"
+                checked={item.group === group}
+                onChange={() => setItem({ ...item, group })}
+              />
+              {GROUPS[group]}
+            </label>
+          ))}
+        </fieldset>
+        {item.group && (
+          <Answers
+            rows={Object.values(AREAS)}
+            onPick={(name) =>
+              answer({ area: (Object.keys(AREAS) as Area[]).find((area) => AREAS[area].name === name)! }, 'kind')
+            }
+          />
+        )}
+      </>
+    ),
+  };
+}
+
+function askKind({ choices, item, answer }: Asked): Screen {
+  const group = item.group ?? 'women';
+  return {
+    title: `${GROUPS[group]} ${item.area}`,
+    content: (
+      <Answers
+        rows={choices.kinds[group][item.area].map((name) => ({ name }))}
+        onPick={(kind) => answer({ kind }, 'brand')}
+      />
+    ),
+  };
+}
+
+function askBrand({ choices, answer }: Asked): Screen {
+  return {
+    title: 'Which brand?',
+    content: <Brands brands={choices.brands} onPick={(brand) => answer({ brand }, 'size')} />,
+  };
+}
+
+function askSize({ choices, item, answer }: Asked): Screen {
+  return {
+    title: 'Which size?',
+    content: choices.sizes[item.area === 'shoes' ? 'shoes' : 'clothing'].map(({ title, sizes }) => (
+      <section key={title} className="closet__sizes">
+        <h3>{title}</h3>
+        <ul role="list">
+          {sizes.map((size) => (
+            <li key={size}>
+              <button type="button" onClick={() => answer({ size }, 'check')}>
+                {size}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )),
+  };
+}
+
+function showItem({ item, goTo, onClose }: Asked): Screen {
+  const noun = nounOf(item);
+  return {
+    title: `Your ${noun}`,
+    content: (
+      <dl className="closet__check">
+        {(
+          [
+            [`Your ${noun} is`, item.brand, 'brand'],
+            ['in size', item.size, 'size'],
+          ] as const
+        ).map(([question, value, part]) => (
+          <div key={part}>
+            <dt>{question}</dt>
+            <dd>
+              <span className="dialog-title">{value}</span>
+              <RoundButton icon="edit" label={`Edit ${part}`} onClick={() => goTo(part)} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    ),
+    foot: (
+      <button
+        type="button"
+        className="wide-button"
+        onClick={() => {
+          keep(item);
+          onClose();
+        }}
+      >
+        Save {noun}
+      </button>
+    ),
+  };
+}
+
+const SCREENS: Record<Step, (asked: Asked) => Screen> = {
+  start: askToStart,
+  area: askArea,
+  kind: askKind,
+  brand: askBrand,
+  size: askSize,
+  check: showItem,
+};
+
+function Steps({ choices, onClose }: { choices: ClosetChoices; onClose: () => void }) {
   const [step, setStep] = useState<Step>('start');
   const [item, setItem] = useState(NOTHING);
   const at = STEPS.indexOf(step);
@@ -107,115 +249,7 @@ function Steps({ kinds, brands, sizes, onClose }: ClosetChoices & { onClose: () 
     setItem({ ...item, ...part });
     setStep(next);
   };
-  const noun = item.kind === 'Shirts' ? 'shirt' : 'item';
-
-  const steps: Record<Step, () => { title: string; content: ReactNode; foot?: ReactNode }> = {
-    start: () => ({
-      title: 'What’s in your closet that fits?',
-      content: <p className="dialog-title">Tell us about it to get size recommendations</p>,
-      foot: (
-        <button type="button" className="wide-button" onClick={() => setStep('area')}>
-          Add an item
-        </button>
-      ),
-    }),
-    area: () => ({
-      title: 'What type of item?',
-      content: (
-        <>
-          <fieldset className="closet__groups">
-            <legend className="brand-sr-only">Whose is it?</legend>
-            {(Object.keys(GROUPS) as Group[]).map((group) => (
-              <label key={group}>
-                <input
-                  type="radio"
-                  name="closet-group"
-                  checked={item.group === group}
-                  onChange={() => setItem({ ...item, group })}
-                />
-                {GROUPS[group]}
-              </label>
-            ))}
-          </fieldset>
-          {item.group && (
-            <Answers
-              rows={Object.values(AREAS)}
-              onPick={(name) =>
-                answer({ area: (Object.keys(AREAS) as Area[]).find((area) => AREAS[area].name === name)! }, 'kind')
-              }
-            />
-          )}
-        </>
-      ),
-    }),
-    kind: () => {
-      const group = item.group ?? 'women';
-      return {
-        title: `${GROUPS[group]} ${item.area}`,
-        content: (
-          <Answers
-            rows={kinds[group][item.area].map((name) => ({ name }))}
-            onPick={(kind) => answer({ kind }, 'brand')}
-          />
-        ),
-      };
-    },
-    brand: () => ({
-      title: 'Which brand?',
-      content: <Brands brands={brands} onPick={(brand) => answer({ brand }, 'size')} />,
-    }),
-    size: () => ({
-      title: 'Which size?',
-      content: sizes[item.area === 'shoes' ? 'shoes' : 'clothing'].map(({ title, sizes }) => (
-        <section key={title} className="closet__sizes">
-          <h3>{title}</h3>
-          <ul role="list">
-            {sizes.map((size) => (
-              <li key={size}>
-                <button type="button" onClick={() => answer({ size }, 'check')}>
-                  {size}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )),
-    }),
-    check: () => ({
-      title: `Your ${noun}`,
-      content: (
-        <dl className="closet__check">
-          {(
-            [
-              [`Your ${noun} is`, item.brand, 'brand'],
-              ['in size', item.size, 'size'],
-            ] as const
-          ).map(([question, value, part]) => (
-            <div key={part}>
-              <dt>{question}</dt>
-              <dd>
-                <span className="dialog-title">{value}</span>
-                <RoundButton icon="edit" label={`Edit ${part}`} onClick={() => setStep(part)} />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ),
-      foot: (
-        <button
-          type="button"
-          className="wide-button"
-          onClick={() => {
-            keep(item);
-            onClose();
-          }}
-        >
-          Save {noun}
-        </button>
-      ),
-    }),
-  };
-  const { title, content, foot } = steps[step]();
+  const { title, content, foot } = SCREENS[step]({ choices, item, setItem, answer, goTo: setStep, onClose });
 
   return (
     <>
@@ -257,7 +291,7 @@ export default function FromCloset(choices: ClosetChoices) {
         Add an item
       </Go>
       <SiteDialog open={open} onClose={close} label="From your closet" returnFocus={button} raw>
-        <Steps {...choices} onClose={close} />
+        <Steps choices={choices} onClose={close} />
       </SiteDialog>
     </>
   );

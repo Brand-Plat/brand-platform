@@ -65,9 +65,11 @@ export const swatchOf = (o: FacetOption): string | null => SWATCH[o.key] ?? o.sw
 
 const GROUP_OF: Record<string, string> = {
   sales: 'prices',
+  // biome-ignore-start lint/style/useNamingConvention: these keys are the facet keys in the saved listing files
   free_delivery: 'prices',
   shipped_by_brand: 'delivery',
   sold_by_brand: 'delivery',
+  // biome-ignore-end lint/style/useNamingConvention: only the facet keys above
 };
 
 /** The filter buttons, in the facets' order: the ones of a group share a button. */
@@ -121,33 +123,73 @@ export function readSegment(segment: string, facets: Facet[]): Record<string, st
   return parts.length === 1 && !values.brands ? null : values;
 }
 
+function optionsAsked(f: DiscreteFacet, q: URLSearchParams): string[] {
+  const raw = q.get(f.uriKey);
+  if (!raw) return [];
+  const wanted = raw.split(raw.includes(',') || f.key === 'sizes' ? ',' : '.');
+  return f.options.filter((o) => wanted.includes(o.uriKey)).map((o) => o.key);
+}
+
+function rangeAsked(f: RangeFacet, q: URLSearchParams): [number, number] | null {
+  if (!q.has(f.fromKey) && !q.has(f.toKey)) return null;
+  return [q.has(f.fromKey) ? Number(q.get(f.fromKey)) : f.min, q.has(f.toKey) ? Number(q.get(f.toKey)) : f.max];
+}
+
+function sortAsked(q: URLSearchParams): SortKey {
+  const order = q.get('order');
+  const dir = q.get('dir');
+  return SORTS.find((s) => s.order === order && (s.dir ?? null) === (dir ?? null))?.key ?? 'POPULARITY';
+}
+
 /** The address's choices ("?length=short&price_from=20&order=price&dir=asc"), and the path segment's. */
 export function readSelection(search: string | URLSearchParams, facets: Facet[], segment = ''): Selection {
   const q = new URLSearchParams(search);
-  const sel: Selection = { values: {}, range: {}, toggles: [], sort: 'POPULARITY' };
-  const inPath = segment ? (readSegment(segment, facets) ?? {}) : {};
+  const sel: Selection = { values: {}, range: {}, toggles: [], sort: sortAsked(q) };
+  const inPath = readSegment(segment, facets) ?? {};
   for (const f of facets) {
     if (f.type === 'discrete') {
-      if (inPath[f.key]) {
-        sel.values[f.key] = inPath[f.key]!;
-        continue;
-      }
-      const raw = q.get(f.uriKey);
-      if (!raw) continue;
-      const wanted = raw.split(raw.includes(',') || f.key === 'sizes' ? ',' : '.');
-      const keys = f.options.filter((o) => wanted.includes(o.uriKey)).map((o) => o.key);
+      const keys = inPath[f.key] ?? optionsAsked(f, q);
       if (keys.length) sel.values[f.key] = keys;
     } else if (f.type === 'range') {
-      const from = Number(q.get(f.fromKey));
-      const to = Number(q.get(f.toKey));
-      if (q.has(f.fromKey) || q.has(f.toKey))
-        sel.range[f.key] = [q.has(f.fromKey) ? from : f.min, q.has(f.toKey) ? to : f.max];
+      const range = rangeAsked(f, q);
+      if (range) sel.range[f.key] = range;
     } else if (q.get(f.uriKey) === 'true') sel.toggles.push(f.key);
   }
-  const order = q.get('order');
-  const dir = q.get('dir');
-  sel.sort = SORTS.find((s) => s.order === order && (s.dir ?? null) === (dir ?? null))?.key ?? 'POPULARITY';
   return sel;
+}
+
+export const queryKeysOf = (f: Facet) => (f.type === 'range' ? [f.fromKey, f.toKey] : [f.uriKey]);
+
+const chosenUris = (f: DiscreteFacet, sel: Selection) =>
+  f.options
+    .filter((o) => (sel.values[f.key] ?? []).includes(o.key))
+    .map((o) => o.uriKey)
+    .sort();
+
+function segmentOf(sel: Selection, facets: Facet[]): string {
+  const segment: string[] = ['', '', ''];
+  for (const f of facets) {
+    if (f.type !== 'discrete' || !isPathFacet(f.key)) continue;
+    const uris = chosenUris(f, sel);
+    if (uris.length)
+      segment[PATH_FACETS.indexOf(f.key as (typeof PATH_FACETS)[number])] =
+        f.key === 'sizes' ? `size-${uris.map(sizeIn).join('.')}` : uris.join('.');
+  }
+  while (segment.length && !segment.at(-1)) segment.pop();
+  return segment.length ? `${segment.join('_')}/` : '';
+}
+
+function queryPartsOf(f: Facet, sel: Selection): [string, string][] {
+  if (f.type === 'discrete') {
+    const uris = chosenUris(f, sel);
+    return uris.length ? [[f.uriKey, uris.join('.')]] : [];
+  }
+  if (f.type === 'toggle') return sel.toggles.includes(f.key) ? [[f.uriKey, 'true']] : [];
+  const parts: [string, string][] = [];
+  const r = sel.range[f.key];
+  if (r && r[0] !== f.min) parts.push([f.fromKey, String(r[0])]);
+  if (r && r[1] !== f.max) parts.push([f.toKey, String(r[1])]);
+  return parts;
 }
 
 /**
@@ -158,40 +200,15 @@ export function readSelection(search: string | URLSearchParams, facets: Facet[],
  */
 export function selectionHref(path: string, own: string, sel: Selection, facets: Facet[], inPath = true): string {
   const q = new URLSearchParams(own);
-  for (const k of ['p', 'order', 'dir']) q.delete(k);
-  const filters: [string, string][] = [];
-  const segment: string[] = ['', '', ''];
-  for (const f of facets) {
-    if (f.type === 'discrete') {
-      q.delete(f.uriKey);
-      const keys = sel.values[f.key] ?? [];
-      const uris = f.options
-        .filter((o) => keys.includes(o.key))
-        .map((o) => o.uriKey)
-        .sort();
-      if (!uris.length) continue;
-      if (inPath && isPathFacet(f.key))
-        segment[PATH_FACETS.indexOf(f.key as (typeof PATH_FACETS)[number])] =
-          f.key === 'sizes' ? `size-${uris.map(sizeIn).join('.')}` : uris.join('.');
-      else filters.push([f.uriKey, uris.join('.')]);
-    } else if (f.type === 'range') {
-      q.delete(f.fromKey);
-      q.delete(f.toKey);
-      const r = sel.range[f.key];
-      if (r && r[0] !== f.min) filters.push([f.fromKey, String(r[0])]);
-      if (r && r[1] !== f.max) filters.push([f.toKey, String(r[1])]);
-    } else {
-      q.delete(f.uriKey);
-      if (sel.toggles.includes(f.key)) filters.push([f.uriKey, 'true']);
-    }
-  }
+  for (const k of ['p', 'order', 'dir', ...facets.flatMap(queryKeysOf)]) q.delete(k);
+  const inQuery = facets.filter((f) => !(inPath && f.type === 'discrete' && isPathFacet(f.key)));
+  const filters = inQuery.flatMap((f) => queryPartsOf(f, sel));
   for (const [k, v] of filters.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) q.append(k, v);
   const sort = SORTS.find((s) => s.key === sel.sort);
   if (sort?.order) q.set('order', sort.order);
   if (sort?.dir) q.set('dir', sort.dir);
-  while (segment.length && !segment.at(-1)) segment.pop();
   const query = q.toString().replace(/%2C/g, ',').replace(/%7E/gi, '~');
-  return `${path}${segment.length ? `${segment.join('_')}/` : ''}${query ? `?${query}` : ''}`;
+  return `${path}${inPath ? segmentOf(sel, facets) : ''}${query ? `?${query}` : ''}`;
 }
 
 /** How many choices a button carries (its badge). */

@@ -5,7 +5,8 @@ import { seedPath } from '@/lib/data/seed';
 type State = { resets: Map<string, Set<() => void>>; watcher: FSWatcher | null };
 const KEY = Symbol.for('storefront.contentReload.v2');
 const store = globalThis as unknown as Record<symbol, State | undefined>;
-const state: State = (store[KEY] ??= { resets: new Map(), watcher: null });
+const state: State = store[KEY] ?? { resets: new Map(), watcher: null };
+store[KEY] = state;
 
 /**
  * Runs `reset` whenever a file under content/ changes, in development only.
@@ -14,7 +15,10 @@ const state: State = (store[KEY] ??= { resets: new Map(), watcher: null });
 export function onContentChange(name: string, reset: () => void): void {
   if (process.env.NODE_ENV !== 'development') return;
   let resets = state.resets.get(name);
-  if (!resets) state.resets.set(name, (resets = new Set()));
+  if (!resets) {
+    resets = new Set();
+    state.resets.set(name, resets);
+  }
   resets.add(reset);
   if (state.watcher) return;
   state.watcher = watch(seedPath(), { recursive: true, persistent: false }, () => {

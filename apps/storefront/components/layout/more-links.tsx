@@ -15,6 +15,7 @@ const ALL_BRANDS = { text: 'Discover all Brands', href: '/brands/' };
 
 const LINES: Record<string, string> = {
   'More Brands': 'From everyday staples to designer names',
+  // biome-ignore lint/style/useNamingConvention: it is a list's heading, as the saved pages write it.
   Trends: 'What everyone’s searching for right now',
 };
 const MOST = 28;

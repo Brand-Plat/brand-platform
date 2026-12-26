@@ -63,6 +63,7 @@ export default function CookieBanner() {
           </div>
         </section>
       )}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: the click is on the dimmed page around it; Escape closes a modal dialog by itself and the Close button does the same. */}
       <dialog
         ref={preferences}
         className="cookie-window"
@@ -85,6 +86,7 @@ export default function CookieBanner() {
                 <input
                   id={`cookies-${key}`}
                   type="checkbox"
+                  // biome-ignore lint/a11y/useAriaPropsForRole: the checkbox itself says whether it is on; ARIA in HTML allows no aria-checked on it.
                   role="switch"
                   aria-describedby={`cookies-${key}-text`}
                   disabled={key === 'essential'}

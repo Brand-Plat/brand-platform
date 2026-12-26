@@ -16,6 +16,55 @@ import type { ShowstopperTile } from './types';
  */
 export type ShowstopperLook = { kind: 'banner' } | { kind: 'lookbook' } | { kind: 'cutout' };
 
+type Picture = NonNullable<ShowstopperTile['image']>;
+type BannerProps = { tile: ShowstopperTile; look: ShowstopperLook; id: string | undefined; cta: string | null };
+
+function LookbookPhoto({ tile, image, cta }: { tile: ShowstopperTile; image: Picture; cta: string | null }) {
+  return (
+    <div className={`bitten lookbook__photo${tile.lowLogo ? ' has-low-logo' : ''}`}>
+      {/* biome-ignore lint/a11y/useAnchorContent: a repeat for the mouse; the BiteLink below leads to the same address by keyboard and screen reader. */}
+      <a href={tile.href} tabIndex={-1} aria-hidden="true" className="banner__cover">
+        <BannerPicture image={image} square />
+      </a>
+      <BiteLink href={tile.href} cta={cta} title={tile.title} left />
+    </div>
+  );
+}
+
+function Banner({ tile, look, id, cta }: BannerProps) {
+  if (look.kind === 'cutout')
+    return (
+      <CutoutBanner
+        id={id}
+        href={tile.href}
+        title={tile.title}
+        subtitle={tile.subtitle}
+        image={tile.image?.wide2x ?? tile.image?.wide ?? tile.video?.poster}
+        alt={tile.image?.alt ?? tile.title}
+        cta={cta}
+      />
+    );
+  return (
+    <BrandBanner
+      focus={tile.focus}
+      zoom={tile.zoom}
+      phoneFocus={tile.phoneFocus}
+      framed={tile.framed}
+      lowLogo={tile.lowLogo}
+      text={tile.text}
+      words={tile.words}
+      id={id}
+      href={tile.href}
+      title={tile.title}
+      subtitle={tile.subtitle}
+      description={tile.description}
+      cta={cta}
+      image={tile.image}
+      video={tile.video}
+    />
+  );
+}
+
 /**
  * A brand or campaign "showstopper": its banner (title, link, picture or
  * video), a row of its products and a Follow button: beside the heading in a
@@ -36,21 +85,14 @@ export default function Showstopper({
     node: <ProductCard product={product} />,
     className: undefined as string | undefined,
   }));
-  const lookbook = look.kind === 'lookbook' && tile.image && products.length > 1;
+  const lookbook = look.kind === 'lookbook' && products.length > 1 && tile.image;
 
   const items = lookbook
     ? [
         {
           key: 'campaign',
           className: 'lookbook__lead',
-          node: (
-            <div className={`bitten lookbook__photo${tile.lowLogo ? ' has-low-logo' : ''}`}>
-              <a href={tile.href} tabIndex={-1} aria-hidden="true" className="banner__cover">
-                <BannerPicture image={tile.image!} square />
-              </a>
-              <BiteLink href={tile.href} cta={cta} title={tile.title} left />
-            </div>
-          ),
+          node: <LookbookPhoto tile={tile} image={lookbook} cta={cta} />,
         },
         ...products,
       ]
@@ -65,34 +107,8 @@ export default function Showstopper({
             subtitle={tile.description ?? tile.subtitle}
             action={<FollowPill name={tile.brand ?? tile.follow ?? tile.title} kind="brand" className="pill--small" />}
           />
-        ) : look.kind === 'cutout' ? (
-          <CutoutBanner
-            id={id}
-            href={tile.href}
-            title={tile.title}
-            subtitle={tile.subtitle}
-            image={tile.image?.wide2x ?? tile.image?.wide ?? tile.video?.poster}
-            alt={tile.image?.alt ?? tile.title}
-            cta={cta}
-          />
         ) : (
-          <BrandBanner
-            focus={tile.focus}
-            zoom={tile.zoom}
-            phoneFocus={tile.phoneFocus}
-            framed={tile.framed}
-            lowLogo={tile.lowLogo}
-            text={tile.text}
-            words={tile.words}
-            id={id}
-            href={tile.href}
-            title={tile.title}
-            subtitle={tile.subtitle}
-            description={tile.description}
-            cta={cta}
-            image={tile.image}
-            video={tile.video}
-          />
+          <Banner tile={tile} look={look} id={id} cta={cta} />
         )}
         {items.length > 0 && <ScrollCarousel label="a carousel of items" items={items} />}
         {tile.brand && !lookbook && (

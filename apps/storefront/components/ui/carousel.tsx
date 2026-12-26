@@ -1,25 +1,19 @@
 'use client';
 
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import RoundButton from '@/components/ui/round-button';
 import { moreAfter, slideList } from '@/lib/utils/carousel';
 
 const STILL_MS = 250;
 const PICTURE = '[data-card-type="media"]';
 
-/**
- * Puts previous and next buttons over the row of cards (a <ul>) inside it, half
- * way down the cards' pictures. Each is there only while there are cards that
- * way, out of sight while the row moves, and only for a mouse: fingers swipe
- * the row (.carousel, pieces.css).
- */
-export default function Carousel({ children, className = '' }: { children: ReactNode; className?: string }) {
-  const box = useRef<HTMLDivElement>(null);
+const listIn = (box: RefObject<HTMLDivElement | null>) => box.current?.querySelector('ul') ?? null;
+
+function useWays(box: RefObject<HTMLDivElement | null>) {
   const [ways, setWays] = useState({ back: false, on: false });
-  const listIn = () => box.current?.querySelector('ul') ?? null;
 
   useEffect(() => {
-    const list = listIn();
+    const list = listIn(box);
     if (!list) return;
     const look = () => {
       const back = list.scrollLeft > 1;
@@ -46,10 +40,23 @@ export default function Carousel({ children, className = '' }: { children: React
       window.clearTimeout(still);
       list.removeEventListener('scroll', moving);
     };
-  }, []);
+  }, [box]);
+
+  return ways;
+}
+
+/**
+ * Puts previous and next buttons over the row of cards (a <ul>) inside it, half
+ * way down the cards' pictures. Each is there only while there are cards that
+ * way, out of sight while the row moves, and only for a mouse: fingers swipe
+ * the row (.carousel, pieces.css).
+ */
+export default function Carousel({ children, className = '' }: { children: ReactNode; className?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const ways = useWays(box);
 
   const move = (direction: number) => {
-    const list = listIn();
+    const list = listIn(box);
     if (list) slideList(list, direction);
   };
   return (

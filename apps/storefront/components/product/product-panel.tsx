@@ -1,6 +1,6 @@
 import { formatMoney } from '@repo/contracts/money';
 import { Icon } from '@/components/icons/icon';
-import AtAGlance from '@/components/product/at-a-glance';
+import ProductGlance from '@/components/product/at-a-glance';
 import ColourCarousel, { ColourName } from '@/components/product/colour-carousel';
 import { FREE_FROM } from '@/components/product/dialogs/delivery';
 import MatchingItems from '@/components/product/matching-items';
@@ -180,7 +180,7 @@ export default function ProductPanel({ product }: { product: ProductPageData }) 
           set={{ ...matching, items: matching.items.map((item) => ({ ...item, href: siteHref(item.href) })) }}
         />
       )}
-      {atAGlance && atAGlance.length > 0 && <AtAGlance items={atAGlance} />}
+      {atAGlance && atAGlance.length > 0 && <ProductGlance items={atAGlance} />}
       <Folds product={product} />
       <div className="product-panel__end">
         <button className="report-link" type="button" aria-haspopup="dialog" data-dialog="report">

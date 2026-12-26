@@ -52,9 +52,15 @@ const kept = new WeakMap<Summary[], Map<string, Brand[]>>();
 function brandsIn(list: (typeof LISTS)[number]): Brand[] {
   const products = allProducts();
   let lists = kept.get(products);
-  if (!lists) kept.set(products, (lists = new Map()));
+  if (!lists) {
+    lists = new Map();
+    kept.set(products, lists);
+  }
   let brands = lists.get(list.href);
-  if (!brands) lists.set(list.href, (brands = brandsOf(products.filter(list.has))));
+  if (!brands) {
+    brands = brandsOf(products.filter(list.has));
+    lists.set(list.href, brands);
+  }
   return brands;
 }
 

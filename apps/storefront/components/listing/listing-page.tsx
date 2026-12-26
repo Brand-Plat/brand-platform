@@ -104,7 +104,10 @@ function filtersOf({ facets, sideFilters, quickFilters, selection }: Listing, ph
   const chosenFirst = inOrder.toSorted((a, b) => Number(b.chosen > 0) - Number(a.chosen > 0));
   let left = LINE;
   const more = chosenFirst
-    .filter(({ button, chosen }) => (left -= widthOf(button.label, chosen)) <= 0 && !chosen)
+    .filter(({ button, chosen }) => {
+      left -= widthOf(button.label, chosen);
+      return left <= 0 && !chosen;
+    })
     .map(({ button }) => button.id);
   return {
     buttons: (phone ? inOrder : chosenFirst).map((f) => f.button),

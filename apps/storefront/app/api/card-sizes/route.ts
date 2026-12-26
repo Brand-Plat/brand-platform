@@ -12,6 +12,7 @@ export type CardSizes = {
 
 const SLUG = /^\/([a-z0-9_-]+)\.html$/;
 
+// biome-ignore lint/style/useNamingConvention: Next.js finds a route's handler by its HTTP method's name
 export async function GET(req: NextRequest) {
   const asked = req.nextUrl.searchParams.get('p') ?? '';
   if (!SLUG.test(asked)) return Response.json(null, { status: 400 });

@@ -12,6 +12,7 @@ export default defineConfig({
   retries: 0,
   reporter: [['list'], ['html', { outputFolder: '.e2e/report', open: 'never' }]],
   use: {
+    // biome-ignore lint/style/useNamingConvention: Playwright fixes the option's name
     baseURL: baseUrl,
     storageState: {
       cookies: [],

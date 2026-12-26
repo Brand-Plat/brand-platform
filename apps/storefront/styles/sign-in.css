@@ -2,6 +2,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   min-height: 100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh line above is for browsers without dvh */
   min-height: 100dvh;
   padding: var(--frame);
   background: var(--page-ground, var(--white));
@@ -13,6 +14,7 @@
   position: sticky;
   top: var(--frame);
   height: calc(100vh - 2 * var(--frame));
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh line above is for browsers without dvh */
   height: calc(100dvh - 2 * var(--frame));
   min-height: 320px;
   border-radius: var(--radius-hero);

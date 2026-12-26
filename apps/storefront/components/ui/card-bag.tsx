@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { type RefObject, useCallback, useRef, useState } from 'react';
 import type { CardSizes } from '@/app/api/card-sizes/route';
 import type { Product } from '@/components/home/types';
 import BagIcon from '@/components/icons/bag-icon';
@@ -15,6 +15,94 @@ import { signedInHere } from '@/lib/client/session';
 import { showToast } from '@/lib/client/toast';
 
 const WIDTH = 504;
+
+function SizeSheet({
+  product,
+  sizes,
+  reminder,
+  onPick,
+}: {
+  product: Product;
+  sizes: ProductSize[] | undefined;
+  reminder: string | null;
+  onPick: (size: ProductSize) => void;
+}) {
+  return (
+    <div className="size-sheet">
+      <div className="size-sheet__item">
+        <a href={product.href} tabIndex={-1}>
+          <img draggable="false" alt={product.image.alt} src={product.image.small} />
+        </a>
+        <div>
+          <h3 className="product-card__title">
+            <strong>{product.brand}</strong>
+            <span>{product.name}</span>
+          </h3>
+          <Price parts={product.price} />
+          <a className="underlined" href={product.href}>
+            View product
+          </a>
+        </div>
+      </div>
+      <ul className="size-rows" role="list" aria-label="Sizes">
+        {sizes?.map((size) => {
+          const on = reminder === size.sku;
+          return (
+            <li key={size.sku}>
+              <button type="button" onClick={() => onPick(size)}>
+                <strong>{size.label}</strong>
+                {size.available ? (
+                  <small>{size.note}</small>
+                ) : (
+                  <span className={on ? undefined : 'underlined'}>{on ? 'Reminder on' : 'Set a reminder'}</span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function BagButton({
+  button,
+  name,
+  busy,
+  onClick,
+}: {
+  button: RefObject<HTMLButtonElement | null>;
+  name: string;
+  busy: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <div className="card-bag">
+      <div className="bite">
+        <button
+          ref={button}
+          className="round card-bag__button"
+          type="button"
+          aria-label={name}
+          aria-busy={busy}
+          onClick={onClick}
+        >
+          {busy ? <Icon name="spinner" className="icon--turning" title="One moment" /> : <BagIcon />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+async function fetchSizes(href: string): Promise<CardSizes | null> {
+  const path = new URL(href, window.location.href).pathname;
+  try {
+    const r = await fetch(`/api/card-sizes?p=${encodeURIComponent(path)}`);
+    return r.ok ? ((await r.json()) as CardSizes) : null;
+  } catch {
+    return null;
+  }
+}
 
 export default function CardBag({ product }: { product: Product }) {
   const [open, setOpen] = useState(false);
@@ -31,17 +119,10 @@ export default function CardBag({ product }: { product: Product }) {
     setBusy(false);
     if (added) showToast('In your bag', { label: 'See bag', href: '/cart' }, true);
   };
-  const sizesOf = async (): Promise<CardSizes | null> => {
-    if (data) return data;
-    const path = new URL(product.href, window.location.href).pathname;
-    try {
-      const r = await fetch(`/api/card-sizes?p=${encodeURIComponent(path)}`);
-      const got = r.ok ? ((await r.json()) as CardSizes) : null;
-      setData(got);
-      return got;
-    } catch {
-      return null;
-    }
+  const sizesOf = async () => {
+    const sizes = data ?? (await fetchSizes(product.href));
+    setData(sizes);
+    return sizes;
   };
 
   const onClick = async () => {
@@ -76,56 +157,10 @@ export default function CardBag({ product }: { product: Product }) {
 
   return (
     <>
-      <div className="card-bag">
-        <div className="bite">
-          <button
-            ref={button}
-            className="round card-bag__button"
-            type="button"
-            aria-label={`Add ${product.brand} ${product.name} to bag`}
-            aria-busy={busy}
-            onClick={onClick}
-          >
-            {busy ? <Icon name="spinner" className="icon--turning" title="One moment" /> : <BagIcon />}
-          </button>
-        </div>
-      </div>
+      <BagButton button={button} name={`Add ${product.brand} ${product.name} to bag`} busy={busy} onClick={onClick} />
       <SideDrawer open={open} onClose={close} id="choose-size" labelledBy={titleId} width={WIDTH} returnFocus={button}>
         <DrawerHead id={titleId} title="Choose your size" onClose={close} />
-        <div className="size-sheet">
-          <div className="size-sheet__item">
-            <a href={product.href} tabIndex={-1}>
-              <img draggable="false" alt={product.image.alt} src={product.image.small} />
-            </a>
-            <div>
-              <h3 className="product-card__title">
-                <strong>{product.brand}</strong>
-                <span>{product.name}</span>
-              </h3>
-              <Price parts={product.price} />
-              <a className="underlined" href={product.href}>
-                View product
-              </a>
-            </div>
-          </div>
-          <ul className="size-rows" role="list" aria-label="Sizes">
-            {data?.sizes.map((size) => {
-              const on = reminder === size.sku;
-              return (
-                <li key={size.sku}>
-                  <button type="button" onClick={() => pick(size)}>
-                    <strong>{size.label}</strong>
-                    {size.available ? (
-                      <small>{size.note}</small>
-                    ) : (
-                      <span className={on ? undefined : 'underlined'}>{on ? 'Reminder on' : 'Set a reminder'}</span>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+        <SizeSheet product={product} sizes={data?.sizes} reminder={reminder} onPick={pick} />
       </SideDrawer>
     </>
   );

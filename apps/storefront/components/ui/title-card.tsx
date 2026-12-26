@@ -9,6 +9,7 @@ export default function TitleCard({
   pictures = [],
   aside,
   action,
+  // biome-ignore lint/style/useNamingConvention: JSX takes a name with a small first letter for an HTML element.
   level: Title = 'h1',
 }: {
   title: string;

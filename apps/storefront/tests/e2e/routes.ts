@@ -34,16 +34,7 @@ export type Route = { kind: string; path: string; signedIn?: boolean };
 const PAGES: { path?: string; signedIn?: boolean }[] = files('pages').map((f) => read('pages', f));
 const SIGNED_IN = new Set(PAGES.flatMap((p) => (p.signedIn && p.path ? [p.path] : [])));
 
-export function routes(): Route[] {
-  const out: Route[] = [];
-  const add = (kind: string, paths: string[], n = 3) => pick(paths, n).forEach((p) => out.push({ kind, path: p }));
-
-  add('home', ['/', '/women-home', '/men-home', '/kids-home'], 4);
-  add('get-the-look', ['/get-the-look-women', '/get-the-look-men'], 2);
-  add('stories', ['/stories/'], 1);
-  add('sign-in', ['/login'], 1);
-  add('bag', ['/cart/'], 1);
-
+function creatorRoutes(add: (kind: string, paths: string[]) => void) {
   const creators = files('creators').map((f) => read('creators', f));
   add(
     'creator',
@@ -63,6 +54,21 @@ export function routes(): Route[] {
         .map((p: { id: string }) => `/creator/${c.id}/video/${p.id}`),
     ),
   );
+}
+
+export function routes(): Route[] {
+  const out: Route[] = [];
+  const add = (kind: string, paths: string[], n = 3) => {
+    for (const p of pick(paths, n)) out.push({ kind, path: p });
+  };
+
+  add('home', ['/', '/women-home', '/men-home', '/kids-home'], 4);
+  add('get-the-look', ['/get-the-look-women', '/get-the-look-men'], 2);
+  add('stories', ['/stories/'], 1);
+  add('sign-in', ['/login'], 1);
+  add('bag', ['/cart/'], 1);
+
+  creatorRoutes(add);
   add(
     'outfit',
     files('looks/outfits').map((f) => `/outfits/${f.replace(/\.json$/, '')}/`),

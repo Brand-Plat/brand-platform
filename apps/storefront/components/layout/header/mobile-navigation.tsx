@@ -55,6 +55,8 @@ export default function MobileNavigation({
       {mounted &&
         createPortal(
           <div className="phone-menu" data-shown={shown || undefined}>
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: a dimmed page to press; Escape (useModal) and the close button do the same. */}
+            {/* biome-ignore lint/a11y/useKeyWithClickEvents: a dimmed page to press; Escape (useModal) and the close button do the same. */}
             <div className="dialog__dim" onClick={close} />
             <div
               ref={panel}

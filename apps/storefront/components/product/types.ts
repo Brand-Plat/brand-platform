@@ -51,6 +51,7 @@ export type ProductPageData = {
   sizeGuide: { label: string; cta: string } | null;
   sizeAdvice?: { message: string; icon: boolean } | null;
   sizeRecommendation?: boolean;
+  // biome-ignore lint/style/useNamingConvention: the name is a key of the saved product files (seed/content/products), read as they are.
   atAGlance?: GlanceAttribute[] | null;
   highlights: string[];
   distinction: { title: string; text: string; cta: string | null } | null;

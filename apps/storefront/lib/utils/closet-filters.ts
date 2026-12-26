@@ -1,4 +1,11 @@
-import { type FilterButton, type Selection, SORTS, type SortKey } from '@/lib/utils/filter-query';
+import {
+  type DiscreteFacet,
+  type FilterButton,
+  type RangeFacet,
+  type Selection,
+  SORTS,
+  type SortKey,
+} from '@/lib/utils/filter-query';
 
 /** What a closet product's filters read: discrete facet key → its option keys, its price, its toggles, and when it was added (YYYY-MM-DD). */
 export type ClosetMatchable = { values: Record<string, string[]>; price: number; toggles: string[]; added: string };
@@ -71,22 +78,35 @@ export function closetQuery(sel: Selection): string {
   return parts.map(([k, v]) => `${k}=${v}`).join('&');
 }
 
+type ClosetQuery = Record<string, string | undefined>;
+
+function optionsAsked(f: DiscreteFacet, query: ClosetQuery): string[] {
+  const asked = LIST_KEYS.includes(f.key) && query[f.key];
+  if (!asked) return [];
+  const wanted = asked.split('.');
+  return f.options.filter((o) => wanted.includes(o.key)).map((o) => o.key);
+}
+
+function rangeAsked(f: RangeFacet, query: ClosetQuery): [number, number] | null {
+  if (!query.price_from && !query.price_to) return null;
+  const lo = Number(query.price_from ?? f.min);
+  const hi = Number(query.price_to ?? f.max);
+  const narrower = Number.isFinite(lo) && Number.isFinite(hi) && (lo !== f.min || hi !== f.max);
+  return narrower ? [Math.min(lo, hi), Math.max(lo, hi)] : null;
+}
+
 /** The choice an address asks for, against the closet's filters: unknown values are dropped. */
-export function readClosetQuery(query: Record<string, string | undefined>, filters: FilterButton[]): Selection {
+export function readClosetQuery(query: ClosetQuery, filters: FilterButton[]): Selection {
   const sel: Selection = { values: {}, range: {}, toggles: [], sort: 'POPULARITY' };
-  for (const b of filters)
-    for (const f of b.facets) {
-      if (f.type === 'discrete' && LIST_KEYS.includes(f.key) && query[f.key]) {
-        const wanted = query[f.key]!.split('.');
-        const known = f.options.filter((o) => wanted.includes(o.key)).map((o) => o.key);
-        if (known.length) sel.values[f.key] = known;
-      } else if (f.type === 'range' && (query.price_from || query.price_to)) {
-        const lo = Number(query.price_from ?? f.min),
-          hi = Number(query.price_to ?? f.max);
-        if (Number.isFinite(lo) && Number.isFinite(hi) && (lo !== f.min || hi !== f.max))
-          sel.range[f.key] = [Math.min(lo, hi), Math.max(lo, hi)];
-      } else if (f.type === 'toggle' && f.key === SALE && query.sale === 'true') sel.toggles.push(SALE);
-    }
+  for (const f of filters.flatMap((b) => b.facets)) {
+    if (f.type === 'discrete') {
+      const known = optionsAsked(f, query);
+      if (known.length) sel.values[f.key] = known;
+    } else if (f.type === 'range') {
+      const range = rangeAsked(f, query);
+      if (range) sel.range[f.key] = range;
+    } else if (f.key === SALE && query.sale === 'true') sel.toggles.push(SALE);
+  }
   const sort = SORTS.find(
     (s) => s.order && s.order === query.order && (s.dir ?? undefined) === (query.dir ?? undefined),
   );

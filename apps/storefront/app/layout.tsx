@@ -48,6 +48,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           type="font/woff2"
           crossOrigin="anonymous"
         />
+        {/* biome-ignore lint/style/useNamingConvention: React fixes the name __html */}
         <script id="preloader-skip" dangerouslySetInnerHTML={{ __html: SKIP_INTRO }} />
       </head>
       <body>

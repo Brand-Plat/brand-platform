@@ -33,6 +33,7 @@ const COLOUR_WORDS: Record<string, RegExp> = {
   MULTICOLORED: /multi/,
 };
 
+// biome-ignore-start lint/style/useNamingConvention: these keys are the facet keys in the saved listing files
 const DETAILS: Record<string, string[]> = {
   upper_materials: ['upper material', 'outer fabric material', 'outer material', 'material'],
   heel_forms: ['heel type'],
@@ -53,6 +54,7 @@ const DETAILS: Record<string, string[]> = {
   stability: ['stability'],
 };
 const MEASURES: Record<string, string> = { shaft_heights: 'shaft height' };
+// biome-ignore-end lint/style/useNamingConvention: only the facet keys above
 const HEEL_HEIGHTS: Record<string, string> = { xs: 'flat/ultra low', s: 'low', m: 'medium', l: 'high' };
 const SAME: Record<string, string> = {
   wide: 'large',
@@ -147,24 +149,26 @@ function toggleTest(key: string): Test | null {
   return null;
 }
 
+function chosenTest(f: Facet, sel: Selection): Test | null {
+  if (f.type === 'range') {
+    const r = sel.range[f.key];
+    return r ? (p) => p.amount >= r[0] && p.amount <= r[1] : null;
+  }
+  if (f.type === 'toggle') return sel.toggles.includes(f.key) ? toggleTest(f.key) : null;
+  const keys = sel.values[f.key];
+  const tests = optionTests(f);
+  if (!keys?.length || !tests) return null;
+  const each = f.options.filter((o) => keys.includes(o.key)).map(tests);
+  return (p) => each.some((t) => t(p));
+}
+
 type Narrowing = { key: string; test: Test };
 
 function narrowings(sel: Selection, facets: Facet[]): Narrowing[] {
   const out: Narrowing[] = [];
   for (const f of facets) {
-    if (f.type === 'discrete') {
-      const keys = sel.values[f.key];
-      const tests = optionTests(f);
-      if (!keys?.length || !tests) continue;
-      const each = f.options.filter((o) => keys.includes(o.key)).map(tests);
-      out.push({ key: f.key, test: (p) => each.some((t) => t(p)) });
-    } else if (f.type === 'range') {
-      const r = sel.range[f.key];
-      if (r) out.push({ key: f.key, test: (p) => p.amount >= r[0] && p.amount <= r[1] });
-    } else if (sel.toggles.includes(f.key)) {
-      const t = toggleTest(f.key);
-      if (t) out.push({ key: f.key, test: t });
-    }
+    const test = chosenTest(f, sel);
+    if (test) out.push({ key: f.key, test });
   }
   return out;
 }

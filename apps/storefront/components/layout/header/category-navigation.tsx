@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import Chevron from '@/components/icons/chevron-down-icon';
 import { Icon } from '@/components/icons/icon';
 import SoftLink, { isSoft } from '@/components/ui/soft-link';
@@ -61,20 +61,10 @@ function useMoreAt() {
   return { row, more };
 }
 
-/**
- * The shop's categories in a row, each with a menu that slides down over the
- * whole header while a mouse is on it (hero-nav.css). A finger opens it with a
- * first tap and follows the link with a second. For keyboards a button follows
- * each link, seen only while it has the focus.
- */
-export default function CategoryNavigation({ categories }: { categories: Category[] }) {
+function useOpenCategory(box: RefObject<HTMLDivElement | null>) {
   const [open, setOpen] = useState<Category | null>(null);
   const [drawn, setDrawn] = useState<Category | null>(null);
   const [settled, setSettled] = useState(false);
-  const { row, more } = useMoreAt();
-  const menu = useRef<HTMLDivElement>(null);
-  const opener = useRef<HTMLButtonElement>(null);
-  const box = useRef<HTMLDivElement>(null);
 
   function show(category: Category | null) {
     if (category) setDrawn(category);
@@ -87,21 +77,87 @@ export default function CategoryNavigation({ categories }: { categories: Categor
     const onPress = (e: PointerEvent) => !box.current?.contains(e.target as Node) && show(null);
     document.addEventListener('pointerdown', onPress);
     return () => document.removeEventListener('pointerdown', onPress);
-  }, [isOpen]);
+  }, [box, isOpen]);
 
-  const arrow = (to: 'left' | 'right') =>
-    more[to] && (
+  return { open, isOpen, drawn, settled, setSettled, show };
+}
+
+function MoreArrow({ to, row }: { to: 'left' | 'right'; row: RefObject<HTMLElement | null> }) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={`Show more categories ${to}`}
+      onClick={() => row.current?.scrollBy({ left: to === 'left' ? -STEP : STEP, behavior: 'smooth' })}
+    >
+      <Icon name={to === 'left' ? 'chevronLeft' : 'chevronRight'} />
+    </button>
+  );
+}
+
+function CategoryItem({
+  category,
+  isOpen,
+  onShow,
+  opener,
+  menu,
+}: {
+  category: Category;
+  isOpen: boolean;
+  onShow: (category: Category | null) => void;
+  opener: RefObject<HTMLButtonElement | null>;
+  menu: RefObject<HTMLDivElement | null>;
+}) {
+  return (
+    <li onPointerEnter={(e) => e.pointerType === 'mouse' && onShow(category)}>
+      <SoftLink
+        soft={isSoft(category)}
+        href={category.href}
+        onTouchEnd={(e) => {
+          if (isOpen || !e.cancelable) return;
+          e.preventDefault();
+          onShow(category);
+        }}
+      >
+        {category.name}
+      </SoftLink>
       <button
         type="button"
-        tabIndex={-1}
-        aria-label={`Show more categories ${to}`}
-        onClick={() => row.current?.scrollBy({ left: to === 'left' ? -STEP : STEP, behavior: 'smooth' })}
+        aria-label={`${category.name}, Menu`}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        aria-controls={MENU_ID}
+        onClick={(e) => {
+          opener.current = e.currentTarget;
+          onShow(isOpen ? null : category);
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowDown' || !isOpen) return;
+          e.preventDefault();
+          menu.current?.querySelector('a')?.focus();
+        }}
       >
-        <Icon name={to === 'left' ? 'chevronLeft' : 'chevronRight'} />
+        <Chevron up={isOpen} />
       </button>
-    );
+    </li>
+  );
+}
+
+/**
+ * The shop's categories in a row, each with a menu that slides down over the
+ * whole header while a mouse is on it (hero-nav.css). A finger opens it with a
+ * first tap and follows the link with a second. For keyboards a button follows
+ * each link, seen only while it has the focus.
+ */
+export default function CategoryNavigation({ categories }: { categories: Category[] }) {
+  const { row, more } = useMoreAt();
+  const menu = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const { open, isOpen, drawn, settled, setSettled, show } = useOpenCategory(box);
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: a wrapper, not a control; it hears what the mouse and the keyboard do to the links and buttons in it.
     <div
       ref={box}
       className="categories"
@@ -116,45 +172,22 @@ export default function CategoryNavigation({ categories }: { categories: Categor
       }}
     >
       <div className="categories__row">
-        {arrow('left')}
+        {more.left && <MoreArrow to="left" row={row} />}
         <nav ref={row} aria-label="Main">
           <ul role="list">
             {categories.map((category) => (
-              <li key={category.name} onPointerEnter={(e) => e.pointerType === 'mouse' && show(category)}>
-                <SoftLink
-                  soft={isSoft(category)}
-                  href={category.href}
-                  onTouchEnd={(e) => {
-                    if (open === category || !e.cancelable) return;
-                    e.preventDefault();
-                    show(category);
-                  }}
-                >
-                  {category.name}
-                </SoftLink>
-                <button
-                  type="button"
-                  aria-label={`${category.name}, Menu`}
-                  aria-haspopup="dialog"
-                  aria-expanded={open === category}
-                  aria-controls={MENU_ID}
-                  onClick={(e) => {
-                    opener.current = e.currentTarget;
-                    show(open === category ? null : category);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key !== 'ArrowDown' || open !== category) return;
-                    e.preventDefault();
-                    menu.current?.querySelector('a')?.focus();
-                  }}
-                >
-                  <Chevron up={open === category} />
-                </button>
-              </li>
+              <CategoryItem
+                key={category.name}
+                category={category}
+                isOpen={open === category}
+                onShow={show}
+                opener={opener}
+                menu={menu}
+              />
             ))}
           </ul>
         </nav>
-        {arrow('right')}
+        {more.right && <MoreArrow to="right" row={row} />}
       </div>
       <div
         ref={menu}

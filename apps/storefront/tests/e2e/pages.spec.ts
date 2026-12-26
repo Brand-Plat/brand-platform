@@ -38,7 +38,9 @@ test("a product page's recommendations all show their picture", async ({ page, b
   const problems = watch(page, baseURL!);
   await open(page, DEMO.shirt);
   const pictures = page.locator('.product-card img');
-  await pictures.evaluateAll((all) => all.forEach((img) => ((img as HTMLImageElement).loading = 'eager')));
+  await pictures.evaluateAll((all) => {
+    for (const img of all) (img as HTMLImageElement).loading = 'eager';
+  });
   expect(await pictures.count()).toBeGreaterThan(20);
   await expect
     .poll(

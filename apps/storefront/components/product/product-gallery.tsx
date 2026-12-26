@@ -1,6 +1,6 @@
 'use client';
 
-import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type PointerEvent, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/icons/icon';
 import { Viewer } from '@/components/look/look-gallery';
 import { useColourPreview } from '@/components/product/colour-preview';
@@ -13,16 +13,7 @@ import { attachStream } from '@/lib/client/hls';
 type Photo = Extract<ProductMedium, { type: 'image' }>;
 type Video = Extract<ProductMedium, { type: 'video' }>;
 
-function Thumbnails({
-  media,
-  active,
-  onShow,
-}: {
-  media: ProductMedium[];
-  active: number;
-  onShow: (i: number) => void;
-}) {
-  const list = useRef<HTMLDivElement>(null);
+function useMoreToScroll(list: RefObject<HTMLElement | null>) {
   const [more, setMore] = useState({ above: false, below: false });
 
   useEffect(() => {
@@ -36,11 +27,65 @@ function Thumbnails({
       size.disconnect();
       el.removeEventListener('scroll', look);
     };
-  }, []);
+  }, [list]);
+
+  return more;
+}
+
+function Thumbnail({
+  medium,
+  name,
+  i,
+  active,
+  onShow,
+}: {
+  medium: ProductMedium;
+  name: string;
+  i: number;
+  active: boolean;
+  onShow: (i: number) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      id={`gallery-tab-${i}`}
+      aria-controls="gallery-stage"
+      aria-selected={active}
+      aria-label={name}
+      tabIndex={active ? 0 : -1}
+      className="gallery__thumb"
+      onPointerEnter={(e) => e.pointerType === 'mouse' && onShow(i)}
+      onClick={() => onShow(i)}
+    >
+      <img draggable={false} alt="" src={medium.thumb} loading={i < 6 ? undefined : 'lazy'} />
+      {medium.type === 'video' && (
+        <span className="gallery__play">
+          <Icon name="play" />
+        </span>
+      )}
+    </button>
+  );
+}
+
+// biome-ignore lint/style/useNamingConvention: the browser names the keys (KeyboardEvent.key).
+const WAY: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
+
+function Thumbnails({
+  media,
+  active,
+  onShow,
+}: {
+  media: ProductMedium[];
+  active: number;
+  onShow: (i: number) => void;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const more = useMoreToScroll(list);
 
   const move = (way: 1 | -1) => list.current?.scrollBy({ top: way * list.current.clientHeight });
   const onKeyDown = (e: KeyboardEvent) => {
-    const way = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    const way = WAY[e.key];
     if (!way) return;
     e.preventDefault();
     const next = (active + way + media.length) % media.length;
@@ -59,26 +104,14 @@ function Thumbnails({
         onKeyDown={onKeyDown}
       >
         {media.map((medium, i) => (
-          <button
+          <Thumbnail
             key={medium.thumb}
-            type="button"
-            role="tab"
-            id={`gallery-tab-${i}`}
-            aria-controls="gallery-stage"
-            aria-selected={i === active}
-            aria-label={`${medium.type === 'video' ? 'Video' : 'Picture'} ${i + 1} of ${media.length}`}
-            tabIndex={i === active ? 0 : -1}
-            className="gallery__thumb"
-            onPointerEnter={(e) => e.pointerType === 'mouse' && onShow(i)}
-            onClick={() => onShow(i)}
-          >
-            <img draggable={false} alt="" src={medium.thumb} loading={i < 6 ? undefined : 'lazy'} />
-            {medium.type === 'video' && (
-              <span className="gallery__play">
-                <Icon name="play" />
-              </span>
-            )}
-          </button>
+            medium={medium}
+            name={`${medium.type === 'video' ? 'Video' : 'Picture'} ${i + 1} of ${media.length}`}
+            i={i}
+            active={i === active}
+            onShow={onShow}
+          />
         ))}
       </div>
       {more.above && (

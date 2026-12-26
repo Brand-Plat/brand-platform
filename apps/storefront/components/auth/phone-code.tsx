@@ -18,31 +18,29 @@ type Props = {
   title: string;
   say?: ReactNode;
   label?: string;
-  check?: (phone: string) => string | null;
+  check?: ((phone: string) => string | null) | undefined;
   onCode: (proof: Proof) => Promise<string | null>;
   children?: ReactNode;
 };
 
 const said = (error: unknown) => (isProblem(error) ? error.message : 'Something went wrong. Try again.');
 
-export default function PhoneCode({ purpose, title, say, label = 'Mobile number', check, onCode, children }: Props) {
-  const [typed, setTyped] = useState('');
-  const [sent, setSent] = useState<Sent | null>(null);
-  const [code, setCode] = useState('');
+function useCountdown() {
   const [seconds, setSeconds] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const number = useRef<HTMLInputElement>(null);
-  const boxes = useRef<HTMLInputElement>(null);
-
   useEffect(() => {
     if (seconds <= 0) return;
     const timer = window.setTimeout(() => setSeconds((s) => s - 1), 1000);
     return () => window.clearTimeout(timer);
   }, [seconds]);
-  useEffect(() => {
-    if (sent) boxes.current?.focus();
-  }, [sent]);
+  return [seconds, setSeconds] as const;
+}
+
+function useChallenge(purpose: Purpose) {
+  const [sent, setSent] = useState<Sent | null>(null);
+  const [code, setCode] = useState('');
+  const [seconds, setSeconds] = useCountdown();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const send = async (phone: string) => {
     setBusy(true);
@@ -58,19 +56,92 @@ export default function PhoneCode({ purpose, title, say, label = 'Mobile number'
     setBusy(false);
   };
 
+  const typeCode = (next: string) => {
+    setCode(next);
+    setError(null);
+  };
+  const forget = () => {
+    setSent(null);
+    setError(null);
+  };
+  return { sent, code, setCode, typeCode, seconds, error, setError, busy, setBusy, send, forget };
+}
+type Challenge = ReturnType<typeof useChallenge>;
+
+type NumberStepProps = Pick<Props, 'title' | 'say' | 'check' | 'children'> & {
+  challenge: Challenge;
+  label: string;
+  typed: string;
+  onType: (typed: string) => void;
+};
+
+function NumberStep({ challenge, title, say, label, check, typed, onType, children }: NumberStepProps) {
+  const number = useRef<HTMLInputElement>(null);
+
   const onNumber = (e: FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (challenge.busy) return;
     const phone = ethiopianNumber(number.current?.value ?? typed);
     const wrong = phone ? check?.(phone) : 'Enter an Ethiopian mobile number, like 0911 234 567';
-    if (phone && !wrong) return void send(phone);
-    setError(wrong ?? null);
+    if (phone && !wrong) return void challenge.send(phone);
+    challenge.setError(wrong ?? null);
     number.current?.focus();
   };
 
+  return (
+    <section className="auth-step" key="phone" data-view="phone">
+      <h1 className="display">{title}</h1>
+      {say && <p className="auth-step__say">{say}</p>}
+      <form className="auth-step__form" noValidate method="POST" onSubmit={onNumber}>
+        <Field
+          ref={number}
+          id="phone"
+          name="phone"
+          label={label}
+          before="+251"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel-national"
+          enterKeyHint="go"
+          placeholder="911 234 567"
+          defaultValue={typed}
+          error={challenge.error}
+          data-testid="phone-input"
+          onChange={(e) => onType(e.target.value)}
+        />
+        <GoButton testId="phone-button">{challenge.busy ? 'Sending your code' : 'Send me a code'}</GoButton>
+      </form>
+      {children}
+    </section>
+  );
+}
+
+function Resend({ seconds, busy, onAgain }: { seconds: number; busy: boolean; onAgain: () => void }) {
+  return seconds > 0 ? (
+    <>
+      No message yet? You can ask for a new code in <span className="auth-code__wait">{seconds}</span> seconds.
+    </>
+  ) : (
+    <>
+      No message yet?{' '}
+      <button type="button" className="auth-link" disabled={busy} onClick={onAgain}>
+        Send a new code
+      </button>
+    </>
+  );
+}
+
+function CodeStep({ challenge, sent, onCode }: { challenge: Challenge; sent: Sent; onCode: Props['onCode'] }) {
+  const { code, setCode, setError, busy, setBusy } = challenge;
+  const boxes = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (sent) boxes.current?.focus();
+  }, [sent]);
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (busy || !sent) return;
+    if (busy) return;
     if (code.length < CODE_LENGTH) {
       setError('Enter all six digits');
       boxes.current?.focus();
@@ -85,37 +156,6 @@ export default function PhoneCode({ purpose, title, say, label = 'Mobile number'
     boxes.current?.focus();
   };
 
-  if (!sent)
-    return (
-      <section className="auth-step" key="phone" data-view="phone">
-        <h1 className="display">{title}</h1>
-        {say && <p className="auth-step__say">{say}</p>}
-        <form className="auth-step__form" noValidate method="POST" onSubmit={onNumber}>
-          <Field
-            ref={number}
-            id="phone"
-            name="phone"
-            label={label}
-            before="+251"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel-national"
-            enterKeyHint="go"
-            placeholder="911 234 567"
-            defaultValue={typed}
-            error={error}
-            data-testid="phone-input"
-            onChange={(e) => {
-              setTyped(e.target.value);
-              setError(null);
-            }}
-          />
-          <GoButton testId="phone-button">{busy ? 'Sending your code' : 'Send me a code'}</GoButton>
-        </form>
-        {children}
-      </section>
-    );
-
   const demoCode = codeToShow(sent);
   return (
     <section className="auth-step" key="code" data-view="code">
@@ -126,16 +166,7 @@ export default function PhoneCode({ purpose, title, say, label = 'Mobile number'
         We’ve sent a six-digit code to <b>{spacedNumber(sent.phone)}</b>
       </p>
       <form className="auth-step__form" noValidate onSubmit={onSubmit}>
-        <CodeField
-          ref={boxes}
-          id="passcode"
-          code={code}
-          error={error}
-          onChange={(next) => {
-            setCode(next);
-            setError(null);
-          }}
-        />
+        <CodeField ref={boxes} id="passcode" code={code} error={challenge.error} onChange={challenge.typeCode} />
         {demoCode && (
           <p className="auth-demo" data-demo-code={demoCode}>
             Demo shop, so no SMS is sent. Your code is <b>{demoCode}</b>
@@ -144,32 +175,37 @@ export default function PhoneCode({ purpose, title, say, label = 'Mobile number'
         <GoButton testId="otp-form-submit-button">{busy ? 'Checking' : 'Continue'}</GoButton>
       </form>
       <p className="auth-small">
-        {seconds > 0 ? (
-          <>
-            No message yet? You can ask for a new code in <span className="auth-code__wait">{seconds}</span> seconds.
-          </>
-        ) : (
-          <>
-            No message yet?{' '}
-            <button type="button" className="auth-link" disabled={busy} onClick={() => send(sent.phone)}>
-              Send a new code
-            </button>
-          </>
-        )}
+        <Resend seconds={challenge.seconds} busy={busy} onAgain={() => challenge.send(sent.phone)} />
       </p>
       <p className="auth-small">
         Wrong number?{' '}
-        <button
-          type="button"
-          className="auth-link"
-          onClick={() => {
-            setSent(null);
-            setError(null);
-          }}
-        >
+        <button type="button" className="auth-link" onClick={challenge.forget}>
           Change it
         </button>
       </p>
     </section>
+  );
+}
+
+export default function PhoneCode({ purpose, title, say, label = 'Mobile number', check, onCode, children }: Props) {
+  const [typed, setTyped] = useState('');
+  const challenge = useChallenge(purpose);
+
+  if (challenge.sent) return <CodeStep challenge={challenge} sent={challenge.sent} onCode={onCode} />;
+  return (
+    <NumberStep
+      challenge={challenge}
+      title={title}
+      say={say}
+      label={label}
+      check={check}
+      typed={typed}
+      onType={(next) => {
+        setTyped(next);
+        challenge.setError(null);
+      }}
+    >
+      {children}
+    </NumberStep>
   );
 }

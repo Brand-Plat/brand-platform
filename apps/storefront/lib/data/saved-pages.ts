@@ -24,20 +24,21 @@ export type SavedPage = {
 const DIRS = [path.join(process.cwd(), 'content', 'pages'), seedPath('pages')];
 
 let index: Map<string, string> | null = null;
+function pathIn(file: string): string | undefined {
+  const head = readFileSync(file, 'utf8').slice(0, 400);
+  return head.match(/"path":\s*"([^"]+)"/)?.[1];
+}
 function pages() {
   if (!index) {
     index = new Map();
     for (const dir of DIRS)
-      for (const f of namesIn(dir))
-        if (f.endsWith('.json') && !f.endsWith('.phone.json')) {
-          const head = readFileSync(path.join(dir, f), 'utf8').slice(0, 400);
-          const p = head.match(/"path":\s*"([^"]+)"/)?.[1];
-          if (p) index.set(p, path.join(dir, f.replace(/\.json$/, '')));
-        }
+      for (const f of namesIn(dir).filter((name) => name.endsWith('.json') && !name.endsWith('.phone.json'))) {
+        const p = pathIn(path.join(dir, f));
+        if (p) index.set(p, path.join(dir, f.replace(/\.json$/, '')));
+      }
     for (const [p, name] of [...index]) {
       const html = p.match(/^(.*\.html)\/$/)?.[1];
-      if (!html) continue;
-      index.set(html, name);
+      if (html) index.set(html, name);
     }
   }
   return index;

@@ -46,21 +46,43 @@ export default function AddressDialog({
   );
 }
 
-function Form({
-  address,
-  onClose,
-  onSaved,
-}: {
-  address: Address | null;
-  onClose: () => void;
-  onSaved?: ((saved: Saved) => void) | undefined;
-}) {
-  const [errors, setErrors] = useState<Errors>({});
+function valuesOf(form: FormData) {
+  const read = (name: string) => String(form.get(name) ?? '').trim();
+  return {
+    recipientName: read('recipientName'),
+    contactPhone: read('contactPhone'),
+    line1: read('line1'),
+    landmark: read('landmark'),
+    subCity: read('subCity'),
+    label: read('label'),
+  };
+}
+
+function bodyOf(
+  { recipientName, line1, landmark, subCity, label }: ReturnType<typeof valuesOf>,
+  {
+    phone,
+    address,
+    pin,
+    isDefault,
+  }: { phone: string | null; address: Address | null; pin: Pin | null; isDefault: boolean },
+) {
+  const moved = !address || address.subCity !== subCity;
+  return {
+    recipientName,
+    line1,
+    landmark,
+    subCity,
+    ...(label && { label }),
+    pin: pin ?? (moved ? middleOf(subCity) : address.pin),
+    isDefault,
+    ...(phone && { contactPhone: phone }),
+  };
+}
+
+function useSpot() {
   const [pin, setPin] = useState<Pin | null>(null);
   const [finding, setFinding] = useState(false);
-  const create = useAction('createAddress');
-  const update = useAction('updateAddress');
-  const busy = create.busy || update.busy;
 
   const findMe = () => {
     setFinding(true);
@@ -76,51 +98,62 @@ function Form({
       { enableHighAccuracy: true, timeout: 10_000 },
     );
   };
+  return { pin, finding, findMe };
+}
 
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (busy) return;
-    const form = new FormData(e.currentTarget);
-    const read = (name: string) => String(form.get(name) ?? '').trim();
-    const values = {
-      recipientName: read('recipientName'),
-      contactPhone: read('contactPhone'),
-      line1: read('line1'),
-      landmark: read('landmark'),
-      subCity: read('subCity'),
-    };
-    const phone = ethiopianNumber(values.contactPhone);
-    const wrong = check(values, phone, !!address);
-    setErrors(wrong);
-    const first = Object.keys(wrong)[0];
-    if (first) return e.currentTarget.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
-    const moved = !address || address.subCity !== values.subCity;
-    const label = read('label');
-    const place = pin ?? (moved ? middleOf(values.subCity) : address.pin);
-    const body = {
-      recipientName: values.recipientName,
-      line1: values.line1,
-      landmark: values.landmark,
-      subCity: values.subCity,
-      ...(label && { label }),
-      pin: place,
-      isDefault: form.get('isDefault') === 'on',
-      ...(phone && { contactPhone: phone }),
-    };
-    const saved = address
-      ? await update.run({ params: { addressId: address.addressId }, body })
-      : await create.run({ body: { ...body, contactPhone: phone ?? '' } });
-    if (!saved) return;
-    showToast('Address saved', undefined, true);
-    onSaved?.(saved);
-    onClose();
-  };
-
-  const clear = (name: keyof Errors) => () => setErrors((e) => ({ ...e, [name]: undefined }));
-  const problem = create.problem ?? update.problem;
+function Spot({ pin, finding, onFind }: { pin: Pin | null; finding: boolean; onFind: () => void }) {
   return (
-    <form className="form-dialog__form" noValidate onSubmit={submit}>
-      <h2>{address ? 'Edit address' : 'Where should it go?'}</h2>
+    <p className="form-dialog__aside">
+      {pin
+        ? 'Your exact spot is saved with this address.'
+        : 'At this address now? Sharing your spot helps the courier.'}{' '}
+      {!pin && (
+        <button type="button" className="auth-link" disabled={finding} onClick={onFind}>
+          {finding ? 'Finding you' : 'Share my spot'}
+        </button>
+      )}
+    </p>
+  );
+}
+
+function SubCity({ value, error, onChange }: { value: string; error: string | undefined; onChange: () => void }) {
+  return (
+    <div className="auth-field">
+      <label htmlFor="address-sub-city">Sub-city</label>
+      <div className="auth-field__box">
+        <select
+          id="address-sub-city"
+          name="subCity"
+          defaultValue={value}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? 'address-sub-city-error' : undefined}
+          onChange={onChange}
+        >
+          <option value="" disabled>
+            Choose one
+          </option>
+          {SUB_CITIES.map(({ name }) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
+        <Icon name="chevronDown" className="" />
+      </div>
+      {error && <FieldError id="address-sub-city">{error}</FieldError>}
+    </div>
+  );
+}
+
+function Fields({
+  address,
+  errors,
+  onEdit,
+}: {
+  address: Address | null;
+  errors: Errors;
+  onEdit: (name: keyof Errors) => void;
+}) {
+  return (
+    <>
       <Field
         id="address-name"
         name="recipientName"
@@ -129,7 +162,7 @@ function Form({
         maxLength={80}
         defaultValue={address?.recipientName}
         error={errors.recipientName}
-        onChange={clear('recipientName')}
+        onChange={() => onEdit('recipientName')}
       />
       <Field
         id="address-phone"
@@ -142,7 +175,7 @@ function Form({
         placeholder={address ? address.contactPhoneMasked.replace(/^\+251\s*/, '') : '911 234 567'}
         error={errors.contactPhone}
         hint={address ? 'Leave it empty to keep the number you gave before' : undefined}
-        onChange={clear('contactPhone')}
+        onChange={() => onEdit('contactPhone')}
       />
       <Field
         id="address-line"
@@ -152,7 +185,7 @@ function Form({
         maxLength={160}
         defaultValue={address?.line1}
         error={errors.line1}
-        onChange={clear('line1')}
+        onChange={() => onEdit('line1')}
       />
       <Field
         id="address-landmark"
@@ -163,30 +196,9 @@ function Form({
         defaultValue={address?.landmark}
         error={errors.landmark}
         hint="A church, a bank, a school or a shop everybody knows"
-        onChange={clear('landmark')}
+        onChange={() => onEdit('landmark')}
       />
-      <div className="auth-field">
-        <label htmlFor="address-sub-city">Sub-city</label>
-        <div className="auth-field__box">
-          <select
-            id="address-sub-city"
-            name="subCity"
-            defaultValue={address?.subCity ?? ''}
-            aria-invalid={errors.subCity ? true : undefined}
-            aria-describedby={errors.subCity ? 'address-sub-city-error' : undefined}
-            onChange={clear('subCity')}
-          >
-            <option value="" disabled>
-              Choose one
-            </option>
-            {SUB_CITIES.map(({ name }) => (
-              <option key={name}>{name}</option>
-            ))}
-          </select>
-          <Icon name="chevronDown" className="" />
-        </div>
-        {errors.subCity && <FieldError id="address-sub-city">{errors.subCity}</FieldError>}
-      </div>
+      <SubCity value={address?.subCity ?? ''} error={errors.subCity} onChange={() => onEdit('subCity')} />
       <Field
         id="address-label"
         name="label"
@@ -195,20 +207,56 @@ function Form({
         placeholder="Home, work, Mum’s"
         defaultValue={address?.label ?? ''}
       />
-      <p className="form-dialog__aside">
-        {pin
-          ? 'Your exact spot is saved with this address.'
-          : 'At this address now? Sharing your spot helps the courier.'}{' '}
-        {!pin && (
-          <button type="button" className="auth-link" disabled={finding} onClick={findMe}>
-            {finding ? 'Finding you' : 'Share my spot'}
-          </button>
-        )}
-      </p>
+    </>
+  );
+}
+
+function Form({
+  address,
+  onClose,
+  onSaved,
+}: {
+  address: Address | null;
+  onClose: () => void;
+  onSaved?: ((saved: Saved) => void) | undefined;
+}) {
+  const [errors, setErrors] = useState<Errors>({});
+  const { pin, finding, findMe } = useSpot();
+  const create = useAction('createAddress');
+  const update = useAction('updateAddress');
+  const busy = create.busy || update.busy;
+
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (busy) return;
+    const form = new FormData(e.currentTarget);
+    const values = valuesOf(form);
+    const phone = ethiopianNumber(values.contactPhone);
+    const wrong = check(values, phone, !!address);
+    setErrors(wrong);
+    const first = Object.keys(wrong)[0];
+    if (first) return e.currentTarget.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
+    const body = bodyOf(values, { phone, address, pin, isDefault: form.get('isDefault') === 'on' });
+    const saved = address
+      ? await update.run({ params: { addressId: address.addressId }, body })
+      : await create.run({ body: { ...body, contactPhone: phone ?? '' } });
+    if (!saved) return;
+    showToast('Address saved', undefined, true);
+    onSaved?.(saved);
+    onClose();
+  };
+
+  const problem = create.problem ?? update.problem;
+  return (
+    <form className="form-dialog__form" noValidate onSubmit={submit}>
+      <h2>{address ? 'Edit address' : 'Where should it go?'}</h2>
+      <Fields address={address} errors={errors} onEdit={(name) => setErrors((e) => ({ ...e, [name]: undefined }))} />
+      <Spot pin={pin} finding={finding} onFind={findMe} />
       <label className="form-dialog__switch">
         <span>Send my parcels here unless I say otherwise</span>
         <input
           type="checkbox"
+          // biome-ignore lint/a11y/useAriaPropsForRole: a native checkbox gives its own state, and ARIA in HTML says not to add aria-checked to it
           role="switch"
           className="switch"
           name="isDefault"

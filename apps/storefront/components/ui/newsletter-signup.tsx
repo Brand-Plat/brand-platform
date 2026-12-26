@@ -60,6 +60,7 @@ export default function NewsletterSignup() {
           autoComplete="email"
           onChange={() => setNote(null)}
         />
+        {/* biome-ignore lint/a11y/useSemanticElements: a fieldset never gets narrower than its content, which a div does. */}
         <div className="news__interests" role="group" aria-label={text.preferencesQuestion}>
           {text.interests.map(({ id, label, value }) => (
             <label key={id}>

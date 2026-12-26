@@ -14,7 +14,7 @@ function playDirectly(video: HTMLVideoElement, stream: string) {
   const subtitle = () => {
     const tracks = [...video.textTracks];
     const chosen = englishOf(tracks.map((track) => track.language));
-    tracks.forEach((track, i) => (track.mode = i === chosen ? 'showing' : 'disabled'));
+    for (const [i, track] of tracks.entries()) track.mode = i === chosen ? 'showing' : 'disabled';
   };
   video.addEventListener('loadedmetadata', subtitle);
   video.src = stream;
@@ -24,6 +24,7 @@ function playDirectly(video: HTMLVideoElement, stream: string) {
 function playWithHls(video: HTMLVideoElement, stream: string) {
   let player: HlsType | undefined;
   let left = false;
+  // biome-ignore lint/style/useNamingConvention: Hls is the class hls.js exports
   void import('hls.js').then(({ default: Hls }) => {
     if (left || !Hls.isSupported()) return;
     const hls = new Hls(BUFFER);

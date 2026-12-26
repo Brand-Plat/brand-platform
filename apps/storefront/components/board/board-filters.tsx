@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import SearchIcon from '@/components/icons/search-icon';
 import { FilterButtonParts, filterButtonClass } from '@/components/listing/filter-button';
@@ -46,11 +46,11 @@ export default function BoardFilters({ filters, brands }: { filters: string[]; b
   };
 
   return (
-    <div className="filter-row" role="region" aria-label="Filter board">
+    <section className="filter-row" aria-label="Filter board">
       {filters.map((label) => {
         const name = label as Name;
         const count = isRadio(name) ? 0 : listOf(applied, name).length;
-        const on = count > 0 || (isRadio(name) && applied[RADIOS[name].key] !== NO_FILTER[RADIOS[name].key]);
+        const on = hasChoice(applied, name);
         const isOpen = open?.name === name;
         return (
           <button
@@ -82,8 +82,79 @@ export default function BoardFilters({ filters, brands }: { filters: string[]; b
           }}
         />
       )}
-    </div>
+    </section>
   );
+}
+
+function useCloseAway(box: RefObject<HTMLElement | null>, name: Name, onClose: () => void) {
+  useEffect(() => {
+    const away = (e: MouseEvent) => {
+      const t = e.target as Element;
+      if (box.current?.contains(t) || t.closest?.(`[aria-controls="${CSS.escape(name)}"]`)) return;
+      onClose();
+    };
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      document.removeEventListener('keydown', key);
+    };
+  }, [box, name, onClose]);
+}
+
+type DraftProps = { draft: BoardSelection; onDraft: (s: BoardSelection) => void };
+
+function PickOne({ name, draft, onDraft }: DraftProps & { name: keyof typeof RADIOS }) {
+  const { key, options } = RADIOS[name];
+  return options.map((o) => (
+    <PickRow
+      key={o}
+      id={`${name}-${o}`}
+      name={name}
+      value={o}
+      label={o}
+      radio
+      checked={draft[key] === o}
+      onChange={() => onDraft({ ...draft, [key]: o })}
+    />
+  ));
+}
+
+function PickSeveral({
+  name,
+  brands,
+  query,
+  draft,
+  onDraft,
+}: DraftProps & { name: 'Category' | 'Brands'; brands: string[]; query: string }) {
+  const options = name === 'Category' ? CATEGORIES : brands.map((b) => ({ key: b, label: b }));
+  const chosen = listOf(draft, name);
+  const flip = (key: string) => {
+    const next = chosen.includes(key) ? chosen.filter((c) => c !== key) : [...chosen, key];
+    onDraft(name === 'Category' ? { ...draft, category: next as BoardCategory[] } : { ...draft, brands: next });
+  };
+  return options
+    .filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()))
+    .map((o) => (
+      <PickRow
+        key={o.key}
+        id={`board-${o.key}`}
+        name={name}
+        value={o.key}
+        label={o.label}
+        checked={chosen.includes(o.key)}
+        onChange={() => flip(o.key)}
+      />
+    ));
+}
+
+const hasChoice = (s: BoardSelection, name: Name) =>
+  isRadio(name) ? s[RADIOS[name].key] !== NO_FILTER[RADIOS[name].key] : listOf(s, name).length > 0;
+
+function cleared(s: BoardSelection, name: Name): BoardSelection {
+  if (isRadio(name)) return { ...s, [RADIOS[name].key]: NO_FILTER[RADIOS[name].key] };
+  return { ...s, [name === 'Category' ? 'category' : 'brands']: [] };
 }
 
 function Popup({
@@ -94,41 +165,17 @@ function Popup({
   onDraft,
   onClose,
   onSave,
-}: {
+}: DraftProps & {
   open: NonNullable<Open>;
-  draft: BoardSelection;
   applied: BoardSelection;
   brands: string[];
-  onDraft: (s: BoardSelection) => void;
   onClose: () => void;
   onSave: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const { name } = open;
-
-  useEffect(() => {
-    const away = (e: MouseEvent) => {
-      const t = e.target as Element;
-      if (ref.current?.contains(t) || t.closest?.(`[aria-controls="${CSS.escape(name)}"]`)) return;
-      onClose();
-    };
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('mousedown', away);
-    document.addEventListener('keydown', key);
-    return () => {
-      document.removeEventListener('mousedown', away);
-      document.removeEventListener('keydown', key);
-    };
-  }, [name, onClose]);
-
-  const radio = isRadio(name);
-  const reset = () => {
-    if (radio) onDraft({ ...draft, [RADIOS[name].key]: NO_FILTER[RADIOS[name].key] });
-    else onDraft({ ...draft, [name === 'Category' ? 'category' : 'brands']: [] });
-  };
-  const canReset = radio ? draft[RADIOS[name].key] !== NO_FILTER[RADIOS[name].key] : listOf(draft, name).length > 0;
-
+  useCloseAway(ref, name, onClose);
   return createPortal(
     <div
       ref={ref}
@@ -149,45 +196,19 @@ function Popup({
       <BubbleTail x={open.tail} />
       {name === 'Brands' && <BrandSearch value={query} onChange={setQuery} />}
       <div className="filter-pop__scroll">
-        {radio
-          ? RADIOS[name].options.map((o) => (
-              <PickRow
-                key={o}
-                id={`${name}-${o}`}
-                name={name}
-                value={o}
-                label={o}
-                radio
-                checked={draft[RADIOS[name].key] === o}
-                onChange={() => onDraft({ ...draft, [RADIOS[name].key]: o })}
-              />
-            ))
-          : (name === 'Category' ? CATEGORIES : brands.map((b) => ({ key: b, label: b })))
-              .filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()))
-              .map((o) => {
-                const chosen = listOf(draft, name);
-                const next = chosen.includes(o.key) ? chosen.filter((c) => c !== o.key) : [...chosen, o.key];
-                return (
-                  <PickRow
-                    key={o.key}
-                    id={`board-${o.key}`}
-                    name={name}
-                    value={o.key}
-                    label={o.label}
-                    checked={chosen.includes(o.key)}
-                    onChange={() =>
-                      onDraft(
-                        name === 'Category'
-                          ? { ...draft, category: next as BoardCategory[] }
-                          : { ...draft, brands: next },
-                      )
-                    }
-                  />
-                );
-              })}
+        {isRadio(name) ? (
+          <PickOne name={name} draft={draft} onDraft={onDraft} />
+        ) : (
+          <PickSeveral name={name} brands={brands} query={query} draft={draft} onDraft={onDraft} />
+        )}
       </div>
       <div className="filter-pop__foot">
-        <button className="pill pill--plain pill--quiet" type="button" disabled={!canReset} onClick={reset}>
+        <button
+          className="pill pill--plain pill--quiet"
+          type="button"
+          disabled={!hasChoice(draft, name)}
+          onClick={() => onDraft(cleared(draft, name))}
+        >
           Reset
         </button>
         <button className="pill pill--plain" type="button" disabled={same(draft, applied)} onClick={onSave}>

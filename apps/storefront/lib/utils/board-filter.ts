@@ -30,8 +30,10 @@ export const CATEGORIES: { key: BoardCategory; label: string }[] = [
 /** The radio filters, with their choices in order (the default is the one in NO_FILTER). */
 export const RADIOS = {
   'Sort by': { key: 'sort', options: ['Custom', 'Recommended for you'] },
+  // biome-ignore-start lint/style/useNamingConvention: these keys are the filter names in the saved boards
   Availability: { key: 'availability', options: ['All items', 'Only available items'] },
   Offers: { key: 'offers', options: ['All prices', 'Deals'] },
+  // biome-ignore-end lint/style/useNamingConvention: only the filter names above
 } as const;
 
 export function matches(item: FilterFacts, s: BoardSelection) {
@@ -46,7 +48,7 @@ const listeners = new Set<() => void>();
 
 export function setBoardSelection(next: BoardSelection) {
   current = next;
-  listeners.forEach((l) => l());
+  for (const listener of listeners) listener();
 }
 
 const subscribe = (l: () => void) => {

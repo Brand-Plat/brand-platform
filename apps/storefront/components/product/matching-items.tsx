@@ -13,6 +13,7 @@ const PREVIEW = 3;
 function MatchingCard({ item }: { item: MatchingItem }) {
   return (
     <article className="matching-card">
+      {/* biome-ignore lint/a11y/useAnchorContent: a second way for a pointer only; the link beside it has the same address and the words. */}
       <a className="matching-card__picture" href={item.href} tabIndex={-1} aria-hidden="true" data-card-type="media">
         <img draggable={false} alt="" src={item.image.src} loading="lazy" />
       </a>

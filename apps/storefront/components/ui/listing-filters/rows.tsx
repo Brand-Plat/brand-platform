@@ -86,6 +86,7 @@ export function Toggle({ f, sel, onChange }: Choice<ToggleFacet>) {
       <input
         id={id}
         type="checkbox"
+        // biome-ignore lint/a11y/useAriaPropsForRole: a native checkbox gives its own state, and ARIA in HTML says not to add aria-checked to it.
         role="switch"
         className="switch"
         checked={on}

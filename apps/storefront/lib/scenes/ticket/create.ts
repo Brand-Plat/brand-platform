@@ -30,11 +30,7 @@ function link(gl: WebGL2RenderingContext) {
   return gl.getProgramParameter(program, gl.LINK_STATUS) ? program : null;
 }
 
-/** Draws the paper on a canvas and keeps it moving. null where WebGL 2 isn't there: the ticket's plain colour shows instead. */
-export function createPaper(canvas: HTMLCanvasElement, { paper, ink, grain }: PaperOptions) {
-  const gl = canvas.getContext('webgl2');
-  const program = gl && link(gl);
-  if (!gl || !program) return null;
+function preparePaper(gl: WebGL2RenderingContext, program: WebGLProgram, { paper, ink, grain }: PaperOptions) {
   gl.useProgram(program);
   const at = (name: string) => gl.getUniformLocation(program, name);
   const uSize = at('uSize');
@@ -43,6 +39,45 @@ export function createPaper(canvas: HTMLCanvasElement, { paper, ink, grain }: Pa
   const uTime = at('uTime');
   gl.uniform3fv(at('uPaper'), channels(paper));
   gl.uniform3fv(at('uInk'), channels(ink));
+  return {
+    setSize(width: number, height: number, density: number) {
+      gl.viewport(0, 0, width, height);
+      gl.uniform2f(uSize, width, height);
+      gl.uniform1f(uDensity, density);
+      gl.uniform1f(uGrain, grain * density);
+    },
+    drawAt(time: number) {
+      gl.uniform1f(uTime, time / 1000);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    },
+  };
+}
+
+function measure(entry: ResizeObserverEntry) {
+  const { inlineSize, blockSize } = entry.contentBoxSize[0]!;
+  const device = entry.devicePixelContentBoxSize?.[0];
+  const dpr = window.devicePixelRatio;
+  return {
+    cssWidth: inlineSize,
+    deviceWidth: device?.inlineSize ?? Math.round(inlineSize * dpr),
+    deviceHeight: device?.blockSize ?? Math.round(blockSize * dpr),
+  };
+}
+
+function fitCanvas(canvas: HTMLCanvasElement, deviceWidth: number, deviceHeight: number) {
+  const finer = Math.max(1, MIN_DENSITY / Math.max(1, window.devicePixelRatio));
+  const [w, h] = [deviceWidth * finer, deviceHeight * finer];
+  const fit = Math.min(1, Math.sqrt(MAX_PIXELS / (w * h)));
+  canvas.width = Math.round(w * fit);
+  canvas.height = Math.round(h * fit);
+}
+
+/** Draws the paper on a canvas and keeps it moving. null where WebGL 2 isn't there: the ticket's plain colour shows instead. */
+export function createPaper(canvas: HTMLCanvasElement, options: PaperOptions) {
+  const gl = canvas.getContext('webgl2');
+  const program = gl && link(gl);
+  if (!gl || !program) return null;
+  const paper = preparePaper(gl, program, options);
 
   let speed = 0;
   let time = 0;
@@ -50,10 +85,7 @@ export function createPaper(canvas: HTMLCanvasElement, { paper, ink, grain }: Pa
   let frame = 0;
   let onScreen = true;
 
-  const draw = () => {
-    gl.uniform1f(uTime, time / 1000);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-  };
+  const draw = () => paper.drawAt(time);
   const tick = (now: number) => {
     time += Math.max(0, now - last) * speed;
     last = now;
@@ -67,29 +99,12 @@ export function createPaper(canvas: HTMLCanvasElement, { paper, ink, grain }: Pa
     frame = requestAnimationFrame(tick);
   };
 
-  const resize = (cssWidth: number, deviceWidth: number, deviceHeight: number) => {
-    if (!cssWidth || !deviceWidth || !deviceHeight) return;
-    const finer = Math.max(1, MIN_DENSITY / Math.max(1, window.devicePixelRatio));
-    const [w, h] = [deviceWidth * finer, deviceHeight * finer];
-    const fit = Math.min(1, Math.sqrt(MAX_PIXELS / (w * h)));
-    canvas.width = Math.round(w * fit);
-    canvas.height = Math.round(h * fit);
-    const density = canvas.width / Math.round(cssWidth);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.uniform2f(uSize, canvas.width, canvas.height);
-    gl.uniform1f(uDensity, density);
-    gl.uniform1f(uGrain, grain * density);
-    draw();
-  };
   const sizes = new ResizeObserver(([entry]) => {
-    const { inlineSize, blockSize } = entry!.contentBoxSize[0]!;
-    const device = entry!.devicePixelContentBoxSize?.[0];
-    const dpr = window.devicePixelRatio;
-    resize(
-      inlineSize,
-      device?.inlineSize ?? Math.round(inlineSize * dpr),
-      device?.blockSize ?? Math.round(blockSize * dpr),
-    );
+    const { cssWidth, deviceWidth, deviceHeight } = measure(entry!);
+    if (!cssWidth || !deviceWidth || !deviceHeight) return;
+    fitCanvas(canvas, deviceWidth, deviceHeight);
+    paper.setSize(canvas.width, canvas.height, canvas.width / Math.round(cssWidth));
+    draw();
   });
   sizes.observe(canvas);
   const sight = new IntersectionObserver(([entry]) => {

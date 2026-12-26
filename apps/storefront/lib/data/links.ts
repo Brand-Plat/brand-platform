@@ -35,30 +35,27 @@ const HOMES: Record<string, string> = {
   '/kids-home/': '/kids-home',
 };
 
-export function siteHref(href: string): string {
+function ownAddress(href: string): URL | null {
   let u: URL;
   try {
     u = new URL(href, SITE);
   } catch {
-    return href;
+    return null;
   }
   // Our own pages are linked as http:// and without "www." too.
-  if (u.origin !== SITE) {
-    if (!/^https?:$/.test(u.protocol) || !/^(www\.)?brand\.example$/.test(u.hostname)) return href;
-    u = new URL(u.pathname + u.search + u.hash, SITE);
-    href = u.href;
-  }
-  const inner = u.pathname.match(/^\/(https?:\/\/?.*)$/);
-  if (inner) return siteHref(inner[1]!.replace(/^(https?:)\/(?!\/)/, '$1//') + u.search + u.hash);
-  if (/\/\/+/.test(u.pathname)) u = new URL(u.pathname.replace(/\/{2,}/g, '/') + u.search + u.hash, SITE);
-  const moved = (gone.moved as Record<string, string>)[
-    u.pathname.endsWith('.html') ? u.pathname : u.pathname.replace(/\/?$/, '/')
-  ];
-  if (moved) return siteHref(moved);
-  const same = SAME_PAGE[u.pathname.endsWith('.html') ? u.pathname : u.pathname.replace(/\/?$/, '/')];
+  if (u.origin === SITE) return u;
+  if (!/^https?:$/.test(u.protocol) || !/^(www\.)?brand\.example$/.test(u.hostname)) return null;
+  return new URL(u.pathname + u.search + u.hash, SITE);
+}
+
+const closed = (pathname: string) => (pathname.endsWith('.html') ? pathname : pathname.replace(/\/?$/, '/'));
+const onlyTracking = (u: URL) => [...u.searchParams.keys()].every((k) => k.startsWith('_') || k === 'lang');
+
+function fixedRoute(u: URL): string | null {
+  const same = SAME_PAGE[closed(u.pathname)];
   if (same) return same + u.search;
-  const tracking = [...u.searchParams.keys()].every((k) => k.startsWith('_') || k === 'lang');
-  if (HOMES[u.pathname] && (tracking || /-home\/?$/.test(u.pathname))) return HOMES[u.pathname]!;
+  const home = HOMES[u.pathname];
+  if (home && (onlyTracking(u) || /-home\/?$/.test(u.pathname))) return home;
   const look = u.pathname.match(/^\/(get-the-look-(?:women|men))\/?$/);
   if (look) return `/${look[1]}${u.search}`;
   if (/^\/login\/?$/.test(u.pathname)) return `/login${u.search}`;
@@ -67,19 +64,26 @@ export function siteHref(href: string): string {
   if (account) return `/myaccount${account[1] ?? ''}`;
   if (/^\/(faq|p|brand-terms|brand-privacy-policy|legal-notice|accessibility-statement)(\/|$)/.test(u.pathname))
     return `${/\.html$/.test(u.pathname) ? u.pathname : u.pathname.replace(/\/?$/, '/')}${u.hash}`;
-  const page = /\/$|\.[a-z]+$/i.test(u.pathname) ? u.pathname : `${u.pathname}/`;
-  if (tracking && hasLanding(page)) return page;
-  if (tracking && hasSavedPage(page)) return page;
-  if (hasListing(page, u.search)) return page + u.search;
+  return null;
+}
+
+function listingRoute(page: string, search: string): string | null {
+  if (hasListing(page, search)) return page + search;
   const sized = page.match(/^(\/[a-z0-9-]+\/(?:[a-z0-9.-]+\/)?)__size-[^/]+\/$/);
   if (sized && hasListing(sized[1]!, '')) return sized[1]!;
   const colour = page.match(/^(\/[a-z0-9-]+\/)(?:([a-z0-9.-]+))?_([a-z-]+)\/$/);
-  if (colour) {
-    const base = colour[1] + (colour[2] ? `${colour[2]}/` : '');
-    const q = new URLSearchParams(u.search);
-    q.set('color', colour[3]!);
-    if (hasListing(base, `?${q}`)) return `${base}?${q}`;
-  }
+  if (!colour) return null;
+  const base = colour[1] + (colour[2] ? `${colour[2]}/` : '');
+  const q = new URLSearchParams(search);
+  q.set('color', colour[3]!);
+  return hasListing(base, `?${q}`) ? `${base}?${q}` : null;
+}
+
+function contentRoute(u: URL): string | null {
+  const page = /\/$|\.[a-z]+$/i.test(u.pathname) ? u.pathname : `${u.pathname}/`;
+  if (onlyTracking(u) && (hasLanding(page) || hasSavedPage(page))) return page;
+  const listing = listingRoute(page, u.search);
+  if (listing) return listing;
   const collection = collectionId(u.href);
   if (collection && hasCollection(collection)) return `/collections/${collection}/${u.search}`;
   const board = boardId(u.href);
@@ -87,10 +91,23 @@ export function siteHref(href: string): string {
   const release = u.pathname.match(/^\/releases\/([\w-]+)\/?$/);
   if (release && hasRelease(release[1]!)) return `/releases/${release[1]}/`;
   const brand = exploreName(u.href);
-  if (brand && hasExplore(brand)) return `/explore/${brand}/`;
+  return brand && hasExplore(brand) ? `/explore/${brand}/` : null;
+}
+
+function lookOrStandIn(u: URL): string {
   const out = lookHref(u.href);
-  if (!out.startsWith(SITE)) return out;
-  return standIn(new URL(out).pathname) ?? out;
+  return out.startsWith(SITE) ? (standIn(new URL(out).pathname) ?? out) : out;
+}
+
+export function siteHref(href: string): string {
+  let u = ownAddress(href);
+  if (!u) return href;
+  const inner = u.pathname.match(/^\/(https?:\/\/?.*)$/);
+  if (inner) return siteHref(inner[1]!.replace(/^(https?:)\/(?!\/)/, '$1//') + u.search + u.hash);
+  if (/\/\/+/.test(u.pathname)) u = new URL(u.pathname.replace(/\/{2,}/g, '/') + u.search + u.hash, SITE);
+  const moved = (gone.moved as Record<string, string>)[closed(u.pathname)];
+  if (moved) return siteHref(moved);
+  return fixedRoute(u) ?? contentRoute(u) ?? lookOrStandIn(u);
 }
 
 let products: string[] | null = null;
@@ -114,54 +131,47 @@ export function standInProduct(pathname: string): string | null {
   return slug ? `/${slug}.html` : null;
 }
 
+function standInReco(pathname: string, code: string): string | null {
+  const wanted = code.toUpperCase();
+  const own = savedProducts().some((s) => skuOf(s) === wanted);
+  const sku = own ? wanted : skuOf(steadyPick(savedProducts(), pathname) ?? '');
+  return sku ? `/reco-catalog/${sku}/` : null;
+}
+
+function standInRelease(pathname: string): string | null {
+  const releases = Object.keys(releaseIndex())
+    .filter((k) => !/not-found/.test(k))
+    .sort();
+  const id = steadyPick(releases, pathname);
+  return id ? `/releases/${id}/` : null;
+}
+
+const standInPage = (pathname: string, isKind: (page: string) => boolean) =>
+  steadyPick(savedPagePaths().filter(isKind), pathname);
+
+function standInSaved(pathname: string, saved: string[], before: string, after = ''): string | null {
+  const id = steadyPick(saved, pathname);
+  return id ? before + id + after : null;
+}
+
+const STAND_INS: [kind: RegExp, standIn: (pathname: string, part: string) => string | null][] = [
+  [/^\/[\w-]+\.html$/, standInProduct],
+  [/^\/reco-catalog\/self\/[A-Za-z0-9+=%-]+\/?$/, (pathname) => pathname],
+  [/^\/reco-catalog\/([A-Za-z0-9-]+)\//, standInReco],
+  [/^\/explore\/([a-z0-9-]+?)-(?:women|men|kids)\/?$/, (_, name) => (hasExplore(name) ? `/explore/${name}/` : null)],
+  [/^\/stories\/[0-9a-f]{16}\/?$/, (p) => standInPage(p, (page) => /^\/stories\/[0-9a-f]{16}\/$/.test(page))],
+  [/^\/releases\/[\w-]+\/?$/, standInRelease],
+  [/^\/outfits\/[\w-]+\/?$/, (p) => standInSaved(p, savedIds('looks/outfits'), '/outfits/')],
+  [/^\/creator\/[0-9a-f-]{36}\/?$/, (p) => standInSaved(p, savedIds('creators'), '/creator/')],
+  [/^\/giftvouchers\/[\w-]+\.html$/, (p) => standInPage(p, (page) => page.startsWith('/giftvouchers/'))],
+  [/^\/(?:your-boards|boards)\/[\w-]+\/?$/, (p) => standInSaved(p, savedIds('boards'), '/boards/', '/')],
+  [/^\/collections\/[\w-]+\/?$/, (p) => standInSaved(p, savedCollections(), '/collections/', '/')],
+];
+
 function standIn(pathname: string): string | null {
-  if (/^\/[\w-]+\.html$/.test(pathname)) return standInProduct(pathname);
-  if (/^\/reco-catalog\/self\/[A-Za-z0-9+=%-]+\/?$/.test(pathname)) return pathname;
-  const reco = pathname.match(/^\/reco-catalog\/([A-Za-z0-9-]+)\//);
-  if (reco) {
-    const wanted = reco[1]!.toUpperCase();
-    const own = savedProducts().some((s) => skuOf(s) === wanted);
-    const sku = own ? wanted : skuOf(steadyPick(savedProducts(), pathname) ?? '');
-    return sku ? `/reco-catalog/${sku}/` : null;
-  }
-  const shop = pathname.match(/^\/explore\/([a-z0-9-]+?)-(?:women|men|kids)\/?$/);
-  if (shop && hasExplore(shop[1]!)) return `/explore/${shop[1]}/`;
-  if (/^\/stories\/[0-9a-f]{16}\/?$/.test(pathname)) {
-    const page = steadyPick(
-      savedPagePaths().filter((p) => /^\/stories\/[0-9a-f]{16}\/$/.test(p)),
-      pathname,
-    );
-    return page ?? null;
-  }
-  if (/^\/releases\/[\w-]+\/?$/.test(pathname)) {
-    const id = steadyPick(
-      Object.keys(releaseIndex())
-        .filter((k) => !/not-found/.test(k))
-        .sort(),
-      pathname,
-    );
-    return id ? `/releases/${id}/` : null;
-  }
-  if (/^\/outfits\/[\w-]+\/?$/.test(pathname)) {
-    const id = steadyPick(savedIds('looks/outfits'), pathname);
-    return id ? `/outfits/${id}` : null;
-  }
-  if (/^\/creator\/[0-9a-f-]{36}\/?$/.test(pathname)) {
-    const id = steadyPick(savedIds('creators'), pathname);
-    return id ? `/creator/${id}` : null;
-  }
-  if (/^\/giftvouchers\/[\w-]+\.html$/.test(pathname))
-    return steadyPick(
-      savedPagePaths().filter((p) => p.startsWith('/giftvouchers/')),
-      pathname,
-    );
-  if (/^\/(?:your-boards|boards)\/[\w-]+\/?$/.test(pathname)) {
-    const id = steadyPick(savedIds('boards'), pathname);
-    return id ? `/boards/${id}/` : null;
-  }
-  if (/^\/collections\/[\w-]+\/?$/.test(pathname)) {
-    const id = steadyPick(savedCollections(), pathname);
-    return id ? `/collections/${id}/` : null;
+  for (const [kind, standInFor] of STAND_INS) {
+    const found = pathname.match(kind);
+    if (found) return standInFor(pathname, found[1] ?? '');
   }
   return null;
 }

@@ -171,40 +171,29 @@ function TapHalf({
   );
 }
 
-export default function StoryPlayer({
-  row,
-  start,
-  carousel,
-  phone,
-  onClose,
-  sponsors,
-}: {
+type Props = {
   row: RowStory[];
   start: number;
   carousel: string;
   phone: boolean;
   onClose: () => void;
   sponsors: StorySponsors;
-}) {
-  const [at, setAt] = useState({ story: start, slide: 0 });
-  const [playing, setPlaying] = useState(true);
-  const [muted, setMuted] = useState(!phone);
-  const [open, setOpen] = useState(true);
-  const [sponsor, setSponsor] = useState<string | null>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const film = useRef<HTMLVideoElement>(null);
-  const bar = useRef<HTMLSpanElement>(null);
-  const sponsorButton = useRef<HTMLButtonElement>(null);
-  const { shown } = usePresence(open, FADE_MS);
+};
+type Place = { story: number; slide: number };
+type Playing = ReturnType<typeof useStoryPlayer>;
 
+function useStoryAt(row: RowStory[], at: Place) {
   const story = row[at.story]!;
   const stories = useStories(row, at.story);
   const data = stories[story.id];
   const slides = data?.slides ?? [];
   const slide = data === undefined ? undefined : (slides[at.slide] ?? BLANK);
-  const count = Math.max(slides.length, 1);
-  const paused = !playing || sponsor !== null || !open;
+  return { story, data, slides, slide, count: Math.max(slides.length, 1) };
+}
 
+function useFadeOut(onClose: () => void, panel: RefObject<HTMLDivElement | null>) {
+  const [open, setOpen] = useState(true);
+  const { shown } = usePresence(open, FADE_MS);
   const close = useCallback(() => setOpen(false), []);
   useModal(panel, open, close);
   useEffect(() => {
@@ -212,6 +201,32 @@ export default function StoryPlayer({
     const gone = window.setTimeout(onClose, FADE_MS);
     return () => window.clearTimeout(gone);
   }, [open, onClose]);
+  return { open, shown, close };
+}
+
+function useArrowKeys(active: boolean, next: () => void, previous: () => void) {
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') next();
+      else if (e.key === 'ArrowLeft') previous();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [next, previous, active]);
+}
+
+function useStoryPlayer({ row, start, carousel, phone, onClose }: Omit<Props, 'sponsors'>, stopped: boolean) {
+  const [at, setAt] = useState<Place>({ story: start, slide: 0 });
+  const [playing, setPlaying] = useState(true);
+  const [muted, setMuted] = useState(!phone);
+  const panel = useRef<HTMLDivElement>(null);
+  const film = useRef<HTMLVideoElement>(null);
+  const bar = useRef<HTMLSpanElement>(null);
+  const shownStory = useStoryAt(row, at);
+  const { story, slide, count } = shownStory;
+  const { open, shown, close } = useFadeOut(onClose, panel);
+  const paused = !playing || stopped || !open;
   useStoryAddress(carousel, story.entityId, slide?.id);
 
   const goToStory = useCallback(
@@ -233,99 +248,179 @@ export default function StoryPlayer({
     else if (at.story > 0) goToStory(at.story - 1);
     else restart();
   }, [at, goToStory, restart]);
+  useArrowKeys(!stopped, next, previous);
 
-  useEffect(() => {
-    if (sponsor !== null) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight') next();
-      else if (e.key === 'ArrowLeft') previous();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [next, previous, sponsor]);
+  return {
+    ...shownStory,
+    at,
+    panel,
+    film,
+    bar,
+    shown,
+    paused,
+    muted,
+    close,
+    goToStory,
+    next,
+    previous,
+    hold: (holding: boolean) => setPlaying(!holding),
+    togglePlaying: () => setPlaying(!playing),
+    toggleMuted: () => setMuted(!muted),
+  };
+}
+
+function Waiting({ cover }: { cover: string }) {
+  return (
+    <div className="story-slide">
+      <span className="story-slide__media story-player__waiting" style={{ backgroundImage: `url("${cover}")` }} />
+      <Icon name="spinner" size="l" className="icon--turning story-player__loading" />
+    </div>
+  );
+}
+
+type OnSponsor = (button: HTMLButtonElement) => void;
+
+function Slides({ player, phone, onSponsor }: { player: Playing; phone: boolean; onSponsor: OnSponsor }) {
+  const { at, story, data, slides, film, previous, next, hold } = player;
+  return (
+    <div className="story-player__slides">
+      {data === undefined && <Waiting cover={story.cover} />}
+      {(slides.length ? slides : [BLANK]).map(
+        (each, i) =>
+          (i === at.slide || i === at.slide + 1) && (
+            <StorySlideView
+              key={i}
+              slide={each}
+              cover={story.cover}
+              hidden={i !== at.slide}
+              onSponsor={onSponsor}
+              {...(i === at.slide && { film })}
+            />
+          ),
+      )}
+      <TapHalf label="Previous" phone={phone} onTap={previous} onHold={hold} />
+      <TapHalf label="Next" phone={phone} onTap={next} onHold={hold} />
+    </div>
+  );
+}
+
+function Bars({ player: { at, slides, count, bar } }: { player: Playing }) {
+  return (
+    <div
+      className="story-player__bars"
+      role="progressbar"
+      aria-label={`Slide ${at.slide + 1} from ${count}`}
+      aria-valuemin={1}
+      aria-valuemax={count}
+      aria-valuenow={at.slide + 1}
+    >
+      {slides.map((_, i) => (
+        <span key={i}>
+          <span
+            key={i === at.slide ? 'filling' : 'still'}
+            ref={i === at.slide ? bar : undefined}
+            className={i < at.slide ? 'is-full' : undefined}
+          />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function Controls({ player: { data, paused, muted, togglePlaying, toggleMuted } }: { player: Playing }) {
+  const title = data?.title ?? '';
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset is for form fields, and never gets narrower than its content.
+    <div className="story-player__controls" role="group" aria-label={title}>
+      <RoundButton
+        icon={paused ? 'play' : 'pause'}
+        label={`${paused ? 'play' : 'pause'}: ${title}`}
+        onClick={togglePlaying}
+      />
+      <RoundButton icon={muted ? 'mute' : 'volume'} label={muted ? 'Unmute' : 'mute'} onClick={toggleMuted} />
+    </div>
+  );
+}
+
+function JumpButton({ to, onJump, children }: { to: number; onJump: (story: number) => void; children: string }) {
+  return (
+    <button type="button" className="story-player__jump skip-over" onClick={() => onJump(to)}>
+      {children}
+    </button>
+  );
+}
+
+type OpenStoryProps = { player: Playing; last: number; phone: boolean; onSponsor: OnSponsor };
+
+function OpenStory({ player, last, phone, onSponsor }: OpenStoryProps) {
+  const { at, paused, previous, next, goToStory } = player;
+  return (
+    <div className="story-player__open">
+      {!phone && at.story > 0 && (
+        <JumpButton to={at.story - 1} onJump={goToStory}>
+          Previous Story
+        </JumpButton>
+      )}
+      {!phone && <RoundButton icon="chevronLeft" label="Previous" solid onClick={previous} />}
+      <div className="story-player__device">
+        <div className="story-player__stage" data-paused={paused || undefined}>
+          <Slides player={player} phone={phone} onSponsor={onSponsor} />
+          <Bars player={player} />
+          <Controls player={player} />
+        </div>
+        {!phone && <img className="story-player__frame" src="/story-phone.webp" alt="" draggable={false} />}
+      </div>
+      {!phone && <RoundButton icon="chevronRight" label="Next" solid onClick={next} />}
+      {!phone && at.story < last && (
+        <JumpButton to={at.story + 1} onJump={goToStory}>
+          Next Story
+        </JumpButton>
+      )}
+    </div>
+  );
+}
+
+function Light({ row, story }: { row: RowStory[]; story: number }) {
+  return (
+    <div className="story-player__light" aria-hidden="true">
+      {[story - 1, story, story + 1].map(
+        (i) =>
+          row[i] && (
+            <span
+              key={row[i].id}
+              data-on={i === story || undefined}
+              style={{ backgroundImage: `url("${row[i].cover}")` }}
+            />
+          ),
+      )}
+    </div>
+  );
+}
+
+function CoverButton({ cover, onOpen }: { cover: string; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      className="story-player__cover"
+      tabIndex={-1}
+      aria-hidden="true"
+      style={{ backgroundImage: `url("${cover}")` }}
+      onClick={onOpen}
+    />
+  );
+}
+
+export default function StoryPlayer({ sponsors, ...props }: Props) {
+  const { row, phone } = props;
+  const [sponsor, setSponsor] = useState<string | null>(null);
+  const sponsorButton = useRef<HTMLButtonElement>(null);
+  const player = useStoryPlayer(props, sponsor !== null);
+  const { at, story, data, panel, shown, close, goToStory } = player;
 
   const showSponsor = (button: HTMLButtonElement) => {
     sponsorButton.current = button;
     setSponsor(sponsors[story.entityId] ?? '');
   };
-
-  const player = (
-    <div className="story-player__open">
-      {!phone && at.story > 0 && (
-        <button type="button" className="story-player__jump skip-over" onClick={() => goToStory(at.story - 1)}>
-          Previous Story
-        </button>
-      )}
-      {!phone && <RoundButton icon="chevronLeft" label="Previous" solid onClick={previous} />}
-      <div className="story-player__device">
-        <div className="story-player__stage" data-paused={paused || undefined}>
-          <div className="story-player__slides">
-            {data === undefined && (
-              <div className="story-slide">
-                <span
-                  className="story-slide__media story-player__waiting"
-                  style={{ backgroundImage: `url("${story.cover}")` }}
-                />
-                <Icon name="spinner" size="l" className="icon--turning story-player__loading" />
-              </div>
-            )}
-            {(slides.length ? slides : [BLANK]).map(
-              (each, i) =>
-                (i === at.slide || i === at.slide + 1) && (
-                  <StorySlideView
-                    key={i}
-                    slide={each}
-                    cover={story.cover}
-                    hidden={i !== at.slide}
-                    onSponsor={showSponsor}
-                    {...(i === at.slide && { film })}
-                  />
-                ),
-            )}
-            <TapHalf label="Previous" phone={phone} onTap={previous} onHold={(holding) => setPlaying(!holding)} />
-            <TapHalf label="Next" phone={phone} onTap={next} onHold={(holding) => setPlaying(!holding)} />
-          </div>
-          <div
-            className="story-player__bars"
-            role="progressbar"
-            aria-label={`Slide ${at.slide + 1} from ${count}`}
-            aria-valuemin={1}
-            aria-valuemax={count}
-            aria-valuenow={at.slide + 1}
-          >
-            {slides.map((_, i) => (
-              <span key={i}>
-                <span
-                  key={i === at.slide ? 'filling' : 'still'}
-                  ref={i === at.slide ? bar : undefined}
-                  className={i < at.slide ? 'is-full' : undefined}
-                />
-              </span>
-            ))}
-          </div>
-          <div className="story-player__controls" role="group" aria-label={data?.title ?? ''}>
-            <RoundButton
-              icon={paused ? 'play' : 'pause'}
-              label={`${paused ? 'play' : 'pause'}: ${data?.title ?? ''}`}
-              onClick={() => setPlaying(!playing)}
-            />
-            <RoundButton
-              icon={muted ? 'mute' : 'volume'}
-              label={muted ? 'Unmute' : 'mute'}
-              onClick={() => setMuted(!muted)}
-            />
-          </div>
-        </div>
-        {!phone && <img className="story-player__frame" src="/story-phone.webp" alt="" draggable={false} />}
-      </div>
-      {!phone && <RoundButton icon="chevronRight" label="Next" solid onClick={next} />}
-      {!phone && at.story < row.length - 1 && (
-        <button type="button" className="story-player__jump skip-over" onClick={() => goToStory(at.story + 1)}>
-          Next Story
-        </button>
-      )}
-    </div>
-  );
 
   return createPortal(
     <>
@@ -338,18 +433,7 @@ export default function StoryPlayer({
         aria-label={data?.title || 'Story'}
         data-shown={shown || undefined}
       >
-        <div className="story-player__light" aria-hidden="true">
-          {[at.story - 1, at.story, at.story + 1].map(
-            (i) =>
-              row[i] && (
-                <span
-                  key={row[i].id}
-                  data-on={i === at.story || undefined}
-                  style={{ backgroundImage: `url("${row[i].cover}")` }}
-                />
-              ),
-          )}
-        </div>
+        <Light row={row} story={at.story} />
         {!phone && <BrandLogo titleId="story-logo" />}
         {row.map((each, i) => (
           <div
@@ -359,16 +443,9 @@ export default function StoryPlayer({
             style={placeOf(i - at.story, phone)}
           >
             {i === at.story ? (
-              player
+              <OpenStory player={player} last={row.length - 1} phone={phone} onSponsor={showSponsor} />
             ) : (
-              <button
-                type="button"
-                className="story-player__cover"
-                tabIndex={-1}
-                aria-hidden="true"
-                style={{ backgroundImage: `url("${each.cover}")` }}
-                onClick={() => goToStory(i)}
-              />
+              <CoverButton cover={each.cover} onOpen={() => goToStory(i)} />
             )}
           </div>
         ))}
