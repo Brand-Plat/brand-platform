@@ -13,7 +13,8 @@
 //   frontend        an app other than apps/server imports neither apps/server nor a server-only package;
 //   unknown-module  every folder under apps/server/src/modules/ is a module in ARCHITECTURE.md's Modules table;
 //   vat-outside     VAT is computed only in packages/domain-et: no function, method or variable named for VAT is
-//                   declared anywhere else (a type or an import of domain-et's functions is fine).
+//                   declared anywhere else (a type or an import of domain-et's functions is fine; so is an API
+//                   operation of packages/contracts, `const listVatRates = operation({ ... })`, which computes nothing).
 // It uses the TypeScript compiler the workspace already has. Exit status 1 lists every violation.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -30,6 +31,7 @@ export const FRAMEWORKS = [
 const NODE_IO = /^(?:node:)?(?:fs|fs\/promises|net|http|https|http2|dgram|child_process|cluster|worker_threads|dns|tls)$/;
 // workspace packages only the server may import (ADR-0050: the storefront is presentation only)
 export const SERVER_ONLY = ['packages/db', 'packages/domain-et', 'packages/fiscal'];
+const CONTRACTS = 'packages/contracts/';
 const VAT_NAME = /(?:^|[^a-z])vat|Vat|VAT/;
 
 const posix = (p) => p.split(path.sep).join('/');
@@ -81,7 +83,7 @@ export function scan(text, file) {
       if (callee.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(callee) && callee.text === 'require')) imports.push({ spec: node.arguments[0].text, typeOnly: false });
     }
     const named = (n) => n.name && ts.isIdentifier(n.name) && VAT_NAME.test(n.name.text);
-    if ((ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node) || ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node)) && named(node)) {
+    if ((ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node) || ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node)) && named(node) && !(file.startsWith(CONTRACTS) && isOperation(node))) {
       const { line } = source.getLineAndCharacterOfPosition(node.getStart());
       vat.push({ name: node.name.text, line: line + 1 });
     }
@@ -89,6 +91,14 @@ export function scan(text, file) {
   };
   visit(source);
   return { imports, vat };
+}
+
+// `const name = operation({ ... })` at the top level of a file describes an API operation (docs/api/contracts/)
+function isOperation(node) {
+  const call = node.initializer;
+  return ts.isVariableDeclaration(node) && ts.isSourceFile(node.parent.parent.parent) && call !== undefined && ts.isCallExpression(call)
+    && ts.isIdentifier(call.expression) && call.expression.text === 'operation'
+    && call.arguments.length === 1 && ts.isObjectLiteralExpression(call.arguments[0]);
 }
 
 function target(file, spec, packages) {
