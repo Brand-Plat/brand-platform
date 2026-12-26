@@ -82,6 +82,7 @@
 /.gitleaks.toml                         @Inactionisaslowdeath
 /.gitattributes                         @Inactionisaslowdeath
 /.gitignore                             @Inactionisaslowdeath
+/.env.example                           @Inactionisaslowdeath
 # Everything Claude Code, Codex and Antigravity load from these folders except the skills, which are guidance with
 # only a name and a description (tools/check_codeowners_gates.py refuses any other skill frontmatter).
 /.claude/agents/                        @Inactionisaslowdeath

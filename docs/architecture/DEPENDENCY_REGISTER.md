@@ -10,9 +10,10 @@ Row format: `| package | tier | licence | maintainers and last release | why not
 | `fast-check` | dev (declared by `@repo/test-support`, which only tests import) | MIT | one npm maintainer (ndubien); 4.11.0 of 2026-11-21 | Property-based tests with shrinking and replayable seeds (ADR-0032 Decision 5); one maintainer accepted by the founder as a dev-only dependency, 2026-12-19 (VERIFICATION_LOG.md). Fallback: the properties keep plain seeded loops, as `tests/money/money.test.mjs` does. 5.0.1 was younger than three days at install | T0-027 | approved |
 | `unplugin-swc` | dev (declared by `@repo/test-support`) | MIT | two npm maintainers (egoist, hannoeru); 2.0.0 of 2026-09-21 | Compiles the server's tests with SWC so decorator metadata is emitted (ADR-0032 Decision 1, NestJS SWC recipe) | T0-027 | approved |
 | `@swc/core` | dev (declared by `@repo/test-support`, the peer `unplugin-swc` needs) | Apache-2.0 | one npm maintainer (kdy1); 1.16.31 of 2026-12-15 | The SWC compiler `unplugin-swc` runs; one maintainer accepted by the founder as a dev-only dependency, 2026-12-19 (VERIFICATION_LOG.md). Its postinstall is refused in `allowBuilds` (pnpm-workspace.yaml gives the reason); the native binary comes from its optional dependencies | T0-027 | approved |
+| `zod` | runtime (declared by `@repo/server`) | MIT | one npm maintainer (colinhacks), no dependencies and no install script; 4.6.7 of 2026-10-12, 6,148,944 bytes unpacked (npm `dist.unpackedSize`) | Validates the environment at boot (T0-015) and is the contract source (ADR-0055), which accepts the one maintainer. Fallback: the pinned MIT 4.x line, which can be forked | T0-015 | approved |
 <!-- register:end -->
 
-The test-support package's dependencies are the only rows: it is a development package that only tests import. T0-017 adds the storefront's rows.
+The rows marked `dev` belong to the test-support package, a development package that only tests import. T0-017 adds the storefront's rows.
 
 ## Imported storefront (to settle in T0-017)
 T0-017 adds a row above for every runtime dependency of the imported storefront. The earlier prototype raised the questions below; any of these packages the imported storefront still declares is settled first. Licence facts here are recalled, not verified; T0-017 verifies them.
