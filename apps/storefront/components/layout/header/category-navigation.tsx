@@ -1,0 +1,176 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import Chevron from '@/components/icons/chevron-down-icon';
+import { Icon } from '@/components/icons/icon';
+import SoftLink, { isSoft } from '@/components/ui/soft-link';
+import type { Category } from './menu-types';
+
+const MENU_ID = 'category-menu';
+const STEP = 200;
+
+function CategoryLinks({ category }: { category: Category }) {
+  return (
+    <div className="category-menu__columns">
+      {category.columns.map((column, i) => (
+        <section key={i} data-untitled={!column.title || undefined}>
+          {column.title && <h2>{column.title}</h2>}
+          <ul role="list" aria-label={column.title || undefined}>
+            {column.links.map((link) => (
+              <li key={link.href + link.name}>
+                <SoftLink soft={isSoft(link)} href={link.href}>
+                  {link.icon && <Icon name={link.icon} />}
+                  <span>{link.name}</span>
+                </SoftLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {category.promos.map((promo) => (
+        <SoftLink key={promo.src} soft={isSoft(promo)} href={promo.href} className="category-menu__promo">
+          <img src={promo.src} alt="" draggable={false} />
+          <span>{promo.name} →</span>
+        </SoftLink>
+      ))}
+    </div>
+  );
+}
+
+function useMoreAt() {
+  const row = useRef<HTMLElement>(null);
+  const [more, setMore] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const look = () => {
+      const left = el.scrollLeft > 1;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setMore((was) => (was.left === left && was.right === right ? was : { left, right }));
+    };
+    look();
+    const size = new ResizeObserver(look);
+    size.observe(el);
+    if (el.firstElementChild) size.observe(el.firstElementChild);
+    el.addEventListener('scroll', look, { passive: true });
+    return () => {
+      size.disconnect();
+      el.removeEventListener('scroll', look);
+    };
+  }, []);
+  return { row, more };
+}
+
+/**
+ * The shop's categories in a row, each with a menu that slides down over the
+ * whole header while a mouse is on it (hero-nav.css). A finger opens it with a
+ * first tap and follows the link with a second. For keyboards a button follows
+ * each link, seen only while it has the focus.
+ */
+export default function CategoryNavigation({ categories }: { categories: Category[] }) {
+  const [open, setOpen] = useState<Category | null>(null);
+  const [drawn, setDrawn] = useState<Category | null>(null);
+  const [settled, setSettled] = useState(false);
+  const { row, more } = useMoreAt();
+  const menu = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+
+  function show(category: Category | null) {
+    if (category) setDrawn(category);
+    else setSettled(false);
+    setOpen(category);
+  }
+  const isOpen = open !== null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const onPress = (e: PointerEvent) => !box.current?.contains(e.target as Node) && show(null);
+    document.addEventListener('pointerdown', onPress);
+    return () => document.removeEventListener('pointerdown', onPress);
+  }, [isOpen]);
+
+  const arrow = (to: 'left' | 'right') =>
+    more[to] && (
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={`Show more categories ${to}`}
+        onClick={() => row.current?.scrollBy({ left: to === 'left' ? -STEP : STEP, behavior: 'smooth' })}
+      >
+        <Icon name={to === 'left' ? 'chevronLeft' : 'chevronRight'} />
+      </button>
+    );
+
+  return (
+    <div
+      ref={box}
+      className="categories"
+      onPointerLeave={(e) => e.pointerType === 'mouse' && show(null)}
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) show(null);
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !isOpen) return;
+        opener.current?.focus();
+        show(null);
+      }}
+    >
+      <div className="categories__row">
+        {arrow('left')}
+        <nav ref={row} aria-label="Main">
+          <ul role="list">
+            {categories.map((category) => (
+              <li key={category.name} onPointerEnter={(e) => e.pointerType === 'mouse' && show(category)}>
+                <SoftLink
+                  soft={isSoft(category)}
+                  href={category.href}
+                  onTouchEnd={(e) => {
+                    if (open === category || !e.cancelable) return;
+                    e.preventDefault();
+                    show(category);
+                  }}
+                >
+                  {category.name}
+                </SoftLink>
+                <button
+                  type="button"
+                  aria-label={`${category.name}, Menu`}
+                  aria-haspopup="dialog"
+                  aria-expanded={open === category}
+                  aria-controls={MENU_ID}
+                  onClick={(e) => {
+                    opener.current = e.currentTarget;
+                    show(open === category ? null : category);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'ArrowDown' || open !== category) return;
+                    e.preventDefault();
+                    menu.current?.querySelector('a')?.focus();
+                  }}
+                >
+                  <Chevron up={open === category} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        {arrow('right')}
+      </div>
+      <div
+        ref={menu}
+        id={MENU_ID}
+        role="dialog"
+        aria-label={drawn?.name}
+        className="category-menu"
+        data-open={isOpen || undefined}
+        data-settled={(isOpen && settled) || undefined}
+        inert={!isOpen}
+        onTransitionEnd={(e) => {
+          if (e.target === e.currentTarget && isOpen) setSettled(true);
+        }}
+      >
+        {drawn && <CategoryLinks category={drawn} />}
+      </div>
+    </div>
+  );
+}

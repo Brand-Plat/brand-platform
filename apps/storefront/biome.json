@@ -1,0 +1,25 @@
+{
+  "root": false,
+  "extends": "//",
+  "files": { "includes": ["**", "!content", "!public", "!.next", "!.e2e"] },
+  "linter": {
+    "rules": {
+      "a11y": {
+        "noAutofocus": "off",
+        "noRedundantRoles": "off",
+        "noStaticElementInteractions": "off",
+        "useAnchorContent": "off",
+        "useAriaPropsForRole": "off",
+        "useKeyWithClickEvents": "off",
+        "useSemanticElements": "off"
+      },
+      "complexity": { "noExcessiveCognitiveComplexity": "off", "noExcessiveLinesPerFunction": "off" },
+      "style": { "useNamingConvention": "off" },
+      "suspicious": {
+        "noAssignInExpressions": "off",
+        "noDuplicateProperties": "off",
+        "useIterableCallbackReturn": "off"
+      }
+    }
+  }
+}

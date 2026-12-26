@@ -1,0 +1,84 @@
+{
+  "columns": [
+    [
+      {
+        "title": "Help and Contact",
+        "links": [
+          { "name": "Track your parcel", "href": "/faq/Delivery/where-is-my-parcel.html" },
+          { "name": "Delivery information", "href": "/faq/Delivery/what-delivery-options-are-available.html" },
+          { "name": "Find the right size", "href": "/faq/Sizing/" },
+          { "name": "How to sign in", "href": "/faq/My-Account/how-do-i-sign-in.html" }
+        ]
+      },
+      {
+        "title": "Returns and issues",
+        "links": [
+          {
+            "name": "Report a damaged item",
+            "href": "/faq/Returns-and-Refunds/what-if-my-item-is-damaged-or-defective.html"
+          },
+          { "name": "Return an order", "href": "/faq/Returns-and-Refunds/how-can-i-return-my-order.html" },
+          { "name": "Report a vulnerability", "href": "/p/report-a-vulnerability/" }
+        ]
+      },
+      {
+        "title": "Our partners",
+        "marks": [{ "name": "Demo Courier" }],
+        "href": "/faq/Delivery/what-delivery-options-are-available.html"
+      }
+    ],
+    [
+      {
+        "title": "Gift Cards",
+        "links": [
+          { "name": "Buy Gift Cards", "href": "/giftvouchers/" },
+          {
+            "name": "About gift cards and vouchers",
+            "href": "/faq/Vouchers/gift-cards-and-vouchers-general-info.html"
+          },
+          { "name": "Redeem a Gift Card", "href": "/faq/Vouchers/how-to-redeem-a-gift-card.html" },
+          { "name": "Subscribe to newsletter", "href": "/brand-newsletter/" }
+        ]
+      },
+      {
+        "title": "Our promises",
+        "links": [
+          { "name": "Free delivery*", "href": "/faq/Delivery/what-does-standard-delivery-include.html" },
+          { "name": "14-day return policy", "href": "/faq/Returns-and-Refunds/what-is-your-return-policy.html" },
+          { "name": "Checked before it’s sent", "href": "/p/about-us/" }
+        ]
+      },
+      {
+        "title": "Our payment methods",
+        "marks": [{ "name": "Telebirr" }, { "name": "CBE Birr" }, { "name": "M-PESA" }],
+        "href": "/faq/Payments/what-are-my-payment-options.html"
+      }
+    ],
+    [
+      {
+        "title": "About us",
+        "links": [
+          { "name": "Who we are", "href": "/p/about-us/" },
+          { "name": "Careers", "href": "/p/careers/" },
+          { "name": "Press", "href": "/p/press/" },
+          { "name": "Brands A–Z", "href": "/brands/" }
+        ]
+      },
+      {
+        "title": "Work with us",
+        "links": [
+          { "name": "Become a creator", "href": "/p/become-a-creator/" },
+          { "name": "Supply us", "href": "/p/supply-us/" },
+          { "name": "Get our app", "href": "/p/our-app/" }
+        ]
+      }
+    ]
+  ],
+  "legal": [
+    { "name": "Legal Notice", "href": "/legal-notice/" },
+    { "name": "Terms & Conditions", "href": "/brand-terms/" },
+    { "name": "Returns Policy", "href": "/p/returns/" },
+    { "name": "Privacy Notice", "href": "/brand-privacy-policy/" },
+    { "name": "Accessibility statement", "href": "/accessibility-statement/" }
+  ]
+}

@@ -1,0 +1,52 @@
+.picker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 32px var(--gap);
+  margin: 0 var(--edge);
+  padding: 0;
+  list-style: none;
+}
+.picker-card {
+  position: relative;
+}
+.picker-card input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+.picker-card label {
+  cursor: pointer;
+}
+.picker .photo-card__photo {
+  aspect-ratio: 1.04;
+}
+.picker-card__tick,
+.picker-card input:checked + label .plus {
+  display: none;
+}
+.picker-card input:checked + label .round {
+  background: var(--lime);
+  color: var(--ink);
+}
+.picker-card input:checked + label .picker-card__tick {
+  display: block;
+}
+.picker-card input:focus-visible + label {
+  outline: 2px solid var(--blue);
+  outline-offset: 4px;
+  border-radius: var(--radius-card);
+}
+@media (hover: hover) and (pointer: fine) {
+  .picker-card label:hover .round {
+    background: var(--lime);
+    color: var(--ink);
+  }
+}
+@media (max-width: 767px) {
+  .picker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px var(--gap);
+  }
+}

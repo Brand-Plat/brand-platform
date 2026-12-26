@@ -10,19 +10,18 @@ Row format: `| package | tier | licence | maintainers and last release | why not
 | `fast-check` | dev (declared by `@repo/test-support`, which only tests import) | MIT | one npm maintainer (ndubien); 4.11.0 of 2026-11-21 | Property-based tests with shrinking and replayable seeds (ADR-0032 Decision 5); one maintainer accepted by the founder as a dev-only dependency, 2026-12-19 (VERIFICATION_LOG.md). Fallback: the properties keep plain seeded loops, as `tests/money/money.test.mjs` does. 5.0.1 was younger than three days at install | T0-027 | approved |
 | `unplugin-swc` | dev (declared by `@repo/test-support`) | MIT | two npm maintainers (egoist, hannoeru); 2.0.0 of 2026-09-21 | Compiles the server's tests with SWC so decorator metadata is emitted (ADR-0032 Decision 1, NestJS SWC recipe) | T0-027 | approved |
 | `@swc/core` | dev (declared by `@repo/test-support`, the peer `unplugin-swc` needs) | Apache-2.0 | one npm maintainer (kdy1); 1.16.31 of 2026-12-15 | The SWC compiler `unplugin-swc` runs; one maintainer accepted by the founder as a dev-only dependency, 2026-12-19 (VERIFICATION_LOG.md). Its postinstall is refused in `allowBuilds` (pnpm-workspace.yaml gives the reason); the native binary comes from its optional dependencies | T0-027 | approved |
-| `zod` | runtime (declared by `@repo/server`) | MIT | one npm maintainer (colinhacks), no dependencies and no install script; 4.6.7 of 2026-10-12, 6,148,944 bytes unpacked (npm `dist.unpackedSize`) | Validates the environment at boot (T0-015) and is the contract source (ADR-0055), which accepts the one maintainer. Fallback: the pinned MIT 4.x line, which can be forked | T0-015 | approved |
+| `zod` | runtime (declared by `@repo/server` and `@repo/contracts`) | MIT | one npm maintainer (colinhacks), no dependencies and no install script; 4.6.7 of 2026-10-12, 6,148,944 bytes unpacked (npm `dist.unpackedSize`) | Validates the environment at boot (T0-015) and is the contract source (ADR-0055), which accepts the one maintainer. Fallback: the pinned MIT 4.x line, which can be forked | T0-015 | approved |
+| `next` | runtime (declared by `@repo/storefront`) | MIT | four npm maintainers (Vercel); 16.4.6 of 2026-11-09 | The storefront's framework; not ratified until the ADR-0050 criteria are recorded. Approved by the founder, 2026-12-26 (VERIFICATION_LOG.md) | T0-017 | approved |
+| `react` | runtime (declared by `@repo/storefront`; a peer of `@repo/api-client`) | MIT | two npm maintainers (Meta); 19.2.8 of 2026-07-21 | The storefront's screens. Approved by the founder, 2026-12-26 (VERIFICATION_LOG.md) | T0-017 | approved |
+| `react-dom` | runtime (declared by `@repo/storefront`) | MIT | two npm maintainers (Meta); 19.2.8 of 2026-07-21 | Renders React in the browser. Approved by the founder, 2026-12-26 (VERIFICATION_LOG.md) | T0-017 | approved |
+| `hls.js` | runtime (declared by `@repo/storefront`) | Apache-2.0 | four npm maintainers; 1.6.15 of 2025-11-18 | Plays streamed video where the browser cannot. Approved by the founder, 2026-12-26 (VERIFICATION_LOG.md) | T0-017 | approved |
+| `server-only` | runtime (declared by `@repo/storefront`) | MIT | one npm maintainer (sebmarkbage), no dependencies; 0.0.1 of 2022-09-03 | Fails the build when server code reaches the browser. One maintainer accepted by the founder, 2026-12-26 (VERIFICATION_LOG.md) | T0-017 | approved |
 <!-- register:end -->
 
-The rows marked `dev` belong to the test-support package, a development package that only tests import. T0-017 adds the storefront's rows.
+The rows marked `dev` belong to the test-support package, a development package that only tests import. The storefront's rows were added by T0-017.
 
-## Imported storefront (to settle in T0-017)
-T0-017 adds a row above for every runtime dependency of the imported storefront. The earlier prototype raised the questions below; any of these packages the imported storefront still declares is settled first. Licence facts here are recalled, not verified; T0-017 verifies them.
-
-| Package | Question to settle |
-|---|---|
-| `gsap`, `@gsap/react` | Is the licence one of the allowed licences (MIT, BSD, Apache-2.0, ISC, MPL-2.0)? GSAP has its own licence text, not one of those. If it is not allowed, replace it with `motion` or CSS animation, or record an explicit exception by ADR. |
-| `next-cloudinary` | Removed 2026-12-06 under ADR-0044. Images are served by `next/image` from the application origin; nothing calls an offshore image service. |
-| `lenis`, `motion`, `next`, `react`, `react-dom` | Verify licence and maintainer health, then register. |
+## Imported storefront
+Every runtime dependency of the storefront T0-017 imports has a row above; its licence was read from the installed package's `package.json` and its maintainers and release date from the npm registry (2026-12-26). The packages the earlier prototype raised questions about (`gsap`, `@gsap/react`, `next-cloudinary`, `lenis`, `motion`) are not declared. `next` brings in `sharp`, whose prebuilt libraries include LGPL-3.0 code, and `caniuse-lite` (CC-BY-4.0); neither licence is on the allowed list, so T0-019's licence scan needs a decision on them.
 
 ## Root devDependencies
 Repository tools declared in the root `package.json`, in the register's format. Licences are read from each installed package's own `package.json` (2026-12-15); every version is at least three days old at install (SUPPLY_CHAIN.md section 2). Later tasks add the E2E runner and the accessibility engine here.

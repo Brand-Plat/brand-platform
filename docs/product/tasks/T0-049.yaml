@@ -11,7 +11,7 @@ depends:
 - T0-042
 - T0-043
 ui_status: needs states
-acceptance: E2E passes with states
+acceptance: 'E2E passes with states; an order is placed with `reviewAcknowledged` true only after the customer has been shown the changed total; the order page says "not found" only when the API answers 404, and keeps the order on any other error; browser calls reach the API address the server was started with, not the one of the build'
 requirements:
 - docs/STAGES.md#stage-definitions
 - CAT-002

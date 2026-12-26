@@ -40,7 +40,7 @@ Automated tests in the normal suite (Vitest, Testcontainers), named after the th
 Rules: DAST never targets production or any environment holding real data; scans are rate-limited so they do not trigger OTP sends to real numbers (the SMS gateway is in test mode in staging); the scan account set uses the reserved test phone range; scan reports contain no personal data and are stored with the release record. The scan runs on the onshore runner when it exists; before that it targets only an ephemeral stack with synthetic data.
 
 ## 5. Security headers and content security policy
-Set at Caddy for the storefront and back-office (HOSTING_AND_DEPLOYMENT.md "Edge"), and by the application for anything Caddy does not front. A test in CI requests the preview and staging and compares the headers with this table.
+Set at Caddy for the storefront and back-office (HOSTING_AND_DEPLOYMENT.md "Edge"), and by the application for anything Caddy does not front. The storefront also sends them itself, except the script, style, picture, font and connection parts of the policy, which T0-025 adds (`apps/storefront/lib/utils/production-rules.ts`). Its trailing-slash redirects, the API answers it passes on and its answers to malformed addresses carry none of them, so Caddy must. A test in CI requests the preview and staging and compares the headers with this table.
 
 | Header | Value | Notes |
 |---|---|---|

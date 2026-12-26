@@ -12,6 +12,8 @@
       // @typescript/native is TypeScript 7 under an alias and provides `tsc` for every package's typecheck script
       // (ADR-0045). Knip links `tsc` to the `typescript` package name, so it cannot see the alias being used.
       "ignoreDependencies": ["@typescript/native"]
-    }
+    },
+    // Tailwind is loaded by its PostCSS plugin and by `@import "tailwindcss"` in the stylesheet, which Knip does not read.
+    "apps/storefront": { "ignoreDependencies": ["tailwindcss"] }
   }
 }
