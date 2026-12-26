@@ -5,7 +5,8 @@ command: pnpm generate:errors && git diff --exit-code -- packages/errors/src/gen
 when: [pr]
 blocking: "yes"
 owner: T0-021
-status: planned
+status: exists
+ci_job: workspace-gate
 proof: tests/fixtures/errors (tests/errors/generate-errors.test.mjs checks that each wrong catalogue fails with its message and the compatible one passes)
 fix: "Restore the shipped code and add a new one for the new meaning; when only the generated file differs, run pnpm generate:errors and commit it."
 source: docs/testing/TEST_INFRASTRUCTURE.md
