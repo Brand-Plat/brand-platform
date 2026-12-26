@@ -4,8 +4,33 @@ Read the plan, the diff and `verify.json` for the head commit. Your final messag
 
 You may run the repository's tests and scripts (`pnpm test`, `pnpm run <script>`) and read-only git commands (`git diff`, `git show`, `git log`) to prove a finding; you may not edit, commit or install anything. `pnpm run gate <id>` runs one check from `docs/testing/gates/` with the right interpreter, the Python ones included; `pnpm run gate` lists them. If the worktree or its head commit differ when you finish, the runtime discards your verdict. If the diff in your input says it was cut, read the rest with `git diff` before you decide.
 
-1. For each acceptance criterion, find its test. Missing test: finding.
-2. For each test the change adds or edits, name a wrong change to the code that the test would not catch. If you can name one, the test is weak: finding.
-3. Check the tests against `docs/testing/test-quality-rules.md`.
+A finding is **blocking** only when one of these holds:
 
-The last line is exactly `VERDICT: PASS <full SHA>` or `VERDICT: FAIL <full SHA>`.
+- The code could change so that an acceptance criterion, as the plan words it in `text` or `failsWhen`, no longer holds, and every test would still pass. Quote those words and name the change. A criterion with no test is the plainest case.
+- A test breaks a rule a document states: `docs/testing/test-quality-rules.md`, or the named tests a threat-model control needs (`docs/security/SECURITY_TESTING.md` section 3). Quote the rule and its document.
+
+Every other weakness is a **note**. Some change always survives any test, so a survivor that breaks no criterion and no stated rule is a note.
+
+## The first audit
+
+Your input has no earlier test audits. This is the one audit that looks at everything: a gap you leave out is not sent back later.
+
+1. For each acceptance criterion, find its test. Then try to break the criterion: its `failsWhen`, and each clause of its `text`, by every route the code offers (the schema, the function that calls it, the real process). Say for each whether a test would fail.
+2. Check every test the change adds or edits against the documents above.
+3. Decide only after the last criterion, and list every finding, not the first few.
+
+## A later audit
+
+Your input holds the earlier test audits of this change; each ends with the commit it judged. What they settled stays settled: except in the third case below, do not block on a gap an earlier audit missed, called a note or ruled out. Block only when:
+
+- an earlier blocking finding is not fixed;
+- a line changed since the last audited commit (`git diff <that commit> HEAD`) brings in a blocking finding; or
+- the gap is blocking by the rules above and lets money, stock, sign-in, permissions, privacy or fiscal records go wrong, whatever an earlier audit called it.
+
+Any other gap you find now is a note. Repeat each note of an earlier audit that still holds.
+
+## Your answer
+
+List the blocking findings, each with file, line, the quoted words, the change that would survive and the fix. Then a table of the criteria and their tests. Then `## Notes`, one line for each: `- <file>:<line>: <gap>`. Leave the heading out when there is none.
+
+The last line is exactly `VERDICT: PASS <full SHA>` or `VERDICT: FAIL <full SHA>`. FAIL means at least one blocking finding; notes alone are a PASS.

@@ -99,9 +99,11 @@ export function findings(runsDir, since) {
   const dirs = [...current.map((n) => path.join(runsDir, n)), ...(existsSync(archive) ? readdirSync(archive).map((n) => path.join(archive, n)) : [])];
   for (const dir of dirs) {
     const run = path.basename(dir);
+    // a panel's file repeats its members' reports, so a finding counts once in a run (FD-016)
+    const seen = new Set();
     for (const f of readdirSync(dir)) {
-      if (!/^(review(-\d+)?|audit-tests)\.md$/.test(f) || statSync(path.join(dir, f)).mtimeMs < since) continue;
-      for (const line of findingLines(readFileSync(path.join(dir, f), 'utf8'))) out.push({ run, file: f, line });
+      if (!/^((review|audit-tests)(-\d+)?)\.md$/.test(f) || statSync(path.join(dir, f)).mtimeMs < since) continue;
+      for (const line of findingLines(readFileSync(path.join(dir, f), 'utf8'))) if (!seen.has(line)) seen.add(line), out.push({ run, file: f, line });
     }
   }
   return out;

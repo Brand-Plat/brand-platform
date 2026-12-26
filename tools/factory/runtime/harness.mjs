@@ -320,6 +320,24 @@ export function readLabel(text, scorer) {
   return { label: label.value, score: label.score, passed: label.score >= scorer.passingScore };
 }
 
+/**
+ * The notes of the test audit that passed `sha`, for the body of a pull request nobody reviews (FD-016): '' when it has
+ * none, undefined when no audit passed that commit. They are an agent's words, so they go in a code block, where GitHub
+ * reads no mention, link or closing keyword, and every line is indented, so none reads as one of the body's own lines
+ * (Task:, Reviewed-by:). The body's readers break lines on more than a newline, so every other control or separator
+ * character becomes a space.
+ */
+export function auditNotes(text, sha) {
+  if (!text || readVerdict(text, sha, 'audit-tests').outcome !== 'pass') return undefined;
+  const plain = text.replace(/\r\n/g, '\n').replace(/[^\n\P{Cc}]|[\p{Zl}\p{Zp}]/gu, ' ');
+  const sections = [...plain.matchAll(/^(?:#{2,6}[ \t]|\*\*).*\bnotes\b.*\n([\s\S]*?)(?=^## |^VERDICT: )/gim)].map((m) => m[1]);
+  const lines = sections.join('\n').split('\n').filter((l) => l.trim());
+  if (!lines.length) return '';
+  const quoted = lines.map((l) => `  ${l.trim().replaceAll('```', "'''")}`).join('\n');
+  const limit = 6000;
+  return ['```text', quoted.length > limit ? `${quoted.slice(0, limit)}\n  [cut]` : quoted, '```'].join('\n');
+}
+
 /** The outcome a stage file's last line records for exactly `sha`, or a failure saying why it does not count. */
 export function readVerdict(text, sha, stage) {
   const allowed = STAGE_VERDICTS[stage];

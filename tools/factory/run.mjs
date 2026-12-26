@@ -21,7 +21,7 @@ import { readTasksAt } from '../catalogue.mjs';
 import { compileBlueprint, INTERRUPTED, runTask, STOPPED } from './runtime/engine.mjs';
 import { ANSWER_GATE, makeAgentStage, openAnswers } from './runtime/agent-stage.mjs';
 import { dependencyUpdates } from './runtime/dependencies.mjs';
-import { agentEnv, appPorts, chooseHarness, finalMessage, harnessArgs, ownCosts, pendingLaunch, readPlan, reviewerOf, runProcess, saveStageFile, stageLimits, tokensOf, usageOf } from './runtime/harness.mjs';
+import { agentEnv, appPorts, auditNotes, chooseHarness, finalMessage, harnessArgs, ownCosts, pendingLaunch, readPlan, reviewerOf, runProcess, saveStageFile, stageLimits, tokensOf, usageOf } from './runtime/harness.mjs';
 import { judgeInstructions } from './runtime/instructions.mjs';
 import { hideTracked } from './runtime/hide.mjs';
 import { applyVariant, variantOf } from './variants.mjs';
@@ -320,7 +320,9 @@ async function addWorktree(root, dir, task, resumed, bench) {
   return branch;
 }
 
-export function prBody({ task, plan, verified, builder, reviewer }) {
+/** `audit` is the run's audit-tests.md and `sha` the head commit: a change nobody reviews carries that audit's notes (FD-016). */
+export function prBody({ task, plan, verified, builder, reviewer, audit, sha }) {
+  const notes = reviewer === 'none' ? auditNotes(audit, sha) : undefined;
   return [
     '## What and why',
     plan?.summary ?? task.title,
@@ -328,6 +330,8 @@ export function prBody({ task, plan, verified, builder, reviewer }) {
     '## Verification',
     `The factory's verify stage ran ${verified ?? 0} local gates on the head commit; every one exited 0.`,
     '',
+    ...(notes ? ['The test audit passed and left these notes. No agent reviewed this change, so they are for you to judge:', '', notes, ''] : []),
+    ...(notes === '' ? ['The test audit passed. Its report has no notes section.', ''] : []),
     `Built-by: ${builder}`,
     `Reviewed-by: ${reviewer}`,
     'Review-context: none',
@@ -501,7 +505,8 @@ async function runLocked(taskId, loaded, variant) {
     // only a change that needs a review gets one (factory/DECISIONS.md item 5), so only its body names a reviewer
     const files = await changedFiles(sys, cwd);
     const reviewer = reviewerOf({ sensitive: await sensitiveModules(python, cwd, files), files, dependencies: await dependencyUpdates(sys, cwd, files), provider: harnesses[chooseHarness({ worker: workers.reviewer })].provider });
-    const body = prBody({ task, plan, verified, builder: harnesses[builderType].provider, reviewer });
+    const sha = (await run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim();
+    const body = prBody({ task, plan, verified, builder: harnesses[builderType].provider, reviewer, audit: readIf(path.join(recordDir, 'audit-tests.md')), sha });
     return { title: plan?.title ?? `feat(repo): ${task.title.toLowerCase()}`, body, branch };
   };
   const { agent, grade, verdicts } = makeAgentStage({

@@ -220,7 +220,7 @@ test('the founder gates and the verify selection read the real files', () => {
 });
 
 test('every failure returns to the coding agent, and the founder gates stay', () => {
-  expect(withFactory((d) => edit(d, FACTORY, '        - stage: implement\n          when: A test is missing', '        - stage: audit-tests\n          when: A test is missing')), /\/stages\/audit-tests: a failure must return to implement/, /\/stages\/audit-tests: a fail edge must go to implement, not audit-tests/);
+  expect(withFactory((d) => edit(d, FACTORY, '        - stage: implement\n          when: A criterion could break', '        - stage: audit-tests\n          when: A test is missing')), /\/stages\/audit-tests: a failure must return to implement/, /\/stages\/audit-tests: a fail edge must go to implement, not audit-tests/);
   expect(withFactory((d) => edit(d, FACTORY, "        - stage: implement\n          when: The founder answered 'revise'.", "        - stage: review\n          when: The founder answered 'revise'.")), /\/stages\/merge: a revise edge must go to implement, not review/);
   expect(withFactory((d) => edit(d, FACTORY, "        - stage: implement\n          when: The founder answered 'revise'.", "        - stage: merge\n          when: The founder answered 'revise'.")), /\/stages\/merge: a revise edge must go to implement, not merge/);
   expect(withFactory((d) => edit(d, FACTORY, '        - stage: publish\n          when: The verdict is APPROVE', "        - stage: review\n          when: Try again.\n          x-local: { outcome: revise }\n        - stage: publish\n          when: The verdict is APPROVE")), /\/stages\/review: only a stage with a founder gate may have a revise edge/);

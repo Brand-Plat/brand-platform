@@ -73,9 +73,11 @@ describe('gardening', () => {
     add('T0-015', 'review.md');
     add('.archive/T0-133-d3ede29b', 'audit-tests.md');
     add('.locks', 'review.md');
+    for (const file of ['audit-tests-1.md', 'audit-tests-2.md', 'audit-tests.md']) add('T0-016', file);
     const line = 'weak test at tests/a.test.ts:4';
     assert.deepEqual(findings(runs, 0), [
       { run: 'T0-015', file: 'review.md', line },
+      { run: 'T0-016', file: 'audit-tests-1.md', line },
       { run: 'T0-133-d3ede29b', file: 'audit-tests.md', line },
     ]);
   });

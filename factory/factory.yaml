@@ -117,15 +117,19 @@ blueprint:
     audit-tests:
       worker: test-auditor
       description: Check that the tests prove the acceptance criteria and would fail if the change were wrong.
-      inputs: The plan, the diff and the verify results for the head commit.
-      outputs: A verdict for the head commit, with each weak or missing test named.
+      inputs: The plan, the diff, the verify results for the head commit and the earlier test audits of the change.
+      outputs: A verdict for the head commit, with each blocking finding and each note; the first audit has two auditors' reports.
       prompt:
         file: stages/audit-tests.md
       x-local:
         model: quick
+        # the run's first audit is done twice, side by side: each finds gaps the other misses (FD-016); a later one is done once
+        panel:
+          - { harness: claude-code, model: quick }
+          - { harness: claude-code, model: quick }
       to:
         - stage: implement
-          when: A test is missing, weak or does not prove its criterion.
+          when: A criterion could break with every test passing, or a test breaks a stated rule (factory/DECISIONS.md, FD-016).
           x-local: { outcome: fail }
         - stage: e2e
           when: The tests prove every acceptance criterion.
