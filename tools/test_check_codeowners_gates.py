@@ -162,6 +162,15 @@ class Required(unittest.TestCase):
         extra = {".claude/settings.json": "{}", ".claude/agents/a.md": "x", ".agents/hooks.json": "{}", ".agents/rules/r.md": "x", "skills-lock.json": "{}"}
         self.assertEqual(sorted(e.split(":")[0] for e in self.check_with(extra)), sorted(extra))
 
+    def test_a_planned_file_that_needs_an_owner_is_named_before_it_exists(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            for rel, text in {GATE: GATES, ".github/workflows/ci.yml": CI, ".github/CODEOWNERS": "/tools/ @o\n"}.items():
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text(text, encoding="utf-8")
+            planned = [".env.example", "tools/new.mjs", "apps/web/new.ts", ".claude/skills/new/SKILL.md"]
+            self.assertEqual(owners.unowned_planned(root, ["CLAUDE.md"], planned), [".env.example"])
+
     def test_a_missing_codeowners_file_fails(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(owners.check(pathlib.Path(d), []), [".github/CODEOWNERS: missing"])

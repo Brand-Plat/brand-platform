@@ -72,8 +72,8 @@ blueprint:
         file: stages/plan.md
       gates:
         founder_plan:
-          when: The plan will change a file covered by .github/CODEOWNERS, or it has an open question.
-          prompt: Read the plan and its open questions. Approve it, or say what to change.
+          when: The plan will change a file covered by .github/CODEOWNERS, it needs an edit only the founder can make, or it has an open question.
+          prompt: Read the plan and its open questions, and commit the edits the wait names. Approve it, or say what to change.
           outputs: "'approved', or 'revise' with what to change."
           x-local: { opensWhen: [codeowners, openQuestions], paths: planned }
       to:

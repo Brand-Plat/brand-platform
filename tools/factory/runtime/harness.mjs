@@ -322,11 +322,30 @@ export function readLabel(text, scorer) {
 
 const NOTES = {
   // a review also reports on earlier notes that are fixed and on the test audit's, under headings that may say "notes":
-  // only its own Notes section holds what is open (FD-017)
-  review: /^(?:#{1,6}[ \t]+|\*\*)?(?:\d+\.[ \t]*)?notes?:?(?:\*\*)?:?[ \t]*(?:\([^)\n]*\))?:?[ \t]*\n([\s\S]*?)(?=^#{1,2}[ \t]|^VERDICT: )/gim,
-  'audit-tests': /^(?:#{2,6}[ \t]|\*\*).*\bnotes\b.*\n([\s\S]*?)(?=^## |^VERDICT: )/gim,
+  // only its own section holds what is open, whatever word it uses (FD-017; the reviews of T0-015 and T0-021 said nits)
+  review: /^(?:#{1,6}[ \t]+|\*\*)?(?:\d+\.[ \t]*)?(?:notes?|nits?|suggestions?|observations?|(?:non-blocking|minor|open|remaining|other)[ \t]+(?:notes?|nits?|findings?|issues?|comments?|suggestions?)|non-blocking):?(?:\*\*)?:?[ \t]*(?:\([^)]*\))?:?[ \t]*$/i,
+  'audit-tests': /^(?:#{2,6}[ \t]|\*\*).*\bnotes\b/i,
 };
 const NOTES_LIMIT = 6000;
+
+/**
+ * The lines of each section `title` opens. A section ends at the report's verdict or at the next heading of its own
+ * level or above; a line in bold alone counts as the lowest level. A `# ` line ends only a section that `# ` opened,
+ * because reviewers paste shell comments (FD-017).
+ */
+function noteSections(lines, title) {
+  const sections = [];
+  let open;
+  for (const line of lines) {
+    const level = /^(#{1,6})[ \t]/.exec(line)?.[1].length ?? (/^\*\*[^*]+\*\*:?[ \t]*$/.test(line) ? 7 : undefined);
+    if (title.test(line)) {
+      open = { level: level ?? 7, lines: [] };
+      sections.push(open.lines);
+    } else if (/^VERDICT: /.test(line) || (open && level && level <= Math.max(open.level, 2) && (level > 1 || open.level === 1))) open = undefined;
+    else open?.lines.push(line);
+  }
+  return sections;
+}
 
 /**
  * The notes of the review that approved `sha`, for the pull request's body (FD-017), or of the test audit that passed
@@ -339,8 +358,8 @@ const NOTES_LIMIT = 6000;
 export function judgeNotes(text, sha, stage) {
   if (!text || readVerdict(text, sha, stage).outcome !== 'pass') return undefined;
   const plain = text.replace(/\r\n/g, '\n').replace(/[^\n\P{Cc}]|[\p{Zl}\p{Zp}]/gu, ' ');
-  const quoted = [...plain.matchAll(NOTES[stage])]
-    .map((m) => m[1].split('\n').filter((l) => l.trim()).map((l) => `  ${l.trim().replaceAll('```', "'''")}`).join('\n'))
+  const quoted = noteSections(plain.split('\n'), NOTES[stage])
+    .map((section) => section.filter((l) => l.trim()).map((l) => `  ${l.trim().replaceAll('```', "'''")}`).join('\n'))
     .filter(Boolean)
     .map((notes) => (notes.length > NOTES_LIMIT ? `${notes.slice(0, NOTES_LIMIT)}\n  [cut]` : notes));
   return quoted.length ? ['```text', ...quoted, '```'].join('\n') : '';

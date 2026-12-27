@@ -15,7 +15,10 @@ What a check runs against, such as a spec or a contract, is the data it checks, 
 required here.
 
     python3 -I tools/check_codeowners_gates.py [--root DIR]
-Exit code 0 when every such path is owned, 1 with one line per unowned path otherwise.
+    python3 -I tools/check_codeowners_gates.py --planned -- FILE...
+Exit code 0 when every such path is owned, 1 with one line per unowned path otherwise. --planned prints which of the
+files a plan names, existing or not, will need an owner that .github/CODEOWNERS does not have yet, and exits 0; the
+factory asks it at founder_plan (factory/DECISIONS.md, FD-001).
 """
 import argparse
 import pathlib
@@ -145,6 +148,13 @@ def check(root: pathlib.Path, files: list[str] | None = None) -> list[str]:
     return unowned + skill_errors(root, files, patterns)
 
 
+def unowned_planned(root: pathlib.Path, files: list[str], planned: list[str]) -> list[str]:
+    """The planned files that must be owned and are not."""
+    patterns = owned_patterns((root / ".github/CODEOWNERS").read_text(encoding="utf-8"))
+    need = required(root, sorted({*files, *planned}))
+    return [f for f in planned if f in need and not any(p.match(f) for p in patterns)]
+
+
 def skill_errors(root: pathlib.Path, files: list[str], patterns: list[re.Pattern]) -> list[str]:
     """An unowned skill may hold only a name and a description in its front matter, and never a !`command`."""
     errs = []
@@ -173,7 +183,15 @@ def skill_errors(root: pathlib.Path, files: list[str], patterns: list[re.Pattern
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--root", default=str(pathlib.Path(__file__).resolve().parent.parent))
-    errors = check(pathlib.Path(parser.parse_args(argv).root))
+    parser.add_argument("--planned", action="store_true", help="name the given files that will need an owner")
+    parser.add_argument("files", nargs="*")
+    args = parser.parse_args(argv)
+    root = pathlib.Path(args.root)
+    if args.planned:
+        for f in unowned_planned(root, tracked(root), args.files):
+            print(f)
+        return 0
+    errors = check(root)
     for e in errors:
         print(e, file=sys.stderr)
     if errors:
