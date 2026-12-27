@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -H localhost -p 4101",
-    "build": "next build",
-    "start": "next start -H localhost -p 4101",
+    "dev": "node scripts/next.mts dev -H localhost -p 4101",
+    "build": "node scripts/next.mts build",
+    "start": "node scripts/next.mts start -H localhost -p 4101",
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test",
     "app-qr": "node scripts/app-qr.mts"
