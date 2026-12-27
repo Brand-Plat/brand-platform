@@ -1,0 +1,15 @@
+id: T0-170
+kind: task
+stage: '0'
+title: Clear what the shop keeps in the browser when a customer signs out
+status: planned
+depends:
+- T0-001
+description: 'GAP-008 in docs/baseline/GAP_REGISTER.md: signing out ends the session but leaves what the customer saved and chose in the browser, so the next person on a shared phone sees it. The plan starts from "Kept in the browser" in docs/baseline/MOCK_DATA_SHAPES.md, compares it with the code, and says for each stored key and each cookie whether it is cleared, at sign-out and when a session runs out, is revoked, or another customer signs in (the three `home_` cookies can be cleared only by the server). Nothing on the server holds favourites, boards or follows before Stage C, so clearing them deletes them for good: the plan says so plainly, and says what happens to things saved before signing in, which nothing tells apart today. It touches privacy: the founder approves the plan before any code is written. T0-049 changes what happens when a session has ended (GAP-075): whichever merges second applies the plan there too'
+acceptance: 'After sign-out the browser holds only what the approved plan keeps, with a reason for each; a test shows the same for a session that ran out, one that was revoked, and another customer signing in on the same browser; every write goes through one list of keys, or a test fails on a write outside it, keys built at run time included; a visitor who never signed in loses nothing'
+verification: '`pnpm exec vitest run --project storefront` exits 0; Human: the reviewer signs out in the running shop, checks that browser storage and cookies hold only what the plan keeps, and records the result in the pull request'
+requirements:
+- docs/security/PRIVACY_AND_RETENTION.md
+- IDN-005
+- docs/baseline/GAP_REGISTER.md
+ui_status: not started

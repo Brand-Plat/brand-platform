@@ -12,5 +12,5 @@ requirements:
 - PRC-005..007
 description: 'Storefront wiring: catalogue, search, product pages'
 ui_status: not started
-acceptance: Storefront renders from the API instead of mocks; all states present
-verification: UI inventory (T0-001) shows no mock data left on these routes
+acceptance: Storefront renders from the API instead of mocks; all states present; every gap `docs/baseline/GAP_REGISTER.md` gives this task is fixed there, or moved with a reason
+verification: Nothing these routes import reads the demo content (`@/seed/` or `lib/data/seed.ts`)

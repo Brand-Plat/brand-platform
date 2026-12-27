@@ -1,0 +1,15 @@
+id: TA-036
+kind: task
+stage: A
+title: What search engines and shared links read from the storefront
+status: planned
+depends:
+- T0-050
+- TA-009
+- TA-019
+description: 'GAP-051 to GAP-054 in docs/baseline/GAP_REGISTER.md: no page has a canonical address, there is no `robots.txt` or sitemap, a shared link has no picture or title and products carry no data for search engines, and sign-in, the account and the order page have no description. No requirement covers this yet, so the plan names the module that owns it and proposes the requirements for the founder to approve. They say which address a filtered or sorted listing names, what the pages after the first name, and how each page is kept out of search engines (a page that `robots.txt` blocks cannot show its `noindex`). It waits for the real catalogue (TA-009) and the content editor (TA-019), so that demo products and pages are never listed'
+acceptance: 'The approved requirements are in the SPEC.md the plan names; sign-in, the account, checkout, the bag, search results and previews are kept out of search engines and the sitemap; each of the four gaps is Fixed in the register or moved with a reason'
+verification: '`pnpm exec vitest run --project storefront` exits 0 with a test for each requirement'
+requirements:
+- docs/baseline/GAP_REGISTER.md
+ui_status: not started

@@ -2,7 +2,7 @@ id: T0-001
 kind: task
 stage: '0'
 title: Baseline audit of the imported storefront
-status: planned
+status: done
 depends:
 - T0-017
 description: '**Baseline audit of the storefront imported by T0-017.** Produce `docs/baseline/UI_INVENTORY.md` (every route, screen, component, with status), `MOCK_DATA_SHAPES.md` (data shapes the UI assumes), `SCREEN_API_MATRIX.md` (screen → needed API operations, events, data), `GAP_REGISTER.md` (missing states: loading, empty, error, offline, pending payment; missing screens; accessibility and performance issues)'

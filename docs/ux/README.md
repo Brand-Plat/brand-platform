@@ -16,4 +16,4 @@ This index is **navigation-only** and does not define screen requirements, permi
 | Design tokens and shared component inventory | Planned — planned placeholder | Visual design tokens and component inventory across storefront, back-office, warehouse, and mobile (owning task: not yet planned; scheduled after the T0-001 storefront audit) |
 | Content model and microcopy rules | Planned — planned placeholder | Plain-English microcopy rules, time formats, and whole-birr ETB display rules (owning task: not yet planned; scheduled after the T0-001 storefront audit) |
 | State catalogue | Planned — planned placeholder | Shared loading, empty, error, offline, and pending-payment UI state catalogue (owning task: not yet planned; scheduled after the T0-001 storefront audit) |
-| Accessibility specification | Planned — planned placeholder | Accessibility target and verification criteria (WCAG 2.2 AA proposed; owning task: not yet planned; scheduled after the T0-001 storefront audit) |
+| Accessibility specification | Planned — planned placeholder | Accessibility target and verification criteria (WCAG 2.2 AA proposed; owning task: T0-169) |

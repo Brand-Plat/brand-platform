@@ -1,6 +1,6 @@
 # Documentation authority
 
-This file decides which document wins when two documents disagree. It replaces the earlier source-of-truth matrix and document register. `tools/check_docs.py` reads the two tables below. Every tracked document must match a row in the path table.
+This file decides which document wins when two documents disagree. `tools/check_docs.py` reads the two tables below. Every tracked document must match a row in the path table.
 
 ## Rules
 
@@ -67,13 +67,14 @@ Patterns are matched against repository-relative paths, top to bottom; the first
 | `docs/product/TRACEABILITY.md` | generated |
 | `docs/testing/QUALITY_GATES.md` | generated |
 | `docs/testing/VERIFICATION_LOG.md` | historical |
+| `docs/baseline/GAP_REGISTER.md` | canonical |
+| `docs/baseline/*.md` | historical |
 | `docs/ops/incidents/postmortem-template.md` | template |
 | `docs/ops/runbooks/drill-reports/*.md` | historical |
 | `docs/ops/incidents/*.md` | historical |
 | `docs/modules/MODULE_SPEC_TEMPLATE.md` | template |
 | `docs/process/templates/*` | template |
 | `.github/pull_request_template.md` | template |
-| `docs/guides/*.md` | canonical |
 | `docs/**/*.md` | canonical |
 | `docs/**/*.yaml` | canonical |
 | `docs/**/*.sql` | canonical |
