@@ -5,6 +5,7 @@ import ProductCarousel from '@/components/home/product-carousel';
 import Showstopper from '@/components/home/showstopper';
 import StoryCarousel from '@/components/home/story-carousel';
 import TileFrame from '@/components/home/tile-frame';
+import { keyed } from '@/lib/utils/keyed';
 import BrandLinks from './brand-links';
 import CollectionGallery from './collection-gallery';
 import FactCards from './fact-cards';
@@ -122,12 +123,12 @@ export default function LandingBlocks({
 }) {
   const before: Partial<Record<LandingBlock['type'], number>> = {};
   const pictures = picturesOf(blocks);
-  return blocks.map((block, i) => {
+  return keyed(blocks, (block) => block.type).map(({ key, item: block }, i) => {
     const nth = before[block.type] ?? 0;
     before[block.type] = nth + 1;
     return (
       <Block
-        key={i}
+        key={key}
         block={block}
         opens={i === 0}
         nth={nth}

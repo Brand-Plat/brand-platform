@@ -10,6 +10,7 @@ import { type Line, type Order, returnStatusOf } from '@/lib/client/orders';
 import { useMine } from '@/lib/hooks/use-mine';
 import { useOrderId, useQueryId } from '@/lib/hooks/use-query-id';
 import { dayOf, longDayOf, momentOf } from '@/lib/utils/dates';
+import { upTo } from '@/lib/utils/keyed';
 import { Go, Nothing, Trouble } from './pieces';
 
 const REASONS = [
@@ -111,9 +112,9 @@ function ReturnLine({
                 value={chosen.quantity}
                 onChange={(e) => onChange({ ...chosen, quantity: Number(e.target.value) })}
               >
-                {Array.from({ length: line.quantity }, (_, i) => (
-                  <option key={i} value={i + 1}>
-                    {i + 1} of {line.quantity}
+                {upTo(line.quantity).map((place) => (
+                  <option key={place} value={place + 1}>
+                    {place + 1} of {line.quantity}
                   </option>
                 ))}
               </select>

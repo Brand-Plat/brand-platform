@@ -81,6 +81,17 @@ test('change the name and email address', async ({ page, context, baseURL }) => 
   expectClean(problems);
 });
 
+test('opening the details to change them closes the note beside the number', async ({ page, context }) => {
+  await signIn(context);
+  await open(page, '/myaccount/details/');
+  const info = page.getByRole('button', { name: 'Info', exact: true });
+  await info.click();
+  await expect(info).toHaveAttribute('aria-expanded', 'true');
+  await page.getByRole('button', { name: 'Edit' }).first().click();
+  await expect(dialog(page)).toBeVisible();
+  await expect(info).toHaveAttribute('aria-expanded', 'false');
+});
+
 test('add a picture of yourself and take it away', async ({ page, context, baseURL }) => {
   const problems = watch(page, baseURL!);
   await signIn(context);

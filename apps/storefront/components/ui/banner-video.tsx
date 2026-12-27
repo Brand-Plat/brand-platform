@@ -66,7 +66,7 @@ export default function BannerVideo({
 
   useEffect(() => {
     const el = video.current!;
-    if (!near || !onScreen || stopped.current) return;
+    if (!cut.src || !near || !onScreen || stopped.current) return;
     el.currentTime = 0;
     const play = () => void el.play().catch(() => {});
     play();

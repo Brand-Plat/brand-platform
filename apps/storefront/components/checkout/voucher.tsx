@@ -13,6 +13,7 @@ type GiftCard = Item<'listMyGiftCards'>;
 
 function useGiftCards(open: boolean, usedId: string | undefined) {
   const [cards, setCards] = useState<GiftCard[]>([]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: using another card changes what the cards have left.
   useEffect(() => {
     if (!open || !signedInHere()) return;
     api('listMyGiftCards').then(

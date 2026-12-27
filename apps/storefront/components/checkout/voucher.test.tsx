@@ -16,6 +16,7 @@ import {
   sentTo,
   show,
 } from '@/testing/screen';
+import { noticesShown } from '@/testing/shop';
 import Voucher from './voucher';
 
 const CART = 'GET /api/carts/current';
@@ -125,6 +126,36 @@ it('stops using a gift card, and uses another', async () => {
     { giftCardId: 'two' },
   ]);
   expect(changes).toBe(2);
+  expect(noticesShown()).toEqual([]);
+});
+
+const SAVED_UNSEEN = 'Your change is saved, but we can’t show your updated bag. Reload the page to see it.';
+
+it('says so when a gift card is used but the bag can’t be read again', async () => {
+  await openWithCards();
+  replyTo(PAY_WITH, { status: 200, body: {} });
+  replyTo(CART, { status: 503, body: {} });
+  await press('Use');
+  expect(noticesShown()).toEqual([SAVED_UNSEEN]);
+});
+
+it('says so when a gift card’s code is used but the bag can’t be read again', async () => {
+  await openWithCards();
+  replyTo('POST /api/gift-card-redemptions', { status: 200, body: { giftCardId: 'two' } });
+  replyTo(PAY_WITH, { status: 200, body: {} });
+  replyTo(CART, { status: 503, body: {} });
+  await fill('#code', 'ABCD-EFGH-1234');
+  await press('Apply');
+  expect(noticesShown()).toEqual([SAVED_UNSEEN]);
+  expect(find<HTMLInputElement>('#code').value).toBe('');
+});
+
+it('says only why when a gift card is refused', async () => {
+  await openWithCards();
+  replyTo(PAY_WITH, { status: 422, body: { detail: 'This card has ended.' } });
+  replyTo(CART, { status: 503, body: {} });
+  await press('Use');
+  expect(noticesShown()).toEqual(['This card has ended.']);
 });
 
 it('takes a used code off again', async () => {

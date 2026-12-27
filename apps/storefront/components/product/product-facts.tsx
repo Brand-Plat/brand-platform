@@ -1,14 +1,15 @@
 import { siteHref } from '@/lib/data/links';
+import { keyed } from '@/lib/utils/keyed';
 import type { ProductAccordion, ProductPageData } from './types';
 
 /** A detail section's groups: lines of text, tags under their heading, and "Label: value" rows. */
 export function Facts({ groups }: Pick<ProductAccordion, 'groups'>) {
-  return groups.map((group, g) => {
+  return keyed(groups, (group) => group.label ?? '').map(({ key, item: group }) => {
     const texts = group.rows.flatMap((row) => ('text' in row ? [row.text] : []));
     const tags = group.rows.flatMap((row) => ('tag' in row ? [row.tag] : []));
     const pairs = group.rows.flatMap((row) => ('label' in row ? [row] : []));
     return (
-      <div key={g} className="facts">
+      <div key={key} className="facts">
         {texts.map((text) => (
           <p key={text}>{text}</p>
         ))}

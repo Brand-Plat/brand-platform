@@ -31,6 +31,7 @@ function link(gl: WebGL2RenderingContext) {
 }
 
 function preparePaper(gl: WebGL2RenderingContext, program: WebGLProgram, { paper, ink, grain }: PaperOptions) {
+  // biome-ignore lint/correctness/useHookAtTopLevel: this is WebGL’s useProgram, not a React hook.
   gl.useProgram(program);
   const at = (name: string) => gl.getUniformLocation(program, name);
   const uSize = at('uSize');

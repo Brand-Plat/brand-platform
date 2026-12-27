@@ -1,3 +1,4 @@
+import { keyed } from '@/lib/utils/keyed';
 import '@/styles/creator-page.css';
 import OutfitCard from '@/components/get-the-look/outfit-card';
 import LookBackButton from '@/components/look/look-back-button';
@@ -34,8 +35,8 @@ export default function LookPage({ look, back }: { look: Look; back: { label: st
               : `${look.products.length} pieces to shop from this outfit`}
           </p>
           <ul role="list">
-            {look.products.map((product, i) => (
-              <li key={`${product.href}-${i}`}>
+            {keyed(look.products, (product) => product.href).map(({ key, item: product }, i) => (
+              <li key={key}>
                 <LookProductCard product={product} href={siteHref(product.href)} id={`look-product-${i}`} />
               </li>
             ))}

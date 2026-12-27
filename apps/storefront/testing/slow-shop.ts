@@ -20,5 +20,7 @@ export function holdTimeLimits() {
 /** A request that is never answered: it only ends when its time limit does. */
 export const neverAnswered = (init?: RequestInit) =>
   new Promise<Response>((_, reject) => {
-    init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+    const end = () => reject(init?.signal?.reason);
+    if (init?.signal?.aborted) end();
+    else init?.signal?.addEventListener('abort', end);
   });

@@ -37,5 +37,5 @@ requirements:
 - SVL-001..010
 description: 'Stored value: gift cards and store credit'
 ui_status: not started
-acceptance: Cards issue after payment; redemption exact; limits and lockouts
+acceptance: Cards issue after payment; redemption exact; limits and lockouts; a gift card that was put in the bag is never reported as failed because the bag could not be read afterwards, and trying again never adds a second one (today `addGiftCard` in `apps/storefront/lib/client/bag.ts`)
 verification: property tests on balance

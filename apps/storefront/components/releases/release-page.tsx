@@ -1,3 +1,4 @@
+import { keyed } from '@/lib/utils/keyed';
 import '@/styles/article.css';
 import type { ReactNode } from 'react';
 import BiteLink from '@/components/home/bite-link';
@@ -122,8 +123,8 @@ function Brand({ block }: { block: Of<'brand'> }) {
 
 const Picks = ({ picks }: { picks: Of<'pick'>[] }) => (
   <ul className="article-picks" role="list" data-count={Math.min(picks.length, 3)}>
-    {picks.map((pick, i) => (
-      <li key={`${i}-${pick.title}`}>
+    {keyed(picks, (pick) => pick.title).map(({ key, item: pick }) => (
+      <li key={key}>
         {pick.product && <ProductCard product={pick.product} />}
         <div>
           <h2>{pick.title}</h2>
@@ -137,13 +138,14 @@ const Picks = ({ picks }: { picks: Of<'pick'>[] }) => (
 function Block({ block, nth }: { block: Exclude<ReleaseBlock, Of<'pick' | 'header' | 'ribbon'>>; nth: number }) {
   switch (block.type) {
     case 'text':
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: the article is a content file of the shop, never what a customer or an API sent.
       // biome-ignore lint/style/useNamingConvention: React names __html.
       return <div className="article-text prose" dangerouslySetInnerHTML={{ __html: block.html }} />;
     case 'gallery':
       return (
         <ul className="article-gallery" role="list" data-count={block.items.length}>
-          {block.items.map((item, i) => (
-            <li key={i}>
+          {keyed(block.items, (item) => ('src' in item ? item.src : item.video)).map(({ key, item }) => (
+            <li key={key}>
               <ReleaseMedia item={item} />
             </li>
           ))}
@@ -207,15 +209,15 @@ export default function ReleasePage({ page }: { page: Page }) {
   const parts: ReactNode[] = [];
   let picks: Of<'pick'>[] = [];
   let highlights = 0;
-  page.blocks.forEach((block, i) => {
+  keyed(page.blocks, (block) => block.type).forEach(({ key, item: block }, i) => {
     if (block.type === 'pick') picks.push(block);
     if (block.type === 'pick' && page.blocks[i + 1]?.type === 'pick') return;
     if (picks.length) {
-      parts.push(<Picks key={`picks-${i}`} picks={picks} />);
+      parts.push(<Picks key={`picks-${key}`} picks={picks} />);
       picks = [];
     }
     if (block.type === 'pick' || block.type === 'header' || block.type === 'ribbon') return;
-    parts.push(<Block key={i} block={block} nth={block.type === 'highlight' ? highlights++ : 0} />);
+    parts.push(<Block key={key} block={block} nth={block.type === 'highlight' ? highlights++ : 0} />);
   });
   return (
     <main id="main-content" className="article" tabIndex={-1}>

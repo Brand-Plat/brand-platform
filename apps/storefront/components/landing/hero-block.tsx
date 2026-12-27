@@ -1,5 +1,6 @@
 import BrandBanner from '@/components/home/brand-banner';
 import TileFrame from '@/components/home/tile-frame';
+import { keyed } from '@/lib/utils/keyed';
 import HeroSlider from './hero-slider';
 import type { HeroSlide, LandingBlock } from './types';
 
@@ -28,6 +29,8 @@ function Slide({ slide }: { slide: HeroSlide }) {
 }
 
 export default function HeroBlock({ block }: { block: Block }) {
-  const slides = block.slides.map((s, i) => <Slide key={i} slide={s} />);
+  const slides = keyed(block.slides, (slide) => slide.title ?? '').map(({ key, item }) => (
+    <Slide key={key} slide={item} />
+  ));
   return <TileFrame frame={block.frame}>{slides.length > 1 ? <HeroSlider slides={slides} /> : slides}</TileFrame>;
 }

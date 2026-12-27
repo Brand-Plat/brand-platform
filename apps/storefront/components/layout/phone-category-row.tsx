@@ -11,17 +11,18 @@ export default function PhoneCategoryRow({
   active: string;
 }) {
   const row = useRef<HTMLUListElement>(null);
+  const place = items.findIndex(({ label }) => label === active);
   useLayoutEffect(() => {
-    const here = row.current?.querySelector<HTMLElement>('[aria-current]');
+    const here = row.current?.children[place]?.querySelector('a');
     if (!row.current || !here) return;
     row.current.scrollLeft = here.offsetLeft - (row.current.clientWidth - here.offsetWidth) / 2;
-  }, [active]);
+  }, [place]);
   return (
     <nav className="area-row" aria-label="Areas of the shop">
       <ul role="list" ref={row}>
-        {items.map(({ label, href }) => (
+        {items.map(({ label, href }, i) => (
           <li key={label}>
-            <a href={href} aria-current={label === active ? 'page' : undefined}>
+            <a href={href} aria-current={i === place ? 'page' : undefined}>
               {label}
             </a>
           </li>

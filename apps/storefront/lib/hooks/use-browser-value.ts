@@ -1,13 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /** A value this browser keeps (localStorage…): null until it's read after the first paint, then read again on each of these window events. */
 export function useBrowserValue<T>(read: () => T, ...events: string[]): [T | null, (value: T) => void] {
   const [value, setValue] = useState<T | null>(null);
   const key = events.join(' ');
+  const latest = useRef(read);
   useEffect(() => {
-    const update = () => setValue(read());
+    latest.current = read;
+  });
+  useEffect(() => {
+    const update = () => setValue(latest.current());
     update();
     const names = key ? key.split(' ') : [];
     for (const name of names) window.addEventListener(name, update);

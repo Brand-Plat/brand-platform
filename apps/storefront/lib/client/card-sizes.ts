@@ -1,7 +1,6 @@
 import type { CardSizes } from '@/app/api/card-sizes/route';
+import { LONGEST_WAIT_MS } from '@/lib/client/longest-wait';
 import { cardSizesHref } from '@/lib/utils/paths';
-
-const LONGEST_WAIT_MS = 10_000;
 
 export const unreachable = (name: string) =>
   `We can’t load the sizes of ${name} right now. Check your connection and try again.`;

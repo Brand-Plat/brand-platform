@@ -4,6 +4,7 @@ import PillText from '@/components/ui/pill-text';
 import { buttonText } from '@/lib/data/button-text';
 import { siteHref } from '@/lib/data/links';
 import { brandNames } from '@/lib/utils/brand-names';
+import { keyed } from '@/lib/utils/keyed';
 
 /** One link in the lists: its text, and a longer title for the tooltip. */
 export type MoreLink = { title: string; link: string; text: string };
@@ -54,8 +55,8 @@ function Section({ title, more, links, onCategory }: MoreLinksSection & { onCate
         )}
       </div>
       <ul className="more-links__list">
-        {shown.map((item, i) => (
-          <li key={i}>{linkOf(item)}</li>
+        {keyed(shown, (item) => item.link).map(({ key, item }) => (
+          <li key={key}>{linkOf(item)}</li>
         ))}
       </ul>
     </section>

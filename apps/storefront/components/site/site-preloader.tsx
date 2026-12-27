@@ -1,6 +1,7 @@
 'use client';
 
 import { type CSSProperties, useEffect, useState } from 'react';
+import { upTo } from '@/lib/utils/keyed';
 
 const WORDMARK = 'brand';
 
@@ -75,10 +76,10 @@ function Lockup() {
       <div className="site-preloader__lockup">
         <div className="site-preloader__word" aria-hidden="true">
           <span className="site-preloader__word-row">
-            {Array.from(WORDMARK, (letter, index) => (
-              <span key={index} className="site-preloader__glyph">
-                <span className="site-preloader__glyph-ink" style={{ '--i': index } as CSSProperties}>
-                  {letter}
+            {upTo(WORDMARK.length).map((place) => (
+              <span key={place} className="site-preloader__glyph">
+                <span className="site-preloader__glyph-ink" style={{ '--i': place } as CSSProperties}>
+                  {WORDMARK[place]}
                 </span>
               </span>
             ))}

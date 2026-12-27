@@ -146,6 +146,19 @@ it('says so and lets the customer try again when the check itself fails', async 
   expect(control('Continue').textContent).toBe('Continue');
 });
 
+it.each([
+  ['brings the focus back to the field when a new code is sent', challenge('challenge-2', 0), true],
+  ['leaves the focus alone when no new code could be sent', LIMITED, false],
+])('%s', async (_, second, isBack) => {
+  replyTo(ASK, challenge('challenge-1', 0), second);
+  await open();
+  await askForCode();
+  control('Send a new code').focus();
+  await press('Send a new code');
+  expect(sentTo(ASK)).toHaveLength(2);
+  expect(document.activeElement === find('#passcode')).toBe(isBack);
+});
+
 it('checks a code once while the answer is still out', async () => {
   replyTo(ASK, challenge('challenge-1', 0));
   await open(silent);

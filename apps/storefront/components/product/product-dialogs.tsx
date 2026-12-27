@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { Fragment, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { DeliveryInfo } from '@/components/product/dialogs/delivery';
 import { Manufacturing } from '@/components/product/dialogs/manufacturing';
 import { RatingsInfo } from '@/components/product/dialogs/ratings-info';
@@ -15,10 +15,31 @@ import SiteDialog from '@/components/ui/site-dialog';
 
 type Dialog = { label: string; size?: 'wide' | 'compact'; bodyClass?: string; content: ReactNode };
 
+type Shown = { open: string[]; openings: Record<string, number> };
+
+const opened = (name: string) => (was: Shown) =>
+  was.open.includes(name)
+    ? was
+    : { open: [...was.open, name], openings: { ...was.openings, [name]: (was.openings[name] ?? 0) + 1 } };
+
+function useDialogs() {
+  const [{ open, openings }, setShown] = useState<Shown>({ open: [], openings: {} });
+  const close = useCallback(() => setShown((was) => ({ ...was, open: was.open.slice(0, -1) })), []);
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const name = (e.target as Element).closest<HTMLElement>('[data-dialog]')?.dataset.dialog;
+      if (name) setShown(opened(name));
+    };
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
+  }, []);
+  return { open, openings, close };
+}
+
 /**
  * The product page's dialogs. Any button on it opens one by naming it in
  * data-dialog, also from inside another: they stack, and closing one shows the
- * one under it.
+ * one under it. Each opening starts afresh, also while the last one closes.
  */
 export default function ProductDialogs({
   product,
@@ -31,17 +52,7 @@ export default function ProductDialogs({
   reviews: ProductReviews | null;
   recommendation: { brands: string[]; sizes: ProductSize[] } | null;
 }) {
-  const [open, setOpen] = useState<string[]>([]);
-  const close = useCallback(() => setOpen((names) => names.slice(0, -1)), []);
-
-  useEffect(() => {
-    const onClick = (e: MouseEvent) => {
-      const name = (e.target as Element).closest<HTMLElement>('[data-dialog]')?.dataset.dialog;
-      if (name) setOpen((names) => (names.includes(name) ? names : [...names, name]));
-    };
-    document.addEventListener('click', onClick);
-    return () => document.removeEventListener('click', onClick);
-  }, []);
+  const { open, openings, close } = useDialogs();
 
   const dialogs: Record<string, Dialog> = {
     reviews: { label: 'All reviews', bodyClass: 'reviews-dialog', content: <Reviews data={reviews} /> },
@@ -66,7 +77,7 @@ export default function ProductDialogs({
 
   return Object.entries(dialogs).map(([name, { content, ...rest }]) => (
     <SiteDialog key={name} open={open.includes(name)} onClose={close} {...rest}>
-      {content}
+      <Fragment key={openings[name]}>{content}</Fragment>
     </SiteDialog>
   ));
 }

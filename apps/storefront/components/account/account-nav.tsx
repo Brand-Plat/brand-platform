@@ -8,13 +8,14 @@ const same = (a: string, b: string) => a.replace(/\/$/, '') === b.replace(/\/$/,
 
 export default function AccountNav({ path }: { path: string }) {
   const list = useRef<HTMLElement>(null);
+  const current = nav.nav.flatMap(({ links }) => links).find(({ href }) => same(href, path))?.href;
   useEffect(() => {
     const strip = list.current;
-    const here = strip?.querySelector<HTMLElement>('[aria-current]');
+    const here = current ? strip?.querySelector<HTMLElement>(`a[href="${CSS.escape(current)}"]`) : null;
     if (strip && here && strip.scrollWidth > strip.clientWidth)
       strip.scrollLeft = here.offsetLeft - strip.offsetLeft - 14;
     else if (strip && here) strip.scrollTop = here.offsetTop - strip.clientHeight / 2;
-  }, [path]);
+  }, [current]);
   return (
     <nav ref={list} className="account__nav" aria-label="Your account">
       {nav.nav.map(({ title, links }) => (
@@ -23,7 +24,7 @@ export default function AccountNav({ path }: { path: string }) {
           <ul>
             {links.map(({ text, href, icon }) => (
               <li key={href}>
-                <a href={href} aria-current={same(href, path) ? 'page' : undefined}>
+                <a href={href} aria-current={href === current ? 'page' : undefined}>
                   <Icon name={icon as IconName} />
                   {text}
                 </a>

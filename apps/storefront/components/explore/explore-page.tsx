@@ -3,6 +3,7 @@ import CategoryLink from '@/components/listing/category-link';
 import LinkRow from '@/components/listing/link-row';
 import FollowPill from '@/components/ui/follow-pill';
 import PageHero from '@/components/ui/page-hero';
+import { keyed } from '@/lib/utils/keyed';
 import { ProductsRow, type RowLook, StoryRow } from './brand-row';
 
 /** A banner as the converter reads it; Designer banners also have their own link, the opening one the brand's name. */
@@ -70,17 +71,18 @@ export default function ExplorePage({ page }: { page: Explore }) {
           </LinkRow>
         </div>
       )}
-      {rows.map((row, i) =>
-        row.kind === 'story' ? (
-          <StoryRow key={i} row={row} flipped={stories++ % 2 === 1} brand={page.name} />
-        ) : (
-          <ProductsRow
-            key={i}
-            row={row}
-            look={row.banner.image ? nextLook(row.banner) : { kind: 'lookbook' }}
-            brand={page.name}
-          />
-        ),
+      {keyed(rows, (row) => (row.kind === 'story' ? row.href : (row.banner.id ?? row.banner.title))).map(
+        ({ key, item: row }) =>
+          row.kind === 'story' ? (
+            <StoryRow key={key} row={row} flipped={stories++ % 2 === 1} brand={page.name} />
+          ) : (
+            <ProductsRow
+              key={key}
+              row={row}
+              look={row.banner.image ? nextLook(row.banner) : { kind: 'lookbook' }}
+              brand={page.name}
+            />
+          ),
       )}
     </main>
   );

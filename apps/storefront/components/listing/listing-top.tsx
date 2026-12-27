@@ -5,6 +5,7 @@ import CategoryLink from '@/components/listing/category-link';
 import ItemCount from '@/components/listing/item-count';
 import LinkRow from '@/components/listing/link-row';
 import type { Crumb, Listing } from '@/lib/data/types';
+import { keyed } from '@/lib/utils/keyed';
 
 function Breadcrumbs({ crumbs, back }: { crumbs: Crumb[]; back: Listing['back'] }) {
   return (
@@ -12,8 +13,8 @@ function Breadcrumbs({ crumbs, back }: { crumbs: Crumb[]; back: Listing['back'] 
       {crumbs.length > 0 && (
         <nav className="catalog-crumbs" aria-label="Breadcrumbs" data-testid="breadcrumbs-nav">
           <ul role="list">
-            {crumbs.map((c, i) => (
-              <li key={`${c.href}-${i}`}>
+            {keyed(crumbs, (crumb) => crumb.href).map(({ key, item: c }, i) => (
+              <li key={key}>
                 <CategoryLink
                   data-testid="breadcrumbs-link"
                   href={c.href}
@@ -98,8 +99,8 @@ export default function ListingTop({
       </div>
       {links.length > 0 && (
         <LinkRow label="Categories">
-          {links.map((c, i) => (
-            <li key={`${c.href}-${i}`}>
+          {keyed(links, (link) => link.href).map(({ key, item: c }) => (
+            <li key={key}>
               <CategoryLink className="category-link" href={c.href} data-testid="category-tag-button">
                 {c.name}
               </CategoryLink>

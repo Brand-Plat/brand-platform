@@ -45,15 +45,18 @@ function useChallenge(purpose: Purpose, onCode: Props['onCode']) {
   const send = async (phone: string) => {
     setBusy(true);
     setError(null);
+    let isSent = false;
     try {
       const answer = await api('createOtpChallenge', { body: { phone, purpose } });
       setCode('');
       setSent({ ...answer, phone });
       setSeconds(answer.resendAfterSeconds);
+      isSent = true;
     } catch (problem) {
       setError(said(problem));
     }
     setBusy(false);
+    return isSent;
   };
 
   const verify = async ({ challengeId, phone }: Sent) => {
@@ -145,9 +148,10 @@ function CodeStep({ challenge, sent }: { challenge: Challenge; sent: Sent }) {
   const { code, busy } = challenge;
   const boxes = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    boxes.current?.focus();
-  }, [sent]);
+  useEffect(() => boxes.current?.focus(), []);
+  const sendAgain = async () => {
+    if (await challenge.send(sent.phone)) boxes.current?.focus();
+  };
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -179,7 +183,7 @@ function CodeStep({ challenge, sent }: { challenge: Challenge; sent: Sent }) {
         <GoButton testId="otp-form-submit-button">{busy ? 'Checking' : 'Continue'}</GoButton>
       </form>
       <p className="auth-small">
-        <Resend seconds={challenge.seconds} busy={busy} onAgain={() => challenge.send(sent.phone)} />
+        <Resend seconds={challenge.seconds} busy={busy} onAgain={sendAgain} />
       </p>
       <p className="auth-small">
         Wrong number?{' '}

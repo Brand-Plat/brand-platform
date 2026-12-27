@@ -1,5 +1,6 @@
 import { type Answer, api, type Request } from '@repo/api-client';
 import { formatMoney } from '@repo/contracts/money';
+import { LONGEST_WAIT_MS } from '@/lib/client/longest-wait';
 import { signedInHere } from '@/lib/client/session';
 import { showToast } from '@/lib/client/toast';
 
@@ -33,13 +34,13 @@ type Listener = (items: BagItem[], opened: boolean) => void;
 
 const GIFT_PICTURE = '/gift-card.svg';
 const TOLD = 'bag-changed';
-const LONGEST_WAIT_MS = 10_000;
 const TOO_SLOW = 'That took too long. Check your bag before you try again.';
+const SAVED_UNSEEN = 'Your change is saved, but we can’t show your updated bag. Reload the page to see it.';
 
 let cart: Cart | null = null;
 let items: BagItem[] = [];
 let failed = false;
-let first: Promise<void> | null = null;
+let first: Promise<boolean> | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 const listeners = new Set<Listener>();
 
@@ -104,13 +105,20 @@ async function inTime<K extends 'getCart' | 'getVariantBySlug' | 'setCartLine'>(
   throw new Error(TOO_SLOW);
 }
 
-export async function readAgain() {
+/** Reads the bag again; answers whether it could. */
+export async function readAgain(): Promise<boolean> {
   try {
     take(await inTime('getCart'));
+    return true;
   } catch {
     failed = cart === null;
     tell(false);
+    return false;
   }
+}
+
+async function showSaved() {
+  if (!(await readAgain())) showToast(SAVED_UNSEEN);
 }
 
 const said = (error: unknown) =>
@@ -121,7 +129,7 @@ function change(make: () => Promise<Cart | void>, opened = false): Promise<boole
     try {
       const next = await make();
       if (next) take(next, opened);
-      else await readAgain();
+      else await showSaved();
       try {
         localStorage.setItem(TOLD, String(Date.now()));
       } catch {}
@@ -191,7 +199,7 @@ export async function applyCode(typed: string): Promise<string | null> {
     if (GIFT_CODE.test(code)) {
       if (!signedInHere()) return 'Sign in to use a gift card.';
       await payWith((await api('redeemGiftCard', { body: { code } })).giftCardId);
-      await readAgain();
+      await showSaved();
     } else take((await api('applyPromoCode', { body: { code: typed.trim() } })).cart);
     return null;
   } catch (error) {

@@ -4,6 +4,7 @@ import { type FormEvent, useRef, useState } from 'react';
 import ArrowRightIcon from '@/components/icons/arrow-right-icon';
 import { Icon } from '@/components/icons/icon';
 import InfoIcon from '@/components/icons/info-icon';
+import { upTo } from '@/lib/utils/keyed';
 
 const SUGGESTIONS = [
   'I need waterproof trousers for children.',
@@ -54,9 +55,9 @@ export default function Assistant({ name }: { name: string }) {
             Got a fashion or beauty question? Need some good sportswear tips? There’s a lot we can chat about. Find out
             how I work in our <a href={ABOUT}>FAQs</a>.
           </p>
-          {sent.map((message, i) => (
-            <div key={i} className="assistant__turn">
-              <p>{message}</p>
+          {upTo(sent.length).map((turn) => (
+            <div key={turn} className="assistant__turn">
+              <p>{sent[turn]}</p>
               <p>{NO_REPLY}</p>
             </div>
           ))}

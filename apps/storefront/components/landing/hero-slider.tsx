@@ -1,8 +1,9 @@
 'use client';
 
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/icons/icon';
 import SkipOver from '@/components/ui/skip-over';
+import { upTo } from '@/lib/utils/keyed';
 
 const EACH = 6000;
 
@@ -11,14 +12,14 @@ export default function HeroSlider({ slides }: { slides: ReactNode[] }) {
   const [at, setAt] = useState(0);
   const [playing, setPlaying] = useState(false);
   const last = slides.length - 1;
-  const show = (index: number) => row.current?.scrollTo({ left: index * row.current.clientWidth });
+  const show = useCallback((index: number) => row.current?.scrollTo({ left: index * row.current.clientWidth }), []);
 
   useEffect(() => setPlaying(true), []);
   useEffect(() => {
     if (!playing) return;
     const timer = window.setInterval(() => show(at === last ? 0 : at + 1), EACH);
     return () => window.clearInterval(timer);
-  }, [playing, at, last]);
+  }, [playing, at, last, show]);
 
   return (
     <div className="hero-slides">
@@ -28,8 +29,8 @@ export default function HeroSlider({ slides }: { slides: ReactNode[] }) {
           role="list"
           onScroll={({ currentTarget: ul }) => setAt(Math.round(ul.scrollLeft / ul.clientWidth))}
         >
-          {slides.map((slide, i) => (
-            <li key={i}>{slide}</li>
+          {upTo(slides.length).map((place) => (
+            <li key={place}>{slides[place]}</li>
           ))}
         </ul>
       </SkipOver>

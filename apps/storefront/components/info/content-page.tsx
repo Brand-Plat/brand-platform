@@ -1,5 +1,6 @@
 import TitleCard from '@/components/ui/title-card';
 import type { ContentBlock, ContentPage as Page } from '@/lib/data/info-types';
+import { keyed } from '@/lib/utils/keyed';
 import Blocks, { isWide } from './blocks';
 
 function runs(blocks: ContentBlock[]): { wide: boolean; blocks: ContentBlock[] }[] {
@@ -16,11 +17,11 @@ export default function ContentPage({ page }: { page: Page }) {
   return (
     <main id="main-content" className="info-page content-page" tabIndex={-1}>
       <TitleCard title={page.title} />
-      {runs(page.blocks).map((run, i) =>
+      {keyed(runs(page.blocks), (run) => (run.wide ? 'wide' : 'text')).map(({ key, item: run }) =>
         run.wide ? (
-          <Blocks key={i} blocks={run.blocks} />
+          <Blocks key={key} blocks={run.blocks} />
         ) : (
-          <article key={i} className="prose">
+          <article key={key} className="prose">
             <Blocks blocks={run.blocks} />
           </article>
         ),

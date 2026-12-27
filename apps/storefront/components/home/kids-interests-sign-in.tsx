@@ -47,7 +47,7 @@ export default function KidsInterestsSignIn({ anchor, children }: { anchor: stri
       element.removeEventListener('change', onChange);
       save?.removeEventListener('click', signIn);
     };
-  }, [anchor]);
+  }, [anchor, site.accountMenu.loginUrl]);
   return (
     <div id={anchor} ref={root}>
       {children}

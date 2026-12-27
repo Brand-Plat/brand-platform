@@ -1,5 +1,6 @@
 'use client';
 
+import { keyed } from '@/lib/utils/keyed';
 import '@/styles/look-gallery.css';
 import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -9,6 +10,9 @@ import CardHeart from '@/components/ui/card-heart';
 import RoundButton from '@/components/ui/round-button';
 import { attachStream } from '@/lib/client/hls';
 import { useModal } from '@/lib/hooks/use-modal';
+
+const pictureOf = (medium: LookMedium) =>
+  medium.type === 'image' ? medium.image : (medium.stream ?? medium.poster ?? 'video');
 
 const ZOOM_WIDTH = 2000;
 
@@ -54,8 +58,8 @@ export default function LookGallery({
             if (i !== index && media[i]) show(i);
           }}
         >
-          {media.map((medium, i) => (
-            <li key={i}>
+          {keyed(media, pictureOf).map(({ key, item: medium }, i) => (
+            <li key={key}>
               {medium.type === 'image' ? (
                 <MagnifiedPicture
                   picture={i <= reached + 1 ? medium : null}
@@ -120,8 +124,8 @@ function Thumbnails({
   return (
     <div className="thumbnails">
       <ul ref={list} role="list">
-        {media.map((medium, i) => (
-          <li key={i}>
+        {keyed(media, pictureOf).map(({ key, item: medium }, i) => (
+          <li key={key}>
             <button
               type="button"
               aria-current={i === active || undefined}

@@ -8,6 +8,7 @@ import { following, onFollowsChange, toggleFollow } from '@/lib/client/follows';
 import { loginUrl } from '@/lib/client/login';
 import { signedInHere } from '@/lib/client/session';
 import type { BrandLink } from '@/lib/data/info-types';
+import { keyed } from '@/lib/utils/keyed';
 
 const plain = (text: string) =>
   text
@@ -45,10 +46,10 @@ function LetterSection({
     <section className="brand-index__letter" id={idOf(letter)}>
       <h2>{letter}</h2>
       <ul role="list">
-        {brands.map((brand, i) => {
+        {keyed(brands, (brand) => brand.name).map(({ key, item: brand }) => {
           const on = followed.has(brand.name);
           return (
-            <li key={`${i}-${brand.name}`}>
+            <li key={key}>
               <a href={brand.href}>{brand.name}</a>
               <button
                 type="button"
