@@ -21,7 +21,7 @@ import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory
 import { MachineProblem, StopRequested } from '../../tools/factory/runtime/processes.mjs';
 import { changedFiles, changeDiff, worktreeDigest, worktreeStatus } from '../../tools/factory/runtime/stages.mjs';
 import { resolvePython } from '../../tools/factory/runtime/python.mjs';
-import { checkedBefore, cannotStart, cleanUpAfterRun, conflictWithMain, founderMergeGate, founderPlanGate, localGates, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
+import { checkedBefore, cannotStart, cleanUpAfterRun, conflictWithMain, editsByHand, founderMergeGate, founderPlanGate, localGates, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHA = 'a'.repeat(40);
@@ -274,6 +274,13 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     const done = await runTask({ blueprint, task: { id: 'T0-000' }, ports: second.ports, resume: waiting.resume });
     assert.equal(done.status, 'end');
     assert.equal(second.calls[0], 'implement', 'the plan is not run again');
+  });
+
+  it('a wait at founder_plan says what the founder has to commit first (FD-001)', async () => {
+    const { ports, records } = stubPorts({}, (stage, g) => (g.name === 'founder_plan' ? { opened: true, answer: 'waiting', note: 'commit this' } : { opened: false }));
+    const waiting = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
+    assert.deepEqual([waiting.note, waiting.resume.gate], ['commit this', 'founder_plan']);
+    assert.equal(records.at(-1).reason, 'waiting for the founder at founder_plan: commit this');
   });
 
   it("founder_plan 'revise' sends the plan back and counts as a return", async () => {
@@ -1031,7 +1038,20 @@ describe('the local merge stage', () => {
     writeFileSync(answerFile, JSON.stringify({ answer: 'approved', planHash: 'h1' }));
     assert.equal(founderPlanGate({ plan, planHash: 'h1', needFounder: [], answerFile }).answer, 'approved');
     assert.equal(founderPlanGate({ plan: { openQuestions: [] }, planHash: 'h1', needFounder: [], answerFile }).opened, false);
+    const byHand = founderPlanGate({ plan: { openQuestions: [] }, planHash: 'h2', needFounder: [], byHand: ['add an owner'], answerFile });
+    assert.deepEqual([byHand.answer, byHand.note], ['waiting', 'commit these to the branch yourself before you approve, because no agent may: add an owner']);
     rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('the plan names the edits only the founder can make before any code is written (runs T0-015, T0-021)', async () => {
+    const asked = [];
+    const sys = { run: async (cmd, args, options) => (asked.push([cmd, ...args, options]), { code: 0, stdout: '.env.example\n', stderr: '' }) };
+    const files = ['.env.example', '.github/workflows/ci.yml', 'apps/server/src/config/environment.ts', 'pnpm-lock.yaml'];
+    const where = { root: 'main', cwd: 'w', python: 'py', files };
+    assert.deepEqual(await editsByHand(sys, where), ['your change to .github/workflows/ci.yml', 'an owner for .env.example in .github/CODEOWNERS (G-069)']);
+    assert.deepEqual(asked, [['py', '-I', path.join('main', 'tools/check_codeowners_gates.py'), '--planned', '--root', 'w', { cwd: 'w', input: `${files.join('\n')}\n` }]], "the running factory's check, because the worktree may be older");
+    const broken = { run: async () => ({ code: 1, stdout: '', stderr: 'no yaml module' }) };
+    await assert.rejects(editsByHand(broken, where), /no yaml module/);
   });
 });
 
@@ -1088,10 +1108,24 @@ describe('agents run without any GitHub credential', () => {
 
   it('the run refuses unless the factory-merge environment admits main alone', () => {
     const env = { deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } };
-    assert.deepEqual(environmentProblems(env, [{ name: 'main', type: 'branch' }]), []);
-    assert.equal(environmentProblems(null, []).length, 1);
-    assert.equal(environmentProblems({ deployment_branch_policy: null }, []).length, 1);
-    assert.equal(environmentProblems(env, [{ name: 'main' }, { name: 'dev' }]).length, 1);
+    const ok = (data) => ({ code: 0, stdout: JSON.stringify(data), stderr: '' });
+    const listed = (...policies) => ok({ branch_policies: policies });
+    const missing = { code: 1, stdout: '{"message":"Not Found"}', stderr: 'gh: Not Found (HTTP 404)\n' };
+    assert.deepEqual(environmentProblems(ok(env), listed({ name: 'main', type: 'branch' })), []);
+    for (const [read, list] of [[missing], [ok({ deployment_branch_policy: null })], [ok(env), listed({ name: 'main' }, { name: 'dev' })]]) assert.match(environmentProblems(read, list).join(), /^the factory-merge environment must exist and admit the branch main alone/);
+  });
+
+  it('a GitHub that could not be read is not reported as a wrong setting (FD-001)', () => {
+    const env = { code: 0, stdout: JSON.stringify({ deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } }), stderr: '' };
+    const down = { code: 1, stdout: '', stderr: 'error connecting to api.github.com\ncheck your internet connection\n' };
+    const empty = { code: 0, stdout: '', stderr: '' };
+    for (const [read, list] of [[down], [env, down]]) {
+      const problems = environmentProblems(read, list);
+      assert.equal(problems.length, 1);
+      assert.match(problems[0], /could not be read from GitHub.*error connecting to api\.github\.com/);
+      assert.doesNotMatch(problems[0], /must exist/);
+    }
+    for (const [read, list] of [[empty], [env, empty], [{ code: 0, stdout: 'null', stderr: '' }], [{ code: 0, stdout: '<html>', stderr: '' }]]) assert.match(environmentProblems(read, list).join(), /could not be read from GitHub.*without an answer/);
   });
 });
 
@@ -1223,9 +1257,64 @@ describe('stage results', () => {
     for (const [review, extra] of [[undefined], [listed, { sha: OTHER }], [panel(() => '## Notes\n\n- x\n', `CHANGES REQUESTED ${SHA}`)]]) assert.doesNotMatch(bodyOf(review, extra), /for you to judge|notes section/);
     assert.match(bodyOf(listed, { reviewer: 'none' }), /AUDIT NOTE/);
     for (const heading of ['## Notes', '# Notes', '### Notes', '**Notes**', '**Notes:**', 'Notes:', '## Notes (non-blocking)', '## 3. Notes', '## Note']) assert.equal(judgeNotes(panel((n) => `${heading}\n\n- ${n}\n`), SHA, 'review'), '```text\n  - one\n  - two\n```', heading);
+    // the headings the reviewers of T0-015 and T0-021 used, with a sub-heading for each note (FD-017)
+    for (const heading of ['## Nits', '### Nit', '## Minor findings', '## Non-blocking', '## Suggestions']) assert.equal(judgeNotes(panel((n) => `${heading}\n\n#### 1. ${n}\n`), SHA, 'review'), '```text\n  #### 1. one\n  #### 1. two\n```', heading);
+    assert.equal(judgeNotes(panel((n) => `### Notes\n\n- ${n}\n# not a heading\n- more\n\n## Checklist\n\n- R-1\n`), SHA, 'review'), '```text\n  - one\n  # not a heading\n  - more\n  - two\n  # not a heading\n  - more\n```', 'the section ends at the next ## heading');
+    for (const heading of ['## Nits and suggestions', '**Nits (non-blocking):**', '## Non-blocking observations', '## Nitpicks', '## Minor', '## Notes for the founder', '**Notes** (non-blocking)', '**Notes** (non-blocking):', 'Notes (non-blocking):', '1. Notes']) assert.equal(judgeNotes(panel((n) => `${heading}\n\n- ${n}\n`), SHA, 'review'), '```text\n  - one\n  - two\n```', heading);
     const settled = panel((n) => `## Earlier notes that are fixed\n\n- FIXED\n\n**Test-audit notes**: judged\n\n### Checklist\n\n- R-1\n\n## Notes\n\n- ${n}\n`);
     assert.equal(judgeNotes(settled, SHA, 'review'), '```text\n  - one\n  - two\n```', 'only what is open');
     assert.match(judgeNotes(panel((n) => `## Notes\n\n- ${n} ${n === 'one' ? 'x'.repeat(9000) : ''}\n`), SHA, 'review'), /\[cut\]\n {2}- two\n/, "a long report never hides the other's notes");
+  });
+
+  // [what the report does, its sections, the notes that must reach the founder] (FD-017)
+  const SHAPES = [
+    ['a line in a note that reads like a title', '## Notes\n\n### 1. a.ts:3\n\nSuggestion:\n\n- x\n\n### 2. c.ts:9\n\n- y\n', ['### 1. a.ts:3', 'Suggestion:', '- x', '### 2. c.ts:9', '- y']],
+    ['sub-headings that are titles too', '## Notes\n\n### Suggestions\n\n- x\n\n### Docs\n\n- y\n', ['### Suggestions', '- x', '### Docs', '- y']],
+    ['bold items under a bold title', '**Notes**\n\n**a.ts:3**\n\n- x\n\n## Checklist\n\n- R-1\n', ['**a.ts:3**', '- x']],
+    ['items at the level of the title', '### Notes\n\n### N1\n\n- x\n\n### Missing test\n\n- y\n\n## Checklist\n\n- R-1\n', ['### N1', '- x', '### Missing test', '- y']],
+    ['a numbered section after a numbered title', '## 3. Notes\n\n- x\n\n## 4. Checklist\n\n- R-1\n', ['- x']],
+    ['a heading inside a code block', "## Notes\n\n```md\n## Not a heading\n```\n\n- x\n\n## Checklist\n", ["'''md", '## Not a heading', "'''", '- x']],
+    ['notes under settled ones', '## Earlier notes that are fixed\n\n### Nits\n\n- FIXED\n\n## Notes\n\n- x\n', ['- x']],
+    ['earlier notes that still hold', '## Earlier notes that still hold\n\n### Notes\n\n- x\n', ['- x']],
+    ['earlier notes that are still valid', '## Earlier notes, still valid\n\n### Notes\n\n- x\n', ['- x']],
+    ['a bare title after settled findings', '## Earlier findings\n\nall fixed\n\nNotes:\n\n- x\n', ['- x']],
+    ['a report whose own title says fixed', '# Fixed findings of T0-001\n\n## Notes\n\n- x\n', ['- x']],
+    ['a numbered section after a plain title', '## Notes\n\n- x\n\n## 4. Checklist\n\n- R-1\n', ['- x']],
+    ['a numbered item under a numbered title', '### 3. Notes\n\n### 1. Missing test\n\n- x\n', ['### 1. Missing test', '- x']],
+    ['a deeper settled heading before a new section', '## Findings\n\n### Fixed notes\n\n- FIXED\n\n## Notes\n\n- x\n', ['- x']],
+    ['a bold word that opens a sentence', '**Nits** were all fixed.\n\n- FIXED\n\n## Notes\n\n- x\n', ['- x']],
+    ['code blocks in list items', '- ```sh\n  run\n  ```\n\n## Notes\n\n- x\n\n## Checklist\n\n- ```sh\n  run\n  ```\n', ['- x']],
+    ['a lower heading under a bold title', '**Notes**\n\n### Missing test\n\n- x\n\n## Checklist\n\n- R-1\n', ['### Missing test', '- x']],
+    ['a code block on one line', '```x```\n\n## Notes\n\n- x\n\n```y```\n\n## Checklist\n\n- R-1\n', ['- x', "'''y'''"]],
+    ['a code block that never closes', '```sh\nrun\n\n## Notes\n\n- x\n\n## Checklist\n\n- R-1\n', ['- x']],
+  ];
+  for (const [shape, sections, kept] of SHAPES) {
+    it(`no note is lost or added by ${shape} (FD-017)`, () => {
+      const notes = judgeNotes(`# Review\n\n${sections}\nVERDICT: APPROVE ${SHA}\n`, SHA, 'review');
+      assert.deepEqual(notes.split('\n').slice(1, -1).map((l) => l.slice(2)), kept);
+    });
+  }
+
+  it("a line of the test audit's notes that says notes is kept (FD-016)", () => {
+    const text = `# Audit\n\n## Notes\n\n**AC-3** the comment notes a gap in x\n\n### More\n\n- y\n\nVERDICT: PASS ${SHA}\n`;
+    assert.equal(judgeNotes(text, SHA, 'audit-tests'), '```text\n  **AC-3** the comment notes a gap in x\n  ### More\n  - y\n```');
+  });
+
+  it("the test audit's notes are found under a bold title with words after it (FD-016)", () => {
+    const found = (title) => judgeNotes(`# Audit\n\n${title}\n\n- x\n\nVERDICT: PASS ${SHA}\n`, SHA, 'audit-tests');
+    assert.equal(found('**Notes** (non-blocking)'), '```text\n  - x\n```');
+    assert.equal(found('**Notes (non-blocking):** none of these blocks.'), '```text\n  none of these blocks.\n  - x\n```');
+    assert.equal(found('# Audit notes\n\nintro\n\n## Notes'), '```text\n  - x\n```', "the report's own title opens nothing");
+    for (const title of ['## Non-blocking (notes)', '## Gaps (non-blocking notes)']) assert.equal(found(title), '```text\n  - x\n```', title);
+    assert.equal(found('**Non-blocking** notes:'), '```text\n  notes:\n  - x\n```');
+    assert.equal(found('**Notes.** Two gaps:'), '```text\n  Two gaps:\n  - x\n```');
+  });
+
+  it("one report's settled heading or open code block does not reach into the next report (FD-017)", () => {
+    for (const first of ['## Earlier notes that are fixed\n\n- FIXED', '```sh\nrun']) {
+      const text = `${first}\n\nVERDICT: APPROVE ${SHA}\n\n### Notes\n\n- x\n\n## Checklist\n\nVERDICT: APPROVE ${SHA}\n`;
+      assert.equal(judgeNotes(text, SHA, 'review'), '```text\n  - x\n```', first);
+    }
   });
 
   it('the pull request names the reviewer and declares that it had no context', () => {

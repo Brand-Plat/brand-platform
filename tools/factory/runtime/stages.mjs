@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
+import { decidePath } from '../../agent-guard/policy.mjs';
 import { readGates } from '../../catalogue.mjs';
 import { latestRuns } from '../merge-gate.mjs';
 import { founderFiles, taskFile } from './codeowners.mjs';
@@ -127,6 +128,19 @@ export async function filesForFounder(sys, cwd, taskId, changed) {
   const tasks = taskFile(taskId);
   const [tasksBase, tasksHead] = changed.includes(tasks) ? [await showFile(sys, cwd, 'origin/main', tasks), await showFile(sys, cwd, 'HEAD', tasks)] : [];
   return founderFiles({ changed, codeowners, taskId, tasksBase, tasksHead });
+}
+
+/**
+ * The edits a plan needs that only the founder can make, so founder_plan asks for them before any code is written
+ * (FD-001; runs T0-015 and T0-021 each stopped in implement for one): a file the agent guard refuses to an agent, and
+ * an owner for a new file G-069 wants owned. The check is the one of `root`, the checkout that runs the factory: the
+ * worktree may be older than it.
+ */
+export async function editsByHand(sys, { root, cwd, python, files }) {
+  const out = await sys.run(python, ['-I', path.join(root, 'tools/check_codeowners_gates.py'), '--planned', '--root', cwd], { cwd, input: `${files.join('\n')}\n` });
+  if (out.code !== 0) throw new MachineProblem(`tools/check_codeowners_gates.py could not read the planned files: ${String(out.stderr ?? '').trim().slice(-300)}`);
+  const refused = files.filter((f) => decidePath(f)?.decision === 'ask');
+  return [...refused.map((f) => `your change to ${f}`), ...out.stdout.split(/\r?\n/).filter(Boolean).map((f) => `an owner for ${f} in .github/CODEOWNERS (G-069)`)];
 }
 
 // the checks of CI's pull-request job (.github/workflows/ci.yml pr-checks) that verify runs too (T0-152), by gate id
@@ -522,15 +536,16 @@ export function withReviewers(body, { reviewer }) {
 }
 
 /**
- * founder_plan: opens when the plan will change a file that needs the founder or has an open question. The founder
+ * founder_plan: opens when the plan will change a file that needs the founder, has an open question or needs an edit
+ * only the founder can make (`byHand`), which the wait then names. The founder
  * answers with `pnpm factory approve|revise <task>`, which records the plan's hash so an answer cannot carry over to
  * a different plan.
  */
-export function founderPlanGate({ plan, planHash, needFounder, answerFile }) {
-  if (!needFounder.length && !plan.openQuestions.length) return { opened: false };
+export function founderPlanGate({ plan, planHash, needFounder, byHand = [], answerFile }) {
+  if (!needFounder.length && !plan.openQuestions.length && !byHand.length) return { opened: false };
   const answer = existsSync(answerFile) ? JSON.parse(readFileSync(answerFile, 'utf8')) : null;
   if (answer?.planHash === planHash && ['approved', 'revise'].includes(answer.answer)) return { opened: true, answer: answer.answer, note: answer.note };
-  return { opened: true, answer: 'waiting' };
+  return { opened: true, answer: 'waiting', ...(byHand.length ? { note: `commit these to the branch yourself before you approve, because no agent may: ${byHand.join('; ')}` } : {}) };
 }
 
 /**

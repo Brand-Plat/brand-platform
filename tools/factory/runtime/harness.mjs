@@ -320,13 +320,71 @@ export function readLabel(text, scorer) {
   return { label: label.value, score: label.score, passed: label.score >= scorer.passingScore };
 }
 
+const NOTE_WORDS = '(?:notes?|nits?|nitpicks?|suggestions?|observations?)';
 const NOTES = {
-  // a review also reports on earlier notes that are fixed and on the test audit's, under headings that may say "notes":
-  // only its own Notes section holds what is open (FD-017)
-  review: /^(?:#{1,6}[ \t]+|\*\*)?(?:\d+\.[ \t]*)?notes?:?(?:\*\*)?:?[ \t]*(?:\([^)\n]*\))?:?[ \t]*\n([\s\S]*?)(?=^#{1,2}[ \t]|^VERDICT: )/gim,
-  'audit-tests': /^(?:#{2,6}[ \t]|\*\*).*\bnotes\b.*\n([\s\S]*?)(?=^## |^VERDICT: )/gim,
+  // a review also reports on the test audit's notes, under headings that say "notes": only its own section holds what is
+  // open, whatever word it uses (FD-017; the reviews of T0-015 and T0-021 said nits)
+  review: new RegExp(`^(?:(?:(?:non-blocking|minor|open|remaining|other) )*${NOTE_WORDS}(?: ?(?:and|&|/|,) ?${NOTE_WORDS})*(?: for the founder)?|(?:non-blocking|minor|open|remaining|other) (?:findings?|issues?|comments?)|non-blocking|minor)$`, 'i'),
+  'audit-tests': /\bnotes\b/i,
 };
+// a heading over notes a later review or audit settled; what it says still holds is open (FD-017)
+const SETTLED = /^(?:earlier|previous|fixed|settled|resolved)\b(?!.*\b(?:open|holds?|remain(?:s|ing)?|still|valid)\b)/i;
 const NOTES_LIMIT = 6000;
+
+const bare = (text) => text.replace(/^\d+[.)]/, '').replace(/[:.]$/, '').replace(/\([^()]*\)$/, '').trim().replace(/[:.]$/, '');
+
+/**
+ * A line as a heading (FD-017): `level` for a `#` heading, and its `words` without number, brackets or colon. A line
+ * that starts in bold, or is only `Notes` or `Nits`, can open a section too but ends none; `rest` is what follows the
+ * bold on its line.
+ */
+function headingOf(line) {
+  const text = line.trim();
+  const marks = /^(#{1,6})[ \t]+(.*)$/.exec(line);
+  if (marks) return { level: marks[1].length, words: bare(marks[2].replaceAll('*', '').trim()) };
+  const bold = /^\*\*([^*]+)\*\*:?(.*)$/.exec(text);
+  if (bold) return { words: bare(bold[1].trim()), rest: bold[2].replace(/^[ \t]*\([^()]*\):?[ \t]*$/, '').trim() };
+  return /^(?:notes?|nits?)$/i.test(bare(text)) ? { words: bare(text), rest: '' } : undefined;
+}
+
+/**
+ * The lines of each section of notes in one report. A section ends at the next `##` heading; a `# ` line ends only a
+ * section that `# ` opened, because reviewers paste shell comments. Every other line is kept, also a lower heading that
+ * may start something else, because a lost note is worse than an extra line (FD-017).
+ */
+function noteSections(lines, stage) {
+  const sections = [];
+  const settled = [];
+  const isFence = (line) => /^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?```[^`]*$/.test(line);
+  const closed = lines.filter(isFence).length % 2 === 0; // an unclosed block must not hide the notes after it (FD-017)
+  // an audit's title may say "notes" in brackets or after the bold (FD-016)
+  const opens = (line, heading) => (stage === 'review' ? NOTES.review.test(heading.words) && !heading.rest : heading.level !== 1 && NOTES['audit-tests'].test(line));
+  let fenced = false;
+  let open;
+  for (const line of lines) {
+    if (closed && isFence(line)) fenced = !fenced;
+    const heading = fenced ? undefined : headingOf(line);
+    const { level } = heading ?? {};
+    if (open && !(level === 2 || (level === 1 && open.level === 1))) {
+      open.lines.push(line);
+      continue;
+    }
+    open = undefined;
+    if (level) {
+      settled.length = Math.min(settled.length, level);
+      settled[level] = level > 1 && SETTLED.test(heading.words);
+    }
+    if (!heading || !opens(line, heading) || (level && settled.some(Boolean))) continue;
+    open = { level, lines: heading.rest ? [heading.rest] : [] };
+    sections.push(open.lines);
+  }
+  return sections;
+}
+
+/** A panel's file holds one report after another, each ending with its verdict (FD-004). */
+function reportsIn(text) {
+  return text.split(/^VERDICT: .*$/m).map((report) => report.split('\n'));
+}
 
 /**
  * The notes of the review that approved `sha`, for the pull request's body (FD-017), or of the test audit that passed
@@ -339,8 +397,9 @@ const NOTES_LIMIT = 6000;
 export function judgeNotes(text, sha, stage) {
   if (!text || readVerdict(text, sha, stage).outcome !== 'pass') return undefined;
   const plain = text.replace(/\r\n/g, '\n').replace(/[^\n\P{Cc}]|[\p{Zl}\p{Zp}]/gu, ' ');
-  const quoted = [...plain.matchAll(NOTES[stage])]
-    .map((m) => m[1].split('\n').filter((l) => l.trim()).map((l) => `  ${l.trim().replaceAll('```', "'''")}`).join('\n'))
+  const quoted = reportsIn(plain)
+    .flatMap((report) => noteSections(report, stage))
+    .map((section) => section.filter((l) => l.trim()).map((l) => `  ${l.trim().replaceAll('```', "'''")}`).join('\n'))
     .filter(Boolean)
     .map((notes) => (notes.length > NOTES_LIMIT ? `${notes.slice(0, NOTES_LIMIT)}\n  [cut]` : notes));
   return quoted.length ? ['```text', ...quoted, '```'].join('\n') : '';

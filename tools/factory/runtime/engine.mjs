@@ -87,7 +87,7 @@ async function runStage(ports, def, ctx, pending) {
     if (result.outcome === 'waiting') return { waiting: ports.stopRequested?.() && !result.asked ? STOPPED : result.reason, startSha: result.startSha, usage: result.usage };
     if (result.outcome === 'pass' && after.length) {
       const gate = await openGates(ports, after, stage, ctx);
-      if (gate.answer === 'waiting') return { waiting: gate.gate, pending: result };
+      if (gate.answer === 'waiting') return { waiting: gate.gate, pending: result, note: gate.note };
       if (gate.answer === 'revise') return { result: { ...result, outcome: 'revise', reason: `${gate.gate}: ${gate.note ?? 'the founder asked for changes'}` } };
     }
     return { result };
@@ -145,7 +145,7 @@ function waitReason(gate) {
 
 async function wait(ports, ctx, stage, gate, step, pending, extra = {}) {
   const resume = { stage, gate, step, returns: ctx.returns, ...(pending ? { pending } : {}), ...(ctx.lastFailure ? { lastFailure: ctx.lastFailure } : {}), ...(extra.startSha ? { startSha: extra.startSha } : {}) };
-  const reason = waitReason(String(gate));
+  const reason = `${waitReason(String(gate))}${extra.note ? `: ${extra.note}` : ''}`;
   await ports.record({ step: 'final', stage, outcome: 'waiting', reason, resume, ...(extra.usage ? { usage: extra.usage } : {}) });
-  return { status: 'waiting', stage, reason: gate, returns: ctx.returns, resume };
+  return { status: 'waiting', stage, reason: gate, returns: ctx.returns, resume, ...(extra.note ? { note: extra.note } : {}) };
 }

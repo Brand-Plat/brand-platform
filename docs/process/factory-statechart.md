@@ -63,5 +63,5 @@ stateDiagram-v2
 
 | Stage | Gate | Opens when |
 |---|---|---|
-| plan | founder_plan | The plan will change a file covered by .github/CODEOWNERS, or it has an open question. |
+| plan | founder_plan | The plan will change a file covered by .github/CODEOWNERS, it needs an edit only the founder can make, or it has an open question. |
 | merge | founder_merge | The change touches a file covered by .github/CODEOWNERS. |

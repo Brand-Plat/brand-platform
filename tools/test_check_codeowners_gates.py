@@ -1,5 +1,6 @@
 """Tests for tools/check_codeowners_gates.py: each rule has a case that fails and a near miss that passes."""
 import pathlib
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -161,6 +162,19 @@ class Required(unittest.TestCase):
     def test_everything_else_the_harnesses_load_must_be_owned(self):
         extra = {".claude/settings.json": "{}", ".claude/agents/a.md": "x", ".agents/hooks.json": "{}", ".agents/rules/r.md": "x", "skills-lock.json": "{}"}
         self.assertEqual(sorted(e.split(":")[0] for e in self.check_with(extra)), sorted(extra))
+
+    def test_a_planned_file_that_needs_an_owner_is_named_before_it_exists(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            for rel, text in {GATE: GATES, ".github/workflows/ci.yml": CI, ".github/CODEOWNERS": "/tools/ @o\n"}.items():
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text(text, encoding="utf-8")
+            planned = [".env.example", "tools/new.mjs", "apps/web/new.ts", ".claude/skills/new/SKILL.md", "./new.config.mjs", "apps\\web\\b.ts", "*.md", "docs", ""]
+            self.assertEqual(owners.unowned_planned(root, ["CLAUDE.md"], planned), [".env.example", "new.config.mjs"])
+
+    def test_planned_files_are_read_from_standard_input_in_any_script(self):
+        out = subprocess.run([sys.executable, "-I", str(ROOT / "tools/check_codeowners_gates.py"), "--planned"], input="ሰላም.mjs\n-x.mjs\nREADME.md\n".encode(), capture_output=True, check=True)
+        self.assertEqual(out.stdout.decode("utf-8").split("\n"), ["ሰላም.mjs", "-x.mjs", ""])
 
     def test_a_missing_codeowners_file_fails(self):
         with tempfile.TemporaryDirectory() as d:
