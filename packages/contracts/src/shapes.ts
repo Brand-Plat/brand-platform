@@ -46,21 +46,18 @@ export const cartTotals = named(
   }),
 );
 export const cartPromo = named('CartPromo', z.object({ code: z.string(), explanationLines: z.array(z.string()) }));
-export const cart = named(
-  'Cart',
-  z.object({
-    cartId: id,
-    lines: cartLines,
-    totals: cartTotals,
-    promo: cartPromo.nullable(),
-    giftCard: z.object({ giftCardId: id, maskedCode: z.string(), applied: money }).nullable(),
-    giftCardLines: z.array(
-      z.object({ lineId: id, amount: money, recipientPhoneMasked: z.string(), message: z.string().nullable() }),
-    ),
-    itemCount: z.int(),
-    freeDeliveryFrom: money.nullable(),
-  }),
-);
+export const cart = z.object({
+  cartId: id,
+  lines: cartLines,
+  totals: cartTotals,
+  promo: cartPromo.nullable(),
+  giftCard: z.object({ giftCardId: id, maskedCode: z.string(), applied: money }).nullable(),
+  giftCardLines: z.array(
+    z.object({ lineId: id, amount: money, recipientPhoneMasked: z.string(), message: z.string().nullable() }),
+  ),
+  itemCount: z.int(),
+  freeDeliveryFrom: money.nullable(),
+});
 export const orderTotals = named(
   'OrderTotals',
   z.object({

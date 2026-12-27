@@ -2,14 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { pendingStates, problem, problems } from '@repo/errors';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { id, money, type Operation, operations, problemBody, shapes } from './index.ts';
+import { id, type Operation, operations, problemBody } from './index.ts';
 
 const all: Operation[] = Object.values(operations);
 const stage0 = all.filter((o) => o.stage === '0' && !o.proposed);
 const later = all.filter((o) => o.stage !== '0' || o.proposed);
 const nameOf = (schema: z.ZodType) => z.globalRegistry.get(schema)?.id;
 const bodies = (list: Operation[]) => list.flatMap((o) => [o.body, o.response].filter((s) => s !== undefined));
-const shared = new Set<z.ZodType>([money, problemBody, ...Object.values(shapes)]);
 
 type Node = { properties?: object; additionalProperties?: unknown };
 const jsonOf = (schema: z.ZodType, io: 'input' | 'output') => z.toJSONSchema(schema, { io });
@@ -23,8 +22,15 @@ const objectsIn = (node: unknown): Node[] =>
       : [];
 const namesIn = (schema: z.ZodType, io: 'input' | 'output') =>
   objectsIn(jsonOf(schema, io)).flatMap((o) => Object.keys(o.properties ?? {}));
-const rootOf = (schema: z.ZodType, io: 'input' | 'output'): Node =>
-  partsOf(schema, io).get(nameOf(schema) ?? '') ?? jsonOf(schema, io);
+const outsideMoney = (schema: z.ZodType, io: 'input' | 'output') => {
+  const { $defs, ...root } = jsonOf(schema, io);
+  return objectsIn([
+    root,
+    ...Object.entries($defs ?? {})
+      .filter(([name]) => name !== 'Money')
+      .map(([, part]) => part),
+  ]);
+};
 
 describe('ADR-0055 Decision 2: component names', () => {
   it('names the request and the response of every Stage 0 operation', () => {
@@ -32,8 +38,24 @@ describe('ADR-0055 Decision 2: component names', () => {
     expect(bodies(stage0).filter((s) => !nameOf(s))).toEqual([]);
   });
 
+  it('gives every shared shape of Stage 0 a name of its own', () => {
+    const together = z.tuple([problemBody, ...bodies(stage0)]);
+    const names = [...partsOf(together, 'output').keys()].filter((n) => !/(Request|Response)$/.test(n));
+    expect(names.sort()).toEqual([
+      'Address',
+      'CartLine',
+      'CartPromo',
+      'CartTotals',
+      'Money',
+      'OrderDelivery',
+      'OrderLine',
+      'OrderTotals',
+      'Problem',
+    ]);
+  });
+
   it('names no later-stage or proposed request or response', () => {
-    expect(bodies(later).filter((s) => !shared.has(s) && nameOf(s))).toEqual([]);
+    expect(bodies(later).filter(nameOf)).toEqual([]);
   });
 
   it('writes every name in PascalCase', () => {
@@ -53,8 +75,7 @@ describe('ADR-0055 Decision 2: component names', () => {
 
   it('never writes money out inline in a Stage 0 schema', () => {
     const inline = bodies(stage0).filter((s) => {
-      const others = [...partsOf(s, 'output')].filter(([name]) => name !== 'Money').map(([, part]) => part);
-      return objectsIn(others).some((o) => 'amountMinor' in (o.properties ?? {}));
+      return outsideMoney(s, 'output').some((o) => 'amountMinor' in (o.properties ?? {}));
     });
     expect(inline.map(nameOf)).toEqual([]);
   });
@@ -86,8 +107,10 @@ describe('docs/api/contracts/README.md: field notation', () => {
     expect(id.safeParse('9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d').success).toBe(false);
   });
 
-  it('refuses an unknown field on every request', () => {
-    const open = all.filter((o) => o.body && rootOf(o.body, 'input').additionalProperties !== false);
+  it('refuses an unknown field at every level of a request, money aside (T0-030)', () => {
+    const open = all.filter((o) =>
+      [o.query, o.body].some((s) => s && outsideMoney(s, 'input').some((n) => n.additionalProperties !== false)),
+    );
     expect(open.map((o) => o.id)).toEqual([]);
   });
 
@@ -136,5 +159,5 @@ it('ADR-0055 Decision 6: no file imports Fastify or its bridge', () => {
   const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => /\.ts$/.test(f));
   const text = files.map((f) => readFileSync(new URL(f.replaceAll('\\', '/'), src), 'utf8'));
   expect(files.length).toBeGreaterThan(10);
-  expect(text.filter((t) => /from '(@fastify\/|fastify)/.test(t))).toEqual([]);
+  expect(text.filter((t) => /['"](@fastify\/|fastify)/.test(t))).toEqual([]);
 });
