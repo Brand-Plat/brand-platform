@@ -1982,7 +1982,7 @@ describe('agent stages', () => {
     const mixed = world((call) => ({ text: call.name === 'audit-tests-1' ? 'UNCLEAR GAP, I ran out of time' : `REAL GAP\n\nVERDICT: FAIL ${SHA}` }), { panels: { 'audit-tests': AUDITORS } });
     const sent = await mixed.agent('audit-tests', 'test-auditor', ctx());
     assert.deepEqual([sent.outcome, sent.verdict], ['fail', 'FAIL'], 'a FAIL is never put off by the other report');
-    for (const kept of [sent.log, mixed.files['audit-tests.md'], mixed.files['audit-tests-earlier.md']]) assert.match(kept, /(?=[\s\S]*REAL GAP)[\s\S]*UNCLEAR GAP/);
+    for (const kept of [sent.log, mixed.files['audit-tests.md'], mixed.files['audit-tests-earlier-1.md']]) assert.match(kept, /(?=[\s\S]*REAL GAP)[\s\S]*UNCLEAR GAP/);
     const bothDown = world(() => ({ code: 1, stderr: 'boom' }), { panels: { 'audit-tests': AUDITORS } });
     for (const attempt of [2, 4]) {
       assert.equal((await bothDown.agent('audit-tests', 'test-auditor', ctx())).outcome, 'waiting');
@@ -2014,6 +2014,18 @@ describe('agent stages', () => {
     assert.doesNotMatch(prompts(w, 'audit-tests')[0], /FIRST PROBLEM/);
   });
 
+  it('a later review done again after a stop is read once by the next one (FD-017)', async () => {
+    const w = reviews(() => ({ text: `SAME PROBLEM\n\nVERDICT: CHANGES REQUESTED ${SHA}` }));
+    const review = () => w.agent('review', 'reviewer', ctx());
+    w.steps = [{ stage: 'review', ...(await review()) }];
+    await review(); // killed before its step was saved (FD-017)
+    w.steps = [...w.steps, { stage: 'review', ...(await review()) }];
+    await review();
+
+    const reports = (prompt) => prompt.split('## Earlier reviews of this change')[1].match(/## reviewer 1 /g).length;
+    assert.deepEqual([2, 4, 6].map((i) => reports(prompts(w, 'review')[i])), [1, 1, 2]);
+  });
+
   it('a change that first needed no review gets a first review when it needs one (FD-017)', async () => {
     const sensitive = [];
     const w = reviews(() => ({ text: approve() }), { sensitive });
@@ -2021,13 +2033,13 @@ describe('agent stages', () => {
     w.steps = [{ stage: 'review', ...none }];
     sensitive.push('payments');
     // a review that stopped before its step was saved leaves its report behind: it is not an earlier review (FD-017)
-    w.files['review-earlier.md'] = 'STOPPED';
+    w.files['review-earlier-1.md'] = 'STOPPED';
 
     const judged = await w.agent('review', 'reviewer', ctx());
 
     assert.deepEqual([none.verdict, judged.verdict], ['SHALLOW', 'APPROVE']);
     assert.doesNotMatch(prompts(w, 'review')[0], /Earlier reviews/);
-    assert.doesNotMatch(w.files['review-earlier.md'], /SHALLOW|STOPPED/);
+    assert.doesNotMatch(w.files['review-earlier-1.md'], /SHALLOW|STOPPED/);
   });
 
   it('a commit no agent reviewed never reads as the last reviewed one (FD-017)', async () => {
@@ -2055,7 +2067,7 @@ describe('agent stages', () => {
     const mixed = reviews((call) => ({ text: call.name === 'review-2' ? 'UNCLEAR PROBLEM' : `REAL PROBLEM\n\nVERDICT: CHANGES REQUESTED ${SHA}` }));
     const sent = await mixed.agent('review', 'reviewer', ctx());
     assert.equal(sent.outcome, 'fail');
-    for (const kept of [sent.log, mixed.files['review.md'], mixed.files['review-earlier.md']]) assert.match(kept, /REAL PROBLEM[\s\S]*UNCLEAR PROBLEM/);
+    for (const kept of [sent.log, mixed.files['review.md'], mixed.files['review-earlier-1.md']]) assert.match(kept, /REAL PROBLEM[\s\S]*UNCLEAR PROBLEM/);
     const down = reviews((call) => (call.name === 'review-2' ? { code: 1, stderr: 'boom' } : { text: approve() }));
     assert.equal((await down.agent('review', 'reviewer', ctx())).verdict, 'APPROVE', 'a reviewer that could not answer is left out');
   });
