@@ -11,7 +11,7 @@ import { attachStream } from '@/lib/client/hls';
 import type { StoryData, StorySlide, StorySponsors } from '@/lib/data/types';
 import { useModal } from '@/lib/hooks/use-modal';
 import { usePresence } from '@/lib/hooks/use-presence';
-import StorySlideView from './story-slide';
+import StorySlideView from './story-slide-view';
 
 export type RowStory = { id: string; entityId: string; cover: string };
 
