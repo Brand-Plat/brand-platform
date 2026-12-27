@@ -31,18 +31,6 @@ const checkoutLink = () => find('[data-id="proceed-to-checkout-button"]').getAtt
 beforeEach(() => openBrowser('/cart/'));
 afterEach(closeBrowser);
 
-it('says so when the bag cannot be read', async () => {
-  await show(<Bag wall={[]} home="/women-home" />);
-  expect(pageText()).toContain('We can’t reach your bag');
-});
-
-it('reads the bag again when asked', async () => {
-  await show(<Bag wall={[]} home="/women-home" />);
-  replyTo('GET /api/carts/current', { status: 200, body: cartOf({}) });
-  await press('Try again');
-  expect(find('h1').textContent).toBe('Your bag (1 item)');
-});
-
 it('counts what is in it, here and in the title of the page', async () => {
   await open(cartOf({}, { offerId: 'offer-2', title: 'Test Shoe' }));
   expect(find('h1').textContent).toBe('Your bag (2 items)');

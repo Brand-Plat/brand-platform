@@ -129,6 +129,7 @@ it('empties the code and says why when it is refused', async () => {
   await open(async () => 'That code is wrong');
   await askForCode();
   await type('#passcode', '123456');
+  control('Continue').focus();
   await press('Continue');
   expect(alerts()).toEqual(['That code is wrong']);
   expect(find<HTMLInputElement>('#passcode').value).toBe('');

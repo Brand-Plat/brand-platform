@@ -14,7 +14,7 @@ const MENU_BUTTONS = '[data-opens="board-menu"], [data-opens="item-menu"]';
 
 type Place = { x: number; y: number; tail: number };
 type About = { kind: 'board' } | { kind: 'item'; item: BoardCard };
-type Menu = Place & About & { presses: number };
+export type Menu = Place & About & { presses: number };
 
 function aboutOf(b: HTMLElement, items: BoardCard[]): About | null {
   if (b.dataset.opens === 'board-menu') return { kind: 'board' };

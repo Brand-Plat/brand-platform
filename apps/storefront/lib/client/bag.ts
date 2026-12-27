@@ -1,4 +1,4 @@
-import { type Answer, api } from '@repo/api-client';
+import { type Answer, api, type Request } from '@repo/api-client';
 import { formatMoney } from '@repo/contracts/money';
 import { signedInHere } from '@/lib/client/session';
 import { showToast } from '@/lib/client/toast';
@@ -33,6 +33,8 @@ type Listener = (items: BagItem[], opened: boolean) => void;
 
 const GIFT_PICTURE = '/gift-card.svg';
 const TOLD = 'bag-changed';
+const LONGEST_WAIT_MS = 10_000;
+const TOO_SLOW = 'That took too long. Check your bag before you try again.';
 
 let cart: Cart | null = null;
 let items: BagItem[] = [];
@@ -88,9 +90,23 @@ function take(next: Cart, opened = false) {
   tell(opened);
 }
 
+async function inTime<K extends 'getCart' | 'getVariantBySlug' | 'setCartLine'>(
+  id: K,
+  request?: Request<K>,
+): Promise<Answer<K>> {
+  const signal = AbortSignal.timeout(LONGEST_WAIT_MS);
+  try {
+    const answer = await api(id, request, { signal });
+    if (!signal.aborted) return answer;
+  } catch (error) {
+    if (!signal.aborted) throw error;
+  }
+  throw new Error(TOO_SLOW);
+}
+
 export async function readAgain() {
   try {
-    take(await api('getCart'));
+    take(await inTime('getCart'));
   } catch {
     failed = cart === null;
     tell(false);
@@ -120,7 +136,8 @@ function change(make: () => Promise<Cart | void>, opened = false): Promise<boole
   return turn;
 }
 
-const setLine = (offerId: string, quantity: number) => api('setCartLine', { params: { offerId }, body: { quantity } });
+const setLine = (offerId: string, quantity: number) =>
+  inTime('setCartLine', { params: { offerId }, body: { quantity } });
 
 const slugOf = (href: string) =>
   decodeURIComponent(new URL(href, window.location.href).pathname).replace(/^\/|\.html$/g, '');
@@ -131,12 +148,12 @@ const slugOf = (href: string) =>
  */
 export function addToBag(item: { href: string; size: string; lookId?: string }, openMiniCart = true): Promise<boolean> {
   return change(async () => {
-    const { offers } = await api('getVariantBySlug', { params: { slug: slugOf(item.href) } });
+    const { offers } = await inTime('getVariantBySlug', { params: { slug: slugOf(item.href) } });
     const offer = offers.find((o) => o.sizeLabel === item.size) ?? (offers.length === 1 ? offers[0] : undefined);
     if (!offer) throw new Error('This size isn’t sold any more.');
-    const already = cart ?? (await api('getCart'));
+    const already = cart ?? (await inTime('getCart'));
     const quantity = (already.lines.find((l) => l.offerId === offer.offerId)?.quantity ?? 0) + 1;
-    return api('setCartLine', {
+    return inTime('setCartLine', {
       params: { offerId: offer.offerId },
       body: { quantity, ...(item.lookId && { lookId: item.lookId }) },
     });
