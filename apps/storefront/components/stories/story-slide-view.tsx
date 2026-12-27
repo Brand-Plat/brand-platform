@@ -7,6 +7,7 @@ import PillText from '@/components/ui/pill-text';
 import Price from '@/components/ui/price';
 import ScrollCarousel from '@/components/ui/scroll-carousel';
 import type { StoryProduct, StorySlide } from '@/lib/data/types';
+import { keyed } from '@/lib/utils/keyed';
 
 function Heading({
   slide,
@@ -143,7 +144,9 @@ function wordsOf(slide: StorySlide, onSponsor: OnSponsor): ReactNode {
         </>
       );
     case 'shelf':
-      return slide.products.map((product, i) => <Product key={`${i}-${product.href}`} product={product} kind="card" />);
+      return keyed(slide.products, (product) => product.href).map(({ key, item }) => (
+        <Product key={key} product={item} kind="card" />
+      ));
     default:
       return null;
   }

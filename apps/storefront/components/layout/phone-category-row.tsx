@@ -11,9 +11,8 @@ export default function PhoneCategoryRow({
   active: string;
 }) {
   const row = useRef<HTMLUListElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the marked area moves when the active one changes.
   useLayoutEffect(() => {
-    const here = row.current?.querySelector<HTMLElement>('[aria-current]');
+    const here = [...(row.current?.querySelectorAll('a') ?? [])].find((link) => link.textContent === active);
     if (!row.current || !here) return;
     row.current.scrollLeft = here.offsetLeft - (row.current.clientWidth - here.offsetWidth) / 2;
   }, [active]);

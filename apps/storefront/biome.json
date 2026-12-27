@@ -17,9 +17,6 @@
             "ignoreElements": ["ul", "ol"]
           }
         }
-      },
-      "suspicious": {
-        "noArrayIndexKey": "off"
       }
     }
   }

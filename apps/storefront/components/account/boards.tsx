@@ -7,6 +7,7 @@ import PillText from '@/components/ui/pill-text';
 import SiteDialog from '@/components/ui/site-dialog';
 import { BOARDS_CHANGED, myBoards } from '@/lib/client/my-boards';
 import { useBrowserValue } from '@/lib/hooks/use-browser-value';
+import { keyed } from '@/lib/utils/keyed';
 import CreateBoard from './create-board';
 
 export type Board = { name: string; line: string; href: string; pictures: string[] };
@@ -62,8 +63,8 @@ export default function Boards({ boards, newHref }: { boards: Board[]; newHref: 
         <p className="boards-none">You’re not following any boards yet. The ones below are a good place to start.</p>
       ) : (
         <ul className="your-boards" role="list">
-          {all.map((board, i) => (
-            <li key={`${i}-${board.name}`}>
+          {keyed(all, (board) => board.name).map(({ key, item: board }) => (
+            <li key={key}>
               <a href={board.href} aria-label={board.name}>
                 <span className="your-boards__pictures">
                   {board.pictures.map((src) => (

@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import InfoIcon from '@/components/icons/info-icon';
+import { keyed } from '@/lib/utils/keyed';
 
 const OUTLINE =
   'M0.1,0 L0.56,0 C0.63,0 0.65,0.08 0.72,0.08 L0.9,0.08 Q1,0.08 1,0.16 L1,0.92 Q1,1 0.9,1 L0.44,1 ' +
@@ -71,10 +72,10 @@ export default function CutoutBanner({
         }
         aria-label={`${title} ${subtitle}`}
       >
-        {lines.map((line, i) => (
-          <span key={i} className="cutout__line" aria-hidden="true">
-            {line.map((word, j) => (
-              <span key={j} className={word?.quiet ? 'is-quiet' : undefined}>
+        {keyed(lines, (line) => line.map((word) => word?.text).join(' ')).map(({ key, item: line }) => (
+          <span key={key} className="cutout__line" aria-hidden="true">
+            {keyed(line, (word) => word?.text ?? '').map(({ key: place, item: word }) => (
+              <span key={place} className={word?.quiet ? 'is-quiet' : undefined}>
                 {word?.text}
               </span>
             ))}

@@ -153,22 +153,23 @@ test('G-007/G-008: a component import keeps its PascalCase name, and userID stil
   });
 });
 
-test('G-008: the storefront fails on a hook called conditionally and on an effect that misses a dependency', () => {
-  const body = (hooks) => `import { useEffect, useState } from 'react';
+test('G-008: the storefront fails on a conditional hook, an effect that misses a dependency and a list keyed by its index', () => {
+  const body = (hooks, list = '{seen}') => `import { useEffect, useState } from 'react';
 
 export default function OrderCard({ on, id }: { on: boolean; id: string }) {
   const [seen, setSeen] = useState(on ? id : '');
   ${hooks}
-  return <p>{seen}</p>;
+  return <p>${list}</p>;
 }
 `;
   const cases = [
     ['useEffect(() => setSeen(id), [id]);', null],
     ['if (on) useEffect(() => setSeen(id), [id]);', /useHookAtTopLevel/],
     ['useEffect(() => setSeen(id), []);', /useExhaustiveDependencies/],
+    ['useEffect(() => setSeen(id), [id]);', /noArrayIndexKey/, '{[...seen].map((letter, i) => <b key={i}>{letter}</b>)}'],
   ];
-  for (const [hooks, finding] of cases) {
-    withWorkspace({ 'apps/storefront/components/order-card.tsx': body(hooks) }, [...BIOME, 'apps/storefront/biome.json'], (dir) => {
+  for (const [hooks, finding, list] of cases) {
+    withWorkspace({ 'apps/storefront/components/order-card.tsx': body(hooks, list) }, [...BIOME, 'apps/storefront/biome.json'], (dir) => {
       const r = biome(dir);
       if (finding) assert.match(r.out, finding);
       assert.equal(r.code === 0, finding === null, r.out);

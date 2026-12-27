@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/icons/icon';
+import { keyed } from '@/lib/utils/keyed';
 
 export default function DriftingCloset({ columns }: { columns: string[][] }) {
   const root = useRef<HTMLDivElement>(null);
@@ -15,10 +16,10 @@ export default function DriftingCloset({ columns }: { columns: string[][] }) {
   return (
     <>
       <div ref={root} className={`drift${playing && onScreen ? ' is-playing' : ''}`} aria-hidden="true">
-        {columns.map((pictures, c) => (
-          <div key={c} className="drift__column">
-            {[...pictures, ...pictures].map((src, i) => (
-              <img key={i} src={src} alt="" loading="lazy" draggable={false} />
+        {keyed(columns, (pictures) => pictures[0] ?? '').map(({ key: column, item: pictures }) => (
+          <div key={column} className="drift__column">
+            {keyed([...pictures, ...pictures], (src) => src).map(({ key, item: src }) => (
+              <img key={key} src={src} alt="" loading="lazy" draggable={false} />
             ))}
           </div>
         ))}

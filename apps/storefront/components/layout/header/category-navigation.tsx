@@ -4,6 +4,7 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import Chevron from '@/components/icons/chevron-down-icon';
 import { Icon } from '@/components/icons/icon';
 import SoftLink, { isSoft } from '@/components/ui/soft-link';
+import { keyed } from '@/lib/utils/keyed';
 import type { Category } from './menu-types';
 
 const MENU_ID = 'category-menu';
@@ -12,8 +13,8 @@ const STEP = 200;
 function CategoryLinks({ category }: { category: Category }) {
   return (
     <div className="category-menu__columns">
-      {category.columns.map((column, i) => (
-        <section key={i} data-untitled={!column.title || undefined}>
+      {keyed(category.columns, (column) => column.title ?? '').map(({ key, item: column }) => (
+        <section key={key} data-untitled={!column.title || undefined}>
           {column.title && <h2>{column.title}</h2>}
           <ul role="list" aria-label={column.title || undefined}>
             {column.links.map((link) => (

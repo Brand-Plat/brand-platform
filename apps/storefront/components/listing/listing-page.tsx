@@ -1,3 +1,4 @@
+import { keyed } from '@/lib/utils/keyed';
 import '@/styles/seo-teaser.css';
 import ChevronLeftIcon from '@/components/icons/chevron-left-icon';
 import ChevronRightIcon from '@/components/icons/chevron-right-icon';
@@ -55,12 +56,17 @@ function Pagination({ listing }: { listing: Listing }) {
   );
 }
 
+const textOf = (parts: Part[]) =>
+  parts
+    .map((part) => (typeof part === 'string' ? part : part.text))
+    .join('')
+    .slice(0, 40);
 const renderParts = (parts: Part[]) =>
-  parts.map((p, i) =>
+  keyed(parts, (part) => (typeof part === 'string' ? 'text' : part.href)).map(({ key, item: p }) =>
     typeof p === 'string' ? (
       p
     ) : (
-      <CategoryLink key={i} href={p.href}>
+      <CategoryLink key={key} href={p.href}>
         {p.text}
       </CategoryLink>
     ),
@@ -74,17 +80,17 @@ function SeoTeaser({ blocks }: { blocks: SeoBlock[] }) {
   }
   return (
     <section className="category-text" aria-label="About this category">
-      {groups.map((group, g) => (
-        <div key={g}>
-          {group.map((b, i) =>
+      {keyed(groups, (group) => group[0]?.tag ?? '').map(({ key: part, item: group }) => (
+        <div key={part}>
+          {keyed(group, (block) => block.tag).map(({ key, item: b }) =>
             b.tag === 'ul' ? (
-              <ul key={i}>
-                {b.items.map((item, j) => (
-                  <li key={j}>{renderParts(item)}</li>
+              <ul key={key}>
+                {keyed(b.items, (item) => textOf(item)).map(({ key: line, item }) => (
+                  <li key={line}>{renderParts(item)}</li>
                 ))}
               </ul>
             ) : (
-              <b.tag key={i}>{renderParts(b.parts)}</b.tag>
+              <b.tag key={key}>{renderParts(b.parts)}</b.tag>
             ),
           )}
         </div>

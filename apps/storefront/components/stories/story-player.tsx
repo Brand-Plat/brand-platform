@@ -1,5 +1,6 @@
 'use client';
 
+import { upTo } from '@/lib/utils/keyed';
 import '@/styles/story-player.css';
 import { type CSSProperties, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -22,6 +23,7 @@ const BESIDE = 440;
 const NEXT_COVER = 210;
 const LEAN = 5;
 const TOP = 10;
+const streamOf = (slide: StorySlide | undefined) => (slide && 'video' in slide ? slide.video?.stream : undefined);
 const BLANK: StorySlide = { layout: 'empty' };
 
 const placeOf = (steps: number, phone: boolean): CSSProperties => {
@@ -81,23 +83,21 @@ function useSlideClock({
   onEnd: () => void;
 }) {
   const played = useRef(0);
-  const stream = slide && 'video' in slide ? slide.video?.stream : undefined;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: every slide starts its own clock, also with the same film.
   useEffect(() => {
     played.current = 0;
     const video = film.current;
+    const stream = streamOf(slide);
     if (!video || !stream) return;
     const detach = attachStream(video, stream);
     return () => {
       video.pause();
       detach();
     };
-  }, [slide, stream, film]);
+  }, [slide, film]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: every slide plays from its start, also with the same film.
   useEffect(() => {
-    const video = stream ? film.current : null;
+    const video = streamOf(slide) ? film.current : null;
     if (!video) return;
     video.muted = muted;
     if (paused) video.pause();
@@ -107,11 +107,11 @@ function useSlideClock({
         onMuted();
         video.play().catch(() => {});
       });
-  }, [stream, slide, paused, muted, film, onMuted]);
+  }, [slide, paused, muted, film, onMuted]);
 
   useEffect(() => {
     if (!slide) return;
-    const video = stream ? film.current : null;
+    const video = streamOf(slide) ? film.current : null;
     let frame = 0;
     let last = performance.now();
     const tick = (now: number) => {
@@ -124,7 +124,7 @@ function useSlideClock({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [slide, stream, paused, film, bar, onEnd]);
+  }, [slide, paused, film, bar, onEnd]);
 
   return useCallback(() => {
     played.current = 0;
@@ -287,16 +287,16 @@ function Slides({ player, phone, onSponsor }: { player: Playing; phone: boolean;
   return (
     <div className="story-player__slides">
       {data === undefined && <Waiting cover={story.cover} />}
-      {(slides.length ? slides : [BLANK]).map(
-        (each, i) =>
-          (i === at.slide || i === at.slide + 1) && (
+      {upTo(Math.max(1, slides.length)).map(
+        (place) =>
+          (place === at.slide || place === at.slide + 1) && (
             <StorySlideView
-              key={i}
-              slide={each}
+              key={place}
+              slide={slides[place] ?? BLANK}
               cover={story.cover}
-              hidden={i !== at.slide}
+              hidden={place !== at.slide}
               onSponsor={onSponsor}
-              {...(i === at.slide && { film })}
+              {...(place === at.slide && { film })}
             />
           ),
       )}
@@ -316,12 +316,12 @@ function Bars({ player: { at, slides, count, bar } }: { player: Playing }) {
       aria-valuemax={count}
       aria-valuenow={at.slide + 1}
     >
-      {slides.map((_, i) => (
-        <span key={i}>
+      {upTo(slides.length).map((place) => (
+        <span key={place}>
           <span
-            key={i === at.slide ? 'filling' : 'still'}
-            ref={i === at.slide ? bar : undefined}
-            className={i < at.slide ? 'is-full' : undefined}
+            key={place === at.slide ? 'filling' : 'still'}
+            ref={place === at.slide ? bar : undefined}
+            className={place < at.slide ? 'is-full' : undefined}
           />
         </span>
       ))}

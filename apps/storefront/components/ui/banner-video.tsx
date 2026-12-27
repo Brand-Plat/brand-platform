@@ -64,10 +64,9 @@ export default function BannerVideo({
     return;
   }, [near, cut.src]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: turning the phone changes the film, which then starts again.
   useEffect(() => {
     const el = video.current!;
-    if (!near || !onScreen || stopped.current) return;
+    if (!cut.src || !near || !onScreen || stopped.current) return;
     el.currentTime = 0;
     const play = () => void el.play().catch(() => {});
     play();

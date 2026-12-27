@@ -3,6 +3,7 @@ import LinkRow from '@/components/listing/link-row';
 import TitleCard from '@/components/ui/title-card';
 import type { ContentBlock, ContentPage } from '@/lib/data/info-types';
 import { longDayOf } from '@/lib/utils/dates';
+import { keyed } from '@/lib/utils/keyed';
 import Blocks, { anchorOf } from './blocks';
 import ContentsList from './contents-list';
 
@@ -69,14 +70,15 @@ export default function TextPage({ page }: { page: ContentPage }) {
           </>
         )}
         <article className="prose">
-          {chaptersOf(page.blocks).map(({ part, blocks }, i) =>
-            part ? (
-              <Blocks key={i} blocks={blocks} />
-            ) : (
-              <div key={i} className="policy__chapter">
-                <Blocks blocks={blocks} />
-              </div>
-            ),
+          {keyed(chaptersOf(page.blocks), ({ part }) => (part ? 'part' : 'chapter')).map(
+            ({ key, item: { part, blocks } }) =>
+              part ? (
+                <Blocks key={key} blocks={blocks} />
+              ) : (
+                <div key={key} className="policy__chapter">
+                  <Blocks blocks={blocks} />
+                </div>
+              ),
           )}
         </article>
       </div>

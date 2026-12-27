@@ -4,6 +4,7 @@ import { type CSSProperties, Fragment, type PointerEvent, useEffect, useMemo, us
 import { barcode } from '@/lib/scenes/ticket/barcode';
 import { createPaper } from '@/lib/scenes/ticket/create';
 import { nameFit, nameLines, ticketOutline } from '@/lib/scenes/ticket/outline';
+import { keyed } from '@/lib/utils/keyed';
 
 const PAPER = { paper: '#ffffff', ink: '#c9e6fa', grain: 0.5 };
 const DRIFT = 0.4;
@@ -77,13 +78,13 @@ export default function Ticket({ words, width }: { words: TicketWords; width: nu
         <div className="ticket__print">
           <p className="ticket__top">{words.top.join('\n')}</p>
           <div className="ticket__name">
-            {lines.map((line, i) => (
-              <div key={i}>{line}</div>
+            {keyed(lines, (line) => line).map(({ key, item: line }) => (
+              <div key={key}>{line}</div>
             ))}
           </div>
           <p className="ticket__foot">
-            {words.foot.map((part, i) => (
-              <Fragment key={i}>
+            {keyed(words.foot, (part) => part).map(({ key, item: part }, i) => (
+              <Fragment key={key}>
                 {i > 0 && ' · '}
                 {part}
               </Fragment>

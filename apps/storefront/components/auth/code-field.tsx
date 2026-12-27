@@ -2,6 +2,7 @@
 
 import type { Ref } from 'react';
 import { FieldError } from '@/components/auth/field';
+import { upTo } from '@/lib/utils/keyed';
 
 export const CODE_LENGTH = 6;
 const digitsOf = (typed: string) => typed.replace(/\D/g, '').slice(0, CODE_LENGTH);
@@ -39,14 +40,14 @@ export default function CodeField({
           value={code}
           onChange={(e) => onChange(digitsOf(e.target.value))}
         />
-        {Array.from({ length: CODE_LENGTH }, (_, i) => (
+        {upTo(CODE_LENGTH).map((place) => (
           <span
-            key={i}
+            key={place}
             className="auth-code__box"
             aria-hidden="true"
-            data-next={i === Math.min(code.length, CODE_LENGTH - 1) || undefined}
+            data-next={place === Math.min(code.length, CODE_LENGTH - 1) || undefined}
           >
-            {code[i] ?? ''}
+            {code[place] ?? ''}
           </span>
         ))}
       </div>

@@ -10,6 +10,7 @@ import { boardsOf, setBoards } from '@/lib/client/favourites';
 import { myBoards } from '@/lib/client/my-boards';
 import { showToast } from '@/lib/client/toast';
 import { focusFirst } from '@/lib/utils/focus-first';
+import { keyed } from '@/lib/utils/keyed';
 
 function BoardPicker({ item, onCreate, onDone }: { item: string; onCreate: () => void; onDone: () => void }) {
   const title = useId();
@@ -34,8 +35,8 @@ function BoardPicker({ item, onCreate, onDone }: { item: string; onCreate: () =>
           Select a board
         </h2>
         <ul className="board-choice" role="list" aria-labelledby={title}>
-          {boards.map(({ name, pictures }, i) => (
-            <li key={`${i}-${name}`}>
+          {keyed(boards, (board) => board.name).map(({ key, item: { name, pictures } }) => (
+            <li key={key}>
               <label>
                 <span className="board-choice__pictures">
                   {pictures.length ? pictures.map((src) => <img key={src} src={src} alt="" />) : <Icon name="board" />}

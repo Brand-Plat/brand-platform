@@ -30,9 +30,8 @@ export default function ContentsList({ chapters }: { chapters: Chapter[] }) {
       for (const way of BY_HAND) window.removeEventListener(way, letGo);
     };
   }, [chapters]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the marked link moves when the chapter changes.
   useEffect(() => {
-    const link = document.querySelector<HTMLElement>('.info-side a[aria-current]');
+    const link = here ? document.querySelector<HTMLElement>(`.info-side a[href="#${CSS.escape(here)}"]`) : null;
     const list = link?.closest<HTMLElement>('.info-side');
     if (link && list) list.scrollTo({ top: link.offsetTop - list.clientHeight / 2 });
   }, [here]);

@@ -8,6 +8,7 @@ import { siteHref } from '@/lib/data/links';
 import { allProducts } from '@/lib/data/listings';
 import { slugOf } from '@/lib/data/live';
 import { lookCards } from '@/lib/data/new-looks';
+import { keyed, upTo } from '@/lib/utils/keyed';
 import RichText, { buttonIn } from './rich-text';
 
 const textOf = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -57,8 +58,8 @@ function Table({ data }: { data: ContentBlock['data'] }) {
       <table>
         <thead>
           <tr>
-            {head.map((cell, i) => (
-              <th key={i} scope="col">
+            {keyed(head, (cell) => cell).map(({ key, item: cell }) => (
+              <th key={key} scope="col">
                 {cell}
               </th>
             ))}
@@ -67,9 +68,9 @@ function Table({ data }: { data: ContentBlock['data'] }) {
         <tbody>
           {rows.map((row) => (
             <tr key={row.join('|')}>
-              {row.map((cell, i) => (
-                <td key={i} data-label={head[i] || undefined}>
-                  <RichText>{cell}</RichText>
+              {upTo(row.length).map((column) => (
+                <td key={column} data-label={head[column] || undefined}>
+                  <RichText>{row[column]!}</RichText>
                 </td>
               ))}
             </tr>
