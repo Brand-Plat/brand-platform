@@ -1260,7 +1260,7 @@ describe('stage results', () => {
     // the headings the reviewers of T0-015 and T0-021 used, with a sub-heading for each note (FD-017)
     for (const heading of ['## Nits', '### Nit', '## Minor findings', '## Non-blocking', '## Suggestions']) assert.equal(judgeNotes(panel((n) => `${heading}\n\n#### 1. ${n}\n`), SHA, 'review'), '```text\n  #### 1. one\n  #### 1. two\n```', heading);
     assert.equal(judgeNotes(panel((n) => `### Notes\n\n- ${n}\n# not a heading\n- more\n\n### Checklist\n\n- R-1\n`), SHA, 'review'), '```text\n  - one\n  # not a heading\n  - more\n  - two\n  # not a heading\n  - more\n```', 'the section ends at a heading of its own level');
-    for (const heading of ['## Nits and suggestions', '**Nits (non-blocking):**', '## Non-blocking observations', '## Nitpicks', '## Minor', '## Notes for the founder']) assert.equal(judgeNotes(panel((n) => `${heading}\n\n- ${n}\n`), SHA, 'review'), '```text\n  - one\n  - two\n```', heading);
+    for (const heading of ['## Nits and suggestions', '**Nits (non-blocking):**', '## Non-blocking observations', '## Nitpicks', '## Minor', '## Notes for the founder', '**Notes** (non-blocking)', '**Notes** (non-blocking):', 'Notes (non-blocking):', '1. Notes']) assert.equal(judgeNotes(panel((n) => `${heading}\n\n- ${n}\n`), SHA, 'review'), '```text\n  - one\n  - two\n```', heading);
     const settled = panel((n) => `## Earlier notes that are fixed\n\n- FIXED\n\n**Test-audit notes**: judged\n\n### Checklist\n\n- R-1\n\n## Notes\n\n- ${n}\n`);
     assert.equal(judgeNotes(settled, SHA, 'review'), '```text\n  - one\n  - two\n```', 'only what is open');
     assert.match(judgeNotes(panel((n) => `## Notes\n\n- ${n} ${n === 'one' ? 'x'.repeat(9000) : ''}\n`), SHA, 'review'), /\[cut\]\n {2}- two\n/, "a long report never hides the other's notes");
@@ -1276,6 +1276,14 @@ describe('stage results', () => {
     ['a heading inside a code block', "## Notes\n\n```md\n## Not a heading\n```\n\n- x\n\n## Checklist\n", ["'''md", '## Not a heading', "'''", '- x']],
     ['notes under settled ones', '## Earlier notes that are fixed\n\n### Nits\n\n- FIXED\n\n## Notes\n\n- x\n', ['- x']],
     ['earlier notes that still hold', '## Earlier notes that still hold\n\n### Notes\n\n- x\n', ['- x']],
+    ['earlier notes that are still valid', '## Earlier notes, still valid\n\n### Notes\n\n- x\n', ['- x']],
+    ['a bare title after settled findings', '## Earlier findings\n\nall fixed\n\nNotes:\n\n- x\n', ['- x']],
+    ['a report whose own title says fixed', '# Fixed findings of T0-001\n\n## Notes\n\n- x\n', ['- x']],
+    ['a numbered section after a plain title', '## Notes\n\n- x\n\n## 4. Checklist\n\n- R-1\n', ['- x']],
+    ['a named item under a numbered title', '### 3. Notes\n\n### N1\n\n- x\n\n### 4. Checklist\n\n- R-1\n', ['### N1', '- x']],
+    ['a lower heading under a bold title', '**Notes**\n\n#### Missing test\n\n- x\n\n### Checklist\n\n- R-1\n', ['#### Missing test', '- x']],
+    ['a code block on one line', '```x```\n\n## Notes\n\n- x\n\n```y```\n\n## Checklist\n\n- R-1\n', ['- x', "'''y'''"]],
+    ['a code block that never closes', '```sh\nrun\n\n## Notes\n\n- x\n\n## Checklist\n\n- R-1\n', ['- x']],
   ];
   for (const [shape, sections, kept] of SHAPES) {
     it(`no note is lost or added by ${shape} (FD-017)`, () => {
@@ -1287,6 +1295,20 @@ describe('stage results', () => {
   it("a line of the test audit's notes that says notes is kept (FD-016)", () => {
     const text = `# Audit\n\n## Notes\n\n**AC-3** the comment notes a gap in x\n\n### More\n\n- y\n\nVERDICT: PASS ${SHA}\n`;
     assert.equal(judgeNotes(text, SHA, 'audit-tests'), '```text\n  **AC-3** the comment notes a gap in x\n  ### More\n  - y\n```');
+  });
+
+  it("the test audit's notes are found under a bold title with words after it (FD-016)", () => {
+    const found = (title) => judgeNotes(`# Audit\n\n${title}\n\n- x\n\nVERDICT: PASS ${SHA}\n`, SHA, 'audit-tests');
+    assert.equal(found('**Notes** (non-blocking)'), '```text\n  - x\n```');
+    assert.equal(found('**Notes (non-blocking):** none of these blocks.'), '```text\n  none of these blocks.\n  - x\n```');
+    assert.equal(found('**Notes.** Two gaps:'), '```text\n  Two gaps:\n  - x\n```');
+  });
+
+  it("one report's settled heading or open code block does not reach into the next report (FD-017)", () => {
+    for (const first of ['## Earlier notes that are fixed\n\n- FIXED', '```sh\nrun']) {
+      const text = `${first}\n\nVERDICT: APPROVE ${SHA}\n\n### Notes\n\n- x\n\n## Checklist\n\nVERDICT: APPROVE ${SHA}\n`;
+      assert.equal(judgeNotes(text, SHA, 'review'), '```text\n  - x\n```', first);
+    }
   });
 
   it('the pull request names the reviewer and declares that it had no context', () => {

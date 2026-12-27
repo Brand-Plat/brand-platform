@@ -328,55 +328,66 @@ const NOTES = {
   'audit-tests': /\bnotes\b/i,
 };
 // a heading over notes a later review or audit settled; what it says still holds is open (FD-017)
-const SETTLED = /^(?:earlier|previous|fixed|settled|resolved)\b(?!.*\b(?:open|holds?|remain(?:s|ing)?)\b)/i;
+const SETTLED = /^(?:earlier|previous|fixed|settled|resolved)\b(?!.*\b(?:open|holds?|remain(?:s|ing)?|still|valid)\b)/i;
 const NOTES_LIMIT = 6000;
 
-/** A line as a heading: its level (7 for a line in bold or a bare `Notes:`), its words and whether it is numbered (FD-017). */
+const bare = (text) => text.replace(/^\d+[.)]/, '').replace(/[:.]$/, '').replace(/\([^()]*\)$/, '').trim().replace(/[:.]$/, '');
+
+/**
+ * A line as a heading (FD-017): `level` for a `#` heading, and its `words` without number, brackets or colon. A line
+ * that starts in bold, or is only `Notes` or `Nits`, can open a section too but ends none; `rest` is what follows the
+ * bold on its line.
+ */
 function headingOf(line) {
   const text = line.trim();
-  const marks = /^(#{1,6})[ \t]/.exec(line)?.[1].length;
-  const bold = !marks && /^\*\*[^*]+\*\*:?$/.test(text);
-  if (!marks && !bold && !/^(?:notes?|nits?):?$/i.test(text)) return undefined;
-  const plain = text.replace(/^#+/, '').replaceAll('*', '').trim();
-  const numbered = /^\d+[.)]/.test(plain);
-  const words = plain.replace(/^\d+[.)]/, '').replace(/:$/, '').replace(/\([^()]*\)$/, '').trim().replace(/:$/, '');
-  return { level: marks ?? 7, words, numbered, item: /^(?:[A-Z]{1,2}-?\d+\b|\d+[.)]|`?[\w./-]+:\d+)/.test(plain) };
+  const marks = /^(#{1,6})[ \t]+(.*)$/.exec(line);
+  if (marks) {
+    const plain = marks[2].replaceAll('*', '').trim();
+    return { level: marks[1].length, words: bare(plain), numbered: /^\d+[.)]/.test(plain), item: /^(?:[A-Z]{1,2}-?\d+\b|`?[\w./-]+:\d+)/.test(plain) ? 'named' : /^\d+[.)]/.test(plain) && 'numbered' };
+  }
+  const bold = /^\*\*([^*]+)\*\*:?(.*)$/.exec(text);
+  if (bold) return { words: bare(bold[1].trim()), rest: bold[2].replace(/^[ \t]*\([^()]*\):?[ \t]*$/, '').trim() };
+  return /^(?:notes?|nits?)$/i.test(bare(text)) ? { words: bare(text), rest: '' } : undefined;
 }
 
 /**
- * The lines of each section `title` opens, outside a heading over settled notes. A section ends at the report's verdict
- * or at the next heading of its own level or above, unless that heading is one of its items (`### N1`, `### a.ts:3`).
- * Inside a section every other line is kept, also one that reads like a title, because a lost note is worse than an
- * extra line. A `# ` line ends only a section that `# ` opened, because reviewers paste shell comments (FD-017).
+ * The lines of each section of notes in one report. A section ends at the next `#` heading of its own level or above,
+ * unless that heading is one of its items (`### N1`, `### a.ts:3`); one opened in bold counts as level 3. Inside a
+ * section every other line is kept, also one that reads like a title, because a lost note is worse than an extra line.
+ * A `# ` line ends only a section that `# ` opened, because reviewers paste shell comments (FD-017).
  */
-function noteSections(lines, title) {
+function noteSections(lines, stage) {
   const sections = [];
   const settled = [];
-  let open;
+  const isFence = (line) => /^[ \t]*```[^`]*$/.test(line);
+  const closed = lines.filter(isFence).length % 2 === 0; // an unclosed block must not hide the notes after it (FD-017)
   let fenced = false;
+  let open;
   for (const line of lines) {
-    if (/^VERDICT: /.test(line)) {
-      open = undefined;
-      fenced = false;
-      settled.length = 0;
+    if (closed && isFence(line)) fenced = !fenced;
+    const heading = fenced ? undefined : headingOf(line);
+    const { level } = heading ?? {};
+    const isItem = open && level > 2 && (heading.item === 'named' || (heading.item === 'numbered' && !open.numbered));
+    const ends = open && level && level <= Math.max(open.level, 2) && (level > 1 || open.level === 1) && !isItem;
+    if (open && !ends) {
+      open.lines.push(line);
       continue;
     }
-    if (/^[ \t]*```/.test(line)) fenced = !fenced;
-    const heading = fenced ? undefined : headingOf(line);
-    const ends = heading && heading.level < 7 && (!open || (heading.level <= Math.max(open.level, 2) && (heading.level > 1 || open.level === 1) && !(heading.item && !open.numbered)));
-    if (heading && (ends || !open)) {
-      open = undefined;
-      if (heading.level < 7) {
-        settled.length = Math.min(settled.length, heading.level);
-        settled[heading.level] = heading.level > 1 && SETTLED.test(heading.words);
-      }
-      if (title.test(heading.words) && !settled.some(Boolean)) {
-        open = { ...heading, lines: [] };
-        sections.push(open.lines);
-      }
-    } else open?.lines.push(line);
+    open = undefined;
+    if (level) {
+      settled.length = Math.min(settled.length, level);
+      settled[level] = level > 1 && SETTLED.test(heading.words);
+    }
+    if (!heading || !NOTES[stage].test(heading.words) || (level && settled.some(Boolean)) || (heading.rest && stage === 'review')) continue;
+    open = { level: level ?? 3, numbered: heading.numbered, lines: heading.rest ? [heading.rest] : [] };
+    sections.push(open.lines);
   }
   return sections;
+}
+
+/** A panel's file holds one report after another, each ending with its verdict (FD-004). */
+function reportsIn(text) {
+  return text.split(/^VERDICT: .*$/m).map((report) => report.split('\n'));
 }
 
 /**
@@ -390,7 +401,8 @@ function noteSections(lines, title) {
 export function judgeNotes(text, sha, stage) {
   if (!text || readVerdict(text, sha, stage).outcome !== 'pass') return undefined;
   const plain = text.replace(/\r\n/g, '\n').replace(/[^\n\P{Cc}]|[\p{Zl}\p{Zp}]/gu, ' ');
-  const quoted = noteSections(plain.split('\n'), NOTES[stage])
+  const quoted = reportsIn(plain)
+    .flatMap((report) => noteSections(report, stage))
     .map((section) => section.filter((l) => l.trim()).map((l) => `  ${l.trim().replaceAll('```', "'''")}`).join('\n'))
     .filter(Boolean)
     .map((notes) => (notes.length > NOTES_LIMIT ? `${notes.slice(0, NOTES_LIMIT)}\n  [cut]` : notes));
