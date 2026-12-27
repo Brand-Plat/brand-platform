@@ -1,7 +1,7 @@
 {
   "extends": "../config-ts/base.json",
   "compilerOptions": {
-    "types": ["node"],
+    "types": [],
     "lib": ["es2024", "dom", "dom.iterable"],
     "module": "esnext",
     "moduleResolution": "bundler",
@@ -9,5 +9,6 @@
     "erasableSyntaxOnly": true,
     "jsx": "react-jsx"
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
 }
