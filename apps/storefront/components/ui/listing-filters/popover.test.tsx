@@ -2,7 +2,7 @@
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Selection } from '@/lib/utils/filter-query';
-import { control, dialog, find, isChecked, mount, press, type } from '../mount-for-test';
+import { control, dialog, find, isChecked, mount, press, pressKey } from '@/testing/page';
 import { Popover } from './popover';
 
 const NONE: Selection = { values: {}, range: {}, toggles: [], sort: 'POPULARITY' };
@@ -54,7 +54,7 @@ describe('the pop-up of a listing filter', () => {
   });
 
   it('closes on Escape, and gives the focus back', async () => {
-    await type('Escape');
+    await pressKey('Escape');
     expect(dialog('Sort by')).toBeNull();
     expect(document.activeElement).toBe(control('Order'));
   });

@@ -2,12 +2,12 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CardSizes } from '@/app/api/card-sizes/route';
-import { unreachable } from '@/lib/client/card-sizes';
 import { readReminder, writeReminder } from '@/lib/client/reminders';
 import { markSignedIn } from '@/lib/client/session';
+import { control, find, mount, press } from '@/testing/page';
+import { card, clearShop, noticesShown, size, stubLocation, stubShop } from '@/testing/shop';
+import { holdTimeLimits, neverAnswered } from '@/testing/slow-shop';
 import CardBag from './card-bag';
-import { control, find, mount, press } from './mount-for-test';
-import { card, clearShop, noticesShown, size, stubLocation, stubShop } from './shop-for-test';
 
 const product = {
   sku: 'p1',
@@ -86,8 +86,55 @@ it('stays on the page when the sizes can’t be reached', async () => {
   const before = place.href;
   vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }));
   await pressBag();
-  await vi.waitFor(() => expect(noticesShown()).toEqual([unreachable('Tee')]));
+  await vi.waitFor(() =>
+    expect(noticesShown()).toEqual(['We can’t load the sizes of Tee right now. Check your connection and try again.']),
+  );
   expect(place.href).toBe(before);
+});
+
+it('is free again once the item is in the bag', async () => {
+  const { pressBag } = start(card(size('One size')));
+  await pressBag();
+  await vi.waitFor(() => expect(noticesShown()).toEqual(['In your bag']));
+  expect(control('Add Alpha Tee to bag').getAttribute('aria-busy')).toBe('false');
+});
+
+describe('the size sheet of a product card', () => {
+  const addPicked = async () => {
+    const { bagged, pressBag } = start(card(size('S'), size('M')));
+    await pressBag();
+    const picked = await vi.waitFor(() => control('M', find(SHEET)));
+    await press(picked);
+    await vi.waitFor(() => expect(noticesShown()).toEqual(['In your bag']));
+    return { bagged, picked };
+  };
+
+  it('adds one when a size is pressed again as it closes', async () => {
+    const { bagged, picked } = await addPicked();
+    await press(picked);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(bagged).toEqual(['sku-M']);
+  });
+
+  it('keeps the button busy while the size picked is added', async () => {
+    const { pressBag } = start(card(size('S'), size('M')));
+    await pressBag();
+    const picked = await vi.waitFor(() => control('M', find(SHEET)));
+    const time = holdTimeLimits();
+    const shop = fetch;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      init?.method === 'PUT' ? neverAnswered(init) : shop(url, init),
+    );
+    await press(picked);
+    const busy = control('Add Alpha Tee to bag').getAttribute('aria-busy');
+    await vi.waitFor(() => {
+      time.runOut();
+      expect(noticesShown()).toHaveLength(1);
+    });
+    expect(busy).toBe('true');
+  });
 });
 
 describe('reminders from a product card', () => {

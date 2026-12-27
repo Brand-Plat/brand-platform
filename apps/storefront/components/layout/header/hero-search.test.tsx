@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { click, find, focus, mount, point, press, type, wait } from '@/components/site/mount.testing';
+import { click, fill, find, focus, mount, point, pressKeyOn, wait } from '@/testing/page';
 import HeroSearch from './hero-search';
 
 const field = () => find<HTMLInputElement>('input');
 const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-const typeHere = (words: string) => type(field(), words);
+const typeHere = (words: string) => fill(field(), words);
 
 let page: ReturnType<typeof mount>;
 let asked: string[];
@@ -23,7 +23,7 @@ beforeEach(() => {
   page = mount(<HeroSearch action="/women/" shop="women" main />);
 });
 afterEach(() => {
-  page.unmount();
+  page.leave();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -64,7 +64,7 @@ describe('the header search, asking for suggestions', () => {
 
   it('asks nothing once it is gone', async () => {
     typeHere('blue');
-    page.unmount();
+    page.leave();
     await wait(500);
     expect(asked).toEqual([]);
   });
@@ -78,13 +78,13 @@ describe('the header search, its list', () => {
     { keys: ['ArrowUp'], value: 'red shoes', option: 'header-search-dropdown-1' },
   ])('after $keys the field says "$value"', async ({ keys, value, option }) => {
     await typeRed();
-    const events = keys.map((key) => press(field(), key));
+    const events = keys.map((key) => pressKeyOn(field(), key));
     expect([field().value, field().getAttribute('aria-activedescendant')]).toEqual([value, option]);
     expect(events.every((event) => event.defaultPrevented)).toBe(true);
   });
 
   it.each([
-    { how: 'Escape', doIt: () => void press(field(), 'Escape'), left: 0 },
+    { how: 'Escape', doIt: () => void pressKeyOn(field(), 'Escape'), left: 0 },
     { how: 'a press outside', doIt: () => point(document.body, 'pointerdown'), left: 0 },
     { how: 'a press inside', doIt: () => point(find('form button'), 'pointerdown'), left: 2 },
   ])('after $how it shows $left suggestions', async ({ doIt, left }) => {

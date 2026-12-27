@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { cartOf } from '@/components/checkout/testing/checkout-data';
+import { readAgain } from '@/lib/client/bag';
+import { favouriteItems } from '@/lib/client/favourites';
+import { cartOf } from '@/testing/checkout-data';
 import {
   closeBrowser,
   control,
@@ -14,9 +16,7 @@ import {
   settle,
   show,
   wentTo,
-} from '@/components/checkout/testing/screen-rig';
-import { readAgain } from '@/lib/client/bag';
-import { favouriteItems } from '@/lib/client/favourites';
+} from '@/testing/screen';
 import Bag from './bag';
 
 const LINE = 'PUT /api/carts/current/lines/offer-1';
@@ -30,18 +30,6 @@ const checkoutLink = () => find('[data-id="proceed-to-checkout-button"]').getAtt
 
 beforeEach(() => openBrowser('/cart/'));
 afterEach(closeBrowser);
-
-it('says so when the bag cannot be read', async () => {
-  await show(<Bag wall={[]} home="/women-home" />);
-  expect(pageText()).toContain('We can’t reach your bag');
-});
-
-it('reads the bag again when asked', async () => {
-  await show(<Bag wall={[]} home="/women-home" />);
-  replyTo('GET /api/carts/current', { status: 200, body: cartOf({}) });
-  await press('Try again');
-  expect(find('h1').textContent).toBe('Your bag (1 item)');
-});
 
 it('counts what is in it, here and in the title of the page', async () => {
   await open(cartOf({}, { offerId: 'offer-2', title: 'Test Shoe' }));

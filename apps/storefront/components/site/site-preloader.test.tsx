@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mount, press, wait } from './mount.testing';
+import { mount, pressKeyOn, wait } from '@/testing/page';
 import SitePreloader from './site-preloader';
 
 const intro = () => document.querySelector<HTMLElement>('.site-preloader');
@@ -14,7 +14,7 @@ describe('the opening animation', () => {
   let page: ReturnType<typeof mount> | undefined;
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => {
-    page?.unmount();
+    page?.leave();
     delete document.documentElement.dataset.skipPreloader;
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -40,7 +40,7 @@ describe('the opening animation', () => {
     { key: 'Enter', leaves: false },
   ])('leaves at once on $key: $leaves', ({ key, leaves }) => {
     page = mount(<SitePreloader />);
-    press(window, key);
+    pressKeyOn(window, key);
     expect([intro() === null, scrollIsBlocked()]).toEqual([leaves, !leaves]);
   });
 
@@ -52,7 +52,7 @@ describe('the opening animation', () => {
   });
 
   it('lets the page go when it is taken away early', () => {
-    mount(<SitePreloader />).unmount();
+    mount(<SitePreloader />).leave();
     expect(scrollIsBlocked()).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
   });

@@ -1,16 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import {
-  closeBrowser,
-  find,
-  has,
-  nth,
-  openBrowser,
-  pageText,
-  press,
-  show,
-  type,
-} from '@/components/checkout/testing/screen-rig';
+import { closeBrowser, fill, find, has, nth, openBrowser, pageText, press, show } from '@/testing/screen';
 import FromCloset, { type ClosetChoices } from './from-closet';
 
 const choices: ClosetChoices = {
@@ -96,12 +86,12 @@ it('offers shoe sizes for shoes', async () => {
 
 it('finds a brand however it is typed', async () => {
   await answer(3);
-  await type('[placeholder="type brand"]', ' OTHER ');
+  await fill('[placeholder="type brand"]', ' OTHER ');
   expect([...document.querySelectorAll('.closet__brands li')].map((li) => li.textContent)).toEqual(['Test Other']);
 });
 
 it('says so when it does not know a brand', async () => {
   await answer(3);
-  await type('[placeholder="type brand"]', 'zzz');
+  await fill('[placeholder="type brand"]', 'zzz');
   expect(pageText()).toContain('We can’t find this brand');
 });

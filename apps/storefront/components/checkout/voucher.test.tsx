@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { readAgain } from '@/lib/client/bag';
-import { cartOf } from './testing/checkout-data';
+import { cartOf } from '@/testing/checkout-data';
 import {
   closeBrowser,
   control,
+  fill,
   find,
   has,
   holdBack,
@@ -14,8 +15,7 @@ import {
   replyTo,
   sentTo,
   show,
-  type,
-} from './testing/screen-rig';
+} from '@/testing/screen';
 import Voucher from './voucher';
 
 const CART = 'GET /api/carts/current';
@@ -47,7 +47,7 @@ afterEach(closeBrowser);
 it('sends a code once while the answer is still out', async () => {
   await open();
   holdBack(PROMO);
-  await type('#code', ' test10 ');
+  await fill('#code', ' test10 ');
   await press('Apply');
   await press('Apply');
   expect(sentTo(PROMO).map((s) => s.body)).toEqual([{ code: 'test10' }]);
@@ -57,7 +57,7 @@ it('sends a code once while the answer is still out', async () => {
 it('uses a code, empties the field and tells the screen', async () => {
   await open();
   const give = holdBack(PROMO);
-  await type('#code', 'test10');
+  await fill('#code', 'test10');
   await press('Apply');
   await give(200, { cart: withPromo });
   expect(find<HTMLInputElement>('#code').value).toBe('');
@@ -68,7 +68,7 @@ it('uses a code, empties the field and tells the screen', async () => {
 it('keeps a refused code, says why, and still tells the screen', async () => {
   await open();
   replyTo(PROMO, { status: 422, body: { detail: 'This code has ended.' } });
-  await type('#code', 'OLD');
+  await fill('#code', 'OLD');
   await press('Apply');
   expect(find('#code-note').textContent).toBe('This code has ended.');
   expect(find<HTMLInputElement>('#code').value).toBe('OLD');
@@ -78,15 +78,15 @@ it('keeps a refused code, says why, and still tells the screen', async () => {
 it('drops the refusal once another code is typed', async () => {
   await open();
   replyTo(PROMO, { status: 422, body: { detail: 'This code has ended.' } });
-  await type('#code', 'OLD');
+  await fill('#code', 'OLD');
   await press('Apply');
-  await type('#code', 'NEW');
+  await fill('#code', 'NEW');
   expect(pageText()).toContain('Gift cards pay for fashion');
 });
 
 it('sends nothing without a code', async () => {
   await open();
-  await type('#code', '  ');
+  await fill('#code', '  ');
   await press('Apply');
   expect(sentTo(PROMO)).toEqual([]);
   expect(control('Apply').getAttribute('aria-disabled')).toBe('true');

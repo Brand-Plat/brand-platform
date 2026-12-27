@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { click, find, mount, type } from '@/components/site/mount.testing';
+import { click, fill, find, mount } from '@/testing/page';
 import GiftCardPage from './gift-card-page';
 
 const amount = () => find<HTMLInputElement>('.gift-form__amount input');
@@ -23,7 +23,7 @@ beforeEach(() => {
   page = mount(<GiftCardPage design="/gift-card.svg" />);
 });
 afterEach(() => {
-  page.unmount();
+  page.leave();
   vi.unstubAllGlobals();
 });
 
@@ -35,13 +35,13 @@ describe('choosing a gift card', () => {
   });
 
   it('keeps only the digits of a typed amount', () => {
-    type(amount(), '4x99');
+    fill(amount(), '4x99');
     expect(amount().value).toBe('499');
   });
 
   it('puts the amount, in santim, and the number and message in the bag', async () => {
     click(find('.gift-form__chips button'));
-    type(phone(), '911 000 000');
+    fill(phone(), '911 000 000');
     find<HTMLTextAreaElement>('textarea').value = ' Enjoy ';
     await send();
     expect(sent).toEqual([
@@ -55,7 +55,7 @@ describe('a gift card that can’t be bought', () => {
     { what: 'an amount outside the limits', birr: '499', text: 'Choose a whole amount', fields: ['true', null] },
     { what: 'a missing number', birr: '500', text: 'Ethiopian mobile number', fields: [null, 'true'] },
   ])('is refused for $what, at that field', async ({ birr, text, fields }) => {
-    type(amount(), birr);
+    fill(amount(), birr);
     await send();
     expect(said()).toContain(text);
     expect(wrong()).toEqual(fields);
@@ -63,10 +63,10 @@ describe('a gift card that can’t be bought', () => {
   });
 
   it.each([
-    { field: 'amount', birr: '499', retype: () => type(amount(), '500') },
-    { field: 'number', birr: '500', retype: () => type(phone(), '9') },
+    { field: 'amount', birr: '499', retype: () => fill(amount(), '500') },
+    { field: 'number', birr: '500', retype: () => fill(phone(), '9') },
   ])('says nothing more once its $field is typed again', async ({ birr, retype }) => {
-    type(amount(), birr);
+    fill(amount(), birr);
     await send();
     retype();
     expect(said()).toBeNull();

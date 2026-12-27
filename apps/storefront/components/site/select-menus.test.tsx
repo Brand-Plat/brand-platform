@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { click, find, mount, press } from './mount.testing';
+import { click, find, mount, pressKeyOn } from '@/testing/page';
 import SelectMenus from './select-menus';
 
 const menu = () => document.querySelector<HTMLElement>('.select-menu');
@@ -37,7 +37,7 @@ beforeEach(() => {
   told = [];
   for (const type of ['input', 'change']) select.addEventListener(type, () => told.push(`${type} ${select.value}`));
 });
-afterEach(() => page.unmount());
+afterEach(() => page.leave());
 
 describe('the menu of a select field, opening and moving', () => {
   it('opens in place of the browser’s own, on the chosen option, with the focus', () => {
@@ -67,7 +67,7 @@ describe('the menu of a select field, opening and moving', () => {
   ])('$key from $from goes to option $to', ({ key, from, to }) => {
     select.value = from;
     down(select);
-    expect(press(menu()!, key).defaultPrevented).toBe(true);
+    expect(pressKeyOn(menu()!, key).defaultPrevented).toBe(true);
     expect(active()).toBe(to);
   });
 });
@@ -75,8 +75,8 @@ describe('the menu of a select field, opening and moving', () => {
 describe('the menu of a select field, choosing', () => {
   it.each(['Enter', ' '])('chooses with "%s", tells the page once and gives the focus back', (key) => {
     down(select);
-    press(menu()!, 'Home');
-    expect(press(menu()!, key).defaultPrevented).toBe(true);
+    pressKeyOn(menu()!, 'Home');
+    expect(pressKeyOn(menu()!, key).defaultPrevented).toBe(true);
     expect(menu()).toBeNull();
     expect(told).toEqual(['input s', 'change s']);
     expect(document.activeElement).toBe(select);
@@ -91,8 +91,8 @@ describe('the menu of a select field, choosing', () => {
 
   it('closes on a disabled option chosen by key, and changes nothing', () => {
     down(select);
-    press(menu()!, 'ArrowDown');
-    press(menu()!, 'Enter');
+    pressKeyOn(menu()!, 'ArrowDown');
+    pressKeyOn(menu()!, 'Enter');
     expect([menu(), told]).toEqual([null, []]);
   });
 
@@ -118,7 +118,7 @@ describe('the menu of a select field, choosing', () => {
 describe('the menu of a select field, closing', () => {
   it('closes on Escape with the focus back', () => {
     down(select);
-    const event = press(menu()!, 'Escape');
+    const event = pressKeyOn(menu()!, 'Escape');
     expect([event.defaultPrevented, menu(), document.activeElement === select]).toEqual([true, null, true]);
   });
 
@@ -127,7 +127,7 @@ describe('the menu of a select field, closing', () => {
     { key: 'a', left: 4 },
   ])('leaves the key "$key" to the browser, with $left options still there', ({ key, left }) => {
     down(select);
-    expect(press(menu()!, key).defaultPrevented).toBe(false);
+    expect(pressKeyOn(menu()!, key).defaultPrevented).toBe(false);
     expect(options()).toHaveLength(left);
   });
 
@@ -152,7 +152,7 @@ describe('the menu of a select field, closing', () => {
 
 describe('the menu of a select field, its listeners', () => {
   it.each(['Enter', ' ', 'F4'])('opens from the keyboard on "%s"', (key) => {
-    expect(press(select, key).defaultPrevented).toBe(true);
+    expect(pressKeyOn(select, key).defaultPrevented).toBe(true);
     expect(options()).toHaveLength(4);
   });
 
@@ -162,7 +162,7 @@ describe('the menu of a select field, its listeners', () => {
   });
 
   it.each([
-    ['the down arrow alone', () => press(select, 'ArrowDown')],
+    ['the down arrow alone', () => pressKeyOn(select, 'ArrowDown')],
     ['another mouse button', () => down(select, 2)],
     ['a disabled field', () => down(find('#off'))],
     ['a field with many choices', () => down(find('#many'))],
@@ -173,12 +173,12 @@ describe('the menu of a select field, its listeners', () => {
 
   it('takes its open menu with it', () => {
     down(select);
-    page.unmount();
+    page.leave();
     expect(menu()).toBeNull();
   });
 
   it('leaves the fields to the browser once it is gone', () => {
-    page.unmount();
+    page.leave();
     document.body.append(select);
     const event = down(select);
     select.remove();

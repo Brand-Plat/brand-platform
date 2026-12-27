@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import type { BoardCard } from '@/components/board/board-items';
-import { BoardMenu, useBoardMenu } from '@/components/board/board-menu';
+import { BoardMenu, type Menu, useBoardMenu } from '@/components/board/board-menu';
 import { goTo, MenuRow } from '@/components/board/menu-row';
 import { type Opens, useOpened } from '@/components/board/opener';
 import { useItemToBag } from '@/components/board/use-item-to-bag';
@@ -97,6 +97,12 @@ function ItemOptions({ item, onReport }: { item: BoardCard; onReport: () => void
   );
 }
 
+function openedOf(item: BoardCard | null, menu: Menu | null): { opens: Opens; item?: string } | null {
+  if (item) return { opens: 'item-options', item: item.key };
+  if (menu?.kind === 'item') return { opens: 'item-menu', item: menu.item.key };
+  return menu && { opens: 'board-menu' };
+}
+
 export default function BoardActions({ items, selected }: { items: BoardCard[]; selected: string | null }) {
   const [item, setItem] = useState<BoardCard | null>(null);
   const [legal, setLegal] = useState(false);
@@ -105,12 +111,8 @@ export default function BoardActions({ items, selected }: { items: BoardCard[]; 
   const closeItem = useCallback(() => setItem(null), []);
   useBoardButtons(items, { bag, openMenu, openItem: setItem });
 
-  const [opens, about]: [Opens | null, BoardCard?] = item
-    ? ['item-options', item]
-    : menu?.kind === 'item'
-      ? ['item-menu', menu.item]
-      : [menu && 'board-menu'];
-  useOpened(opens, about?.key);
+  const opened = openedOf(item, menu);
+  useOpened(opened?.opens ?? null, opened?.item);
 
   const report = () => setLegal(true);
   return (

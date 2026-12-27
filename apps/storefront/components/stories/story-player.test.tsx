@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { click, find, mount, point, press, wait } from '@/components/site/mount.testing';
+import { click, find, mount, point, pressKeyOn, wait } from '@/testing/page';
 import StoryPlayer from './story-player';
 
 const ROW = ['one', 'two', 'three'].map((id) => ({ id, entityId: `ern:${id}`, cover: `/${id}.jpg` }));
@@ -43,17 +43,17 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
-  page.unmount();
+  page.leave();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
 const right = async () => {
-  press(document, 'ArrowRight');
+  pressKeyOn(document, 'ArrowRight');
   await wait(30);
 };
 const left = async () => {
-  press(document, 'ArrowLeft');
+  pressKeyOn(document, 'ArrowLeft');
   await wait(30);
 };
 const inTurn = (steps: (() => Promise<void>)[]) => steps.reduce((before, step) => before.then(step), Promise.resolve());
@@ -172,7 +172,7 @@ describe('the story player and the page behind it', () => {
   it('puts the page’s own address back', async () => {
     await open();
     await right();
-    page.unmount();
+    page.leave();
     expect(window.location.search).toBe('');
   });
 });
@@ -185,11 +185,11 @@ describe('the story player, closing', () => {
     await open(2);
   });
   afterEach(() => opener.remove());
-  const escapeKey = async () => void press(document, 'Escape');
+  const escapeKey = async () => void pressKeyOn(document, 'Escape');
   const closeButton = async () => click(find('.story-player__close'));
   const lastSlide = async () => {
     await right();
-    press(document, 'ArrowRight');
+    pressKeyOn(document, 'ArrowRight');
   };
 
   it('holds the focus while it is open', () => {
@@ -220,7 +220,7 @@ describe('the story player, closing', () => {
 
 describe('the story player, saying who paid', () => {
   const closeDialog = async () => {
-    press(document, 'Escape');
+    pressKeyOn(document, 'Escape');
     await wait(300);
   };
   beforeEach(async () => {
@@ -234,7 +234,7 @@ describe('the story player, saying who paid', () => {
   });
 
   it('stops, and ignores the arrow keys', async () => {
-    press(document, 'ArrowRight');
+    pressKeyOn(document, 'ArrowRight');
     await wait(6000);
     expect(shown()).toBe('one first');
   });

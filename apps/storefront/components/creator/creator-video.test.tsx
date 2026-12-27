@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { click, find, mount, point } from '@/components/site/mount.testing';
+import { click, find, mount, point } from '@/testing/page';
 import CreatorVideo from './creator-video';
 
 const video = () => find<HTMLVideoElement>('video');
@@ -29,7 +29,7 @@ beforeEach(() => {
   page = mount(<CreatorVideo id="v" stream="/clip.m3u8" label="A look" href="/look/" shop />);
 });
 afterEach(() => {
-  page.unmount();
+  page.leave();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -57,7 +57,7 @@ describe('a creator’s video, loading', () => {
   });
 
   it('is watched no more once it is gone', () => {
-    page.unmount();
+    page.leave();
     expect(watching).toBe(false);
   });
 });

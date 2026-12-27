@@ -175,6 +175,7 @@ export default function BoardPage({
       category,
     }),
   );
+  const shown = phone || list ? null : selected;
   return (
     <main id="main-content" tabIndex={-1} className="board">
       <Head board={board} />
@@ -197,10 +198,10 @@ export default function BoardPage({
         ) : (
           <BoardGrid items={cards} path={board.path} selectedKey={selected?.key ?? null} phone={phone} />
         )}
-        {!phone && !list && selected && <Selected item={selected} gallery={gallery} />}
+        {shown && <Selected item={shown} gallery={gallery} />}
       </section>
       {phone && <BoardFiltersPhone brands={brandsOf(board)} />}
-      <BoardActions items={cards} selected={selected?.key ?? null} />
+      <BoardActions items={cards} selected={shown?.key ?? null} />
     </main>
   );
 }

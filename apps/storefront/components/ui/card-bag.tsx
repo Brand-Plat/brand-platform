@@ -144,7 +144,7 @@ export default function CardBag({ product }: { product: Product }) {
   };
 
   const pick = (size: ProductSize) => {
-    if (!data) return;
+    if (!data || !open) return;
     if (!size.available) {
       if (!signedInHere()) {
         window.location.href = loginUrl();

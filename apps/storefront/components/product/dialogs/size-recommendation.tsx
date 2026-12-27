@@ -67,7 +67,10 @@ function Answers({
 }
 
 function Recommended({ size, onClose }: { size: ProductSize; onClose: () => void }) {
+  const added = useRef(false);
   const add = () => {
+    if (added.current) return;
+    added.current = true;
     void addToBag({ href: window.location.pathname, size: size.label });
     onClose();
   };

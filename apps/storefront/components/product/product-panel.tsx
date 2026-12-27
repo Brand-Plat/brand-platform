@@ -1,6 +1,5 @@
 import { formatMoney } from '@repo/contracts/money';
 import { Icon } from '@/components/icons/icon';
-import ProductGlance from '@/components/product/at-a-glance';
 import ColourCarousel, { ColourName } from '@/components/product/colour-carousel';
 import { FREE_FROM } from '@/components/product/dialogs/delivery';
 import MatchingItems from '@/components/product/matching-items';
@@ -8,6 +7,7 @@ import { Notice, SizeNote } from '@/components/product/notice';
 import ProductAccordion from '@/components/product/product-accordion';
 import ProductBuyBox from '@/components/product/product-buy-box';
 import { Facts, StandardStory } from '@/components/product/product-facts';
+import ProductGlance from '@/components/product/product-glance';
 import StandardGemLink from '@/components/product/standard-gem-link';
 import FollowPill from '@/components/ui/follow-pill';
 import Was from '@/components/ui/was';

@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { addressOf, cartOf, orderOf, sessionOf } from '@/components/checkout/testing/checkout-data';
+import { readAgain } from '@/lib/client/bag';
+import { choose, chosen } from '@/lib/client/checkout';
+import { takePlaced } from '@/lib/client/orders';
+import { addressOf, cartOf, orderOf, sessionOf } from '@/testing/checkout-data';
 import {
   alerts,
   closeBrowser,
   control,
+  fill,
   find,
   has,
   holdBack,
@@ -17,12 +21,8 @@ import {
   sentTo,
   settle,
   show,
-  type,
   wentTo,
-} from '@/components/checkout/testing/screen-rig';
-import { readAgain } from '@/lib/client/bag';
-import { choose, chosen } from '@/lib/client/checkout';
-import { takePlaced } from '@/lib/client/orders';
+} from '@/testing/screen';
 import CheckoutConfirm from './checkout-confirm';
 
 const ORDER = 'POST /api/orders';
@@ -43,9 +43,9 @@ async function open(giftCard?: number) {
 
 async function proveIt() {
   replyTo('POST /api/otp-challenges', { status: 201, body: { challengeId: 'challenge-1', resendAfterSeconds: 30 } });
-  await type('#phone', '0911000001');
+  await fill('#phone', '0911000001');
   await press('Send me a code');
-  await type('#passcode', '123456');
+  await fill('#passcode', '123456');
   await press('Continue');
 }
 

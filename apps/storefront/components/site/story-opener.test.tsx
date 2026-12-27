@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { click, find, mount, press, wait } from './mount.testing';
+import { click, find, mount, pressKeyOn, wait } from '@/testing/page';
 import StoryOpener from './story-opener';
 
 const SAVED = ['one', 'two'];
@@ -38,14 +38,14 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async () => Response.json({ title: 'A story', slides: [{ layout: 'card', title: 'Hi' }] }));
 });
 afterEach(() => {
-  page?.unmount();
+  page?.leave();
   page = undefined;
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
 const leavePage = () => {
-  page!.unmount();
+  page!.leave();
   page = undefined;
 };
 
@@ -69,14 +69,14 @@ describe('opening a story from its card', () => {
     { key: ' ', opens: true },
     { key: 'a', opens: false },
   ])('the key "$key" opens it: $opens', ({ key, opens }) => {
-    const event = press(find('[aria-label="low two"]'), key);
+    const event = pressKeyOn(find('[aria-label="low two"]'), key);
     expect([event.defaultPrevented, player() !== null]).toEqual([opens, opens]);
   });
 
   it('closes on Escape', async () => {
     click(find('[aria-label="top one"]'));
     await wait(30);
-    press(document, 'Escape');
+    pressKeyOn(document, 'Escape');
     await wait(300);
     expect(player()).toBeNull();
   });
@@ -85,7 +85,7 @@ describe('opening a story from its card', () => {
     const one = find('[aria-label="top one"]');
     leavePage();
     document.body.append(one);
-    const event = press(one, 'Enter');
+    const event = pressKeyOn(one, 'Enter');
     one.remove();
     expect(event.defaultPrevented).toBe(false);
   });

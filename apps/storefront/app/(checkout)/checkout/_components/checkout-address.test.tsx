@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { addressOf, afternoon, cartOf, nextDay, orderOf, sessionOf } from '@/components/checkout/testing/checkout-data';
+import { readAgain } from '@/lib/client/bag';
+import { chosen } from '@/lib/client/checkout';
+import { addressOf, afternoon, cartOf, nextDay, orderOf, sessionOf } from '@/testing/checkout-data';
 import {
   alerts,
   closeBrowser,
@@ -15,9 +17,7 @@ import {
   replyTo,
   sentTo,
   show,
-} from '@/components/checkout/testing/screen-rig';
-import { readAgain } from '@/lib/client/bag';
-import { chosen } from '@/lib/client/checkout';
+} from '@/testing/screen';
 import CheckoutAddress from './checkout-address';
 
 const ADDRESSES = 'GET /api/me/addresses';
