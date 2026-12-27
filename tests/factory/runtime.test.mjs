@@ -1259,7 +1259,7 @@ describe('stage results', () => {
     for (const heading of ['## Notes', '# Notes', '### Notes', '**Notes**', '**Notes:**', 'Notes:', '## Notes (non-blocking)', '## 3. Notes', '## Note']) assert.equal(judgeNotes(panel((n) => `${heading}\n\n- ${n}\n`), SHA, 'review'), '```text\n  - one\n  - two\n```', heading);
     // the headings the reviewers of T0-015 and T0-021 used, with a sub-heading for each note (FD-017)
     for (const heading of ['## Nits', '### Nit', '## Minor findings', '## Non-blocking', '## Suggestions']) assert.equal(judgeNotes(panel((n) => `${heading}\n\n#### 1. ${n}\n`), SHA, 'review'), '```text\n  #### 1. one\n  #### 1. two\n```', heading);
-    assert.equal(judgeNotes(panel((n) => `### Notes\n\n- ${n}\n# not a heading\n- more\n\n### Checklist\n\n- R-1\n`), SHA, 'review'), '```text\n  - one\n  # not a heading\n  - more\n  - two\n  # not a heading\n  - more\n```', 'the section ends at a heading of its own level');
+    assert.equal(judgeNotes(panel((n) => `### Notes\n\n- ${n}\n# not a heading\n- more\n\n## Checklist\n\n- R-1\n`), SHA, 'review'), '```text\n  - one\n  # not a heading\n  - more\n  - two\n  # not a heading\n  - more\n```', 'the section ends at the next ## heading');
     for (const heading of ['## Nits and suggestions', '**Nits (non-blocking):**', '## Non-blocking observations', '## Nitpicks', '## Minor', '## Notes for the founder', '**Notes** (non-blocking)', '**Notes** (non-blocking):', 'Notes (non-blocking):', '1. Notes']) assert.equal(judgeNotes(panel((n) => `${heading}\n\n- ${n}\n`), SHA, 'review'), '```text\n  - one\n  - two\n```', heading);
     const settled = panel((n) => `## Earlier notes that are fixed\n\n- FIXED\n\n**Test-audit notes**: judged\n\n### Checklist\n\n- R-1\n\n## Notes\n\n- ${n}\n`);
     assert.equal(judgeNotes(settled, SHA, 'review'), '```text\n  - one\n  - two\n```', 'only what is open');
@@ -1271,7 +1271,7 @@ describe('stage results', () => {
     ['a line in a note that reads like a title', '## Notes\n\n### 1. a.ts:3\n\nSuggestion:\n\n- x\n\n### 2. c.ts:9\n\n- y\n', ['### 1. a.ts:3', 'Suggestion:', '- x', '### 2. c.ts:9', '- y']],
     ['sub-headings that are titles too', '## Notes\n\n### Suggestions\n\n- x\n\n### Docs\n\n- y\n', ['### Suggestions', '- x', '### Docs', '- y']],
     ['bold items under a bold title', '**Notes**\n\n**a.ts:3**\n\n- x\n\n## Checklist\n\n- R-1\n', ['**a.ts:3**', '- x']],
-    ['items at the level of the title', '### Notes\n\n### N1\n\n- x\n\n### `b.ts:4` y\n\n### Checklist\n\n- R-1\n', ['### N1', '- x', '### `b.ts:4` y']],
+    ['items at the level of the title', '### Notes\n\n### N1\n\n- x\n\n### Missing test\n\n- y\n\n## Checklist\n\n- R-1\n', ['### N1', '- x', '### Missing test', '- y']],
     ['a numbered section after a numbered title', '## 3. Notes\n\n- x\n\n## 4. Checklist\n\n- R-1\n', ['- x']],
     ['a heading inside a code block', "## Notes\n\n```md\n## Not a heading\n```\n\n- x\n\n## Checklist\n", ["'''md", '## Not a heading', "'''", '- x']],
     ['notes under settled ones', '## Earlier notes that are fixed\n\n### Nits\n\n- FIXED\n\n## Notes\n\n- x\n', ['- x']],
@@ -1280,8 +1280,11 @@ describe('stage results', () => {
     ['a bare title after settled findings', '## Earlier findings\n\nall fixed\n\nNotes:\n\n- x\n', ['- x']],
     ['a report whose own title says fixed', '# Fixed findings of T0-001\n\n## Notes\n\n- x\n', ['- x']],
     ['a numbered section after a plain title', '## Notes\n\n- x\n\n## 4. Checklist\n\n- R-1\n', ['- x']],
-    ['a named item under a numbered title', '### 3. Notes\n\n### N1\n\n- x\n\n### 4. Checklist\n\n- R-1\n', ['### N1', '- x']],
-    ['a lower heading under a bold title', '**Notes**\n\n#### Missing test\n\n- x\n\n### Checklist\n\n- R-1\n', ['#### Missing test', '- x']],
+    ['a numbered item under a numbered title', '### 3. Notes\n\n### 1. Missing test\n\n- x\n', ['### 1. Missing test', '- x']],
+    ['a deeper settled heading before a new section', '## Findings\n\n### Fixed notes\n\n- FIXED\n\n## Notes\n\n- x\n', ['- x']],
+    ['a bold word that opens a sentence', '**Nits** were all fixed.\n\n- FIXED\n\n## Notes\n\n- x\n', ['- x']],
+    ['code blocks in list items', '- ```sh\n  run\n  ```\n\n## Notes\n\n- x\n\n## Checklist\n\n- ```sh\n  run\n  ```\n', ['- x']],
+    ['a lower heading under a bold title', '**Notes**\n\n### Missing test\n\n- x\n\n## Checklist\n\n- R-1\n', ['### Missing test', '- x']],
     ['a code block on one line', '```x```\n\n## Notes\n\n- x\n\n```y```\n\n## Checklist\n\n- R-1\n', ['- x', "'''y'''"]],
     ['a code block that never closes', '```sh\nrun\n\n## Notes\n\n- x\n\n## Checklist\n\n- R-1\n', ['- x']],
   ];
@@ -1301,6 +1304,9 @@ describe('stage results', () => {
     const found = (title) => judgeNotes(`# Audit\n\n${title}\n\n- x\n\nVERDICT: PASS ${SHA}\n`, SHA, 'audit-tests');
     assert.equal(found('**Notes** (non-blocking)'), '```text\n  - x\n```');
     assert.equal(found('**Notes (non-blocking):** none of these blocks.'), '```text\n  none of these blocks.\n  - x\n```');
+    assert.equal(found('# Audit notes\n\nintro\n\n## Notes'), '```text\n  - x\n```', "the report's own title opens nothing");
+    for (const title of ['## Non-blocking (notes)', '## Gaps (non-blocking notes)']) assert.equal(found(title), '```text\n  - x\n```', title);
+    assert.equal(found('**Non-blocking** notes:'), '```text\n  notes:\n  - x\n```');
     assert.equal(found('**Notes.** Two gaps:'), '```text\n  Two gaps:\n  - x\n```');
   });
 

@@ -341,35 +341,31 @@ const bare = (text) => text.replace(/^\d+[.)]/, '').replace(/[:.]$/, '').replace
 function headingOf(line) {
   const text = line.trim();
   const marks = /^(#{1,6})[ \t]+(.*)$/.exec(line);
-  if (marks) {
-    const plain = marks[2].replaceAll('*', '').trim();
-    return { level: marks[1].length, words: bare(plain), numbered: /^\d+[.)]/.test(plain), item: /^(?:[A-Z]{1,2}-?\d+\b|`?[\w./-]+:\d+)/.test(plain) ? 'named' : /^\d+[.)]/.test(plain) && 'numbered' };
-  }
+  if (marks) return { level: marks[1].length, words: bare(marks[2].replaceAll('*', '').trim()) };
   const bold = /^\*\*([^*]+)\*\*:?(.*)$/.exec(text);
   if (bold) return { words: bare(bold[1].trim()), rest: bold[2].replace(/^[ \t]*\([^()]*\):?[ \t]*$/, '').trim() };
   return /^(?:notes?|nits?)$/i.test(bare(text)) ? { words: bare(text), rest: '' } : undefined;
 }
 
 /**
- * The lines of each section of notes in one report. A section ends at the next `#` heading of its own level or above,
- * unless that heading is one of its items (`### N1`, `### a.ts:3`); one opened in bold counts as level 3. Inside a
- * section every other line is kept, also one that reads like a title, because a lost note is worse than an extra line.
- * A `# ` line ends only a section that `# ` opened, because reviewers paste shell comments (FD-017).
+ * The lines of each section of notes in one report. A section ends at the next `##` heading; a `# ` line ends only a
+ * section that `# ` opened, because reviewers paste shell comments. Every other line is kept, also a lower heading that
+ * may start something else, because a lost note is worse than an extra line (FD-017).
  */
 function noteSections(lines, stage) {
   const sections = [];
   const settled = [];
-  const isFence = (line) => /^[ \t]*```[^`]*$/.test(line);
+  const isFence = (line) => /^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?```[^`]*$/.test(line);
   const closed = lines.filter(isFence).length % 2 === 0; // an unclosed block must not hide the notes after it (FD-017)
+  // an audit's title may say "notes" in brackets or after the bold (FD-016)
+  const opens = (line, heading) => (stage === 'review' ? NOTES.review.test(heading.words) && !heading.rest : heading.level !== 1 && NOTES['audit-tests'].test(line));
   let fenced = false;
   let open;
   for (const line of lines) {
     if (closed && isFence(line)) fenced = !fenced;
     const heading = fenced ? undefined : headingOf(line);
     const { level } = heading ?? {};
-    const isItem = open && level > 2 && (heading.item === 'named' || (heading.item === 'numbered' && !open.numbered));
-    const ends = open && level && level <= Math.max(open.level, 2) && (level > 1 || open.level === 1) && !isItem;
-    if (open && !ends) {
+    if (open && !(level === 2 || (level === 1 && open.level === 1))) {
       open.lines.push(line);
       continue;
     }
@@ -378,8 +374,8 @@ function noteSections(lines, stage) {
       settled.length = Math.min(settled.length, level);
       settled[level] = level > 1 && SETTLED.test(heading.words);
     }
-    if (!heading || !NOTES[stage].test(heading.words) || (level && settled.some(Boolean)) || (heading.rest && stage === 'review')) continue;
-    open = { level: level ?? 3, numbered: heading.numbered, lines: heading.rest ? [heading.rest] : [] };
+    if (!heading || !opens(line, heading) || (level && settled.some(Boolean))) continue;
+    open = { level, lines: heading.rest ? [heading.rest] : [] };
     sections.push(open.lines);
   }
   return sections;
