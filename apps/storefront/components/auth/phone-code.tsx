@@ -145,6 +145,7 @@ function CodeStep({ challenge, sent }: { challenge: Challenge; sent: Sent }) {
   const { code, busy } = challenge;
   const boxes = useRef<HTMLInputElement>(null);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each new code sent brings the focus back to the field.
   useEffect(() => {
     boxes.current?.focus();
   }, [sent]);

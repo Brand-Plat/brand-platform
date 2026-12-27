@@ -35,7 +35,8 @@ export const all = (name: string, within: ParentNode = document) => [
   ...controls(within).filter((el) => nameOf(el) === name),
   ...[...within.querySelectorAll('label')]
     .filter((el) => nameOf(el) === name)
-    .flatMap((el) => document.getElementById(el.htmlFor) ?? []),
+    .flatMap((el) => el.control ?? [])
+    .filter((field) => within.contains(field)),
 ];
 
 export function control(name: string, within: ParentNode = document): HTMLElement {
@@ -48,7 +49,7 @@ export const dialog = (name: string) => document.querySelector<HTMLElement>(`[ro
 export const isChecked = (name: string) => control(name).matches(':checked');
 export function isDisabled(name: string): boolean {
   const found = control(name);
-  if (found instanceof HTMLButtonElement || found instanceof HTMLInputElement) return found.disabled;
+  if ('disabled' in found) return found.disabled === true;
   throw new Error(`"${name}" is not a button or a field, so it can’t be disabled`);
 }
 

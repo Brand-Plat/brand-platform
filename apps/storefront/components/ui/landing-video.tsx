@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/icons/icon';
 import { attachStream } from '@/lib/client/hls';
 
@@ -51,10 +51,10 @@ export function ImmersiveVideo({ src, poster }: { src: string; poster: string })
 export function HighlightVideo({ src, poster }: { src: string; poster: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
-  const play = () => video.current?.play().catch(() => {});
+  const play = useCallback(() => video.current?.play().catch(() => {}), []);
   useEffect(() => {
-    play();
-  }, []);
+    void play();
+  }, [play]);
   return (
     <>
       <video

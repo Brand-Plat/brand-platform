@@ -5,6 +5,10 @@
     "includes": ["**", "!content", "!public", "!.next", "!.e2e"]
   },
   "linter": {
+    "domains": {
+      "react": "recommended",
+      "next": "recommended"
+    },
     "rules": {
       "a11y": {
         "noRedundantRoles": {
@@ -13,6 +17,9 @@
             "ignoreElements": ["ul", "ol"]
           }
         }
+      },
+      "suspicious": {
+        "noArrayIndexKey": "off"
       }
     }
   }

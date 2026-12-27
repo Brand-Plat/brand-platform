@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/icons/icon';
 import SkipOver from '@/components/ui/skip-over';
 
@@ -11,14 +11,14 @@ export default function HeroSlider({ slides }: { slides: ReactNode[] }) {
   const [at, setAt] = useState(0);
   const [playing, setPlaying] = useState(false);
   const last = slides.length - 1;
-  const show = (index: number) => row.current?.scrollTo({ left: index * row.current.clientWidth });
+  const show = useCallback((index: number) => row.current?.scrollTo({ left: index * row.current.clientWidth }), []);
 
   useEffect(() => setPlaying(true), []);
   useEffect(() => {
     if (!playing) return;
     const timer = window.setInterval(() => show(at === last ? 0 : at + 1), EACH);
     return () => window.clearInterval(timer);
-  }, [playing, at, last]);
+  }, [playing, at, last, show]);
 
   return (
     <div className="hero-slides">

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import CloseIcon from '@/components/icons/close-icon';
 import { type Cookies, cookieChoices, onOpenCookiePreferences, saveCookieChoices } from '@/lib/client/consent';
 
@@ -25,14 +25,14 @@ export default function CookieBanner() {
   const [choices, setChoices] = useState(NONE);
   const preferences = useRef<HTMLDialogElement>(null);
 
-  const openPreferences = () => {
+  const openPreferences = useCallback(() => {
     setChoices(cookieChoices() ?? NONE);
     preferences.current?.showModal();
-  };
+  }, []);
   useEffect(() => {
     setAsking(cookieChoices() === null);
     return onOpenCookiePreferences(openPreferences);
-  }, []);
+  }, [openPreferences]);
 
   const answer = (next: Cookies) => {
     saveCookieChoices(next);

@@ -161,7 +161,7 @@ function LargePhoto({ photo, first, onOpen }: { photo: Photo; first: boolean; on
 function LargeVideo({ video }: { video: Video }) {
   const player = useRef<HTMLVideoElement>(null);
   const [started, setStarted] = useState(false);
-  const play = () => void player.current?.play().catch(() => {});
+  const play = useCallback(() => void player.current?.play().catch(() => {}), []);
 
   useEffect(() => {
     const el = player.current!;
@@ -176,7 +176,7 @@ function LargeVideo({ video }: { video: Video }) {
       document.removeEventListener('visibilitychange', resume);
       detach();
     };
-  }, [video.stream]);
+  }, [video.stream, play]);
 
   return (
     <div className="gallery__large">

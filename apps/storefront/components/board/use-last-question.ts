@@ -7,7 +7,7 @@ type Question = { press: number; ask: Ask | null };
  * Items pressed one after another are looked up side by side, and some then
  * need an answer from the customer. Only the last of those asks, once every
  * item pressed after it is known to need none. `lookedUp` says whether that
- * made one of them ask.
+ * made one of them ask. It forgets the press, so ask `isLastPress` first.
  */
 export function useLastQuestion() {
   const presses = useRef(0);

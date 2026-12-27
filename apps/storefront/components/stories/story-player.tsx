@@ -83,6 +83,7 @@ function useSlideClock({
   const played = useRef(0);
   const stream = slide && 'video' in slide ? slide.video?.stream : undefined;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: every slide starts its own clock, also with the same film.
   useEffect(() => {
     played.current = 0;
     const video = film.current;
@@ -94,6 +95,7 @@ function useSlideClock({
     };
   }, [slide, stream, film]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: every slide plays from its start, also with the same film.
   useEffect(() => {
     const video = stream ? film.current : null;
     if (!video) return;

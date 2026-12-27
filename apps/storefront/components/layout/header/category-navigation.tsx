@@ -1,6 +1,6 @@
 'use client';
 
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import Chevron from '@/components/icons/chevron-down-icon';
 import { Icon } from '@/components/icons/icon';
 import SoftLink, { isSoft } from '@/components/ui/soft-link';
@@ -66,18 +66,18 @@ function useOpenCategory(box: RefObject<HTMLDivElement | null>) {
   const [drawn, setDrawn] = useState<Category | null>(null);
   const [settled, setSettled] = useState(false);
 
-  function show(category: Category | null) {
+  const show = useCallback((category: Category | null) => {
     if (category) setDrawn(category);
     else setSettled(false);
     setOpen(category);
-  }
+  }, []);
   const isOpen = open !== null;
   useEffect(() => {
     if (!isOpen) return;
     const onPress = (e: PointerEvent) => !box.current?.contains(e.target as Node) && show(null);
     document.addEventListener('pointerdown', onPress);
     return () => document.removeEventListener('pointerdown', onPress);
-  }, [box, isOpen]);
+  }, [box, isOpen, show]);
 
   return { open, isOpen, drawn, settled, setSettled, show };
 }

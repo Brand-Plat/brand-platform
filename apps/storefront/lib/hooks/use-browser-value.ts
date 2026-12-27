@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 export function useBrowserValue<T>(read: () => T, ...events: string[]): [T | null, (value: T) => void] {
   const [value, setValue] = useState<T | null>(null);
   const key = events.join(' ');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: callers pass a new `read` on every render, which would read and render without end.
   useEffect(() => {
     const update = () => setValue(read());
     update();

@@ -137,6 +137,7 @@ const Picks = ({ picks }: { picks: Of<'pick'>[] }) => (
 function Block({ block, nth }: { block: Exclude<ReleaseBlock, Of<'pick' | 'header' | 'ribbon'>>; nth: number }) {
   switch (block.type) {
     case 'text':
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: the article is a content file of the shop, never what a customer or an API sent.
       // biome-ignore lint/style/useNamingConvention: React names __html.
       return <div className="article-text prose" dangerouslySetInnerHTML={{ __html: block.html }} />;
     case 'gallery':

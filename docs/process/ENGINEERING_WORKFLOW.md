@@ -37,7 +37,7 @@ A task ID is valid when a file of `docs/product/tasks/` is named by it (pattern 
 - **Squash merge only.** One pull request becomes one commit on `main`; merge commits and rebase merges are disabled in repository settings. The squash commit message is the PR title plus the PR body, so the trailers must be in the PR body.
 - Linear history on `main`. No force pushes, no deletion, no direct pushes (section 7).
 - Feature work that cannot ship complete is hidden behind a feature flag (T0-036), never a long branch.
-- The storefront import (T0-017) is three ordered pull requests (copy, format, rename), each squash-merged with its own green checks; there is no exception to squash merging. A follow-up pull request lists the squash commits of the format and rename pull requests in `.git-blame-ignore-revs`.
+- The storefront import (T0-017) is three ordered pull requests (copy, format, rename), each squash-merged with its own green checks; there is no exception to squash merging. A pull request that changes only format or names has its squash commit listed in `.git-blame-ignore-revs` by a follow-up; T0-017 made none.
 
 ## 3. Commit and pull request format (Decided: Conventional Commits, already in `.gitmessage`)
 ```

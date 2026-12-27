@@ -14,5 +14,5 @@ export function useClickAway(box: RefObject<HTMLElement | null>, open: boolean, 
       document.removeEventListener('click', onClick);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open]);
+  }, [box, open, close]);
 }
