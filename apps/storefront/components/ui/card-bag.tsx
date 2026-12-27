@@ -9,10 +9,12 @@ import type { ProductSize } from '@/components/product/types';
 import Price from '@/components/ui/price';
 import SideDrawer, { DrawerHead } from '@/components/ui/side-drawer';
 import { addToBag } from '@/lib/client/bag';
+import { fetchCardSizes, unreachable } from '@/lib/client/card-sizes';
 import { loginUrl } from '@/lib/client/login';
 import { readReminder, writeReminder } from '@/lib/client/reminders';
 import { signedInHere } from '@/lib/client/session';
 import { showToast } from '@/lib/client/toast';
+import { CART } from '@/lib/utils/paths';
 
 const WIDTH = 504;
 
@@ -94,14 +96,19 @@ function BagButton({
   );
 }
 
-async function fetchSizes(href: string): Promise<CardSizes | null> {
-  const path = new URL(href, window.location.href).pathname;
-  try {
-    const r = await fetch(`/api/card-sizes?p=${encodeURIComponent(path)}`);
-    return r.ok ? ((await r.json()) as CardSizes) : null;
-  } catch {
-    return null;
-  }
+function useSingleJob() {
+  const [busy, setBusy] = useState(false);
+  const working = useRef(false);
+  const work = async (job: () => Promise<void>) => {
+    if (working.current) return;
+    working.current = true;
+    setBusy(true);
+    await job().finally(() => {
+      working.current = false;
+      setBusy(false);
+    });
+  };
+  return { busy, work };
 }
 
 export default function CardBag({ product }: { product: Product }) {
@@ -109,30 +116,29 @@ export default function CardBag({ product }: { product: Product }) {
   const [data, setData] = useState<CardSizes | null>(null);
   const [reminder, setReminder] = useState<string | null>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, work } = useSingleJob();
   const titleId = `choose-size-${product.sku}`;
   const close = useCallback(() => setOpen(false), []);
 
   const add = async (size: ProductSize) => {
-    setBusy(true);
     const added = await addToBag({ href: product.href, size: size.label }, false);
-    setBusy(false);
-    if (added) showToast('In your bag', { label: 'See bag', href: '/cart' }, true);
+    if (added) showToast('In your bag', { label: 'See bag', href: CART }, true);
   };
   const sizesOf = async () => {
-    const sizes = data ?? (await fetchSizes(product.href));
-    setData(sizes);
+    if (data) return data;
+    const sizes = await fetchCardSizes(product.href);
+    if (typeof sizes === 'object') setData(sizes);
     return sizes;
   };
 
-  const onClick = async () => {
-    if (busy) return;
+  const choose = async () => {
     const sizes = await sizesOf();
-    if (!sizes) {
+    if (sizes === 'unreachable') return void showToast(unreachable(product.name));
+    if (sizes === 'none') {
       window.location.href = product.href;
       return;
     }
-    if (sizes.sizes.length === 1 && sizes.sizes[0]!.available) return void add(sizes.sizes[0]!);
+    if (sizes.sizes.length === 1 && sizes.sizes[0]!.available) return add(sizes.sizes[0]!);
     setReminder(readReminder(sizes.path));
     setOpen(true);
   };
@@ -152,12 +158,17 @@ export default function CardBag({ product }: { product: Product }) {
       return;
     }
     setOpen(false);
-    void add(size);
+    void work(() => add(size));
   };
 
   return (
     <>
-      <BagButton button={button} name={`Add ${product.brand} ${product.name} to bag`} busy={busy} onClick={onClick} />
+      <BagButton
+        button={button}
+        name={`Add ${product.brand} ${product.name} to bag`}
+        busy={busy}
+        onClick={() => void work(choose)}
+      />
       <SideDrawer open={open} onClose={close} id="choose-size" labelledBy={titleId} width={WIDTH} returnFocus={button}>
         <DrawerHead id={titleId} title="Choose your size" onClose={close} />
         <SizeSheet product={product} sizes={data?.sizes} reminder={reminder} onPick={pick} />

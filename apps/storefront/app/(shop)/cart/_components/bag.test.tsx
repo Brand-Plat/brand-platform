@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { cartOf } from '@/components/checkout/checkout-data';
+import { cartOf } from '@/components/checkout/testing/checkout-data';
 import {
   closeBrowser,
   control,
@@ -14,7 +14,7 @@ import {
   settle,
   show,
   wentTo,
-} from '@/components/checkout/screen-rig';
+} from '@/components/checkout/testing/screen-rig';
 import { readAgain } from '@/lib/client/bag';
 import { favouriteItems } from '@/lib/client/favourites';
 import Bag from './bag';

@@ -7,6 +7,7 @@ import {
   find,
   has,
   holdBack,
+  isDisabled,
   loseConnection,
   openBrowser,
   pageText,
@@ -15,7 +16,7 @@ import {
   sentTo,
   show,
   wentTo,
-} from '@/components/checkout/screen-rig';
+} from '@/components/checkout/testing/screen-rig';
 import CheckoutPay from './checkout-pay';
 
 const READ = 'GET /api/demo/payments/intent%2F1';
@@ -77,7 +78,7 @@ it.each([
   await press('Pay now');
   expect(alerts()[0]).toContain(message);
   expect(control('Your orders').getAttribute('href')).toBe('/myaccount/orders/');
-  expect(control('Pay now').disabled).toBe(false);
+  expect(isDisabled('Pay now')).toBe(false);
   expect(wentTo()).toEqual([]);
 });
 
@@ -86,7 +87,7 @@ it('stays when the wallet cannot be reached', async () => {
   loseConnection(PAY);
   await press('Pay now');
   expect(alerts()[0]).toContain('We can’t reach the wallet. Try again.');
-  expect(control('Pay now').disabled).toBe(false);
+  expect(isDisabled('Pay now')).toBe(false);
 });
 
 it('clears the last refusal while it tries again', async () => {

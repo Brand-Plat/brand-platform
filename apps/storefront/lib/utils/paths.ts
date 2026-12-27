@@ -14,3 +14,11 @@ export const POLICY = {
   privacy: '/brand-privacy-policy/',
   returns: '/faq/return-policy-and-conditions.html',
 } as const;
+
+export const CART = '/cart';
+
+/** The page of items like the one with this SKU. */
+export const similarItemsHref = (sku: string) => `/reco-catalog/${encodeURIComponent(sku)}/`;
+
+/** The address that answers with the sizes of the product at `path`. */
+export const cardSizesHref = (path: string) => `/api/card-sizes?p=${encodeURIComponent(path)}`;

@@ -153,26 +153,18 @@ const frame = (path: string, title: string, line: ReactNode, children: ReactNode
   </AccountFrame>
 );
 
-const PAGES = new Map<string, (about: About) => ReactNode>([
+const PAGES = new Map<string, (about: About, path: string) => ReactNode>([
   [
     '/your-notifications/',
-    () =>
-      frame(
-        '/your-notifications/',
-        'Your notifications',
-        'What’s new with your orders, favourites and brands',
-        <Notifications />,
-      ),
+    (_, path) =>
+      frame(path, 'Your notifications', 'What’s new with your orders, favourites and brands', <Notifications />),
   ],
-  [
-    '/myaccount/orders/',
-    () => frame('/myaccount/orders/', 'Orders', 'Everything you’ve ordered, newest first', <OrdersList />),
-  ],
+  ['/myaccount/orders/', (_, path) => frame(path, 'Orders', 'Everything you’ve ordered, newest first', <OrdersList />)],
   [
     '/returns/',
-    () =>
+    (_, path) =>
       frame(
-        '/returns/',
+        path,
         'What would you like to return?',
         'Up to 14 days after delivery. We collect it from your door.',
         <>
@@ -183,9 +175,9 @@ const PAGES = new Map<string, (about: About) => ReactNode>([
   ],
   [
     '/returns/your-returns/',
-    () =>
+    (_, path) =>
       frame(
-        '/returns/your-returns/',
+        path,
         'Returns',
         'Where each one is, and when your money comes back',
         <>
@@ -196,20 +188,20 @@ const PAGES = new Map<string, (about: About) => ReactNode>([
   ],
   [
     '/myaccount/details/',
-    ({ notes }) =>
+    ({ notes }, path) =>
       frame(
-        '/myaccount/details/',
+        path,
         'Personal details',
         'Who you are and how you sign in',
         <Details phoneInfo={notes.mobileNumberInfo} />,
       ),
   ],
-  ['/myaccount/addresses/', () => frame('/myaccount/addresses/', 'Addresses', 'Where your parcels go', <Addresses />)],
+  ['/myaccount/addresses/', (_, path) => frame(path, 'Addresses', 'Where your parcels go', <Addresses />)],
   [
     '/myaccount/giftvouchers/',
-    () =>
+    (_, path) =>
       frame(
-        '/myaccount/giftvouchers/',
+        path,
         'Gift Cards',
         'Use them on fashion at checkout. They’re valid for five years from the day they’re bought and can’t be exchanged for cash.',
         <>
@@ -226,29 +218,18 @@ const PAGES = new Map<string, (about: About) => ReactNode>([
   ],
   [
     '/messages/',
-    () =>
-      frame(
-        '/messages/',
-        'Messages from us',
-        'You’re in control: choose what you’d like to hear about',
-        <MessageChoices />,
-      ),
+    (_, path) =>
+      frame(path, 'Messages from us', 'You’re in control: choose what you’d like to hear about', <MessageChoices />),
   ],
   [
     '/myaccount/support/',
-    () =>
-      frame(
-        '/myaccount/support/',
-        'Ask us something',
-        'A person reads every message and answers right here',
-        <Support />,
-      ),
+    (_, path) => frame(path, 'Ask us something', 'A person reads every message and answers right here', <Support />),
   ],
   [
     '/wardrobe/lists/owned/',
-    ({ products }) =>
+    ({ products }, path) =>
       frame(
-        '/wardrobe/lists/owned/',
+        path,
         'Owned items',
         'What you’ve bought, ready to style again',
         <>
@@ -259,9 +240,9 @@ const PAGES = new Map<string, (about: About) => ReactNode>([
   ],
   [
     '/your-sizes/',
-    () =>
+    (_, path) =>
       frame(
-        '/your-sizes/',
+        path,
         'Your sizes',
         'Tell us about what fits, and find things in your size',
         <ul className="account-cards" role="list">
@@ -284,9 +265,9 @@ const PAGES = new Map<string, (about: About) => ReactNode>([
   ],
   [
     '/myaccount/preferences/',
-    () => (
+    (_, path) => (
       <AccountFrame
-        path="/myaccount/preferences/"
+        path={path}
         title="Your brands"
         line="Follow the ones you love to see more of what you like"
         action={<AddBrands brands={brandNames()} />}
@@ -306,9 +287,9 @@ const PAGES = new Map<string, (about: About) => ReactNode>([
   ],
   [
     '/myaccount/creators/',
-    () =>
+    (_, path) =>
       frame(
-        '/myaccount/creators/',
+        path,
         'Your creators',
         'The people whose outfits you want to see first',
         <Following
@@ -333,9 +314,9 @@ const PAGES = new Map<string, (about: About) => ReactNode>([
   ],
   [
     '/myaccount/recommendation-preferences/',
-    ({ notes }) =>
+    ({ notes }, path) =>
       frame(
-        '/myaccount/recommendation-preferences/',
+        path,
         'Skip the hunt, get the treasure',
         'Find hidden gems quicker. Help us recommend the perfect picks for you by keeping your preferences up to date.',
         <>
@@ -346,9 +327,9 @@ const PAGES = new Map<string, (about: About) => ReactNode>([
   ],
   [
     '/myaccount/privacy/',
-    () =>
+    (_, path) =>
       frame(
-        '/myaccount/privacy/',
+        path,
         'Request or delete data',
         <>
           Ask for a file of your data, or have it deleted and your account closed. How we store and process it is in our{' '}
@@ -363,5 +344,5 @@ const PAGES = new Map<string, (about: About) => ReactNode>([
 
 /** The account page at a path; null when it isn't one of these. */
 export function accountPage(path: string, about: About): ReactNode {
-  return PAGES.get(path)?.(about) ?? null;
+  return PAGES.get(path)?.(about, path) ?? null;
 }

@@ -1,26 +1,25 @@
 'use client';
 
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { BoardCard } from '@/components/board/board-items';
-import { Icon, type IconName } from '@/components/icons/icon';
+import { goTo, MenuRow } from '@/components/board/menu-row';
 import BubbleTail, { tailAt } from '@/components/ui/bubble-tail';
 import { loginUrl } from '@/lib/client/login';
+import { focusFirst } from '@/lib/utils/focus-first';
+import { similarItemsHref } from '@/lib/utils/paths';
 
 const POPOVER_WIDTH = 320;
-const HEADER_MENU = '[data-testid="header-top-action-bar"] [data-testid="open-menu-button-web"]';
-const ITEM_MENU = '[aria-label="Selected item details"] [data-testid="open-menu-button-web"]';
-export const MENU_BUTTONS = `${HEADER_MENU}, ${ITEM_MENU}`;
+const MENU_BUTTONS = '[data-opens="board-menu"], [data-opens="item-menu"]';
 
 type Place = { x: number; y: number; tail: number };
-type Menu = Place & { kind: 'board' | 'item'; item?: BoardCard | undefined };
+type About = { kind: 'board' } | { kind: 'item'; item: BoardCard };
+type Menu = Place & About & { presses: number };
 
-export const itemKeyOf = (b: HTMLElement) =>
-  b.dataset.boardItem ?? b.closest('[id^="board-item-"]')?.id.slice('board-item-'.length);
-
-function itemOf(b: HTMLElement, items: BoardCard[]): BoardCard | undefined {
-  const key = itemKeyOf(b) ?? new URLSearchParams(window.location.search).get('item') ?? undefined;
-  return items.find((i) => i.key === key) ?? items.find((i) => key?.endsWith(i.sku)) ?? items[0];
+function aboutOf(b: HTMLElement, items: BoardCard[]): About | null {
+  if (b.dataset.opens === 'board-menu') return { kind: 'board' };
+  const item = items.find((i) => i.key === b.dataset.boardItem);
+  return item ? { kind: 'item', item } : null;
 }
 
 function placeUnder(b: HTMLElement): Place {
@@ -40,74 +39,59 @@ function useOpenOnHover(
   open: (b: HTMLElement) => void,
   close: () => void,
 ) {
+  const onOver = useEffectEvent((e: PointerEvent) => {
+    if (e.pointerType === 'touch') return;
+    const t = e.target as Element;
+    const under = t.closest?.<HTMLElement>(MENU_BUTTONS);
+    const inMenu = !!t.closest?.('[data-board-popover]');
+    const current = button.current;
+    if (menu && !inMenu && under !== current) close();
+    if (under && !(menu && under === current)) open(under);
+  });
+  const onLeave = useEffectEvent(() => {
+    if (menu) close();
+  });
+
   useEffect(() => {
-    const onOver = (e: PointerEvent) => {
-      if (e.pointerType === 'touch') return;
-      const t = e.target as Element;
-      const under = t.closest?.<HTMLElement>(MENU_BUTTONS);
-      const inMenu = !!t.closest?.('[data-board-popover]');
-      const current = button.current;
-      if (menu && !inMenu && under !== current) close();
-      if (under && !(menu && under === current)) open(under);
-    };
-    const onLeave = () => {
-      if (menu) close();
-    };
-    document.addEventListener('pointerover', onOver);
-    document.documentElement.addEventListener('pointerleave', onLeave);
+    const over = (e: PointerEvent) => onOver(e);
+    const leave = () => onLeave();
+    document.addEventListener('pointerover', over);
+    document.documentElement.addEventListener('pointerleave', leave);
     return () => {
-      document.removeEventListener('pointerover', onOver);
-      document.documentElement.removeEventListener('pointerleave', onLeave);
+      document.removeEventListener('pointerover', over);
+      document.documentElement.removeEventListener('pointerleave', leave);
     };
-  }, [menu, button, open, close]);
+  }, []);
 }
 
-export function useBoardMenu(items: BoardCard[]) {
+export function useBoardMenu(items: BoardCard[], selected: string | null) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const button = useRef<HTMLElement | null>(null);
+  const popover = useRef<HTMLDivElement>(null);
 
   const closeMenu = useCallback(() => {
-    button.current?.setAttribute('aria-expanded', 'false');
+    if (popover.current?.contains(document.activeElement)) focusFirst(button.current);
     setMenu(null);
   }, []);
-  const openMenu = useCallback(
-    (b: HTMLElement) => {
-      const kind = b.matches(HEADER_MENU) ? 'board' : 'item';
-      const item = kind === 'item' ? itemOf(b, items) : undefined;
-      if (kind === 'item' && !item) return;
-      if (button.current && button.current !== b) button.current.setAttribute('aria-expanded', 'false');
-      button.current = b;
-      b.setAttribute('aria-expanded', 'true');
-      setMenu({ kind, item, ...placeUnder(b) });
-    },
-    [items],
-  );
-  useOpenOnHover(menu, button, openMenu, closeMenu);
-  return { menu, openMenu, closeMenu };
+  useEffect(() => {
+    if (menu?.kind === 'item' && menu.item.key !== selected) closeMenu();
+  }, [menu, selected, closeMenu]);
+  const open = (b: HTMLElement, pressed: boolean) => {
+    const about = aboutOf(b, items);
+    if (!about) return;
+    button.current = b;
+    setMenu({ ...about, ...placeUnder(b), presses: pressed ? (menu?.presses ?? 0) + 1 : 0 });
+  };
+  useOpenOnHover(menu, button, (b) => open(b, false), closeMenu);
+  return { menu, popover, openMenu: (b: HTMLElement) => open(b, true), closeMenu };
 }
-
-type RowProps = { id: string; icon: IconName; label: string; onClick: () => void };
-
-export function Row({ id, icon, label, onClick }: RowProps) {
-  return (
-    <button className="menu-row" type="button" id={id} onClick={onClick}>
-      <Icon name={icon} />
-      <span>{label}</span>
-      <Icon name="chevronRight" />
-    </button>
-  );
-}
-
-export const goTo = (href: string) => {
-  window.location.href = href;
-};
 
 function BoardRows({ onShare, onReport }: { onShare: () => void; onReport: () => void }) {
   return (
     <>
-      <Row id="board-menu-popup-0" icon="plus" label="Follow" onClick={() => goTo(loginUrl())} />
-      <Row id="board-menu-popup-1" icon="share" label="Share" onClick={onShare} />
-      <Row id="board-menu-popup-2" icon="flag" label="Report a problem" onClick={onReport} />
+      <MenuRow id="board-menu-popup-0" icon="plus" label="Follow" onClick={() => goTo(loginUrl())} />
+      <MenuRow id="board-menu-popup-1" icon="share" label="Share" onClick={onShare} />
+      <MenuRow id="board-menu-popup-2" icon="flag" label="Report a problem" onClick={onReport} />
     </>
   );
 }
@@ -115,35 +99,38 @@ function BoardRows({ onShare, onReport }: { onShare: () => void; onReport: () =>
 function ItemRows({ item, onReport }: { item: BoardCard; onReport: () => void }) {
   return (
     <>
-      <Row
+      <MenuRow
         id="board-item-menu-popup-similar-items"
         icon="similar"
         label="Similar items"
-        onClick={() => goTo(`/reco-catalog/${item.sku}/`)}
+        onClick={() => goTo(similarItemsHref(item.sku))}
       />
-      <Row
+      <MenuRow
         id="board-item-menu-popup-wishlist"
         icon="heart"
         label="Add to favourites"
         onClick={() => goTo(loginUrl())}
       />
-      <Row id="board-item-menu-popup-add_to_board" icon="board" label="Add to board" onClick={() => goTo(loginUrl())} />
-      <Row id="board-item-menu-popup-report" icon="flag" label="Report a problem" onClick={onReport} />
+      <MenuRow
+        id="board-item-menu-popup-add_to_board"
+        icon="board"
+        label="Add to board"
+        onClick={() => goTo(loginUrl())}
+      />
+      <MenuRow id="board-item-menu-popup-report" icon="flag" label="Report a problem" onClick={onReport} />
     </>
   );
 }
 
-export function BoardMenu({
-  menu,
-  onClose,
-  onShare,
-  onReport,
-}: {
+type BoardMenuProps = {
   menu: Menu;
+  popover: RefObject<HTMLDivElement | null>;
   onClose: () => void;
   onShare: () => void;
   onReport: () => void;
-}) {
+};
+
+export function BoardMenu({ menu, popover, onClose, onShare, onReport }: BoardMenuProps) {
   const report = () => {
     onClose();
     onReport();
@@ -153,47 +140,65 @@ export function BoardMenu({
     onShare();
   };
   return (
-    <BoardOptions at={menu} title={menu.kind === 'board' ? 'Board options' : 'More options'} onClose={onClose}>
+    <BoardOptions
+      at={menu}
+      popover={popover}
+      presses={menu.presses}
+      title={menu.kind === 'board' ? 'Board options' : 'More options'}
+      onClose={onClose}
+    >
       {menu.kind === 'board' ? (
         <BoardRows onShare={share} onReport={report} />
       ) : (
-        menu.item && <ItemRows item={menu.item} onReport={report} />
+        <ItemRows item={menu.item} onReport={report} />
       )}
     </BoardOptions>
   );
 }
 
-function BoardOptions({
-  at,
-  title,
-  onClose,
-  children,
-}: {
+function leavesWithTab(box: HTMLElement | null, back: boolean) {
+  const rows = [...(box?.querySelectorAll('button') ?? [])];
+  const at = document.activeElement;
+  return back ? at === box || at === rows[0] : at === rows.at(-1);
+}
+
+type BoardOptionsProps = Pick<BoardMenuProps, 'popover' | 'onClose'> & {
   at: Place;
+  presses: number;
   title: string;
-  onClose: () => void;
   children: ReactNode;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
+};
+
+function BoardOptions({ at, popover, presses, title, onClose, children }: BoardOptionsProps) {
+  useEffect(() => {
+    if (presses) focusFirst(popover.current);
+  }, [presses, popover]);
 
   useEffect(() => {
-    const away = (e: MouseEvent) => {
+    const away = (e: PointerEvent) => {
       const t = e.target as Element;
-      if (ref.current?.contains(t) || t.closest?.(MENU_BUTTONS)) return;
+      if (popover.current?.contains(t) || t.closest?.(MENU_BUTTONS)) return;
       onClose();
     };
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('mousedown', away);
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      if (e.key !== 'Tab' || !leavesWithTab(popover.current, e.shiftKey)) return;
+      e.preventDefault();
+      onClose();
+    };
+    document.addEventListener('pointerdown', away);
     document.addEventListener('keydown', key);
     return () => {
-      document.removeEventListener('mousedown', away);
+      document.removeEventListener('pointerdown', away);
       document.removeEventListener('keydown', key);
     };
-  }, [onClose]);
+  }, [onClose, popover]);
 
   return createPortal(
     <div
-      ref={ref}
+      ref={popover}
+      role="dialog"
+      aria-label={title}
       data-board-popover=""
       tabIndex={-1}
       className="board-menu"
@@ -202,10 +207,7 @@ function BoardOptions({
       <div className="pop">
         <BubbleTail x={at.tail} />
         <h2>{title}</h2>
-        {/* biome-ignore lint/a11y/useSemanticElements: a fieldset never gets narrower than its content, which a div does. */}
-        <div role="group" aria-label={title}>
-          {children}
-        </div>
+        {children}
       </div>
     </div>,
     document.body,

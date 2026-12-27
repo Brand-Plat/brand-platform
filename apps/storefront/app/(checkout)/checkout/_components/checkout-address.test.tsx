@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { addressOf, afternoon, cartOf, nextDay, orderOf, sessionOf } from '@/components/checkout/checkout-data';
+import { addressOf, afternoon, cartOf, nextDay, orderOf, sessionOf } from '@/components/checkout/testing/checkout-data';
 import {
   alerts,
   closeBrowser,
   control,
   find,
   has,
+  isDisabled,
   nth,
   openBrowser,
   pageText,
@@ -14,7 +15,7 @@ import {
   replyTo,
   sentTo,
   show,
-} from '@/components/checkout/screen-rig';
+} from '@/components/checkout/testing/screen-rig';
 import { readAgain } from '@/lib/client/bag';
 import { chosen } from '@/lib/client/checkout';
 import CheckoutAddress from './checkout-address';
@@ -70,7 +71,7 @@ it('cannot go on while the checkout is refused', async () => {
   replyTo(OPEN, { status: 422, body: { detail: 'We do not deliver there.' } });
   await show(<CheckoutAddress />);
   expect(alerts()).toEqual(['We do not deliver there.']);
-  expect(control('Continue to payment').disabled).toBe(true);
+  expect(isDisabled('Continue to payment')).toBe(true);
   expect(has('.times')).toBe(false);
 });
 

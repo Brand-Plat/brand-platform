@@ -10,7 +10,7 @@ import {
   press,
   show,
   type,
-} from '@/components/checkout/screen-rig';
+} from '@/components/checkout/testing/screen-rig';
 import FromCloset, { type ClosetChoices } from './from-closet';
 
 const choices: ClosetChoices = {

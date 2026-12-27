@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { addressOf } from '@/components/checkout/checkout-data';
+import { addressOf } from '@/components/checkout/testing/checkout-data';
 import {
   alerts,
   closeBrowser,
-  control,
   find,
   holdBack,
+  isDisabled,
   loseConnection,
   openBrowser,
   pageText,
@@ -15,7 +15,7 @@ import {
   sentTo,
   show,
   type,
-} from '@/components/checkout/screen-rig';
+} from '@/components/checkout/testing/screen-rig';
 import AddressDialog, { type Address } from './address-dialog';
 
 const CREATE = 'POST /api/me/addresses';
@@ -111,7 +111,7 @@ it('goes on without the spot when it cannot be found', async () => {
   await open(null);
   await press('Share my spot');
   expect(pageText()).toContain('We couldn’t get your location. The landmark is enough.');
-  expect(control('Share my spot').disabled).toBe(false);
+  expect(isDisabled('Share my spot')).toBe(false);
 });
 
 it('keeps the number and the pin of an address that is changed without them', async () => {

@@ -7,6 +7,7 @@ import {
   find,
   has,
   holdBack,
+  isDisabled,
   loseConnection,
   openBrowser,
   pageText,
@@ -15,7 +16,7 @@ import {
   sentTo,
   show,
   type,
-} from '@/components/checkout/screen-rig';
+} from '@/components/checkout/testing/screen-rig';
 import PhoneCode, { type Proof } from './phone-code';
 
 const ASK = 'POST /api/otp-challenges';
@@ -134,6 +135,16 @@ it('empties the code and says why when it is refused', async () => {
   expect(document.activeElement).toBe(find('#passcode'));
 });
 
+it('says so and lets the customer try again when the check itself fails', async () => {
+  replyTo(ASK, challenge('challenge-1'));
+  await open(() => Promise.reject(new Error('broken')));
+  await askForCode();
+  await type('#passcode', '123456');
+  await press('Continue');
+  expect(alerts()).toEqual(['Something went wrong. Try again.']);
+  expect(control('Continue').textContent).toBe('Continue');
+});
+
 it('checks a code once while the answer is still out', async () => {
   replyTo(ASK, challenge('challenge-1', 0));
   await open(silent);
@@ -142,7 +153,7 @@ it('checks a code once while the answer is still out', async () => {
   await press('Continue');
   await press('Checking');
   expect(proofs).toHaveLength(1);
-  expect(control('Send a new code').disabled).toBe(true);
+  expect(isDisabled('Send a new code')).toBe(true);
 });
 
 it('does not offer a new code before the wait is over', async () => {
