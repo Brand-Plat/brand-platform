@@ -2,9 +2,9 @@
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { act, type ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { find, mount } from '@/components/ui/mount-for-test';
-import { clearShop, stubLocation, stubShop } from '@/components/ui/shop-for-test';
 import type { Board, BoardItem } from '@/lib/data/types';
+import { find, mount } from '@/testing/page';
+import { clearShop, stubLocation, stubShop } from '@/testing/shop';
 import BoardPage from './board-page';
 
 type Router = NonNullable<ComponentProps<typeof AppRouterContext.Provider>['value']>;

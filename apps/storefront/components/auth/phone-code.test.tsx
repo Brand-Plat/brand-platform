@@ -4,6 +4,7 @@ import {
   alerts,
   closeBrowser,
   control,
+  fill,
   find,
   has,
   holdBack,
@@ -15,8 +16,7 @@ import {
   replyTo,
   sentTo,
   show,
-  type,
-} from '@/components/checkout/testing/screen-rig';
+} from '@/testing/screen';
 import PhoneCode, { type Proof } from './phone-code';
 
 const ASK = 'POST /api/otp-challenges';
@@ -37,7 +37,7 @@ const open = (onCode: (proof: Proof) => Promise<string | null> = right, check?: 
   show(<PhoneCode purpose="LOGIN" title="Sign in" onCode={onCode} {...(check && { check })} />);
 
 async function askForCode() {
-  await type('#phone', '0911 000 001');
+  await fill('#phone', '0911 000 001');
   await press('Send me a code');
 }
 
@@ -63,7 +63,7 @@ it.each([
   ['the screen refuses', '0911000001', () => 'That is your number now', 'That is your number now'],
 ])('sends nothing for a number that %s', async (_, typed, check, message) => {
   await open(right, check);
-  await type('#phone', typed);
+  await fill('#phone', typed);
   await press('Send me a code');
   expect(sentTo(ASK)).toEqual([]);
   expect(alerts()).toEqual([message]);
@@ -108,7 +108,7 @@ it('hands over the challenge, the code and the number', async () => {
   replyTo(ASK, challenge('challenge-1'));
   await open();
   await askForCode();
-  await type('#passcode', '12 34-56');
+  await fill('#passcode', '12 34-56');
   await press('Continue');
   expect(proofs).toEqual([{ challengeId: 'challenge-1', code: '123456', phone: '+251911000001' }]);
   expect(alerts()).toEqual([]);
@@ -118,7 +118,7 @@ it('does not check a code that is too short', async () => {
   replyTo(ASK, challenge('challenge-1'));
   await open();
   await askForCode();
-  await type('#passcode', '12345');
+  await fill('#passcode', '12345');
   await press('Continue');
   expect(proofs).toEqual([]);
   expect(alerts()).toEqual(['Enter all six digits']);
@@ -128,7 +128,7 @@ it('empties the code and says why when it is refused', async () => {
   replyTo(ASK, challenge('challenge-1'));
   await open(async () => 'That code is wrong');
   await askForCode();
-  await type('#passcode', '123456');
+  await fill('#passcode', '123456');
   control('Continue').focus();
   await press('Continue');
   expect(alerts()).toEqual(['That code is wrong']);
@@ -140,7 +140,7 @@ it('says so and lets the customer try again when the check itself fails', async 
   replyTo(ASK, challenge('challenge-1'));
   await open(() => Promise.reject(new Error('broken')));
   await askForCode();
-  await type('#passcode', '123456');
+  await fill('#passcode', '123456');
   await press('Continue');
   expect(alerts()).toEqual(['Something went wrong. Try again.']);
   expect(control('Continue').textContent).toBe('Continue');
@@ -150,7 +150,7 @@ it('checks a code once while the answer is still out', async () => {
   replyTo(ASK, challenge('challenge-1', 0));
   await open(silent);
   await askForCode();
-  await type('#passcode', '123456');
+  await fill('#passcode', '123456');
   await press('Continue');
   await press('Checking');
   expect(proofs).toHaveLength(1);
@@ -169,7 +169,7 @@ it('asks for a new code for the same number after the wait, and empties the fiel
   replyTo(ASK, challenge('challenge-1', 1), challenge('challenge-2'));
   await open();
   await askForCode();
-  await type('#passcode', '123');
+  await fill('#passcode', '123');
   await vi.waitFor(() => control('Send a new code'), 3000);
   await press('Send a new code');
   expect(sentTo(ASK).map((s) => s.body)).toEqual(Array(2).fill({ phone: '+251911000001', purpose: 'LOGIN' }));
@@ -181,7 +181,7 @@ it('checks the code against the newest challenge', async () => {
   await open();
   await askForCode();
   await press('Send a new code');
-  await type('#passcode', '654321');
+  await fill('#passcode', '654321');
   await press('Continue');
   expect(proofs).toEqual([{ challengeId: 'challenge-2', code: '654321', phone: '+251911000001' }]);
 });

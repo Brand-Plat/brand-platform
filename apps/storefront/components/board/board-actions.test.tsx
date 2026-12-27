@@ -2,10 +2,10 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CardSizes } from '@/app/api/card-sizes/route';
-import { control, find, mount, press, type } from '@/components/ui/mount-for-test';
-import { card, clearShop, noticesShown, size, stubLocation, stubShop } from '@/components/ui/shop-for-test';
 import { readReminder, writeReminder } from '@/lib/client/reminders';
 import { markSignedIn } from '@/lib/client/session';
+import { control, find, mount, press, pressKey } from '@/testing/page';
+import { card, clearShop, noticesShown, size, stubLocation, stubShop } from '@/testing/shop';
 import BoardActions from './board-actions';
 import type { BoardCard } from './board-items';
 import { Opener } from './opener';
@@ -75,7 +75,7 @@ describe('the menus of a board', () => {
   it('close on Escape', async () => {
     start();
     await press(control('Board menu'));
-    await type('Escape');
+    await pressKey('Escape');
     expect(menuTitle()).toBeUndefined();
     expect(expanded('Board menu')).toBe('false');
   });
@@ -125,7 +125,7 @@ describe('the focus in the menus of a board', () => {
     control('Something else').focus();
     await over(control('Board menu'));
     expect(document.activeElement).toBe(control('Something else'));
-    await type('Escape');
+    await pressKey('Escape');
     expect(document.activeElement).toBe(control('Something else'));
   });
 
@@ -146,7 +146,7 @@ describe('the focus in the menus of a board', () => {
   it('goes back to the button on Escape', async () => {
     start();
     await press(control('Board menu'));
-    await type('Escape');
+    await pressKey('Escape');
     expect(document.activeElement).toBe(control('Board menu'));
   });
 
@@ -157,7 +157,7 @@ describe('the focus in the menus of a board', () => {
     start();
     await press(control('Board menu'));
     control(row, popover()).focus();
-    await type('Tab', { shiftKey });
+    await pressKey('Tab', { shiftKey });
     expect(menuTitle()).toBeUndefined();
     expect(document.activeElement).toBe(control('Board menu'));
   });
@@ -166,7 +166,7 @@ describe('the focus in the menus of a board', () => {
     start();
     await press(control('Board menu'));
     control('Share', popover()).focus();
-    expect((await type('Tab')).defaultPrevented).toBe(false);
+    expect((await pressKey('Tab')).defaultPrevented).toBe(false);
     expect(menuTitle()).toBe('Board options');
   });
 });
@@ -268,7 +268,7 @@ describe('the other buttons of a board', () => {
   it('take the focus back from an item’s options', async () => {
     start();
     await press(control('More options'));
-    await type('Escape');
+    await pressKey('Escape');
     expect(expanded('More options')).toBe('false');
     expect(document.activeElement).toBe(control('More options'));
   });

@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { control, find, mount, press, type } from '@/components/ui/mount-for-test';
-import { card, clearShop, noticesShown, size, stubLocation, stubShop } from '@/components/ui/shop-for-test';
 import { readReminder, writeReminder } from '@/lib/client/reminders';
 import { markSignedIn } from '@/lib/client/session';
+import { control, find, mount, press, pressKey } from '@/testing/page';
+import { card, clearShop, noticesShown, size, stubLocation, stubShop } from '@/testing/shop';
 import ProductBuyBox from './product-buy-box';
 import type { ProductSize } from './types';
 
@@ -67,7 +67,7 @@ describe('the list of sizes', () => {
   it('closes on Escape and gives the focus back', async () => {
     start(size('S'), size('M'));
     await press(opener());
-    await type('Escape');
+    await pressKey('Escape');
     expect(list()).toBeNull();
     expect(document.activeElement).toBe(opener());
   });

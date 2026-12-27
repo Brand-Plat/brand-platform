@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { card, clearShop, noticesShown, size, stubShop } from '@/components/ui/shop-for-test';
+import { card, clearShop, noticesShown, size, stubShop } from '@/testing/shop';
+import { holdTimeLimits, neverAnswered } from '@/testing/slow-shop';
 import { addToBag } from './bag';
-import { holdTimeLimits, neverAnswered } from './slow-shop.testing';
 
 const TEE = { href: '/plain-tee.html', size: 'M' };
 

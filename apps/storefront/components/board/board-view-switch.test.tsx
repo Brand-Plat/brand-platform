@@ -2,7 +2,7 @@
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { control, mount, press, type } from '@/components/ui/mount-for-test';
+import { control, mount, press, pressKey } from '@/testing/page';
 import BoardViewSwitch from './board-view-switch';
 
 type Router = NonNullable<ComponentProps<typeof AppRouterContext.Provider>['value']>;
@@ -46,7 +46,7 @@ describe('the arrow keys on the Grid and Gallery switch', () => {
   it.each(['ArrowRight', 'ArrowDown'])('moves the focus on to the view %s chooses', async (key) => {
     const asked = start();
     control('Grid').focus();
-    await type(key);
+    await pressKey(key);
     expect(asked).toEqual(['/boards/b1?viewMode=list']);
     expect(document.activeElement).toBe(control('Gallery'));
   });
@@ -54,7 +54,7 @@ describe('the arrow keys on the Grid and Gallery switch', () => {
   it.each(['ArrowLeft', 'ArrowUp'])('moves the focus back to the view %s chooses', async (key) => {
     const asked = start();
     await press(control('Gallery'));
-    await type(key);
+    await pressKey(key);
     expect(asked.at(-1)).toBe('/boards/b1?viewMode=grid');
     expect(document.activeElement).toBe(control('Grid'));
     expect(control('Grid').tabIndex).toBe(0);
@@ -69,14 +69,14 @@ describe('the arrow keys on the Grid and Gallery switch', () => {
   ])('on %s keeps the page from scrolling: %s', async (key, kept) => {
     start();
     control('Grid').focus();
-    const pressed = await type(key);
+    const pressed = await pressKey(key);
     expect(pressed.defaultPrevented).toBe(kept);
   });
 
   it.each(['altKey', 'ctrlKey', 'metaKey'])('leaves an arrow pressed with %s to the browser', async (held) => {
     const asked = start();
     control('Grid').focus();
-    const pressed = await type('ArrowRight', { [held]: true });
+    const pressed = await pressKey('ArrowRight', { [held]: true });
     expect([asked, pressed.defaultPrevented]).toEqual([[], false]);
   });
 });

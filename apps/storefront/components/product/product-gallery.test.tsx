@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { control, mount, press, type } from '@/components/ui/mount-for-test';
+import { control, mount, press, pressKey } from '@/testing/page';
 import ProductGallery from './product-gallery';
 
 const photo = (name: string) => ({ type: 'image' as const, image: `/${name}.png`, thumb: `/${name}-s.png`, alt: name });
@@ -18,7 +18,7 @@ describe('the pictures of a product', () => {
   ])('from picture %i, %s leads to picture %i, focus and all', async (from, key, to, name) => {
     page = mount(<ProductGallery media={[photo('front'), photo('back'), photo('side')]} flags={[]} title="Tee" />);
     await press(control(`Picture ${from} of 3`));
-    await type(key);
+    await pressKey(key);
     expect(large()).toBe(name);
     expect(document.activeElement).toBe(control(`Picture ${to} of 3`));
   });

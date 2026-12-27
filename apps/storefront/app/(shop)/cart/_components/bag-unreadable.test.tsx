@@ -1,15 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { cartOf } from '@/components/checkout/testing/checkout-data';
-import {
-  closeBrowser,
-  find,
-  openBrowser,
-  pageText,
-  press,
-  replyTo,
-  show,
-} from '@/components/checkout/testing/screen-rig';
+import { cartOf } from '@/testing/checkout-data';
+import { closeBrowser, find, openBrowser, pageText, press, replyTo, show } from '@/testing/screen';
 import Bag from './bag';
 
 beforeEach(() => openBrowser('/cart/'));

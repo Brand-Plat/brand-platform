@@ -2,6 +2,9 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { vi } from 'vitest';
 import { NOW } from './checkout-data';
+import { control, fill as fillField, find } from './page';
+
+export { control, find, isDisabled } from './page';
 
 type Sent = { route: string; key: string | null; body: unknown };
 type Reply = () => Promise<Response>;
@@ -127,12 +130,6 @@ export async function show(screen: ReactNode) {
   await settle();
 }
 
-export function find<T extends HTMLElement = HTMLElement>(selector: string): T {
-  const element = document.querySelector<T>(selector);
-  if (!element) throw new Error(`Nothing on the page matches ${selector}`);
-  return element;
-}
-
 export const has = (selector: string) => document.querySelector(selector) !== null;
 export const pageText = () => document.body.textContent;
 export const alerts = () => [...document.querySelectorAll('[role="alert"]')].map((e) => e.textContent);
@@ -143,29 +140,9 @@ export function nth(selector: string, index: number): HTMLElement {
   return element;
 }
 
-/** The first button or link that says, or is labelled, exactly this. */
-export function control(name: string): HTMLElement {
-  const all = [...document.querySelectorAll<HTMLElement>('button, a')];
-  const found = all.find((e) => labelOf(e) === name);
-  if (!found) throw new Error(`No control "${name}" among: ${all.map(labelOf).join(' | ')}`);
-  return found;
-}
-export function isDisabled(name: string): boolean {
-  const button = control(name);
-  if (!(button instanceof HTMLButtonElement)) throw new Error(`"${name}" is not a button, so it can’t be disabled`);
-  return button.disabled;
-}
-const labelOf = (element: HTMLElement) => element.getAttribute('aria-label') ?? element.textContent.trim();
-
 export async function press(target: string | HTMLElement) {
   await act(async () => (typeof target === 'string' ? control(target) : target).click());
   await settle();
 }
 
-export async function type(selector: string, value: string) {
-  const field = find<HTMLInputElement>(selector);
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')?.set?.call(field, value);
-    field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
-  });
-}
+export const fill = async (selector: string, value: string) => fillField(find(selector), value);

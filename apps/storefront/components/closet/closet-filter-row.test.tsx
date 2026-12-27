@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { all, control, mount, press, type } from '@/components/ui/mount-for-test';
 import type { Facet, FilterButton, Selection } from '@/lib/utils/filter-query';
+import { all, control, mount, press, pressKey } from '@/testing/page';
 import ClosetFilterRow from './closet-filter-row';
 
 const button = (id: string, label: string, keys: string[]): FilterButton => ({
@@ -77,7 +77,7 @@ describe('the draft of a closet filter', () => {
 
   it('applies the draft when a filter closes, and counts kinds under it', async () => {
     await openMaterial('Wool');
-    await type('Escape');
+    await pressKey('Escape');
     expect(applied.at(-1)?.values.materials).toEqual(['Wool']);
     expect([all('Shoes 1').length, all('Everything 2').length]).toEqual([1, 1]);
   });
@@ -102,7 +102,7 @@ describe('the draft of a closet filter', () => {
   it.each(['filter by Material', 'Sort by'])('gives the focus back to "%s" on close', async (name) => {
     start();
     await press(control(name));
-    await type('Escape');
+    await pressKey('Escape');
     expect(document.activeElement).toBe(control(name));
   });
 });

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
+import { holdTimeLimits, neverAnswered } from '@/testing/slow-shop';
 import { fetchCardSizes } from './card-sizes';
-import { holdTimeLimits, neverAnswered } from './slow-shop.testing';
 
 afterEach(() => {
   vi.unstubAllGlobals();

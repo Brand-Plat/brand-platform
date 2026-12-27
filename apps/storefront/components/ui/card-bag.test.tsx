@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CardSizes } from '@/app/api/card-sizes/route';
 import { readReminder, writeReminder } from '@/lib/client/reminders';
 import { markSignedIn } from '@/lib/client/session';
+import { control, find, mount, press } from '@/testing/page';
+import { card, clearShop, noticesShown, size, stubLocation, stubShop } from '@/testing/shop';
 import CardBag from './card-bag';
-import { control, find, mount, press } from './mount-for-test';
-import { card, clearShop, noticesShown, size, stubLocation, stubShop } from './shop-for-test';
 
 const product = {
   sku: 'p1',

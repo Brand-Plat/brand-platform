@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { find, mount, point, wait } from '@/components/site/mount.testing';
 import { addFavourite } from '@/lib/client/favourites';
+import { find, mount, point, wait } from '@/testing/page';
 import FavouritesMenu from './favourites-menu';
 
 describe('the favourites in the header', () => {
@@ -18,7 +18,7 @@ describe('the favourites in the header', () => {
     document.cookie = 'signed-in=1';
   });
   afterEach(() => {
-    page.unmount();
+    page.leave();
     localStorage.clear();
     vi.unstubAllGlobals();
     vi.useRealTimers();

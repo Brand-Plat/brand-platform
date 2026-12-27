@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { all, control, dialog, find, isChecked, isDisabled, mount, press, type } from '@/components/ui/mount-for-test';
 import { NO_FILTER, setBoardSelection, useBoardSelection } from '@/lib/utils/board-filter';
+import { all, control, dialog, find, isChecked, isDisabled, mount, press, pressKey } from '@/testing/page';
 import BoardFilters from './board-filters';
 
 const Applied = () => <output>{JSON.stringify(useBoardSelection())}</output>;
@@ -80,7 +80,7 @@ describe('dropping the draft of a board filter', () => {
   });
 
   it.each([
-    ['Escape', () => type('Escape')],
+    ['Escape', () => pressKey('Escape')],
     ['a press outside', () => press(document.body)],
     ['its own button', () => press(control('Offers'))],
   ])('is what %s does', async (_, close) => {

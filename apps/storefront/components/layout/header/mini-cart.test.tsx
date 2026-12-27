@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { click, find, mount, point, press, wait } from '@/components/site/mount.testing';
 import { addToBag, readAgain } from '@/lib/client/bag';
+import { click, find, mount, point, pressKeyOn, wait } from '@/testing/page';
 import MiniCart from './mini-cart';
 
 const birr = (amountMinor: number) => ({ amountMinor, currency: 'ETB' });
@@ -69,7 +69,7 @@ beforeEach(async () => {
   await act(readAgain);
 });
 afterEach(() => {
-  page.unmount();
+  page.leave();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -147,14 +147,14 @@ describe('the panel of the header’s bag', () => {
   });
 
   it('takes the focus in with the down arrow', () => {
-    press(link(), 'ArrowDown');
+    pressKeyOn(link(), 'ArrowDown');
     expect(isExpanded()).toBe(true);
     expect(document.activeElement).toBe(find('#mini-bag'));
   });
 
   it('closes on Escape and gives the focus back to the bag', () => {
-    press(link(), 'ArrowDown');
-    press(find('#mini-bag'), 'Escape');
+    pressKeyOn(link(), 'ArrowDown');
+    pressKeyOn(find('#mini-bag'), 'Escape');
     expect(isExpanded()).toBe(false);
     expect(document.activeElement).toBe(link());
   });

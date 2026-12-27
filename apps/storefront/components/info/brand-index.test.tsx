@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { click, find, mount, type } from '@/components/site/mount.testing';
+import { click, fill, find, mount } from '@/testing/page';
 import BrandIndex from './brand-index';
 
 const brand = (name: string) => ({ name, href: `/${name}/` });
@@ -10,7 +10,7 @@ const SECTIONS = [
 ];
 const names = () => [...document.querySelectorAll('.brand-index__letter li > a')].map((link) => link.textContent);
 const jumps = () => [...document.querySelectorAll('.brand-index__letters a')].map((link) => link.textContent);
-const search = (words: string) => type(find<HTMLInputElement>('#all-brands-search'), words);
+const search = (words: string) => fill(find<HTMLInputElement>('#all-brands-search'), words);
 
 describe('the list of brands', () => {
   let page: ReturnType<typeof mount>;
@@ -19,7 +19,7 @@ describe('the list of brands', () => {
     page = mount(<BrandIndex sections={SECTIONS} />);
   });
   afterEach(() => {
-    page.unmount();
+    page.leave();
     localStorage.clear();
   });
 

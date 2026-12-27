@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { all, control, dialog, find, isChecked, isDisabled, mount, press, type } from '@/components/ui/mount-for-test';
 import { NO_FILTER, setBoardSelection, useBoardSelection } from '@/lib/utils/board-filter';
+import { all, control, dialog, find, isChecked, isDisabled, mount, press, pressKey } from '@/testing/page';
 import BoardFiltersPhone from './board-filters-phone';
 
 const Applied = () => <output>{JSON.stringify(useBoardSelection())}</output>;
@@ -118,7 +118,7 @@ describe('picking brands on a phone', () => {
 describe('Escape in the board filters', () => {
   it('closes only the brands first', async () => {
     await openBothSheets();
-    await type('Escape');
+    await pressKey('Escape');
     expect(dialog('Brands')).toBeNull();
     expect(sheet('Filter').isConnected).toBe(true);
     expect(isPageHeld()).toBe(true);
@@ -126,8 +126,8 @@ describe('Escape in the board filters', () => {
 
   it('closes the filters next, and lets the page go', async () => {
     await openBothSheets();
-    await type('Escape');
-    await type('Escape');
+    await pressKey('Escape');
+    await pressKey('Escape');
     expect(dialog('Filter')).toBeNull();
     expect(isPageHeld()).toBe(false);
   });
@@ -146,13 +146,13 @@ describe('the focus in the board filters', () => {
 
   it('goes back from the brands to their button', async () => {
     await openBothSheets();
-    await type('Escape');
+    await pressKey('Escape');
     expect(document.activeElement).toBe(control('See all brands'));
   });
 
   it('goes back from the filters to their button', async () => {
     await openFilter();
-    await type('Escape');
+    await pressKey('Escape');
     expect(document.activeElement).toBe(control('Filter board'));
   });
 
@@ -171,14 +171,14 @@ describe('the focus in the board filters', () => {
   it('goes from the last control to the first with Tab', async () => {
     await openBothSheets();
     control('Beta').focus();
-    await type('Tab');
+    await pressKey('Tab');
     expect(document.activeElement).toBe(control('Close', sheet('Brands')));
   });
 
   it('goes from the first control to the last with Shift and Tab', async () => {
     await openBothSheets();
     control('Close', sheet('Brands')).focus();
-    await type('Tab', { shiftKey: true });
+    await pressKey('Tab', { shiftKey: true });
     expect(document.activeElement).toBe(control('Beta'));
   });
 });

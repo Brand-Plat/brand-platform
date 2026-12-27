@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { click, find, focus, mount, point, press } from '@/components/site/mount.testing';
+import { click, find, focus, mount, point, pressKeyOn } from '@/testing/page';
 import CategoryNavigation from './category-navigation';
 import type { Category } from './menu-types';
 
@@ -20,7 +20,7 @@ let page: ReturnType<typeof mount>;
 beforeEach(() => {
   page = mount(<CategoryNavigation categories={[category('shoes'), category('coats')]} />);
 });
-afterEach(() => page.unmount());
+afterEach(() => page.leave());
 
 const tap = () => {
   const event = new Event('touchend', { bubbles: true, cancelable: true });
@@ -70,18 +70,18 @@ describe('the category menu from its button', () => {
   });
 
   it('takes the focus in with the down arrow', () => {
-    const event = press(button('shoes'), 'ArrowDown');
+    const event = pressKeyOn(button('shoes'), 'ArrowDown');
     expect(event.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(find('#category-menu a'));
   });
 
   it('leaves the down arrow alone on the button of another category', () => {
-    expect(press(button('coats'), 'ArrowDown').defaultPrevented).toBe(false);
+    expect(pressKeyOn(button('coats'), 'ArrowDown').defaultPrevented).toBe(false);
   });
 
   it('closes on Escape and gives the focus back to the button', () => {
     focus(find('#category-menu a'));
-    press(find('#category-menu a'), 'Escape');
+    pressKeyOn(find('#category-menu a'), 'Escape');
     expect(isOpen()).toBe(false);
     expect(document.activeElement).toBe(button('shoes'));
   });

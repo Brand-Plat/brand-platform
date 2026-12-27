@@ -16,7 +16,7 @@ import {
   sentTo,
   show,
   wentTo,
-} from '@/components/checkout/testing/screen-rig';
+} from '@/testing/screen';
 import CheckoutPay from './checkout-pay';
 
 const READ = 'GET /api/demo/payments/intent%2F1';

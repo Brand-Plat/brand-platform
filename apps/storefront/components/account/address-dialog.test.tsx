@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { addressOf } from '@/components/checkout/testing/checkout-data';
+import { addressOf } from '@/testing/checkout-data';
 import {
   alerts,
   closeBrowser,
+  fill,
   find,
   holdBack,
   isDisabled,
@@ -14,8 +15,7 @@ import {
   replyTo,
   sentTo,
   show,
-  type,
-} from '@/components/checkout/testing/screen-rig';
+} from '@/testing/screen';
 import AddressDialog, { type Address } from './address-dialog';
 
 const CREATE = 'POST /api/me/addresses';
@@ -34,11 +34,11 @@ const open = (address: Address | null) =>
   );
 
 async function fillIn() {
-  await type('[name="recipientName"]', ' Test Receiver ');
-  await type('[name="contactPhone"]', '0911000002');
-  await type('[name="line1"]', 'Test Street 2');
-  await type('[name="landmark"]', 'Test Tower');
-  await type('[name="subCity"]', 'Yeka');
+  await fill('[name="recipientName"]', ' Test Receiver ');
+  await fill('[name="contactPhone"]', '0911000002');
+  await fill('[name="line1"]', 'Test Street 2');
+  await fill('[name="landmark"]', 'Test Tower');
+  await fill('[name="subCity"]', 'Yeka');
 }
 const filled = {
   recipientName: 'Test Receiver',
@@ -73,7 +73,7 @@ it('names every field that is missing, goes to the first, and sends nothing', as
 it('takes the message away from a field that is being filled in', async () => {
   await open(null);
   await press('Save address');
-  await type('[name="line1"]', 'T');
+  await fill('[name="line1"]', 'T');
   expect(alerts()).toHaveLength(4);
 });
 
@@ -96,7 +96,7 @@ it('sends the exact spot, the label and the default when they are given', async 
   });
   await open(null);
   await fillIn();
-  await type('[name="label"]', 'Work');
+  await fill('[name="label"]', 'Work');
   await press(find('[name="isDefault"]'));
   await press('Share my spot');
   replyTo(CREATE, saved);
@@ -116,7 +116,7 @@ it('goes on without the spot when it cannot be found', async () => {
 
 it('keeps the number and the pin of an address that is changed without them', async () => {
   await open(home);
-  await type('[name="line1"]', 'Test Street 3');
+  await fill('[name="line1"]', 'Test Street 3');
   replyTo(UPDATE, saved);
   await press('Save address');
   expect(sentTo(UPDATE)[0]?.body).toEqual({
@@ -132,8 +132,8 @@ it('keeps the number and the pin of an address that is changed without them', as
 
 it('moves the pin with the sub-city, and sends a new number', async () => {
   await open(home);
-  await type('[name="subCity"]', 'Yeka');
-  await type('[name="contactPhone"]', '0911000003');
+  await fill('[name="subCity"]', 'Yeka');
+  await fill('[name="contactPhone"]', '0911000003');
   replyTo(UPDATE, saved);
   await press('Save address');
   expect(sentTo(UPDATE).map((s) => s.body)).toEqual([
@@ -143,7 +143,7 @@ it('moves the pin with the sub-city, and sends a new number', async () => {
 
 it('checks a new number for an address that is changed', async () => {
   await open(home);
-  await type('[name="contactPhone"]', '123');
+  await fill('[name="contactPhone"]', '123');
   await press('Save address');
   expect(alerts()).toEqual(['Enter an Ethiopian mobile number, like 0911 234 567']);
   expect(sentTo(UPDATE)).toEqual([]);
