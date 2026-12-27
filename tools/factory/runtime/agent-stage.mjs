@@ -61,10 +61,10 @@ export function openAnswers(answers, steps) {
 }
 
 const IMPLEMENT_START = 'implement-start.txt';
-// every test audit (FD-016) and review (FD-017) of the run that gave a verdict, oldest first: a later one reads them
+// every test audit (FD-016) and review (FD-017) of the run that gave a verdict, one numbered file each: a later one reads them
 const EARLIER = {
-  'audit-tests': { file: 'audit-tests-earlier.md', input: 'Earlier test audits of this change' },
-  review: { file: 'review-earlier.md', input: 'Earlier reviews of this change' },
+  'audit-tests': { file: 'audit-tests-earlier', input: 'Earlier test audits of this change' },
+  review: { file: 'review-earlier', input: 'Earlier reviews of this change' },
 };
 // what goes back to the builder of a judge's report: its findings come first, so a cut takes the end (FD-016)
 const REPORT_LIMIT = 40000;
@@ -200,7 +200,10 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
 
   // read from the run record, so a first audit or review whose step was never saved is done again as the first one
   // (FD-016, FD-017); a change that needed no review was not judged by one
-  const judged = (stage) => (ports.steps() ?? []).some((s) => s.stage === stage && s.verdict && s.verdict !== 'SHALLOW');
+  const judged = (stage) => (ports.steps() ?? []).filter((s) => s.stage === stage && s.verdict && s.verdict !== 'SHALLOW').length;
+  // numbered by the recorded verdicts, so one done again after a stop replaces its own unsaved report (FD-017)
+  const earlierFile = (stage, n) => `${EARLIER[stage].file}-${n}.md`;
+  const earlierReports = (stage) => Array.from({ length: judged(stage) }, (_, i) => records.read(earlierFile(stage, i + 1))).filter(Boolean).join('\n---\n\n');
 
   const sessionToResume = (stage, type) => {
     if (builderSession !== 'resume' || !BUILDERS.has(stage) || type !== 'claude-code') return undefined;
@@ -224,7 +227,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       inputs['verify.json'] = records.read('verify.json') ?? '';
       inputs[DIFF] = diffInput(await git.diff());
     }
-    const earlier = EARLIER[stage] && judged(stage) && records.read(EARLIER[stage].file);
+    const earlier = EARLIER[stage] && earlierReports(stage);
     if (earlier) inputs[EARLIER[stage].input] = earlier;
     if (READ_ONLY.has(stage)) inputs['The skills in the worktree'] = MAIN_SKILLS;
     if (stage === 'review') {
@@ -455,7 +458,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     }
     if (result.verdict) verdicts[stage] = result.verdict;
     // SHALLOW is no review: its commit must not read as the last reviewed one (FD-017)
-    if (result.verdict && result.verdict !== 'SHALLOW' && EARLIER[stage]) records.save(EARLIER[stage].file, [judged(stage) ? records.read(EARLIER[stage].file) : undefined, records.read(`${stage}.md`)].filter(Boolean).join('\n---\n\n'));
+    if (result.verdict && result.verdict !== 'SHALLOW' && EARLIER[stage]) records.save(earlierFile(stage, judged(stage) + 1), records.read(`${stage}.md`));
     const graded = toGrade ? await grade(toGrade[0], toGrade[1]) : undefined;
     if (graded?.changedWorktree) return { outcome: 'error', reason: `the ${toGrade[0]} grader after ${stage}: ${graded.changedWorktree}`, harness: result.harness, usage: result.usage };
     if (graded?.unchecked) return { outcome: 'waiting', reason: `machine problem: the ${toGrade[0]} grader after ${stage}: ${graded.unchecked.replace(/^machine problem: /, '')}, so look at git status there before you resume`, harness: result.harness, usage: result.usage };
