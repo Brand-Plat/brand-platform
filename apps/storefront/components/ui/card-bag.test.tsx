@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CardSizes } from '@/app/api/card-sizes/route';
+import { unreachable } from '@/lib/client/card-sizes';
 import { readReminder, writeReminder } from '@/lib/client/reminders';
 import { markSignedIn } from '@/lib/client/session';
 import CardBag from './card-bag';
@@ -60,6 +62,32 @@ describe('the bag button on a product card', () => {
     await pressBag();
     await vi.waitFor(() => expect(place.href).toBe('/plain-tee.html'));
   });
+});
+
+it('adds one when pressed twice in a row', async () => {
+  const { bagged } = start(card(size('One size')));
+  await act(async () => {
+    control('Add Alpha Tee to bag').click();
+    control('Add Alpha Tee to bag').click();
+  });
+  await vi.waitFor(() => expect(noticesShown()).toEqual(['In your bag']));
+  expect(bagged).toEqual(['sku-One size']);
+});
+
+it('is busy while it looks the sizes up', async () => {
+  const { pressBag } = start(null);
+  vi.stubGlobal('fetch', () => new Promise(() => {}));
+  await pressBag();
+  expect(control('Add Alpha Tee to bag').getAttribute('aria-busy')).toBe('true');
+});
+
+it('stays on the page when the sizes can’t be reached', async () => {
+  const { place, pressBag } = start(null);
+  const before = place.href;
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }));
+  await pressBag();
+  await vi.waitFor(() => expect(noticesShown()).toEqual([unreachable('Tee')]));
+  expect(place.href).toBe(before);
 });
 
 describe('reminders from a product card', () => {

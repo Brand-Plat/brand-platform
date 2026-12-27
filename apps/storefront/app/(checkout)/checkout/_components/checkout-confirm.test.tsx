@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { addressOf, cartOf, orderOf, sessionOf } from '@/components/checkout/checkout-data';
+import { addressOf, cartOf, orderOf, sessionOf } from '@/components/checkout/testing/checkout-data';
 import {
   alerts,
   closeBrowser,
@@ -8,6 +8,7 @@ import {
   find,
   has,
   holdBack,
+  isDisabled,
   loseConnection,
   openBrowser,
   pageText,
@@ -18,7 +19,7 @@ import {
   show,
   type,
   wentTo,
-} from '@/components/checkout/screen-rig';
+} from '@/components/checkout/testing/screen-rig';
 import { readAgain } from '@/lib/client/bag';
 import { choose, chosen } from '@/lib/client/checkout';
 import { takePlaced } from '@/lib/client/orders';
@@ -34,9 +35,9 @@ const placed = (redirectUrl: string | null) => ({
 });
 const refusal = (code: string) => ({ status: 409, body: { code, detail: `Refused: ${code}` } });
 
-async function open(total?: number) {
+async function open(giftCard?: number) {
   replyTo(ADDRESSES, { status: 200, body: { items: [addressOf('a')] } });
-  replyTo(OPEN, { status: 201, body: sessionOf('session-1', total) });
+  replyTo(OPEN, { status: 201, body: sessionOf('session-1', giftCard) });
   await show(<CheckoutConfirm />);
 }
 
@@ -73,12 +74,12 @@ it('places the order for this checkout with the chosen wallet, and goes to pay',
 });
 
 it('names the gift card as the payment when it covers everything', async () => {
-  await open(0);
+  await open(100_000);
   expect(pageText()).toContain('Payment methodEditGift card');
 });
 
 it('goes to the order when there is nothing left to pay', async () => {
-  await open(0);
+  await open(100_000);
   replyTo(ORDER, placed(null));
   await press('Place your order');
   expect(wentTo()).toEqual(['go /checkout/done/?order=order-1']);
@@ -100,7 +101,7 @@ it('keeps the button held once the order is placed', async () => {
   await open();
   replyTo(ORDER, placed('/pay'));
   await press('Pay with Telebirr');
-  expect(control('Placing your order').disabled).toBe(true);
+  expect(isDisabled('Placing your order')).toBe(true);
 });
 
 it.each([
@@ -113,7 +114,7 @@ it.each([
   replyTo(ORDER, refusal(code));
   await press('Pay with Telebirr');
   expect(alerts()).toEqual([`Refused: ${code}`]);
-  expect(control('Pay with Telebirr').disabled).toBe(false);
+  expect(isDisabled('Pay with Telebirr')).toBe(false);
   expect([sentTo(ADDRESSES).length, sentTo(OPEN).length]).toEqual([reads, reads]);
   expect(wentTo()).toEqual([]);
   expect(chosen().addressId).toBe('a');
@@ -188,7 +189,7 @@ it('cannot be paid while the checkout could not be opened', async () => {
   replyTo(OPEN, refusal('CHECKOUT_CLOSED'));
   await show(<CheckoutConfirm />);
   expect(alerts()).toEqual(['Refused: CHECKOUT_CLOSED']);
-  expect(control('Pay with Telebirr').disabled).toBe(true);
+  expect(isDisabled('Pay with Telebirr')).toBe(true);
 });
 
 it('goes back for an address when there is none', async () => {

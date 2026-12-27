@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Opener } from '@/components/board/opener';
 import type { Product } from '@/components/home/types';
 import HeartIcon from '@/components/icons/heart-icon';
 import { Icon } from '@/components/icons/icon';
@@ -125,17 +126,15 @@ export function BoardList({ items }: { items: BoardCard[] }) {
       {visible.map((item) => (
         <li key={item.key}>
           <ProductCard product={asProduct(item)} />
-          <button
-            type="button"
+          <Opener
+            opens="item-options"
+            item={item.key}
             className="board-list__more"
             aria-label="More options"
             id={`more-trigger-ern:product::${item.sku}`}
-            aria-haspopup="dialog"
-            aria-expanded="false"
-            data-board-item={item.key}
           >
             <Icon name="more" />
-          </button>
+          </Opener>
         </li>
       ))}
     </ul>

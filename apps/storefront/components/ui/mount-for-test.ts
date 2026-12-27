@@ -41,6 +41,7 @@ export function control(name: string, within?: ParentNode): HTMLElement {
 export const press = (el: HTMLElement) =>
   act(async () => {
     el.focus();
+    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     el.click();
   });

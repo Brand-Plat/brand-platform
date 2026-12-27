@@ -35,7 +35,7 @@ function useCountdown() {
   return [seconds, setSeconds] as const;
 }
 
-function useChallenge(purpose: Purpose) {
+function useChallenge(purpose: Purpose, onCode: Props['onCode']) {
   const [sent, setSent] = useState<Sent | null>(null);
   const [code, setCode] = useState('');
   const [seconds, setSeconds] = useCountdown();
@@ -56,6 +56,16 @@ function useChallenge(purpose: Purpose) {
     setBusy(false);
   };
 
+  const verify = async ({ challengeId, phone }: Sent) => {
+    setBusy(true);
+    const problem = await onCode({ challengeId, code, phone }).catch(said);
+    setBusy(false);
+    if (!problem) return true;
+    setError(problem);
+    setCode('');
+    return false;
+  };
+
   const typeCode = (next: string) => {
     setCode(next);
     setError(null);
@@ -64,7 +74,7 @@ function useChallenge(purpose: Purpose) {
     setSent(null);
     setError(null);
   };
-  return { sent, code, setCode, typeCode, seconds, error, setError, busy, setBusy, send, forget };
+  return { sent, code, typeCode, seconds, error, setError, busy, send, verify, forget };
 }
 type Challenge = ReturnType<typeof useChallenge>;
 
@@ -89,7 +99,7 @@ function NumberStep({ challenge, title, say, label, check, typed, onType, childr
   };
 
   return (
-    <section className="auth-step" key="phone" data-view="phone">
+    <section className="auth-step" data-view="phone">
       <h1 className="display">{title}</h1>
       {say && <p className="auth-step__say">{say}</p>}
       <form className="auth-step__form" noValidate method="POST" onSubmit={onNumber}>
@@ -131,34 +141,28 @@ function Resend({ seconds, busy, onAgain }: { seconds: number; busy: boolean; on
   );
 }
 
-function CodeStep({ challenge, sent, onCode }: { challenge: Challenge; sent: Sent; onCode: Props['onCode'] }) {
-  const { code, setCode, setError, busy, setBusy } = challenge;
+function CodeStep({ challenge, sent }: { challenge: Challenge; sent: Sent }) {
+  const { code, busy } = challenge;
   const boxes = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (sent) boxes.current?.focus();
+    boxes.current?.focus();
   }, [sent]);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
     if (code.length < CODE_LENGTH) {
-      setError('Enter all six digits');
+      challenge.setError('Enter all six digits');
       boxes.current?.focus();
       return;
     }
-    setBusy(true);
-    const problem = await onCode({ challengeId: sent.challengeId, code, phone: sent.phone });
-    setBusy(false);
-    if (!problem) return;
-    setError(problem);
-    setCode('');
-    boxes.current?.focus();
+    if (!(await challenge.verify(sent))) boxes.current?.focus();
   };
 
   const demoCode = codeToShow(sent);
   return (
-    <section className="auth-step" key="code" data-view="code">
+    <section className="auth-step" data-view="code">
       <h1 className="display" data-testid="otp-page-header">
         Check your messages
       </h1>
@@ -189,9 +193,9 @@ function CodeStep({ challenge, sent, onCode }: { challenge: Challenge; sent: Sen
 
 export default function PhoneCode({ purpose, title, say, label = 'Mobile number', check, onCode, children }: Props) {
   const [typed, setTyped] = useState('');
-  const challenge = useChallenge(purpose);
+  const challenge = useChallenge(purpose, onCode);
 
-  if (challenge.sent) return <CodeStep challenge={challenge} sent={challenge.sent} onCode={onCode} />;
+  if (challenge.sent) return <CodeStep challenge={challenge} sent={challenge.sent} />;
   return (
     <NumberStep
       challenge={challenge}

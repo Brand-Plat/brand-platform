@@ -5,6 +5,7 @@ import BoardFiltersPhone from '@/components/board/board-filters-phone';
 import BoardFollowTip from '@/components/board/board-follow-tip';
 import { type BoardCard, BoardCount, BoardGrid, BoardList } from '@/components/board/board-items';
 import BoardViewSwitch from '@/components/board/board-view-switch';
+import { Opener } from '@/components/board/opener';
 import ArrowRightIcon from '@/components/icons/arrow-right-icon';
 import HeartIcon from '@/components/icons/heart-icon';
 import { Icon } from '@/components/icons/icon';
@@ -13,6 +14,7 @@ import type { ProductMedium } from '@/components/product/types';
 import Carousel from '@/components/ui/carousel';
 import PillText from '@/components/ui/pill-text';
 import type { Board, BoardItem } from '@/lib/data/types';
+import { similarItemsHref } from '@/lib/utils/paths';
 
 const RECOMMENDATIONS = 'Information on how recommendations work';
 
@@ -38,15 +40,14 @@ function Head({ board }: { board: Board }) {
         <button type="button" className="round round--quiet" aria-label="Share board button">
           <Icon name="share" />
         </button>
-        <button
-          type="button"
+        <Opener
+          opens="board-menu"
           className="round round--quiet"
           aria-label="Open menu"
           data-testid="open-menu-button-web"
-          aria-expanded="false"
         >
           <Icon name="more" />
-        </button>
+        </Opener>
         {board.id !== 'favorites' && (
           <>
             <button type="button" className="pill" aria-label="Follow board">
@@ -116,21 +117,21 @@ function Selected({ item, gallery }: { item: BoardItem; gallery: ProductMedium[]
           </p>
         </div>
         <div className="board-item__buttons" id="buttons-block">
-          <a className="round round--quiet" href={`/reco-catalog/${item.sku}/`} aria-label="Similar items">
+          <a className="round round--quiet" href={similarItemsHref(item.sku)} aria-label="Similar items">
             <Icon name="similar" />
           </a>
           <button className="round round--quiet" type="button" aria-label="Add to favourites">
             <HeartIcon />
           </button>
-          <button
+          <Opener
+            opens="item-menu"
+            item={item.key}
             className="round round--quiet"
-            type="button"
             aria-label="Open menu"
             data-testid="open-menu-button-web"
-            aria-expanded="false"
           >
             <Icon name="more" />
-          </button>
+          </Opener>
           <button className="round" type="button" aria-label="Add to bag" data-board-item={item.key}>
             <Icon name="bag" />
           </button>
@@ -199,7 +200,7 @@ export default function BoardPage({
         {!phone && !list && selected && <Selected item={selected} gallery={gallery} />}
       </section>
       {phone && <BoardFiltersPhone brands={brandsOf(board)} />}
-      <BoardActions items={cards} />
+      <BoardActions items={cards} selected={selected?.key ?? null} />
     </main>
   );
 }

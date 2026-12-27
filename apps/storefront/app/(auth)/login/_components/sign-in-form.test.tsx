@@ -12,7 +12,7 @@ import {
   show,
   type,
   wentTo,
-} from '@/components/checkout/screen-rig';
+} from '@/components/checkout/testing/screen-rig';
 import SignInForm from './sign-in-form';
 
 const SESSION = 'POST /api/sessions';

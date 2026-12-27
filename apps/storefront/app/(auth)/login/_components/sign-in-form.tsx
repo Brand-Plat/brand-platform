@@ -13,7 +13,9 @@ function NameStep() {
   const [error, setError] = useState<string | null>(null);
   const name = useRef<HTMLInputElement>(null);
 
-  useEffect(() => name.current?.focus(), []);
+  useEffect(() => {
+    name.current?.focus();
+  }, []);
 
   const onName = async (e: FormEvent) => {
     e.preventDefault();
@@ -28,7 +30,7 @@ function NameStep() {
   };
 
   return (
-    <section className="auth-step" key="name" data-view="name">
+    <section className="auth-step" data-view="name">
       <h1 className="display">Nice to meet you</h1>
       <p className="auth-step__say">What should we call you? It also goes on your parcels.</p>
       <form className="auth-step__form" noValidate onSubmit={onName}>

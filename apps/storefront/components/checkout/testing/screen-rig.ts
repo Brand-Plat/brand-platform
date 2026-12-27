@@ -1,9 +1,12 @@
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { vi } from 'vitest';
+import { NOW } from './checkout-data';
 
 type Sent = { route: string; key: string | null; body: unknown };
 type Reply = () => Promise<Response>;
+
+const TIMER_TURNS = 4;
 
 let root: Root | null = null;
 let sent: Sent[] = [];
@@ -16,13 +19,29 @@ const json = (status: number, body: unknown) =>
     headers: { 'Content-Type': 'application/json' },
   });
 
-async function answer(input: string, init: RequestInit = {}): Promise<Response> {
+function bodyOf(raw: unknown): unknown {
+  if (typeof raw !== 'string') return undefined;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+}
+
+async function answer(input: string | URL, init: RequestInit = {}): Promise<Response> {
+  if (typeof input !== 'string' && !(input instanceof URL)) throw new TypeError('Ask by address, not with a Request');
   const route = `${init.method ?? 'GET'} ${input}`;
-  const body: unknown = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
-  sent.push({ route, key: new Headers(init.headers).get('Idempotency-Key'), body });
+  sent.push({ route, key: new Headers(init.headers).get('Idempotency-Key'), body: bodyOf(init.body) });
   const waiting = replies.get(route);
   const reply = waiting && waiting.length > 1 ? waiting.shift() : waiting?.[0];
   return reply ? reply() : json(404, { code: 'NOT_STUBBED', detail: `No answer for ${route}` });
+}
+
+function forgetVisitor() {
+  localStorage.clear();
+  sessionStorage.clear();
+  // biome-ignore lint/suspicious/noDocumentCookie: happy-dom has no Cookie Store API, and the code under test reads document.cookie
+  document.cookie = 'signed-in=; path=/; max-age=0';
 }
 
 /** Stands in for the network and the address bar, for a visitor at `address`. */
@@ -32,6 +51,7 @@ export function openBrowser(address: string, signedIn = true) {
   replies = new Map();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('fetch', answer);
+  vi.setSystemTime(NOW);
   const url = new URL(address, 'https://shop.test');
   vi.stubGlobal('location', {
     protocol: url.protocol,
@@ -46,16 +66,21 @@ export function openBrowser(address: string, signedIn = true) {
     },
     replace: (to: string) => void went.push(`replace ${to}`),
   });
-  localStorage.clear();
-  sessionStorage.clear();
+  forgetVisitor();
   // biome-ignore lint/suspicious/noDocumentCookie: happy-dom has no Cookie Store API, and the code under test reads document.cookie
-  document.cookie = `signed-in=${signedIn ? 1 : ''}; path=/; max-age=${signedIn ? 60 : 0}`;
+  if (signedIn) document.cookie = 'signed-in=1; path=/; max-age=60';
+}
+
+async function leave() {
+  await act(async () => root?.unmount());
+  root = null;
 }
 
 export async function closeBrowser() {
-  await act(async () => root?.unmount());
-  root = null;
+  await leave();
   document.body.replaceChildren();
+  forgetVisitor();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 }
 
@@ -90,10 +115,11 @@ export const wentTo = () => went;
 
 export const settle = () =>
   act(async () => {
-    for (let i = 0; i < 4; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+    for (let turn = 0; turn < TIMER_TURNS; turn++) await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
 export async function show(screen: ReactNode) {
+  await leave();
   const holder = document.createElement('div');
   document.body.append(holder);
   root = createRoot(holder);
@@ -118,11 +144,16 @@ export function nth(selector: string, index: number): HTMLElement {
 }
 
 /** The first button or link that says, or is labelled, exactly this. */
-export function control(name: string): HTMLButtonElement {
-  const all = [...document.querySelectorAll<HTMLButtonElement>('button, a')];
+export function control(name: string): HTMLElement {
+  const all = [...document.querySelectorAll<HTMLElement>('button, a')];
   const found = all.find((e) => labelOf(e) === name);
   if (!found) throw new Error(`No control "${name}" among: ${all.map(labelOf).join(' | ')}`);
   return found;
+}
+export function isDisabled(name: string): boolean {
+  const button = control(name);
+  if (!(button instanceof HTMLButtonElement)) throw new Error(`"${name}" is not a button, so it can’t be disabled`);
+  return button.disabled;
 }
 const labelOf = (element: HTMLElement) => element.getAttribute('aria-label') ?? element.textContent.trim();
 

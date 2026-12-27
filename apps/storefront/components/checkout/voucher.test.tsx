@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { readAgain } from '@/lib/client/bag';
-import { cartOf } from './checkout-data';
+import { cartOf } from './testing/checkout-data';
 import {
   closeBrowser,
   control,
@@ -15,7 +15,7 @@ import {
   sentTo,
   show,
   type,
-} from './screen-rig';
+} from './testing/screen-rig';
 import Voucher from './voucher';
 
 const CART = 'GET /api/carts/current';

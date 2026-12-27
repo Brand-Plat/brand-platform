@@ -10,6 +10,7 @@ import { lookHref } from '@/lib/data/looks';
 import { hasRelease, releaseIndex } from '@/lib/data/releases';
 import { hasSavedPage, savedPagePaths } from '@/lib/data/saved-pages';
 import { namesIn, seedPath } from '@/lib/data/seed';
+import { similarItemsHref } from '@/lib/utils/paths';
 import gone from '@/seed/gone.json';
 
 const SITE = 'https://www.brand.example';
@@ -135,7 +136,7 @@ function standInReco(pathname: string, code: string): string | null {
   const wanted = code.toUpperCase();
   const own = savedProducts().some((s) => skuOf(s) === wanted);
   const sku = own ? wanted : skuOf(steadyPick(savedProducts(), pathname) ?? '');
-  return sku ? `/reco-catalog/${sku}/` : null;
+  return sku ? similarItemsHref(sku) : null;
 }
 
 function standInRelease(pathname: string): string | null {
