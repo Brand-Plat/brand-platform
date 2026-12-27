@@ -17,6 +17,24 @@ const SHOWN = 3;
 
 const products = (items: string[]) => items.filter((item) => /^\/[a-z0-9_-]+\.html$/.test(item));
 
+function useProductCards(open: boolean, newest: string) {
+  const [cards, setCards] = useState<ProductCard[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (!newest) return setCards([]);
+    const abort = new AbortController();
+    const query = newest.split(' ').map((path) => `p=${encodeURIComponent(path)}`);
+    fetch(`/api/product-cards?${query.join('&')}`, { signal: abort.signal })
+      .then((answer) => (answer.ok ? answer.json() : []))
+      .then(setCards)
+      .catch(() => {});
+    return () => abort.abort();
+  }, [open, newest]);
+
+  return cards;
+}
+
 /** The header's heart: the way to the favourites, with the newest of them in a panel under it and, once signed in, how many there are. */
 export default function FavouritesMenu() {
   const copy = useSiteCopy().favouritesMenu;
@@ -30,19 +48,7 @@ export default function FavouritesMenu() {
   const newest = products(saved?.items ?? [])
     .slice(0, SHOWN)
     .join(' ');
-  const [cards, setCards] = useState<ProductCard[]>([]);
-
-  useEffect(() => {
-    if (!pop.open) return;
-    if (!newest) return setCards([]);
-    const abort = new AbortController();
-    const query = newest.split(' ').map((path) => `p=${encodeURIComponent(path)}`);
-    fetch(`/api/product-cards?${query.join('&')}`, { signal: abort.signal })
-      .then((answer) => (answer.ok ? answer.json() : []))
-      .then(setCards)
-      .catch(() => {});
-    return () => abort.abort();
-  }, [pop.open, newest]);
+  const cards = useProductCards(pop.open, newest);
 
   return (
     <HeaderPop

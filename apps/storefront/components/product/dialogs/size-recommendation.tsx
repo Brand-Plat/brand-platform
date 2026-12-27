@@ -43,6 +43,7 @@ function Answers({
           <input
             type="search"
             autoComplete="off"
+            // biome-ignore lint/a11y/noAutofocus: the customer has just opened this question, which took away the button they pressed.
             autoFocus
             placeholder="Search brand"
             aria-label="Search brand"
@@ -151,6 +152,7 @@ export function SizeRecommendation({
               id={`${id}-${question}`}
               type="button"
               className="size-field__box"
+              // biome-ignore lint/a11y/noAutofocus: gives the focus back to the question the customer has just answered or left.
               autoFocus={question === last.current}
               onClick={() => ask(question)}
             >

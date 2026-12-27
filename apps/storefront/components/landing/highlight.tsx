@@ -9,12 +9,22 @@ import type { LandingBlock } from './types';
 
 type Block = Extract<LandingBlock, { type: 'highlight' }>;
 
-function Media({ block, href }: { block: Block; href: string | null }) {
+function Media({
+  block,
+  href,
+  title,
+  repeats,
+}: {
+  block: Block;
+  href: string | null;
+  title: string;
+  repeats: boolean;
+}) {
   if (block.video) return <HighlightVideo src={block.video.src} poster={block.video.poster} />;
   const picture = block.image && <img draggable="false" alt={block.image.alt} src={block.image.src} loading="lazy" />;
   if (!href) return picture;
   return (
-    <a href={href} tabIndex={-1} aria-hidden="true">
+    <a href={href} {...(repeats ? { tabIndex: -1, 'aria-hidden': true } : { 'aria-label': title })}>
       {picture}
     </a>
   );
@@ -22,6 +32,7 @@ function Media({ block, href }: { block: Block; href: string | null }) {
 
 export default function Highlight({ block, flipped = false }: { block: Block; flipped?: boolean }) {
   const title = block.title || block.products[0]?.brand || 'Shop the edit';
+  // biome-ignore lint/style/useNamingConvention: JSX takes a lowercase name for an HTML tag, so an element chosen at run time needs a capital.
   const Heading = block.opens ? 'h1' : 'h2';
   const href = block.href ?? block.cta?.href ?? null;
   const cta = block.cta ?? (href ? { text: 'Shop now', href } : null);
@@ -30,7 +41,7 @@ export default function Highlight({ block, flipped = false }: { block: Block; fl
     <TileFrame frame={block.frame}>
       <section className={`highlight${flipped ? ' highlight--flipped' : ''}`}>
         <div className={media.filter(Boolean).join(' ')}>
-          <Media block={block} href={href} />
+          <Media block={block} href={href} title={title} repeats={cta?.href === href} />
           {cta && <BiteLink href={cta.href} cta={cta.text} title={title} />}
         </div>
         <div className="highlight__side">

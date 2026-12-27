@@ -5,7 +5,7 @@ import type { GlanceAttribute } from './types';
  * "At a glance": what sets the product apart, one row each. A range
  * ("Cushioning") shows its steps as bars, with this product's filled.
  */
-export default function AtAGlance({ items }: { items: GlanceAttribute[] }) {
+export default function ProductGlance({ items }: { items: GlanceAttribute[] }) {
   return (
     <section>
       <h2 className="product-title">At a glance</h2>

@@ -27,25 +27,16 @@ const exists = cache((file: string) => existsSync(file));
 
 export function lookHref(href: string): string {
   const sitePath = href.startsWith(LIVE) ? href.slice(LIVE.length) || '/' : href;
-  let m: RegExpMatchArray | null;
-  if (
-    (m = sitePath.match(/^\/creator\/([0-9a-f-]{36})\/items\/?(\?.*)?$/)) &&
-    exists(content('closets', `${m[1]}.json`))
-  )
-    return `/creator/${m[1]}/items${m[2] ?? ''}`;
-  if (
-    (m = sitePath.match(/^\/outfits\/([\w-]+)\/?$/)) &&
-    ID.test(m[1]!) &&
-    exists(content('looks', 'outfits', `${m[1]}.json`))
-  )
-    return `/outfits/${m[1]}`;
-  if (
-    (m = sitePath.match(/^\/creator\/([0-9a-f-]{36})\/video\/([\w-]+)\/?$/)) &&
-    exists(content('looks', 'videos', `${m[2]}.json`))
-  )
-    return `/creator/${m[1]}/video/${m[2]}`;
-  if ((m = sitePath.match(/^\/creator\/([0-9a-f-]{36})\/?$/)) && exists(content('creators', `${m[1]}.json`)))
-    return `/creator/${m[1]}`;
-  if ((m = sitePath.match(/^\/([\w-]+)\.html$/)) && exists(content('products', `${m[1]}.json`))) return sitePath;
+  const items = sitePath.match(/^\/creator\/([0-9a-f-]{36})\/items\/?(\?.*)?$/);
+  if (items && exists(content('closets', `${items[1]}.json`))) return `/creator/${items[1]}/items${items[2] ?? ''}`;
+  const outfit = sitePath.match(/^\/outfits\/([\w-]+)\/?$/);
+  if (outfit && ID.test(outfit[1]!) && exists(content('looks', 'outfits', `${outfit[1]}.json`)))
+    return `/outfits/${outfit[1]}`;
+  const video = sitePath.match(/^\/creator\/([0-9a-f-]{36})\/video\/([\w-]+)\/?$/);
+  if (video && exists(content('looks', 'videos', `${video[2]}.json`))) return `/creator/${video[1]}/video/${video[2]}`;
+  const creator = sitePath.match(/^\/creator\/([0-9a-f-]{36})\/?$/);
+  if (creator && exists(content('creators', `${creator[1]}.json`))) return `/creator/${creator[1]}`;
+  const product = sitePath.match(/^\/([\w-]+)\.html$/);
+  if (product && exists(content('products', `${product[1]}.json`))) return sitePath;
   return sitePath.startsWith('/') ? LIVE + sitePath : href;
 }

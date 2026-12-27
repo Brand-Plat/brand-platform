@@ -5,6 +5,7 @@ import path from 'node:path';
 import { cache } from 'react';
 import type { Product } from '@/components/home/types';
 import { onContentChange } from '@/lib/data/content-reload';
+import { eachObject } from '@/lib/data/each-object';
 import { allProducts, applyFilters, type LinkGroup, narrow, type Summary, stem } from '@/lib/data/listings';
 import { hasSavedPage, savedGiftDesigns } from '@/lib/data/saved-pages';
 import { namesIn, seedPath } from '@/lib/data/seed';
@@ -80,49 +81,62 @@ onContentChange('collections', () => {
   saved = null;
   linked = null;
 });
+type Cards = Map<string, Card | null>;
+
+function cardOf(o: Record<string, unknown>, shop: Card['shop']): Card | null {
+  if (typeof o.title === 'string' && o.title) return { ...(o as Card), shop };
+  if (!o.title && typeof o.name === 'string' && o.name)
+    return { title: o.name, image: o.src ? { src: o.src as string } : null };
+  return null;
+}
+function worthOf(card: Card | null | undefined): number {
+  if (!card) return 0;
+  if (!card.products?.length) return 1;
+  return card.shop ? 3 : 2;
+}
+function noteCard(cards: Cards, o: Record<string, unknown>, shop: Card['shop']) {
+  const id = typeof o.href === 'string' ? o.href.match(COLLECTION)?.[1] : undefined;
+  if (!id) return;
+  const card = cardOf(o, shop);
+  if (!cards.has(id) || worthOf(card) > worthOf(cards.get(id))) cards.set(id, card);
+}
+
+function noteBrandRows(cards: Cards, page: BrandRows, shop: Card['shop']) {
+  for (const { banner, products } of page.rows ?? []) {
+    const id = banner && (rowHref(banner)?.match(COLLECTION)?.[1] ?? null);
+    if (!id || !products?.length || cards.get(id)?.products?.length) continue;
+    const brands = new Set(products.map((p) => p.brand));
+    cards.set(id, {
+      ...banner,
+      products,
+      shop,
+      brand: brands.size === 1 ? products[0]!.brand : null,
+      follow: page.name,
+    });
+  }
+}
+
+const jsonIn = (dir: string) => namesIn(path.join(CONTENT, dir)).filter((f) => f.endsWith('.json'));
+const homeShop = (file: string) => (['women', 'men', 'kids'] as const).find((s) => file === `${s}.json`);
+
+function noteExplorePages(cards: Cards) {
+  for (const f of jsonIn('explore')) {
+    if (f.endsWith('.phone.json')) continue;
+    const shop = (f.match(/-(women|men|kids)\.json$/)?.[1] ?? 'women') as Card['shop'];
+    noteBrandRows(cards, read<BrandRows>(path.join(CONTENT, 'explore', f)), shop);
+  }
+}
+
 function linkedCollections() {
   if (!linked) {
-    linked = new Map();
-    const visit = (v: unknown, shop?: Card['shop']) => {
-      if (Array.isArray(v)) return v.forEach((x) => visit(x, shop));
-      if (!v || typeof v !== 'object') return;
-      const o = v as Record<string, unknown>;
-      const id = typeof o.href === 'string' ? o.href.match(COLLECTION)?.[1] : undefined;
-      if (id) {
-        const tile =
-          !o.title && typeof o.name === 'string' && o.name
-            ? ({ title: o.name, image: o.src ? { src: o.src as string } : null } as Card)
-            : null;
-        const card = typeof o.title === 'string' && o.title ? ({ ...(o as Card), shop } as Card) : tile;
-        const worth = (c: Card | null | undefined) => (!c ? 0 : !c.products?.length ? 1 : c.shop ? 3 : 2);
-        if (!linked!.has(id) || worth(card) > worth(linked!.get(id))) linked!.set(id, card);
+    const cards: Cards = new Map();
+    linked = cards;
+    for (const dir of ['landing', 'home', 'navigation'])
+      for (const f of jsonIn(dir)) {
+        const shop = dir === 'home' ? homeShop(f) : undefined;
+        eachObject(read(path.join(CONTENT, dir, f)), (o) => noteCard(cards, o, shop));
       }
-      Object.values(o).forEach((x) => visit(x, shop));
-    };
-    for (const dir of ['landing', 'home', 'navigation']) {
-      for (const f of namesIn(path.join(CONTENT, dir)))
-        if (f.endsWith('.json')) {
-          const shop = dir === 'home' ? (['women', 'men', 'kids'] as const).find((s) => f === `${s}.json`) : undefined;
-          visit(read(path.join(CONTENT, dir, f)), shop);
-        }
-    }
-    for (const f of namesIn(path.join(CONTENT, 'explore'))) {
-      if (!f.endsWith('.json') || f.endsWith('.phone.json')) continue;
-      const page = read<BrandRows>(path.join(CONTENT, 'explore', f));
-      const shop = (f.match(/-(women|men|kids)\.json$/)?.[1] ?? 'women') as Card['shop'];
-      for (const { banner, products } of page.rows ?? []) {
-        const id = banner && (rowHref(banner)?.match(COLLECTION)?.[1] ?? null);
-        if (!id || !products?.length || linked.get(id)?.products?.length) continue;
-        const brands = new Set(products.map((p) => p.brand));
-        linked.set(id, {
-          ...banner,
-          products,
-          shop,
-          brand: brands.size === 1 ? products[0]!.brand : null,
-          follow: page.name,
-        });
-      }
-    }
+    noteExplorePages(cards);
   }
   return linked;
 }
@@ -257,70 +271,77 @@ export const toCard = (p: Pick): Product =>
 const followOf = (card: Card) =>
   card.brand ?? (card.shop && card.products?.length ? (card.follow ?? card.title) : undefined);
 
+const logoAndFollow = (card: Card) => ({
+  ...(card.lowLogo === true ? { lowLogo: true } : {}),
+  ...(followOf(card) ? { follow: followOf(card) } : {}),
+});
+
 function rowHeader(id: string) {
   const card = linkedCollections().get(id);
-  if (!card?.products?.length) return {};
-  return { ...(card.lowLogo === true ? { lowLogo: true } : {}), ...(followOf(card) ? { follow: followOf(card) } : {}) };
+  return card?.products?.length ? logoAndFollow(card) : {};
 }
 
 const sharedFacets = () => [...savedCollections().values()].find((c) => c.facets?.length)?.facets ?? [];
 
-function readCollection(id: string, search = ''): Collection | null {
+const savedInfo = (own: Saved): Saved => ({
+  ...own,
+  header: own.header && { ...rowHeader(own.id), ...own.header },
+  facets: own.facets ?? sharedFacets(),
+  linkGroups: own.linkGroups ?? [...savedCollections().values()].find((c) => c.linkGroups)?.linkGroups ?? [],
+});
+
+function cardHeader(card: Card | null | undefined): CollectionHeader | null {
+  if (!card?.title) return null;
+  const src = card.image?.src ?? card.image?.wide ?? null;
+  return {
+    title: card.title,
+    subtitle: card.subtitle ?? null,
+    description: card.description ?? null,
+    image: src ? { alt: card.image?.alt ?? '', wide: src, narrow: card.image?.narrow ?? src } : null,
+    ...logoAndFollow(card),
+  };
+}
+
+const linkedInfo = (id: string): Saved => ({
+  id,
+  path: `/collections/${id}/`,
+  header: cardHeader(linkedCollections().get(id)),
+  filters: FILTERS,
+  facets: sharedFacets(),
+  linkGroups: [...savedCollections().values()][0]?.linkGroups ?? [],
+});
+
+function collectionInfo(id: string): Saved | null {
   const own = savedCollections().get(id);
-  let info: Saved;
-  if (own)
-    info = {
-      ...own,
-      header: own.header && { ...rowHeader(id), ...own.header },
-      facets: own.facets ?? sharedFacets(),
-      linkGroups: own.linkGroups ?? [...savedCollections().values()].find((c) => c.linkGroups)?.linkGroups ?? [],
-    };
-  else if (linkedCollections().has(id)) {
-    const card = linkedCollections().get(id);
-    const src = card?.image?.src ?? card?.image?.wide ?? null;
-    info = {
-      id,
-      path: `/collections/${id}/`,
-      header: card?.title
-        ? {
-            title: card.title,
-            subtitle: card.subtitle ?? null,
-            description: card.description ?? null,
-            image: src ? { alt: card.image?.alt ?? '', wide: src, narrow: card.image?.narrow ?? src } : null,
-            ...(card.lowLogo === true ? { lowLogo: true } : {}),
-            ...(followOf(card) ? { follow: followOf(card) } : {}),
-          }
-        : null,
-      filters: FILTERS,
-      facets: sharedFacets(),
-      linkGroups: [...savedCollections().values()][0]?.linkGroups ?? [],
-    };
-  } else return null;
+  if (own) return savedInfo(own);
+  return linkedCollections().has(id) ? linkedInfo(id) : null;
+}
+
+function withLocalAddresses(cards: Product[]): Product[] {
+  const designs = savedGiftDesigns();
+  const local = (href: string) => (hasSavedPage(href) || !designs.length ? href : designs[hash(href) % designs.length]);
+  return cards.map((p) => ({ ...p, href: local(p.href)! }));
+}
+
+function productsFor(info: Saved, id: string): Pick[] {
+  if (info.theme) return themedProducts(id, info.shop ?? 'women', info.theme, info.picks ?? []);
+  const card = linkedCollections().get(id);
+  return card?.products?.length ? bannerProducts(id, card) : pickProducts(id, info.header?.title ?? id);
+}
+
+function readCollection(id: string, search = ''): Collection | null {
+  const info = collectionInfo(id);
+  if (!info) return null;
   const facets = info.facets ?? [];
   const selection = facets.length ? readSelection(search, facets) : EMPTY;
-  if (info.products) {
-    const designs = savedGiftDesigns();
-    const local = (href: string) =>
-      hasSavedPage(href) || !designs.length ? href : designs[hash(href) % designs.length];
-    return {
-      ...info,
-      linkGroups: info.linkGroups ?? [],
-      selection,
-      products: info.products.map((p) => ({ ...p, href: local(p.href)! })),
-    };
-  }
-  const card = linkedCollections().get(id);
-  const picked = info.theme
-    ? themedProducts(id, info.shop ?? 'women', info.theme, info.picks ?? [])
-    : card?.products?.length
-      ? bannerProducts(id, card)
-      : pickProducts(id, info.header?.title ?? id);
+  if (info.products)
+    return { ...info, linkGroups: info.linkGroups ?? [], selection, products: withLocalAddresses(info.products) };
   const { theme: _theme, picks: _picks, shop: _shop, ...page } = info;
   return {
     ...page,
     linkGroups: page.linkGroups ?? [],
     selection,
-    products: applyFilters(picked, selection, facets).map(toCard),
+    products: applyFilters(productsFor(info, id), selection, facets).map(toCard),
   };
 }
 

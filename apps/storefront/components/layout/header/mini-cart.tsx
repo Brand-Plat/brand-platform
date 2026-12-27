@@ -22,11 +22,7 @@ const ADDED_MS = 4000;
 
 type Row = { item: BagItem; gone: boolean };
 
-/** The header's bag: the way to the bag page, with what is in the bag in a panel under it. The panel also opens when something is added. */
-export default function MiniCart() {
-  const copy = useSiteCopy().miniCart;
-  const pop = useHeaderPop();
-  const { open, set } = pop;
+function useBagRows({ open, set }: ReturnType<typeof useHeaderPop>) {
   const [rows, setRows] = useState<Row[]>([]);
   const takenOut = useRef(new Set<string>());
 
@@ -62,8 +58,45 @@ export default function MiniCart() {
     void restoreToBag(item);
   }
 
+  return { rows, takeOut, putBack };
+}
+
+function BagFoot({ cartHref }: { cartHref: string }) {
   const { count, delivery, total } = bagTotals();
   const { left, done } = freeDelivery();
+  return (
+    <div className="mini-bag__foot">
+      {left > 0 && count > 0 && (
+        <div className="mini-bag__goal">
+          <p>
+            <strong>{formatMoney(left)}</strong> more and delivery is free
+          </p>
+          <DeliveryBlocks done={done} />
+        </div>
+      )}
+      <dl>
+        <div>
+          <dt>Delivery</dt>
+          <dd>{deliveryPrice(delivery)}</dd>
+        </div>
+        <div className="mini-bag__total">
+          <dt>
+            Total <small>VAT included</small>
+          </dt>
+          <dd>{total}</dd>
+        </div>
+      </dl>
+      <Go href={cartHref}>Go to bag</Go>
+    </div>
+  );
+}
+
+/** The header's bag: the way to the bag page, with what is in the bag in a panel under it. The panel also opens when something is added. */
+export default function MiniCart() {
+  const copy = useSiteCopy().miniCart;
+  const pop = useHeaderPop();
+  const { rows, takeOut, putBack } = useBagRows(pop);
+  const { count } = bagTotals();
   return (
     <HeaderPop
       pop={pop}
@@ -102,29 +135,7 @@ export default function MiniCart() {
               />
             ))}
           </ul>
-          <div className="mini-bag__foot">
-            {left > 0 && count > 0 && (
-              <div className="mini-bag__goal">
-                <p>
-                  <strong>{formatMoney(left)}</strong> more and delivery is free
-                </p>
-                <DeliveryBlocks done={done} />
-              </div>
-            )}
-            <dl>
-              <div>
-                <dt>Delivery</dt>
-                <dd>{deliveryPrice(delivery)}</dd>
-              </div>
-              <div className="mini-bag__total">
-                <dt>
-                  Total <small>VAT included</small>
-                </dt>
-                <dd>{total}</dd>
-              </div>
-            </dl>
-            <Go href={copy.cartHref}>Go to bag</Go>
-          </div>
+          <BagFoot cartHref={copy.cartHref} />
         </>
       )}
     </HeaderPop>
@@ -177,6 +188,7 @@ function BagRow({
       </div>
       <div className="mini-bag__fold" data-folded={gone || undefined} inert={gone}>
         <article className="mini-bag__item">
+          {/* biome-ignore lint/a11y/useAnchorContent: a repeat for the mouse; the product's name beside it links to the same address. */}
           <a href={item.href} data-card-type="media" tabIndex={-1} aria-hidden="true">
             <img src={item.image} alt="" />
           </a>

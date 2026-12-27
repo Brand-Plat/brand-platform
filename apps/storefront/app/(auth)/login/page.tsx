@@ -10,6 +10,7 @@ export const metadata: Metadata = { title: { absolute: 'Sign in or register - Br
 export default async function SignInPage() {
   return (
     <AuthFrame>
+      {/* biome-ignore lint/style/useNamingConvention: React names __html */}
       <div hidden dangerouslySetInnerHTML={{ __html: HOLD_EARLY_SUBMIT }} />
       <SignInForm signedIn={await isSignedIn()} />
     </AuthFrame>

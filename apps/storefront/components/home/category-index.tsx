@@ -9,6 +9,7 @@ export default function CategoryIndex({ entries }: { entries: Entry[] }) {
   const [shown, setShown] = useState(0);
   return (
     <div className="category-index">
+      {/* biome-ignore lint/a11y/useAnchorContent: a repeat for the mouse; the list beside it has the same link by name. */}
       <a className="category-index__photo bitten" href={entries[shown]!.href} tabIndex={-1} aria-hidden="true">
         {entries.map(({ href, image }, i) => (
           <img key={href} src={image.src} alt="" draggable={false} className={i === shown ? 'is-shown' : undefined} />

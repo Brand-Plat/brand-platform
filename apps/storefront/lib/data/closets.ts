@@ -45,6 +45,20 @@ function productGroup(product: Product): ClosetGroup {
 
 const PAGE_SIZE = 84;
 
+function chosenPage(products: Product[], asked: string | undefined): ClosetPageData | null {
+  const count = Math.max(1, Math.ceil(products.length / PAGE_SIZE));
+  const n = asked ? Number(asked) : 1;
+  if (!Number.isInteger(n) || n < 1 || n > count) return null;
+  return {
+    cursor: n > 1 ? String(n) : null,
+    label: `Page ${n} of ${count}`,
+    products: products.slice((n - 1) * PAGE_SIZE, n * PAGE_SIZE),
+    next: n < count ? String(n + 1) : null,
+    prev: n > 1 ? String(n - 1) : null,
+    filtered: true,
+  };
+}
+
 export async function closetPage(
   closet: Closet,
   query: Record<string, string | undefined>,
@@ -52,21 +66,14 @@ export async function closetPage(
   const { filters, pool } = await closetFilters(closet);
   const sel = readClosetQuery(query, filters);
   if (anyChosen(sel)) {
-    const products = sorted(
+    const items = sorted(
       pool.filter((i) => matches(i, sel)),
       sel.sort,
-    ).map((i) => i.product);
-    const count = Math.max(1, Math.ceil(products.length / PAGE_SIZE));
-    const n = query.a ? Number(query.a) : 1;
-    if (!Number.isInteger(n) || n < 1 || n > count) return null;
-    return {
-      cursor: n > 1 ? String(n) : null,
-      label: `Page ${n} of ${count}`,
-      products: products.slice((n - 1) * PAGE_SIZE, n * PAGE_SIZE),
-      next: n < count ? String(n + 1) : null,
-      prev: n > 1 ? String(n - 1) : null,
-      filtered: true,
-    };
+    );
+    return chosenPage(
+      items.map((i) => i.product),
+      query.a,
+    );
   }
   if (query.a) return closet.pages.find((p) => p.cursor === query.a) ?? null;
   if (query.b) {
@@ -90,12 +97,23 @@ const brandKey = (brand: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
 
+const facet = (key: string, label: string, options: FacetOption[]) => ({
+  type: 'discrete' as const,
+  key,
+  label,
+  group: null,
+  description: null,
+  uriKey: key,
+  options,
+});
+
 /** The closet's filters, as a category page draws them: Category, Brand and Price (with Sale); Sort by comes first. */
 export const closetFilters = cache(async (closet: Closet): Promise<{ filters: FilterButton[]; pool: ClosetItem[] }> => {
   const seen = new Set<string>();
   const unique = closet.pages.flatMap((p) => p.products).filter((p) => !seen.has(p.href) && Boolean(seen.add(p.href)));
   const pool: ClosetItem[] = unique.map((product) => ({
     product,
+    // biome-ignore lint/style/useNamingConvention: product_groups is the filter's name in the shop's addresses (closetQuery)
     values: { product_groups: [productGroup(product)], brands: [brandKey(product.brand)] },
     price: priceOf(product),
     added: product.added ?? '',
@@ -106,15 +124,6 @@ export const closetFilters = cache(async (closet: Closet): Promise<{ filters: Fi
     .sort((a, b) => a[1].localeCompare(b[1], 'en', { sensitivity: 'base' }))
     .map(([key, label]) => ({ key, label, uriKey: key }));
   const prices = pool.map((i) => i.price).filter((p) => p > 0);
-  const facet = (key: string, label: string, options: FacetOption[]) => ({
-    type: 'discrete' as const,
-    key,
-    label,
-    group: null,
-    description: null,
-    uriKey: key,
-    options,
-  });
   const filters: FilterButton[] = [
     {
       id: 'product_groups',

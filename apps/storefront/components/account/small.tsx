@@ -42,6 +42,7 @@ export function ProfileSwitch({ saved }: { saved: string }) {
       <p>Let us use what you like, buy and look at to suggest things you may love.</p>
       <input
         type="checkbox"
+        // biome-ignore lint/a11y/useAriaPropsForRole: a native checkbox gives its own state, and ARIA in HTML says not to add aria-checked to it
         role="switch"
         className="switch"
         id="RecommendationPreferencesSwitch"

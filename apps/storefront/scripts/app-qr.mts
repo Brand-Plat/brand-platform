@@ -42,13 +42,13 @@ const times = (a: number, b: number) => (a && b ? EXP[(LOG.get(a)! + LOG.get(b)!
 let generator = [1];
 for (let i = 0; i < CHECK; i++) {
   const next = [...generator, 0];
-  generator.forEach((g, j) => (next[j + 1] ^= times(g, EXP[i])));
+  for (const [j, g] of generator.entries()) next[j + 1] ^= times(g, EXP[i]);
   generator = next;
 }
 const rest = [...words, ...Array<number>(CHECK).fill(0)];
 for (let i = 0; i < DATA; i++) {
   const lead = rest[i];
-  generator.forEach((g, j) => (rest[i + j] ^= times(g, lead)));
+  for (const [j, g] of generator.entries()) rest[i + j] ^= times(g, lead);
 }
 const stream = [...words, ...rest.slice(DATA)].flatMap((w) => Array.from({ length: 8 }, (_, i) => (w >> (7 - i)) & 1));
 
@@ -96,23 +96,29 @@ const MASKS: ((r: number, c: number) => boolean)[] = [
   (r, c) => (((r + c) % 2) + ((r * c) % 3)) % 2 === 0,
 ];
 
-function draw(mask: number): number[][] {
-  const grid = fixed.map((row) => [...row]);
-  let at = 0;
+function* fillOrder(): Generator<[row: number, col: number]> {
   let up = true;
   for (let right = SIZE - 1; right > 0; right -= 2) {
     if (right === 6) right--;
     for (let i = 0; i < SIZE; i++) {
       const row = up ? SIZE - 1 - i : i;
-      for (const col of [right, right - 1])
-        if (grid[row][col] === null) grid[row][col] = (stream[at++] ?? 0) ^ Number(MASKS[mask](row, col));
+      yield [row, right];
+      yield [row, right - 1];
     }
     up = !up;
   }
+}
+
+function draw(mask: number): number[][] {
+  const grid = fixed.map((row) => [...row]);
+  let at = 0;
+  for (const [row, col] of fillOrder())
+    if (grid[row][col] === null) grid[row][col] = (stream[at++] ?? 0) ^ Number(MASKS[mask](row, col));
   let check = mask << 10;
   for (let i = 14; i >= 10; i--) if (check & (1 << i)) check ^= 0x537 << (i - 10);
   const format = ((mask << 10) | check) ^ 0x5412;
-  for (const cells of [FORMAT_A, FORMAT_B]) cells.forEach(([r, c], i) => (grid[r][c] = (format >> (14 - i)) & 1));
+  for (const cells of [FORMAT_A, FORMAT_B])
+    for (const [i, [r, c]] of cells.entries()) grid[r][c] = (format >> (14 - i)) & 1;
   return grid as number[][];
 }
 

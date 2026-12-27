@@ -16,10 +16,7 @@ const plain = (text: string) =>
     .toLowerCase();
 const idOf = (letter: string) => `section-${letter}`;
 
-/** Every brand under its first letter: a search, the letters to jump to, and a Follow beside each name. */
-export default function BrandIndex({ sections }: { sections: { letter: string; brands: BrandLink[] }[] }) {
-  const [words, setWords] = useState('');
-  const query = plain(useDeferredValue(words).trim());
+function useFollowed() {
   const [followed, setFollowed] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
     if (!signedInHere()) return;
@@ -27,6 +24,53 @@ export default function BrandIndex({ sections }: { sections: { letter: string; b
     read();
     return onFollowsChange(read);
   }, []);
+  return followed;
+}
+
+const follow = (name: string) => {
+  if (signedInHere()) toggleFollow(name, 'brand');
+  else window.location.href = loginUrl();
+};
+
+function LetterSection({
+  letter,
+  brands,
+  followed,
+}: {
+  letter: string;
+  brands: BrandLink[];
+  followed: ReadonlySet<string>;
+}) {
+  return (
+    <section className="brand-index__letter" id={idOf(letter)}>
+      <h2>{letter}</h2>
+      <ul role="list">
+        {brands.map((brand, i) => {
+          const on = followed.has(brand.name);
+          return (
+            <li key={`${i}-${brand.name}`}>
+              <a href={brand.href}>{brand.name}</a>
+              <button
+                type="button"
+                aria-label={`${on ? 'Unfollow' : 'Follow'} ${brand.name}`}
+                aria-pressed={on}
+                onClick={() => follow(brand.name)}
+              >
+                {on ? <TickIcon /> : <Icon name="plus" className="" />}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** Every brand under its first letter: a search, the letters to jump to, and a Follow beside each name. */
+export default function BrandIndex({ sections }: { sections: { letter: string; brands: BrandLink[] }[] }) {
+  const [words, setWords] = useState('');
+  const query = plain(useDeferredValue(words).trim());
+  const followed = useFollowed();
   const shown = useMemo(
     () =>
       query
@@ -36,10 +80,6 @@ export default function BrandIndex({ sections }: { sections: { letter: string; b
         : sections,
     [query, sections],
   );
-  const follow = (name: string) => {
-    if (signedInHere()) toggleFollow(name, 'brand');
-    else window.location.href = loginUrl();
-  };
   if (!sections.length)
     return (
       <div className="brand-index">
@@ -82,27 +122,7 @@ export default function BrandIndex({ sections }: { sections: { letter: string; b
         {query && !shown.length ? 'Hmm, no matches. Try a different search term or check the spelling.' : ''}
       </p>
       {shown.map(({ letter, brands }) => (
-        <section key={letter} className="brand-index__letter" id={idOf(letter)}>
-          <h2>{letter}</h2>
-          <ul role="list">
-            {brands.map((brand, i) => {
-              const on = followed.has(brand.name);
-              return (
-                <li key={`${i}-${brand.name}`}>
-                  <a href={brand.href}>{brand.name}</a>
-                  <button
-                    type="button"
-                    aria-label={`${on ? 'Unfollow' : 'Follow'} ${brand.name}`}
-                    aria-pressed={on}
-                    onClick={() => follow(brand.name)}
-                  >
-                    {on ? <TickIcon /> : <Icon name="plus" className="" />}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+        <LetterSection key={letter} letter={letter} brands={brands} followed={followed} />
       ))}
     </div>
   );

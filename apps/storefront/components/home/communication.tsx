@@ -12,6 +12,7 @@ export default function Communication({ tile }: { tile: CommunicationTile }) {
             <img draggable="false" loading="lazy" width={862} height={1764} alt={tile.image.alt} src={tile.image.src} />
           </div>
         )}
+        {/* biome-ignore lint/a11y/useAnchorContent: a repeat for the mouse; the BiteLink below leads to the same address by keyboard and screen reader. */}
         {href && <a href={href} tabIndex={-1} aria-hidden="true" className="banner__cover" />}
         <div className="message-panel__text">
           <h2 className="section-title">{tile.title}</h2>

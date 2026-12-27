@@ -8,7 +8,14 @@ import Price from '@/components/ui/price';
 import ScrollCarousel from '@/components/ui/scroll-carousel';
 import type { StoryProduct, StorySlide } from '@/lib/data/types';
 
-function Heading({ slide, level: Level }: { slide: { title?: string; subtitle?: string }; level: 'h2' | 'h3' }) {
+function Heading({
+  slide,
+  // biome-ignore lint/style/useNamingConvention: JSX takes a lowercase name for an HTML tag, so an element chosen at run time needs a capital.
+  level: Level,
+}: {
+  slide: { title?: string; subtitle?: string };
+  level: 'h2' | 'h3';
+}) {
   if (!slide.title && !slide.subtitle) return null;
   return (
     <Level className="story-slide__title">
@@ -69,6 +76,79 @@ function Products({ products }: { products: StoryProduct[] }) {
   );
 }
 
+type OnSponsor = (button: HTMLButtonElement) => void;
+
+function SponsoredButton({ onSponsor }: { onSponsor: OnSponsor }) {
+  return (
+    <button
+      type="button"
+      className="story-slide__sponsored"
+      aria-haspopup="dialog"
+      onClick={(e) => onSponsor(e.currentTarget)}
+    >
+      Sponsored
+      <Icon name="info" />
+    </button>
+  );
+}
+
+function mediaOf(slide: StorySlide, film: RefObject<HTMLVideoElement | null> | undefined): ReactNode {
+  return 'picture' in slide && slide.picture ? (
+    <img className="story-slide__media" src={slide.picture.src} alt={slide.picture.alt} draggable={false} />
+  ) : 'video' in slide && slide.video ? (
+    // biome-ignore lint/a11y/useMediaCaption: the story data has no caption file yet, so there is no track to give
+    <video
+      ref={film}
+      className="story-slide__media"
+      width={slide.video.width}
+      height={slide.video.height}
+      preload="auto"
+      playsInline
+      controlsList="nodownload"
+      tabIndex={-1}
+    />
+  ) : null;
+}
+
+function wordsOf(slide: StorySlide, onSponsor: OnSponsor): ReactNode {
+  switch (slide.layout) {
+    case 'cover':
+      return (
+        <>
+          {slide.sponsored && <SponsoredButton onSponsor={onSponsor} />}
+          <Heading slide={slide} level="h2" />
+          <StoryLink link={slide.link} title={slide.title} />
+        </>
+      );
+    case 'card':
+      return (
+        <>
+          <Heading slide={slide} level="h3" />
+          {slide.text && <p>{slide.text}</p>}
+          {slide.link && <StoryLink link={slide.link} title={slide.title} />}
+        </>
+      );
+    case 'caption':
+      return (
+        <>
+          <Heading slide={slide} level="h3" />
+          {slide.text && <p>{slide.text}</p>}
+        </>
+      );
+    case 'products':
+      return (
+        <>
+          <p className="story-slide__lead">{slide.title}</p>
+          <Products products={slide.products} />
+        </>
+      );
+    case 'shelf':
+      return slide.products.map((product, i) => <Product key={`${i}-${product.href}`} product={product} kind="card" />);
+    default:
+      return null;
+  }
+}
+
 /** One slide of a story, as its layout says (lib/data/stories.ts). `film` is its video, for the player to play. */
 export default function StorySlideView({
   slide,
@@ -81,77 +161,11 @@ export default function StorySlideView({
   cover: string;
   film?: RefObject<HTMLVideoElement | null>;
   hidden?: boolean;
-  onSponsor: (button: HTMLButtonElement) => void;
+  onSponsor: OnSponsor;
 }) {
-  const media =
-    'picture' in slide && slide.picture ? (
-      <img className="story-slide__media" src={slide.picture.src} alt={slide.picture.alt} draggable={false} />
-    ) : 'video' in slide && slide.video ? (
-      // biome-ignore lint/a11y/useMediaCaption: the story data has no caption file yet, so there is no track to give
-      <video
-        ref={film}
-        className="story-slide__media"
-        width={slide.video.width}
-        height={slide.video.height}
-        preload="auto"
-        playsInline
-        controlsList="nodownload"
-        tabIndex={-1}
-      />
-    ) : null;
+  const media = mediaOf(slide, film);
   const waits = slide.layout === 'cover' || ('video' in slide && !!slide.video);
-  let words: ReactNode = null;
-  switch (slide.layout) {
-    case 'cover':
-      words = (
-        <>
-          {slide.sponsored && (
-            <button
-              type="button"
-              className="story-slide__sponsored"
-              aria-haspopup="dialog"
-              onClick={(e) => onSponsor(e.currentTarget)}
-            >
-              Sponsored
-              <Icon name="info" />
-            </button>
-          )}
-          <Heading slide={slide} level="h2" />
-          <StoryLink link={slide.link} title={slide.title} />
-        </>
-      );
-      break;
-    case 'card':
-      words = (
-        <>
-          <Heading slide={slide} level="h3" />
-          {slide.text && <p>{slide.text}</p>}
-          {slide.link && <StoryLink link={slide.link} title={slide.title} />}
-        </>
-      );
-      break;
-    case 'caption':
-      words = (
-        <>
-          <Heading slide={slide} level="h3" />
-          {slide.text && <p>{slide.text}</p>}
-        </>
-      );
-      break;
-    case 'products':
-      words = (
-        <>
-          <p className="story-slide__lead">{slide.title}</p>
-          <Products products={slide.products} />
-        </>
-      );
-      break;
-    case 'shelf':
-      words = slide.products.map((product, i) => (
-        <Product key={`${i}-${product.href}`} product={product} kind="card" />
-      ));
-      break;
-  }
+  const words = wordsOf(slide, onSponsor);
   return (
     <div className={`story-slide story-slide--${slide.layout}`} hidden={hidden}>
       {media && (

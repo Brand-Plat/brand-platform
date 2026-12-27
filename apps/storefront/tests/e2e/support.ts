@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { type BrowserContext, expect, type Frame, type Locator, type Page, test } from '@playwright/test';
 
 const PHONE_DIGITS = 8;
 
@@ -114,40 +114,37 @@ async function tagControls(page: Page, scope: string, perKind: number) {
           !el.closest("[aria-hidden='true'],[inert]")
         );
       };
-      document.querySelectorAll('[data-e2e]').forEach((el) => el.removeAttribute('data-e2e'));
-      let id = 0;
-      for (const root of document.querySelectorAll(scope)) {
-        for (const el of root.querySelectorAll<HTMLElement>(CONTROLS)) {
-          const target = el instanceof HTMLInputElement && !visible(el) ? (el.labels?.[0] ?? null) : el;
-          if (!target || !visible(target)) continue;
-          if (el.matches(":disabled,[aria-disabled='true']")) continue;
-          if (
-            el.matches("[role='tab'][aria-selected='true'], [role='radio'][aria-checked='true'], [aria-current='true']")
-          )
-            continue;
-          if (target.closest("[role='dialog'][aria-modal='true']")) continue;
-          const label = (
-            el.getAttribute('aria-label') ||
-            el.textContent ||
-            (el as HTMLInputElement).value ||
-            el.id ||
-            el.tagName
-          )
-            .trim()
-            .replace(/\s+/g, ' ')
-            .slice(0, 60);
-          const kind = `${el.tagName}|${label.replace(/\d+/g, '#').replace(/(Follow|Unfollow) .*/, '$1')}|${el.className}`;
-          const n = seen.get(kind) ?? 0;
-          if (n >= perKind) continue;
-          seen.set(kind, n + 1);
-          target.setAttribute('data-e2e', String(id));
-          out.push({
-            id,
-            label: label || '(no label)',
-            selector: `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}`,
-          });
-          id++;
-        }
+      const targetOf = (el: HTMLElement) => {
+        const target = el instanceof HTMLInputElement && !visible(el) ? (el.labels?.[0] ?? null) : el;
+        const chosen = "[role='tab'][aria-selected='true'], [role='radio'][aria-checked='true'], [aria-current='true']";
+        if (!target || !visible(target) || el.matches(":disabled,[aria-disabled='true']") || el.matches(chosen))
+          return null;
+        return target.closest("[role='dialog'][aria-modal='true']") ? null : target;
+      };
+      const labelOf = (el: HTMLElement) =>
+        (el.getAttribute('aria-label') || el.textContent || (el as HTMLInputElement).value || el.id || el.tagName)
+          .trim()
+          .replace(/\s+/g, ' ')
+          .slice(0, 60);
+      for (const el of document.querySelectorAll('[data-e2e]')) el.removeAttribute('data-e2e');
+      const all = [...document.querySelectorAll(scope)].flatMap((root) => [
+        ...root.querySelectorAll<HTMLElement>(CONTROLS),
+      ]);
+      for (const el of all) {
+        const target = targetOf(el);
+        if (!target) continue;
+        const label = labelOf(el);
+        const kind = `${el.tagName}|${label.replace(/\d+/g, '#').replace(/(Follow|Unfollow) .*/, '$1')}|${el.className}`;
+        const n = seen.get(kind) ?? 0;
+        if (n >= perKind) continue;
+        seen.set(kind, n + 1);
+        const id = out.length;
+        target.setAttribute('data-e2e', String(id));
+        out.push({
+          id,
+          label: label || '(no label)',
+          selector: `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}`,
+        });
       }
       return out;
     },
@@ -157,28 +154,111 @@ async function tagControls(page: Page, scope: string, perKind: number) {
 
 async function startCounting(page: Page, id: number) {
   await page.evaluate((id) => {
-    const w = window as unknown as { __e2e: { m: number; s: number; f: number; o?: MutationObserver | undefined } };
-    w.__e2e?.o?.disconnect();
+    const w = window as unknown as { e2eCounts: { m: number; s: number; f: number; o?: MutationObserver | undefined } };
+    w.e2eCounts?.o?.disconnect();
     const c = { m: 0, s: 0, f: 0, o: undefined as MutationObserver | undefined };
     c.o = new MutationObserver((list) => {
       c.m += list.filter((r) => !(r.type === 'attributes' && r.attributeName === 'data-e2e')).length;
     });
     c.o.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    w.__e2e = c;
-    if (!(window as unknown as { __e2eListen?: boolean }).__e2eListen) {
-      (window as unknown as { __e2eListen?: boolean }).__e2eListen = true;
-      addEventListener('scroll', () => (w.__e2e.s += 1), true);
+    w.e2eCounts = c;
+    if (!(window as unknown as { e2eListening?: boolean }).e2eListening) {
+      (window as unknown as { e2eListening?: boolean }).e2eListening = true;
+      addEventListener('scroll', () => (w.e2eCounts.s += 1), true);
       addEventListener(
         'focusin',
         (e) => {
           const t = e.target as Element | null;
-          if (t && !t.closest(`[data-e2e="${(window as unknown as { __e2eId: number }).__e2eId}"]`)) w.__e2e.f += 1;
+          if (t && !t.closest(`[data-e2e="${(window as unknown as { e2eControlId: number }).e2eControlId}"]`))
+            w.e2eCounts.f += 1;
         },
         true,
       );
     }
-    (window as unknown as { __e2eId: number }).__e2eId = id;
+    (window as unknown as { e2eControlId: number }).e2eControlId = id;
   }, id);
+}
+
+type Control = { id: number; label: string; selector: string };
+
+function noticeReactions(page: Page) {
+  const noticed = { navigated: false, picker: false };
+  const onNav = (f: Frame) => {
+    if (f === page.mainFrame()) noticed.navigated = true;
+  };
+  const onPicker = () => {
+    noticed.picker = true;
+  };
+  page.on('framenavigated', onNav);
+  page.on('filechooser', onPicker);
+  const stop = () => {
+    page.off('framenavigated', onNav);
+    page.off('filechooser', onPicker);
+  };
+  return { noticed, stop };
+}
+
+const isCovered = (el: Locator) =>
+  el.evaluate((node) => {
+    const r = node.getBoundingClientRect();
+    const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return !!top && !node.contains(top) && !!top.closest("a[href], button, [role='button'], label");
+  });
+
+async function clickControl(el: Locator): Promise<string> {
+  try {
+    await el.click({ timeout: 2500 });
+    return '';
+  } catch {
+    try {
+      await el.dispatchEvent('click', undefined, { timeout: 2500 });
+      return 'clicked by script (covered or not actionable)';
+    } catch {
+      return 'could not click';
+    }
+  }
+}
+
+function onlyHashChanged(from: string, to: string): boolean {
+  const was = new URL(from);
+  const now = new URL(to);
+  return now.origin + now.pathname + now.search === was.origin + was.pathname + was.search && now.hash !== was.hash;
+}
+
+async function countedSomething(page: Page): Promise<boolean> {
+  const counts = await page
+    .evaluate(() => (window as unknown as { e2eCounts: { m: number; s: number; f: number } }).e2eCounts)
+    .catch(() => null);
+  return !!counts && (counts.m > 0 || counts.s > 0 || counts.f > 0);
+}
+
+async function tryControl(page: Page, c: Control, start: string) {
+  const el = page.locator(`[data-e2e="${c.id}"]`);
+  if (!(await el.count())) return { report: null, reopen: false };
+  await startCounting(page, c.id);
+  const pages = page.context().pages().length;
+  const { noticed, stop } = noticeReactions(page);
+  if (await isCovered(el)) {
+    stop();
+    return { report: null, reopen: false };
+  }
+  const unusual = await clickControl(el);
+  await page.waitForTimeout(700);
+  if (!noticed.navigated)
+    await page
+      .waitForURL((u) => u.href !== start, { timeout: 1200 })
+      .then(() => {
+        noticed.navigated = true;
+      })
+      .catch(() => {});
+  stop();
+  const navigated = noticed.navigated && !onlyHashChanged(start, page.url());
+  const popups = page.context().pages().slice(pages);
+  const reacted = navigated || popups.length > 0 || noticed.picker || (await countedSomething(page));
+  const outcome = reacted ? unusual === 'could not click' && unusual : unusual || 'nothing happened';
+  const modal = !navigated && (await page.locator("[role='dialog'][aria-modal='true']:visible").count()) > 0;
+  for (const p of popups) await p.close();
+  return { report: outcome ? { ...c, outcome } : null, reopen: navigated || modal || page.url() !== start };
 }
 
 /**
@@ -210,67 +290,9 @@ export async function findDeadControls(
     }
     const c = controls[i];
     if (!c) break;
-    const el = page.locator(`[data-e2e="${c.id}"]`);
-    if (!(await el.count())) continue;
-    await startCounting(page, c.id);
-    const pages = page.context().pages().length;
-    let navigated = false;
-    const onNav = (f: import('@playwright/test').Frame) => {
-      if (f === page.mainFrame()) navigated = true;
-    };
-    page.on('framenavigated', onNav);
-    let picker = false;
-    const onPicker = () => {
-      picker = true;
-    };
-    page.on('filechooser', onPicker);
-    let outcome = '';
-    const covered = await el.evaluate((node) => {
-      const r = node.getBoundingClientRect();
-      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-      return !!top && !node.contains(top) && !!top.closest("a[href], button, [role='button'], label");
-    });
-    if (covered) {
-      page.off('framenavigated', onNav);
-      page.off('filechooser', onPicker);
-      continue;
-    }
-    try {
-      await el.click({ timeout: 2500 });
-    } catch {
-      try {
-        await el.dispatchEvent('click', undefined, { timeout: 2500 });
-        outcome = 'clicked by script (covered or not actionable)';
-      } catch {
-        outcome = 'could not click';
-      }
-    }
-    await page.waitForTimeout(700);
-    if (!navigated)
-      await page
-        .waitForURL((u) => u.href !== start, { timeout: 1200 })
-        .then(() => (navigated = true))
-        .catch(() => {});
-    page.off('framenavigated', onNav);
-    page.off('filechooser', onPicker);
-    if (navigated) {
-      const now = new URL(page.url());
-      const was = new URL(start);
-      if (now.origin + now.pathname + now.search === was.origin + was.pathname + was.search && now.hash !== was.hash)
-        navigated = false;
-    }
-    const popup = page.context().pages().length > pages;
-    const counts = navigated
-      ? null
-      : await page
-          .evaluate(() => (window as unknown as { __e2e: { m: number; s: number; f: number } }).__e2e)
-          .catch(() => null);
-    const reacted = navigated || popup || picker || (counts && (counts.m > 0 || counts.s > 0 || counts.f > 0));
-    if (!reacted) results.push({ ...c, outcome: outcome || 'nothing happened' });
-    else if (outcome === 'could not click') results.push({ ...c, outcome });
-    const modal = !navigated && (await page.locator("[role='dialog'][aria-modal='true']:visible").count()) > 0;
-    if (popup) for (const p of page.context().pages().slice(pages)) await p.close();
-    if (navigated || modal || page.url() !== start) {
+    const { report, reopen } = await tryControl(page, c, start);
+    if (report) results.push(report);
+    if (reopen) {
       await open(page, path, 3_000);
       controls = await tagControls(page, scope, perKind);
     }

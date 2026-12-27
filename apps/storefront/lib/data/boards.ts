@@ -5,6 +5,7 @@ import path from 'node:path';
 import { cache } from 'react';
 import { pickProducts } from '@/lib/data/collections';
 import { onContentChange } from '@/lib/data/content-reload';
+import { eachObject } from '@/lib/data/each-object';
 import { allProducts, type Summary } from '@/lib/data/listings';
 import { namesIn, seedPath } from '@/lib/data/seed';
 
@@ -54,30 +55,29 @@ function savedBoards() {
   return saved;
 }
 
-let linked: Map<string, { title: string | null; shop: 'women' | 'men' }> | null = null;
+type LinkedBoard = { title: string | null; shop: 'women' | 'men' };
+let linked: Map<string, LinkedBoard> | null = null;
 onContentChange('boards', () => {
   saved = null;
   linked = null;
 });
+function noteBoard(boards: Map<string, LinkedBoard>, { href, title }: Record<string, unknown>, shop: 'women' | 'men') {
+  const id = typeof href === 'string' ? href.match(BOARD)?.[1] : undefined;
+  if (!id) return;
+  const name = typeof title === 'string' && title ? title : null;
+  const had = boards.get(id);
+  if (!had || (!had.title && name)) boards.set(id, { title: name, shop: had?.shop ?? shop });
+}
 function linkedBoards() {
   if (!linked) {
-    linked = new Map();
-    const visit = (v: unknown, shop: 'women' | 'men') => {
-      if (Array.isArray(v)) return v.forEach((x) => visit(x, shop));
-      if (!v || typeof v !== 'object') return;
-      const o = v as Record<string, unknown>;
-      const id = typeof o.href === 'string' ? o.href.match(BOARD)?.[1] : undefined;
-      if (id) {
-        const title = typeof o.title === 'string' && o.title ? o.title : null;
-        const had = linked!.get(id);
-        if (!had || (!had.title && title)) linked!.set(id, { title, shop: had?.shop ?? shop });
-      }
-      Object.values(o).forEach((x) => visit(x, shop));
-    };
-    for (const dir of ['landing', 'home']) {
+    const boards = new Map<string, LinkedBoard>();
+    linked = boards;
+    for (const dir of ['landing', 'home'])
       for (const f of namesIn(path.join(CONTENT, dir)))
-        if (f.endsWith('.json')) visit(read(path.join(CONTENT, dir, f)), f.startsWith('men') ? 'men' : 'women');
-    }
+        if (f.endsWith('.json')) {
+          const shop = f.startsWith('men') ? 'men' : 'women';
+          eachObject(read(path.join(CONTENT, dir, f)), (o) => noteBoard(boards, o, shop));
+        }
   }
   return linked;
 }

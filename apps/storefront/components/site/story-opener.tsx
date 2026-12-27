@@ -25,6 +25,43 @@ function coverOf(card: Element) {
 
 type Open = { key: number; row: RowStory[]; start: number; carousel: string; phone: boolean };
 
+const scrollIdOf = (card: Element) => card.getAttribute('data-scroll-id') ?? '';
+
+function onPhone() {
+  const nav = navigator as Navigator & { userAgentData?: { mobile?: boolean } };
+  return nav.userAgentData?.mobile ?? /Mobi|Android|iPhone/.test(navigator.userAgent);
+}
+
+function rowOf(block: string, saved: ReadonlySet<string>, idOf: (entityId: string) => string | undefined) {
+  const seen = new Set<string>();
+  const row: RowStory[] = [];
+  for (const c of document.querySelectorAll(`[data-scroll-id^="${CSS.escape(block)}__"]`)) {
+    const e = scrollIdOf(c).split('__')[1]!;
+    const id = idOf(e)!;
+    if (seen.has(id) || !saved.has(id)) continue;
+    seen.add(id);
+    row.push({ id, entityId: e, cover: coverOf(c) });
+  }
+  return row;
+}
+
+function takeLinkedStory() {
+  const url = new URL(window.location.href);
+  const sid = url.searchParams.get('sid');
+  const cid = url.searchParams.get('cid') ?? '';
+  if (!sid) return null;
+  for (const k of ['cid', 'sid', 'slid', 'cur']) url.searchParams.delete(k);
+  window.history.replaceState(window.history.state, '', url);
+  return { sid, cid };
+}
+
+function linkedCard({ sid, cid }: { sid: string; cid: string }, idOf: (entityId: string) => string | undefined) {
+  const cards = [...document.querySelectorAll(CARD)].filter(
+    (c) => scrollIdOf(c).endsWith(`__${sid}`) || idOf(scrollIdOf(c).split('__')[1] ?? '') === idOf(sid),
+  );
+  return cards.find((c) => scrollIdOf(c).startsWith(`${cid}__`)) ?? cards[0];
+}
+
 export default function StoryOpener({ savedIds, sponsors }: { savedIds: string[]; sponsors: StorySponsors }) {
   const [open, setOpen] = useState<Open | null>(null);
 
@@ -32,19 +69,9 @@ export default function StoryOpener({ savedIds, sponsors }: { savedIds: string[]
     const saved = new Set(savedIds);
     const idOf = (entityId: string) => idOfSaved(saved, savedIds, entityId);
     const openFrom = (card: Element) => {
-      const [block, entityId] = (card.getAttribute('data-scroll-id') ?? '').split('__');
+      const [block, entityId] = scrollIdOf(card).split('__');
       if (!entityId || !saved.has(idOf(entityId)!)) return false;
-      const seen = new Set<string>();
-      const row: RowStory[] = [];
-      for (const c of document.querySelectorAll(`[data-scroll-id^="${CSS.escape(block!)}__"]`)) {
-        const e = c.getAttribute('data-scroll-id')!.split('__')[1]!;
-        const id = idOf(e)!;
-        if (seen.has(id) || !saved.has(id)) continue;
-        seen.add(id);
-        row.push({ id, entityId: e, cover: coverOf(c) });
-      }
-      const nav = navigator as Navigator & { userAgentData?: { mobile?: boolean } };
-      const phone = nav.userAgentData?.mobile ?? /Mobi|Android|iPhone/.test(navigator.userAgent);
+      const row = rowOf(block!, saved, idOf);
       setOpen({
         key: Date.now(),
         row,
@@ -53,7 +80,7 @@ export default function StoryOpener({ savedIds, sponsors }: { savedIds: string[]
           row.findIndex((s) => s.id === idOf(entityId)),
         ),
         carousel: block!,
-        phone,
+        phone: onPhone(),
       });
       return true;
     };
@@ -68,20 +95,9 @@ export default function StoryOpener({ savedIds, sponsors }: { savedIds: string[]
     };
     document.addEventListener('click', onClick);
     document.addEventListener('keydown', onKey);
-    const url = new URL(window.location.href);
-    const sid = url.searchParams.get('sid');
-    const cid = url.searchParams.get('cid') ?? '';
-    if (sid) {
-      for (const k of ['cid', 'sid', 'slid', 'cur']) url.searchParams.delete(k);
-      window.history.replaceState(window.history.state, '', url);
-      const cards = [...document.querySelectorAll(CARD)].filter(
-        (c) =>
-          (c.getAttribute('data-scroll-id') ?? '').endsWith(`__${sid}`) ||
-          idOf((c.getAttribute('data-scroll-id') ?? '').split('__')[1] ?? '') === idOf(sid),
-      );
-      const card = cards.find((c) => c.getAttribute('data-scroll-id')!.startsWith(`${cid}__`)) ?? cards[0];
-      if (card) openFrom(card);
-    }
+    const linked = takeLinkedStory();
+    const card = linked && linkedCard(linked, idOf);
+    if (card) openFrom(card);
     return () => {
       document.removeEventListener('click', onClick);
       document.removeEventListener('keydown', onKey);

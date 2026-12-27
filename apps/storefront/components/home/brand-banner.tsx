@@ -52,6 +52,17 @@ const LONG = 20;
 const VERY_LONG = 42;
 const sizeOf = (title: string) => (title.length > VERY_LONG ? ' is-very-long' : title.length > LONG ? ' is-long' : '');
 
+const mediaClass = ({ framed, zoom, drifting, lowLogo }: Pick<Props, 'framed' | 'zoom' | 'drifting' | 'lowLogo'>) =>
+  [
+    'banner__media',
+    framed && 'is-framed',
+    zoom && 'is-zoomed',
+    drifting && 'drifting',
+    lowLogo && (lowLogo === 'narrow' ? 'has-low-logo-on-phones' : 'has-low-logo'),
+  ]
+    .filter(Boolean)
+    .join(' ');
+
 export default function BrandBanner({
   focus,
   zoom,
@@ -63,6 +74,7 @@ export default function BrandBanner({
   id,
   href,
   title,
+  // biome-ignore lint/style/useNamingConvention: JSX takes a lowercase name for an HTML tag, so an element chosen at run time needs a capital.
   level: Title = 'h2',
   subtitle,
   description,
@@ -74,14 +86,8 @@ export default function BrandBanner({
   drifting = false,
   info = true,
 }: Props) {
-  const media = [
-    'banner__media',
-    framed && 'is-framed',
-    zoom && 'is-zoomed',
-    drifting && 'drifting',
-    lowLogo && (lowLogo === 'narrow' ? 'has-low-logo-on-phones' : 'has-low-logo'),
-  ];
   const card = (kind: string) => `${kind}${video ? ` ${kind}--video` : ''}`;
+  // biome-ignore lint/a11y/useAnchorContent: a repeat for the mouse; the BiteLink below leads to the same address by keyboard and screen reader.
   const cover = !video && href && <a href={href} tabIndex={-1} aria-hidden="true" className="banner__cover" />;
   return (
     <section
@@ -90,7 +96,7 @@ export default function BrandBanner({
       aria-label={subtitle ? `${title}, ${subtitle}` : title}
     >
       <div
-        className={media.filter(Boolean).join(' ')}
+        className={mediaClass({ framed, zoom, drifting, lowLogo })}
         style={{ '--focus': focus, '--phone-focus': phoneFocus, '--zoom': zoom } as CSSProperties}
       >
         {video ? (

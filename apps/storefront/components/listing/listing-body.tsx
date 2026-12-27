@@ -15,6 +15,10 @@ export default function ListingBody({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(() => leftOpen);
+  const toggle = () => {
+    leftOpen = !open;
+    setOpen(leftOpen);
+  };
   return (
     <div className="catalog-body" data-categories={open ? 'open' : undefined}>
       <div className="catalog-bar" data-sticky-bar>
@@ -25,7 +29,7 @@ export default function ListingBody({
             data-testid="category-tree-toggle-button"
             aria-expanded={open}
             aria-controls="catalog-categories"
-            onClick={() => setOpen((leftOpen = !open))}
+            onClick={toggle}
           >
             <MenuIcon />
             <span>Categories</span>

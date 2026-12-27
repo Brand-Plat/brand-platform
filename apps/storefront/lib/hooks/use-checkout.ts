@@ -50,14 +50,15 @@ export function useCheckout() {
 type Address = Item<'listAddresses'>;
 type Opened = { session: Session | null; problem: ApiProblem | null };
 
-/**
- * The checkout itself, opened with the API for the chosen address and time: what
- * delivery costs, which times are free and which wallets can pay. Opened again
- * when either changes. addresses is null until they are known.
- */
-export function useSession(active: boolean) {
-  const [addresses, setAddresses] = useState<Address[] | null>(null);
-  const [addressId, setAddressId] = useState<string | null>(null);
+const firstPick = (items: Address[], prefer: string | undefined) =>
+  [prefer, chosen().addressId].find((x) => items.some((a) => a.addressId === x)) ??
+  (items.find((a) => a.isDefault) ?? items[0])?.addressId ??
+  null;
+
+const openFor = (addressId: string, wanted: Window | undefined) =>
+  api('createCheckoutSession', { body: { addressId, ...(wanted && { deliveryWindow: wanted }) } });
+
+function useOpening() {
   const [{ session, problem }, setOpened] = useState<Opened>({ session: null, problem: null });
   const [window, setWindow] = useState<Window | null>(null);
   const turn = useRef(0);
@@ -65,9 +66,7 @@ export function useSession(active: boolean) {
   const open = useCallback(async (id: string, wanted: Window | undefined) => {
     const mine = ++turn.current;
     try {
-      const answer = await api('createCheckoutSession', {
-        body: { addressId: id, ...(wanted && { deliveryWindow: wanted }) },
-      });
+      const answer = await openFor(id, wanted);
       if (mine !== turn.current) return;
       setOpened({ session: answer, problem: null });
       setWindow(wanted ?? answer.delivery.earliestWindow);
@@ -83,14 +82,24 @@ export function useSession(active: boolean) {
     }
   }, []);
 
+  return { session, problem, window, setOpened, setWindow, open };
+}
+
+/**
+ * The checkout itself, opened with the API for the chosen address and time: what
+ * delivery costs, which times are free and which wallets can pay. Opened again
+ * when either changes. addresses is null until they are known.
+ */
+export function useSession(active: boolean) {
+  const [addresses, setAddresses] = useState<Address[] | null>(null);
+  const [addressId, setAddressId] = useState<string | null>(null);
+  const { session, problem, window, setOpened, setWindow, open } = useOpening();
+
   const read = useCallback(
     async (prefer?: string) => {
       try {
         const { items } = await api('listAddresses');
-        const id =
-          [prefer, chosen().addressId].find((x) => items.some((a) => a.addressId === x)) ??
-          (items.find((a) => a.isDefault) ?? items[0])?.addressId ??
-          null;
+        const id = firstPick(items, prefer);
         setAddresses(items);
         setAddressId(id);
         if (!id) return;
@@ -103,7 +112,7 @@ export function useSession(active: boolean) {
         setOpened({ session: null, problem: found });
       }
     },
-    [open],
+    [open, setOpened],
   );
 
   useEffect(() => {

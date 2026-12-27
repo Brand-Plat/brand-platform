@@ -51,6 +51,8 @@ export default function SideDrawer({
   if (!mounted || typeof document === 'undefined') return null;
   return createPortal(
     <div className={`drawer${tall ? ' drawer--tall' : ''}`} data-shown={shown || undefined}>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the dimmed page only repeats the Close button and Escape (useModal). */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes the panel from the keyboard (useModal). */}
       <div className="dialog__dim" onClick={onClose} />
       <div
         ref={panel}

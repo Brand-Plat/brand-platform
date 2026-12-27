@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import ChevronDownIcon from '@/components/icons/chevron-down-icon';
 import HeartIcon from '@/components/icons/heart-icon';
 import { Icon } from '@/components/icons/icon';
@@ -56,6 +56,100 @@ function SoldOut({ size }: { size: ProductSize }) {
   );
 }
 
+function GoneSize({ size, reminded, onRemind }: { size: ProductSize; reminded: boolean; onRemind: () => void }) {
+  return (
+    <li className="size-list__gone">
+      <strong>{size.label}</strong>
+      <button
+        type="button"
+        className="underlined"
+        aria-label={reminded ? `Reminder on (${size.label})` : `Out of stock. Set a reminder ${size.label}`}
+        onClick={onRemind}
+      >
+        {reminded ? 'Reminder on' : 'Set a reminder'}
+      </button>
+    </li>
+  );
+}
+
+type SizeListProps = {
+  list: RefObject<HTMLUListElement | null>;
+  sizes: ProductSize[];
+  chosen: ProductSize | null;
+  isReminded: (size: ProductSize) => boolean;
+  onChoose: (size: ProductSize) => void;
+  onRemind: (size: ProductSize) => void;
+};
+
+function SizeList({ list, id, sizes, chosen, isReminded, onChoose, onRemind }: SizeListProps & { id: string }) {
+  return (
+    <ul ref={list} id={id} tabIndex={-1} className="size-rows size-list" role="list" aria-label="Sizes">
+      {sizes.map((size) =>
+        size.available ? (
+          <li key={size.sku}>
+            <button type="button" aria-pressed={size === chosen} onClick={() => onChoose(size)}>
+              <strong>{size.label}</strong>
+              {size.note && <small>{size.note}</small>}
+            </button>
+          </li>
+        ) : (
+          <GoneSize key={size.sku} size={size} reminded={isReminded(size)} onRemind={() => onRemind(size)} />
+        ),
+      )}
+    </ul>
+  );
+}
+
+function SizeField({
+  open,
+  trigger,
+  onToggle,
+  ...list
+}: SizeListProps & { open: boolean; trigger: RefObject<HTMLButtonElement | null>; onToggle: () => void }) {
+  const id = useId();
+  const { chosen } = list;
+  return (
+    <div className="size-field">
+      <span id={`${id}-label`} className="size-field__label">
+        Size
+      </span>
+      <button
+        ref={trigger}
+        id={`${id}-value`}
+        type="button"
+        className="size-field__box"
+        aria-labelledby={`${id}-label ${id}-value`}
+        aria-expanded={open}
+        aria-controls={`${id}-list`}
+        onClick={onToggle}
+      >
+        {chosen ? <strong>{chosen.label}</strong> : <span>Choose your size</span>}
+        <ChevronDownIcon up={open} />
+      </button>
+      {open && <SizeList id={`${id}-list`} {...list} />}
+    </div>
+  );
+}
+
+function BuyRow({ adding, onAdd }: { adding: boolean; onAdd: () => void }) {
+  return (
+    <div className="buy__row">
+      <button
+        className="wide-button buy__button"
+        type="button"
+        aria-label="Add to bag"
+        aria-busy={adding}
+        onClick={onAdd}
+      >
+        {adding ? <Icon name="spinner" size="m" className="icon--turning" /> : 'Add to bag'}
+      </button>
+      <button className="buy__heart" type="button" aria-label="Add to favourites">
+        <HeartIcon />
+      </button>
+    </div>
+  );
+}
+
 function InStock({ sizes, href }: { sizes: ProductSize[]; href: string }) {
   const single = sizes.length === 1 ? sizes[0]! : null;
   const [chosen, setChosen] = useState(single);
@@ -65,7 +159,6 @@ function InStock({ sizes, href }: { sizes: ProductSize[]; href: string }) {
   const box = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
-  const id = useId();
   const reminder = useReminder();
 
   const close = () => {
@@ -98,79 +191,22 @@ function InStock({ sizes, href }: { sizes: ProductSize[]; href: string }) {
       {single ? (
         <FixedSize size={single} />
       ) : (
-        <div className="size-field">
-          <span id={`${id}-label`} className="size-field__label">
-            Size
-          </span>
-          <button
-            ref={trigger}
-            id={`${id}-value`}
-            type="button"
-            className="size-field__box"
-            aria-labelledby={`${id}-label ${id}-value`}
-            aria-expanded={open}
-            aria-controls={`${id}-list`}
-            onClick={() => (open ? close() : show(false))}
-          >
-            {chosen ? <strong>{chosen.label}</strong> : <span>Choose your size</span>}
-            <ChevronDownIcon up={open} />
-          </button>
-          {open && (
-            <ul
-              ref={list}
-              id={`${id}-list`}
-              tabIndex={-1}
-              className="size-rows size-list"
-              role="list"
-              aria-label="Sizes"
-            >
-              {sizes.map((size) =>
-                size.available ? (
-                  <li key={size.sku}>
-                    <button type="button" aria-pressed={size === chosen} onClick={() => choose(size)}>
-                      <strong>{size.label}</strong>
-                      {size.note && <small>{size.note}</small>}
-                    </button>
-                  </li>
-                ) : (
-                  <li key={size.sku} className="size-list__gone">
-                    <strong>{size.label}</strong>
-                    <button
-                      type="button"
-                      className="underlined"
-                      aria-label={
-                        reminder.isOn(size)
-                          ? `Reminder on (${size.label})`
-                          : `Out of stock. Set a reminder ${size.label}`
-                      }
-                      onClick={() => {
-                        close();
-                        reminder.toggle(size);
-                      }}
-                    >
-                      {reminder.isOn(size) ? 'Reminder on' : 'Set a reminder'}
-                    </button>
-                  </li>
-                ),
-              )}
-            </ul>
-          )}
-        </div>
+        <SizeField
+          open={open}
+          chosen={chosen}
+          trigger={trigger}
+          onToggle={() => (open ? close() : show(false))}
+          list={list}
+          sizes={sizes}
+          isReminded={reminder.isOn}
+          onChoose={choose}
+          onRemind={(size) => {
+            close();
+            reminder.toggle(size);
+          }}
+        />
       )}
-      <div className="buy__row">
-        <button
-          className="wide-button buy__button"
-          type="button"
-          aria-label="Add to bag"
-          aria-busy={adding}
-          onClick={() => (chosen ? void add(chosen) : show(true))}
-        >
-          {adding ? <Icon name="spinner" size="m" className="icon--turning" /> : 'Add to bag'}
-        </button>
-        <button className="buy__heart" type="button" aria-label="Add to favourites">
-          <HeartIcon />
-        </button>
-      </div>
+      <BuyRow adding={adding} onAdd={() => (chosen ? void add(chosen) : show(true))} />
     </div>
   );
 }

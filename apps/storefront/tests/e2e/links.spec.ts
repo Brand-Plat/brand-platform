@@ -4,6 +4,9 @@ const START = ['/', '/women-home', '/men-home', '/kids-home', '/stories/', '/bra
 const DEPTH = process.env.E2E_FULL ? Infinity : 2;
 const LIMIT = process.env.E2E_FULL ? 50_000 : 1_500;
 
+const isOutbound = (href: string) => /^(https?:)?\/\/(www\.)?brand\.example/.test(href);
+const linksIn = (html: string) => [...html.matchAll(/href="([^"#]+)"/g)].map((m) => m[1]!.replace(/&amp;/g, '&'));
+
 test.describe.configure({ timeout: 3_600_000 });
 
 test('every link opens a page and none goes to www.brand.example', async ({ request, baseURL }, info) => {
@@ -27,26 +30,26 @@ test('every link opens a page and none goes to www.brand.example', async ({ requ
     }
   };
 
+  function follow(href: string, p: string) {
+    if (isOutbound(href)) {
+      if (!outbound.has(href)) outbound.set(href, p);
+      return;
+    }
+    const depth = seen.get(p)!;
+    const n = norm(href);
+    if (n && !seen.has(n) && depth < DEPTH) {
+      seen.set(n, depth + 1);
+      from.set(n, p);
+      queue.push(n);
+    }
+  }
+
   async function visit(p: string) {
     const res = await request.get(p, { maxRedirects: 5, failOnStatusCode: false }).catch((e) => e as Error);
     if (res instanceof Error) return void broken.push(`${p} (${res.message.slice(0, 80)}) from ${from.get(p)}`);
     if (res.status() >= 400) return void broken.push(`${p} → ${res.status()} from ${from.get(p)}`);
     if (!(res.headers()['content-type'] ?? '').includes('text/html')) return;
-    const html = await res.text();
-    const depth = seen.get(p)!;
-    for (const m of html.matchAll(/href="([^"#]+)"/g)) {
-      const href = m[1]!.replace(/&amp;/g, '&');
-      if (/^(https?:)?\/\/(www\.)?brand\.example/.test(href)) {
-        if (!outbound.has(href)) outbound.set(href, p);
-        continue;
-      }
-      const n = norm(href);
-      if (n && !seen.has(n) && depth < DEPTH) {
-        seen.set(n, depth + 1);
-        from.set(n, p);
-        queue.push(n);
-      }
-    }
+    for (const href of linksIn(await res.text())) follow(href, p);
   }
 
   const workers = Array.from({ length: 8 }, async () => {

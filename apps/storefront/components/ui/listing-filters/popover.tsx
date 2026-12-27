@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import BubbleTail, { tailAt } from '@/components/ui/bubble-tail';
 import { Body } from '@/components/ui/listing-filters/body';
@@ -22,6 +22,108 @@ function placeUnder(r: DOMRect, bar: Element | null) {
   return bar && bar.getBoundingClientRect().top <= 0
     ? { position: 'fixed' as const, x, y, tail }
     : { position: 'absolute' as const, x: x + Math.round(window.scrollX), y: y + Math.round(window.scrollY), tail };
+}
+
+function useFittingHeight(ref: RefObject<HTMLElement | null>, brand: boolean | undefined) {
+  const [maxHeight, setMaxHeight] = useState(POP_MAX);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const most = Math.min(POP_MAX, Math.max(POP_MIN, window.innerHeight - el.getBoundingClientRect().top - MARGIN));
+    if (brand) return setMaxHeight(most);
+    const prev = [el.style.height, el.style.maxHeight, el.style.minHeight] as const;
+    el.style.height = 'auto';
+    el.style.maxHeight = 'none';
+    el.style.minHeight = '0';
+    const natural = el.offsetHeight;
+    [el.style.height, el.style.maxHeight, el.style.minHeight] = prev;
+    setMaxHeight(Math.min(most, Math.ceil(natural)));
+  }, [ref, brand]);
+
+  return maxHeight;
+}
+
+function usePlace(anchor: DOMRect, el: HTMLElement | undefined) {
+  const [at, setAt] = useState(() => placeUnder(anchor, el?.closest('[data-sticky-bar]') ?? null));
+  useEffect(() => {
+    const bar = el?.closest('[data-sticky-bar]');
+    if (!el || !bar) return;
+    const follow = () => setAt(placeUnder(el.getBoundingClientRect(), bar));
+    window.addEventListener('scroll', follow, { passive: true });
+    window.addEventListener('resize', follow);
+    return () => {
+      window.removeEventListener('scroll', follow);
+      window.removeEventListener('resize', follow);
+    };
+  }, [el]);
+
+  return at;
+}
+
+function useTakeFocus(ref: RefObject<HTMLElement | null>, el: HTMLElement | undefined) {
+  useEffect(() => {
+    const pop = ref.current;
+    pop?.focus({ preventScroll: true });
+    return () => {
+      if (!document.activeElement || document.activeElement === document.body || pop?.contains(document.activeElement))
+        el?.focus({ preventScroll: true });
+    };
+  }, [ref, el]);
+}
+
+function useCloseAway(ref: RefObject<HTMLElement | null>, onClose: () => void) {
+  useEffect(() => {
+    const away = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (ref.current?.contains(t)) return;
+      if ((t as Element).closest?.('[aria-haspopup]')) return;
+      onClose();
+    };
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      document.removeEventListener('keydown', key);
+    };
+  }, [ref, onClose]);
+}
+
+function Foot({
+  name,
+  canReset,
+  canSave,
+  onReset,
+  onSave,
+}: {
+  name: string;
+  canReset: boolean;
+  canSave: boolean;
+  onReset: () => void;
+  onSave: () => void;
+}) {
+  return (
+    <div className="filter-pop__foot">
+      <button
+        className="pill pill--plain pill--quiet"
+        type="button"
+        disabled={!canReset}
+        aria-label={`reset the ${name} filter`}
+        onClick={onReset}
+      >
+        Reset
+      </button>
+      <button
+        className="pill pill--plain"
+        type="button"
+        disabled={!canSave}
+        aria-label={`Save the ${name} filter`}
+        onClick={onSave}
+      >
+        Save
+      </button>
+    </div>
+  );
 }
 
 export function Popover({
@@ -46,67 +148,16 @@ export function Popover({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [maxHeight, setMaxHeight] = useState(POP_MAX);
-  const [at, setAt] = useState(() => placeUnder(anchor, el?.closest('[data-sticky-bar]') ?? null));
   const name = button ? button.label : 'Sort by';
   const sort = !button;
   const brand = button?.facets.some((f) => f.key === 'brands');
   const price = button?.facets.some((f) => f.type === 'range');
 
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const most = Math.min(POP_MAX, Math.max(POP_MIN, window.innerHeight - el.getBoundingClientRect().top - MARGIN));
-    if (brand) return setMaxHeight(most);
-    const prev = [el.style.height, el.style.maxHeight, el.style.minHeight] as const;
-    el.style.height = 'auto';
-    el.style.maxHeight = 'none';
-    el.style.minHeight = '0';
-    const natural = el.offsetHeight;
-    [el.style.height, el.style.maxHeight, el.style.minHeight] = prev;
-    setMaxHeight(Math.min(most, Math.ceil(natural)));
-  }, [brand]);
+  const maxHeight = useFittingHeight(ref, brand);
+  const at = usePlace(anchor, el);
+  useTakeFocus(ref, el);
+  useCloseAway(ref, onClose);
 
-  useEffect(() => {
-    const bar = el?.closest('[data-sticky-bar]');
-    if (!el || !bar) return;
-    const follow = () => setAt(placeUnder(el.getBoundingClientRect(), bar));
-    window.addEventListener('scroll', follow, { passive: true });
-    window.addEventListener('resize', follow);
-    return () => {
-      window.removeEventListener('scroll', follow);
-      window.removeEventListener('resize', follow);
-    };
-  }, [el]);
-
-  useEffect(() => {
-    const pop = ref.current;
-    pop?.focus({ preventScroll: true });
-    return () => {
-      if (!document.activeElement || document.activeElement === document.body || pop?.contains(document.activeElement))
-        el?.focus({ preventScroll: true });
-    };
-  }, [el]);
-
-  useEffect(() => {
-    const away = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (ref.current?.contains(t)) return;
-      if ((t as Element).closest?.('[aria-haspopup]')) return;
-      onClose();
-    };
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('mousedown', away);
-    document.addEventListener('keydown', key);
-    return () => {
-      document.removeEventListener('mousedown', away);
-      document.removeEventListener('keydown', key);
-    };
-  }, [onClose]);
-
-  const canReset = hasChoice(draft, button);
-  const canSave = !same(draft, applied);
-  const reset = () => onDraft(cleared(draft, button));
   const body = <Body button={button} sel={draft} onChange={onDraft} />;
   return createPortal(
     <div
@@ -128,26 +179,13 @@ export function Popover({
     >
       <BubbleTail x={at.tail} />
       {brand ? body : <div className={`filter-pop__scroll${price ? ' filter-pop__scroll--roomy' : ''}`}>{body}</div>}
-      <div className="filter-pop__foot">
-        <button
-          className="pill pill--plain pill--quiet"
-          type="button"
-          disabled={!canReset}
-          aria-label={`reset the ${name} filter`}
-          onClick={reset}
-        >
-          Reset
-        </button>
-        <button
-          className="pill pill--plain"
-          type="button"
-          disabled={!canSave}
-          aria-label={`Save the ${name} filter`}
-          onClick={onSave}
-        >
-          Save
-        </button>
-      </div>
+      <Foot
+        name={name}
+        canReset={hasChoice(draft, button)}
+        canSave={!same(draft, applied)}
+        onReset={() => onDraft(cleared(draft, button))}
+        onSave={onSave}
+      />
     </div>,
     document.body,
   );

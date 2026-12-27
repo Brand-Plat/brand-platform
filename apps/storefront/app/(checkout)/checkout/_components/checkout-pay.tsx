@@ -16,6 +16,55 @@ const LATER: { outcome: Outcome; say: string; line: string }[] = [
   { outcome: 'SILENT', say: 'Give no answer', line: 'The wallet goes quiet, and we have to find out' },
 ];
 
+function Wallet({
+  payment,
+  busy,
+  onAnswer,
+}: {
+  payment: Payment;
+  busy: boolean;
+  onAnswer: (outcome: Outcome) => Promise<void>;
+}) {
+  return (
+    <section className="wallet" data-wallet={payment.method}>
+      <PaymentLogo method={payment.method} />
+      <h1 className="display">{formatMoney(payment.amountMinor)}</h1>
+      <p>
+        Order {payment.orderNo} with {methodName(payment.method)}. This page stands in for the wallet, so no money
+        moves.
+      </p>
+      <button
+        type="button"
+        className="pill pill--key pill--wide"
+        data-outcome="PAID"
+        disabled={busy}
+        onClick={() => onAnswer('PAID')}
+      >
+        <PillText>{busy ? 'One moment' : 'Pay now'}</PillText>
+        <span className="pill__arrow">
+          <ArrowRightIcon className="" />
+        </span>
+      </button>
+      <ul className="wallet__others">
+        {LATER.map(({ outcome, say, line }) => (
+          <li key={outcome}>
+            <button
+              type="button"
+              className="text-link"
+              data-outcome={outcome}
+              disabled={busy}
+              onClick={() => onAnswer(outcome)}
+            >
+              {say}
+            </button>
+            <span>{line}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function CheckoutPay({ intentId }: { intentId: string }) {
   const [payment, setPayment] = useState<Payment | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -38,7 +87,10 @@ export default function CheckoutPay({ intentId }: { intentId: string }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ outcome }),
       });
-      if (r.ok) return void (window.location.href = doneHref(payment.orderId));
+      if (r.ok) {
+        window.location.href = doneHref(payment.orderId);
+        return;
+      }
       setProblem(((await r.json()) as { detail?: string }).detail ?? 'Something went wrong. Try again.');
     } catch {
       setProblem('We can’t reach the wallet. Try again.');
@@ -49,44 +101,7 @@ export default function CheckoutPay({ intentId }: { intentId: string }) {
   if (!payment && !problem) return <div className="confirm confirm--reading" aria-busy="true" />;
   return (
     <div className="wallet-page">
-      {payment && (
-        <section className="wallet" data-wallet={payment.method}>
-          <PaymentLogo method={payment.method} />
-          <h1 className="display">{formatMoney(payment.amountMinor)}</h1>
-          <p>
-            Order {payment.orderNo} with {methodName(payment.method)}. This page stands in for the wallet, so no money
-            moves.
-          </p>
-          <button
-            type="button"
-            className="pill pill--key pill--wide"
-            data-outcome="PAID"
-            disabled={busy}
-            onClick={() => answer('PAID')}
-          >
-            <PillText>{busy ? 'One moment' : 'Pay now'}</PillText>
-            <span className="pill__arrow">
-              <ArrowRightIcon className="" />
-            </span>
-          </button>
-          <ul className="wallet__others">
-            {LATER.map(({ outcome, say, line }) => (
-              <li key={outcome}>
-                <button
-                  type="button"
-                  className="text-link"
-                  data-outcome={outcome}
-                  disabled={busy}
-                  onClick={() => answer(outcome)}
-                >
-                  {say}
-                </button>
-                <span>{line}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {payment && <Wallet payment={payment} busy={busy} onAnswer={answer} />}
       {problem && (
         <Refused
           action={

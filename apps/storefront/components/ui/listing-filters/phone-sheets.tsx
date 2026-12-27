@@ -33,6 +33,8 @@ function Sheet({
   if (!mounted) return null;
   return createPortal(
     <div className="drawer" data-shown={shown || undefined}>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the dimmed page only repeats the Close button and Escape (useModal). */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes the panel from the keyboard (useModal). */}
       <div className="dialog__dim" onClick={onClose} />
       <div
         ref={panel}

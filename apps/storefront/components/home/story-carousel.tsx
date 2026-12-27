@@ -10,6 +10,7 @@ import type { Story, StoryCarouselTile } from './types';
 export function StoryCard({ story, tileId }: { story: Story; tileId: string }) {
   return (
     <div className="story-card">
+      {/* biome-ignore lint/a11y/useSemanticElements: it holds a heading and a paragraph, which HTML does not allow in a button; StoryOpener answers its click, Enter and Space. */}
       <div
         role="button"
         tabIndex={0}

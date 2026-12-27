@@ -12,6 +12,7 @@ export type ProductCard = {
   flag: string | null;
 };
 
+// biome-ignore lint/style/useNamingConvention: Next.js finds a route's handler by its HTTP method's name
 export async function GET(req: NextRequest) {
   const paths = req.nextUrl.searchParams.getAll('p').slice(0, 100);
   const cards = await Promise.all(

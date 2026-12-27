@@ -12,16 +12,16 @@ const report = (body: BodyInit = GOOD, headers: Record<string, string> = JSON_TY
   } as RequestInit);
 
 describe('POST /api/error-report', () => {
-  let POST: (request: Request) => Promise<Response>;
+  let post: (request: Request) => Promise<Response>;
   let written: string[];
-  const statusOf = async (request: Request) => (await POST(request)).status;
+  const statusOf = async (request: Request) => (await post(request)).status;
 
   beforeEach(async () => {
     vi.useFakeTimers();
     vi.resetModules();
     written = [];
     vi.stubGlobal('console', { ...console, info: (line: string) => written.push(line) });
-    ({ POST } = await import('./route'));
+    ({ POST: post } = await import('./route'));
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -58,7 +58,7 @@ describe('POST /api/error-report', () => {
   );
 
   it('writes at most thirty a minute, then takes them again', async () => {
-    await Promise.all(Array.from({ length: 30 }, () => POST(report())));
+    await Promise.all(Array.from({ length: 30 }, () => post(report())));
     expect(await statusOf(report())).toBe(429);
     expect(written).toHaveLength(30);
     vi.advanceTimersByTime(60_000);

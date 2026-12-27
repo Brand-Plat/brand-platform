@@ -10,8 +10,10 @@ export function useBrowserValue<T>(read: () => T, ...events: string[]): [T | nul
     const update = () => setValue(read());
     update();
     const names = key ? key.split(' ') : [];
-    names.forEach((name) => window.addEventListener(name, update));
-    return () => names.forEach((name) => window.removeEventListener(name, update));
+    for (const name of names) window.addEventListener(name, update);
+    return () => {
+      for (const name of names) window.removeEventListener(name, update);
+    };
   }, [key]);
   return [value, setValue];
 }

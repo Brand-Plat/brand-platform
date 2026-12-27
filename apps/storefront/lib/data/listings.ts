@@ -17,7 +17,15 @@ import {
   type NewProduct,
 } from '@/lib/data/live';
 import { entriesIn, namesIn, seedPath } from '@/lib/data/seed';
-import { EMPTY, type Facet, readSegment, readSelection, type Selection, selectionHref } from '@/lib/utils/filter-query';
+import {
+  EMPTY,
+  type Facet,
+  queryKeysOf,
+  readSegment,
+  readSelection,
+  type Selection,
+  selectionHref,
+} from '@/lib/utils/filter-query';
 import type { Shop } from '@/lib/utils/shop';
 import categories from '@/seed/navigation/categories.json';
 import menuPages from '@/seed/navigation/listing-pages.json';
@@ -115,32 +123,35 @@ const NOT_LISTING =
   /^\/[a-z-]+-home\/?$|^\/(home-lifestyle-hub|accessibility-statement|legal-notice|terms-of-use|messages|brand-|explore|releases|creator|outfits|reco-catalog|returns|your-|wardrobe|assistant|collections|campaigns|theme|release-calendar|stories|boards|brands\/|faq|cart\/|myprofile|myaccount|login|wishlist|womens-shoe-trends|giftvouchers|brand-newsletter|seasonal-edit|special-occasions|gift-ideas|gifts-for|wardrobe-essentials|adaptive-fashion|brands-by-brand|women-trainer-trends|men-trainer-trends|women-streetwear|men-streetwear|kids-streetwear|new-in-)/;
 const isListingPath = (p: string) => /^\/[a-z0-9-]+\/([a-z0-9.-]+\/)?$/.test(p) && !NOT_LISTING.test(p);
 
+type MenuTab = { name: string; href: string; columns: { links?: MenuLink[] }[] };
+const isAllLink = (name: string) => /^(all|discover all)\b/i.test(name);
+const isPlainListing = (href: string) => isListingPath(sitePath(href)) && !new URL(href, SITE).search;
+
+function tabEntries({ name, href, columns }: MenuTab): { all: MenuLink | null; members: MenuLink[] } {
+  const links = columns.flatMap((c) => c.links ?? []).filter((l) => l.href && isPlainListing(l.href));
+  const tabPath = href ? sitePath(href) : '';
+  const all =
+    links.find((l) => sitePath(l.href) === tabPath) ??
+    links.find((l) => isAllLink(l.name)) ??
+    (href && isPlainListing(href) ? { href, name } : null);
+  return { all, members: all && !links.includes(all) ? [all, ...links] : links };
+}
+
+function noteTab(entries: Map<string, MenuEntry>, shop: Shop, tab: MenuTab) {
+  const { all, members } = tabEntries(tab);
+  for (const link of members) {
+    const p = sitePath(link.href);
+    if (!entries.has(p) || link === all) entries.set(p, { shop, tab: tab.name, all, links: members, link });
+  }
+}
+
 let menu: Map<string, MenuEntry> | null = null;
 function menuListings() {
   if (!menu) {
     menu = new Map();
-    for (const [key, tabs] of Object.entries(
-      categories as Record<string, { name: string; href: string; columns: { links?: MenuLink[] }[] }[]>,
-    )) {
+    for (const [key, tabs] of Object.entries(categories as Record<string, MenuTab[]>)) {
       const shop = SHOP_OF[key];
-      if (!shop) continue;
-      for (const tab of tabs) {
-        const links = tab.columns
-          .flatMap((c) => c.links ?? [])
-          .filter((l) => l.href && isListingPath(sitePath(l.href)) && !new URL(l.href, SITE).search);
-        const tabPath = tab.href ? sitePath(tab.href) : '';
-        const all =
-          links.find((l) => sitePath(l.href) === tabPath) ??
-          links.find((l) => /^(all|discover all)\b/i.test(l.name)) ??
-          (tab.href && isListingPath(tabPath) && !new URL(tab.href, SITE).search
-            ? { href: tab.href, name: tab.name }
-            : null);
-        const members = all && !links.includes(all) ? [all, ...links] : links;
-        for (const link of members) {
-          const p = sitePath(link.href);
-          if (!menu.has(p) || link === all) menu.set(p, { shop, tab: tab.name, all, links: members, link });
-        }
-      }
+      if (shop) for (const tab of tabs) noteTab(menu, shop, tab);
     }
   }
   return menu;
@@ -154,30 +165,38 @@ const filesUnder = (dir: string): string[] =>
   );
 const withoutColour = (p: string) =>
   p.replace(/\/([a-z0-9.-]*)_[a-z-]+\/$/, (_, brand: string) => (brand ? `/${brand}/` : '/'));
+const segmentsOf = (p: string) => p.split('/').filter(Boolean);
+function linkedListing(address: string): { path: string; key: string } | null {
+  let u: URL;
+  try {
+    u = new URL(address.replace(/&amp;/g, '&'), SITE);
+  } catch {
+    return null;
+  }
+  const p = withoutColour(u.pathname.endsWith('/') ? u.pathname : `${u.pathname}/`);
+  return isListingPath(p) ? { path: p, key: p + listingQuery(u.search) } : null;
+}
+const listingsLinkedIn = (file: string) =>
+  [...readFileSync(file, 'utf8').matchAll(/https:\/\/www\.brand\.example(\/[^"#\\]*)/g)].flatMap(
+    (m) => linkedListing(m[1]!) ?? [],
+  );
 function linkedListings() {
   if (!linked) {
-    linked = new Set();
-    parts = new Set(
+    const found = new Set<string>();
+    linked = found;
+    const segments = new Set(
       allProducts()
         .map((x) => x.brandSlug)
-        .filter(Boolean) as string[],
+        .filter(Boolean),
     );
-    for (const file of [...filesUnder(CONTENT), ...filesUnder(PAGES)]) {
-      for (const m of readFileSync(file, 'utf8').matchAll(/https:\/\/www\.brand\.example(\/[^"#\\]*)/g)) {
-        let u: URL;
-        try {
-          u = new URL(m[1]!.replace(/&amp;/g, '&'), SITE);
-        } catch {
-          continue;
-        }
-        const p = withoutColour(u.pathname.endsWith('/') ? u.pathname : `${u.pathname}/`);
-        if (!isListingPath(p)) continue;
-        linked.add(p + listingQuery(u.search));
-        for (const seg of p.split('/').filter(Boolean)) parts.add(seg);
+    parts = segments;
+    for (const file of [...filesUnder(CONTENT), ...filesUnder(PAGES)])
+      for (const listing of listingsLinkedIn(file)) {
+        found.add(listing.key);
+        for (const seg of segmentsOf(listing.path)) segments.add(seg);
       }
-    }
     for (const p of [...menuListings().keys(), ...savedListings().keys()])
-      for (const seg of new URL(p, SITE).pathname.split('/').filter(Boolean)) parts.add(seg);
+      for (const seg of segmentsOf(new URL(p, SITE).pathname)) segments.add(seg);
   }
   return linked;
 }
@@ -255,42 +274,48 @@ function brandCatalogue(p: string, search: string): ListingInfo | null {
 type MenuPage = { shop: Shop; metaTitle: string; title: string; heading: string; breadcrumbs: [string, string][] };
 const MENU_PAGES = menuPages as unknown as Record<string, MenuPage>;
 
+function fromMenuPage(own: MenuPage, p: string, search: string): ListingInfo {
+  const breadcrumbs = own.breadcrumbs.map(([name, href]) => ({ name, href: SITE + href }));
+  const back = breadcrumbs.at(-2) ?? null;
+  return {
+    path: p,
+    search: listingQuery(search),
+    shop: own.shop,
+    metaTitle: own.metaTitle,
+    title: own.title,
+    heading: own.heading,
+    breadcrumbs,
+    back,
+    chips: [],
+    tree: null,
+    quickFilters: QUICK,
+    sideFilters: SIDE,
+    seo: null,
+    linkGroups: savedListings().get(LINKS_FROM[own.shop])?.linkGroups ?? [],
+  };
+}
+
+function shopNamedIn(segment: string): Shop {
+  if (/^mens-|^men\b/.test(segment)) return 'men';
+  return /^kids/.test(segment) ? 'kids' : 'women';
+}
+
+function addressName(first: string, names: string[], q: string | null): string {
+  if (q) return titleCase(q);
+  if (names.length <= 1) return names[0] ?? 'All';
+  const area = /^(home-lifestyle|women|men|kids)$/.test(first);
+  return area ? names[1]! : `${names[1]} ${names[0]}`;
+}
+
 function fromAddress(p: string, search: string): ListingInfo {
   const own = MENU_PAGES[p + listingQuery(search)] ?? MENU_PAGES[p];
-  if (own) {
-    const breadcrumbs = own.breadcrumbs.map(([name, href]) => ({ name, href: SITE + href }));
-    const back = breadcrumbs.at(-2) ?? null;
-    return {
-      path: p,
-      search: listingQuery(search),
-      shop: own.shop,
-      metaTitle: own.metaTitle,
-      title: own.title,
-      heading: own.heading,
-      breadcrumbs,
-      back,
-      chips: [],
-      tree: null,
-      quickFilters: QUICK,
-      sideFilters: SIDE,
-      seo: null,
-      linkGroups: savedListings().get(LINKS_FROM[own.shop])?.linkGroups ?? [],
-    };
-  }
+  if (own) return fromMenuPage(own, p, search);
   const catalogue = brandCatalogue(p, search);
   if (catalogue) return catalogue;
   const segs = p.split('/').filter(Boolean);
-  const shop: Shop = /^mens-|^men\b/.test(segs[0]!) ? 'men' : /^kids/.test(segs[0]!) ? 'kids' : 'women';
-  const q = new URLSearchParams(search).get('q');
+  const shop = shopNamedIn(segs[0]!);
   const names = segs.filter((x) => x !== 'all').map(partName);
-  const area = /^(home-lifestyle|women|men|kids)$/.test(segs[0]!);
-  const name = q
-    ? titleCase(q)
-    : names.length > 1
-      ? area
-        ? names[1]!
-        : `${names[1]} ${names[0]}`
-      : (names[0] ?? 'All');
+  const name = addressName(segs[0]!, names, new URLSearchParams(search).get('q'));
   const here = { name, href: SITE + p + listingQuery(search) };
   const parent = segs.length > 1 && segs[0] !== 'all' ? { name: names[0]!, href: `${SITE}/${segs[0]}/` } : null;
   const breadcrumbs = [{ name: SHOP_LABEL[shop], href: SITE + SHOP_PATH[shop] }, ...(parent ? [parent] : []), here];
@@ -358,34 +383,38 @@ const LINKS_FROM: Record<Shop, string> = {
   kids: '/kids-clothing-dresses/',
 };
 
-function fromSavedTree(p: string): ListingInfo | null {
-  const at = (n: TreeNode) => n.href !== undefined && sitePath(n.href) === p && !new URL(n.href, SITE).search;
-  const find = (nodes: TreeNode[], way: TreeNode[]): TreeNode[] | null => {
-    for (const n of nodes) {
-      if (at(n)) return [...way, n];
-      const below = n.children && find(n.children, [...way, n]);
-      if (below) return below;
-    }
-    return null;
-  };
-  let best: { from: ListingInfo; way: TreeNode[]; rank: number } | null = null;
-  for (const from of savedListings().values()) {
-    if (from.search || !from.tree || !from.breadcrumbs.length) continue;
-    const way = find(from.tree, []);
-    if (!way) continue;
-    const parent = way.at(-2);
-    const rank = parent?.current
-      ? 0
-      : parent?.children?.some((c) => c.current && c.children)
-        ? 2
-        : parent?.children?.some((c) => c.current)
-          ? 1
-          : 2;
-    if (!best || rank < best.rank) best = { from, way, rank };
-    if (rank === 0) break;
+function wayTo(p: string, nodes: TreeNode[], above: TreeNode[] = []): TreeNode[] | null {
+  for (const n of nodes) {
+    const way = [...above, n];
+    if (n.href !== undefined && sitePath(n.href) === p && !new URL(n.href, SITE).search) return way;
+    const below = n.children && wayTo(p, n.children, way);
+    if (below) return below;
   }
-  if (!best) return null;
-  const { from, way } = best;
+  return null;
+}
+
+function distanceFrom(parent: TreeNode | undefined): number {
+  if (parent?.current) return 0;
+  const open = parent?.children?.filter((c) => c.current) ?? [];
+  return open.length && !open.some((c) => c.children) ? 1 : 2;
+}
+
+type SavedWay = { from: ListingInfo & { tree: TreeNode[] }; way: TreeNode[] };
+function nearestTree(p: string): SavedWay | null {
+  let best: (SavedWay & { distance: number }) | null = null;
+  for (const from of savedListings().values()) {
+    const { tree } = from;
+    if (from.search || !tree || !from.breadcrumbs.length) continue;
+    const way = wayTo(p, tree);
+    if (!way) continue;
+    const distance = distanceFrom(way.at(-2));
+    if (!best || distance < best.distance) best = { from: { ...from, tree }, way, distance };
+    if (distance === 0) break;
+  }
+  return best;
+}
+
+function treeOpenAt({ from, way }: SavedWay): TreeNode[] {
   const target = way.at(-1)!;
   const fromName = from.breadcrumbs.at(-1)?.name;
   const close = (n: TreeNode): TreeNode => {
@@ -406,7 +435,15 @@ function fromSavedTree(p: string): ListingInfo | null {
       }
       return close(n);
     });
-  const tree = rebuild(from.tree!, 0);
+  return rebuild(from.tree, 0);
+}
+
+function fromSavedTree(p: string): ListingInfo | null {
+  const best = nearestTree(p);
+  if (!best) return null;
+  const { from, way } = best;
+  const target = way.at(-1)!;
+  const tree = treeOpenAt(best);
   const name = target.name;
   const here = { name, href: SITE + p };
   const above = way
@@ -715,46 +752,55 @@ export const narrow = (pool: Summary[], keep: (p: Summary) => boolean) => {
   return next.length ? next : pool;
 };
 
+function hasWordsOf(q: string): (p: Summary) => boolean {
+  const words = q
+    .toLowerCase()
+    .split(/\s+/)
+    .map(stem)
+    .filter((w) => w.length > 2);
+  return (p) => words.every((w) => `${p.hay} ${p.brandSlug} ${p.brand.toLowerCase()}`.includes(w));
+}
+
+function ofExploreBrand(pool: Summary[], segment: string): Summary[] {
+  const brand = segment.replace(/-(women|men|kids)$/, '');
+  const own = pool.filter((p) => p.brandSlug === brand);
+  return own.length ? own : narrow(pool, (p) => p.brandSlug.split('-')[0] === brand.split('-')[0]);
+}
+
+const isSaleToken = (t: string) => t === 'sale' || t === 'outlet';
+function ofCategory(products: Summary[], tokens: string[]): Summary[] {
+  let pool = products;
+  if (tokens.some(isSaleToken)) pool = narrow(pool, (p) => p.sale);
+  for (const t of tokens) if (MODIFIERS[t]) pool = narrow(pool, (p) => MODIFIERS[t]!.test(p.hay));
+  const specific = tokens.filter((t) => !MODIFIERS[t] && !isSaleToken(t) && t !== 'new' && t !== 'in');
+  for (const t of specific.reverse()) {
+    const s = stem(t);
+    if (s.length < 3) continue;
+    const next = pool.filter((p) => (GROUPS[t] ? GROUPS[t].test(p.hay) : p.hay.includes(s)));
+    if (next.length) return next;
+  }
+  return pool;
+}
+
 function pick(info: ListingInfo): Summary[] {
   const segs = info.path.split('/').filter(Boolean);
   const [catSeg = '', brandSeg] = segs[0] === 'all' ? ['', segs[1]] : segs;
+  const catalogue = catalogueBrand(info.path);
   let pool = allProducts();
-  const allShops = info.breadcrumbs[0]?.name === 'All' || catalogueBrand(info.path) !== null;
+  const allShops = info.breadcrumbs[0]?.name === 'All' || catalogue !== null;
   if (info.shop !== 'kids' && !allShops) pool = pool.filter((p) => p.shop === info.shop);
   const q = new URLSearchParams(info.search).get('q');
-  if (q) {
-    const words = q
-      .toLowerCase()
-      .split(/\s+/)
-      .map(stem)
-      .filter((w) => w.length > 2);
-    pool = narrow(pool, (p) => words.every((w) => `${p.hay} ${p.brandSlug} ${p.brand.toLowerCase()}`.includes(w)));
-  }
-  const catalogue = catalogueBrand(info.path);
-  if (segs[0] === 'explore' && brandSeg) {
-    const brand = brandSeg.replace(/-(women|men|kids)$/, '');
-    const own = pool.filter((p) => p.brandSlug === brand);
-    return own.length ? own : narrow(pool, (p) => p.brandSlug.split('-')[0] === brand.split('-')[0]);
-  }
-  if (catalogue?.products.length) return narrow(pool, (p) => catalogue.products.includes(p));
-  const tokens = catSeg.split('-').filter((t) => t && !STOP.has(t));
+  if (q) pool = narrow(pool, hasWordsOf(q));
+  if (segs[0] === 'explore' && brandSeg) return ofExploreBrand(pool, brandSeg);
+  if (catalogue) return narrow(pool, (p) => catalogue.products.includes(p));
   const brandOnly = !brandSeg && pool.some((p) => p.brandSlug === catSeg);
   const brands = (brandSeg ?? catSeg).split('.');
   if (brandSeg || brandOnly) pool = narrow(pool, (p) => brands.includes(p.brandSlug));
   if (brandOnly) return pool;
-  if (tokens.includes('sale') || tokens.includes('outlet')) pool = narrow(pool, (p) => p.sale);
-  for (const t of tokens) if (MODIFIERS[t]) pool = narrow(pool, (p) => MODIFIERS[t]!.test(p.hay));
-  const specific = tokens.filter((t) => !MODIFIERS[t] && t !== 'sale' && t !== 'outlet' && t !== 'new' && t !== 'in');
-  for (const t of [...specific].reverse()) {
-    const s = stem(t);
-    if (s.length < 3) continue;
-    const next = pool.filter((p) => (GROUPS[t] ? GROUPS[t].test(p.hay) : p.hay.includes(s)));
-    if (next.length) {
-      pool = next;
-      break;
-    }
-  }
-  return pool;
+  return ofCategory(
+    pool,
+    catSeg.split('-').filter((t) => t && !STOP.has(t)),
+  );
 }
 
 function savedWithin(p: string, search: string): ListingInfo | null {
@@ -854,16 +900,8 @@ const SEARCH_AREA: Record<Shop, string> = {
 };
 
 function searchTree(shop: Shop, q: string, enc: string): TreeNode[] {
-  const words = q
-    .toLowerCase()
-    .split(/\s+/)
-    .map(stem)
-    .filter((w) => w.length > 2);
-  const found = allProducts().filter(
-    (p) =>
-      (shop === 'kids' || p.shop === shop) &&
-      words.every((w) => `${p.hay} ${p.brandSlug} ${p.brand.toLowerCase()}`.includes(w)),
-  );
+  const asked = hasWordsOf(q);
+  const found = allProducts().filter((p) => (shop === 'kids' || p.shop === shop) && asked(p));
   return SEARCH_AREAS[shop].map(([name, path, has]) =>
     found.some(has) && hasListing(path) ? { name, href: path + enc } : { name, disabled: true },
   );
@@ -1004,10 +1042,8 @@ function settleTree(tree: TreeNode[] | null, here: string | undefined): TreeNode
 let filterKeys: Set<string> | null = null;
 function isFilterKey(k: string): boolean {
   if (!filterKeys) {
-    filterKeys = new Set(['order', 'dir']);
-    for (const l of savedListings().values())
-      for (const f of l.facets ?? [])
-        for (const key of f.type === 'range' ? [f.fromKey, f.toKey] : [f.uriKey]) filterKeys.add(key);
+    const facets = [...savedListings().values()].flatMap((l) => l.facets ?? []);
+    filterKeys = new Set(['order', 'dir', ...facets.flatMap(queryKeysOf)]);
   }
   return filterKeys.has(k);
 }
@@ -1193,82 +1229,103 @@ function named(info: ListingInfo, path: string, chosen: { name: string; href: st
   };
 }
 
+type Place = { info: ListingInfo; path: string; segment: string };
+
+const searchedFor = (search: string) => new URLSearchParams(search).get('q')?.trim();
+
+function withSearchFor(info: ListingInfo, search: string): ListingInfo {
+  const q = searchedFor(search);
+  return q && !new URLSearchParams(info.search).get('q') ? searchOf(info, q, search) : info;
+}
+
+function searchedBrandPage(p: string, shop: Shop, search: string): string | null {
+  const q = searchedFor(search);
+  const brand = q && p === SHOP_PATH[shop] ? brandNamed(q, shop) : null;
+  return brand && `${SHOP_PATH[shop]}${brand}/`;
+}
+
+const movedListing = (info: ListingInfo, href: string, moved: string): Listing => ({
+  ...info,
+  href,
+  moved,
+  tiles: [],
+  total: 0,
+  page: 1,
+  pages: 1,
+  facets: [],
+  selection: EMPTY,
+});
+
+function withChoice(info: ListingInfo, path: string, selection: Selection, facets: Facet[]): ListingInfo {
+  const carried = selectionHref('', '', selection, facets);
+  if (!anyChosen(selection)) return carryFilters(info, carried);
+  const title = titleWith(info.title, selection, facets);
+  const chosen = {
+    ...info,
+    title,
+    metaTitle:
+      brandTopTitle(path, selection, facets) ?? `${title.charAt(0).toUpperCase()}${title.slice(1)} online at Brand`,
+    tree: info.tree && greyEmpty(info.tree, selection, facets),
+  };
+  return carryFilters(chosen, carried);
+}
+
+function withBrand(info: ListingInfo, path: string, brand: { name: string; href: string } | null): ListingInfo {
+  const inTitle = !info.query && brand && info.title.toLowerCase().startsWith(`${brand.name.toLowerCase()} `);
+  return named(inTitle ? { ...info, titleBrand: brand } : info, path, brand);
+}
+
+const tileOf = ({ slug, href, brand, name, image, pictures, inStock, flags, price }: Summary): Tile => ({
+  slug,
+  href,
+  brand,
+  name,
+  image,
+  pictures,
+  inStock,
+  flags,
+  price,
+});
+
+function placeOf(p: string, own: string, search: string): Place | null {
+  return resolve(p, withoutQuery(own), search) ?? resolve(p, own, search);
+}
+
+function withTree(info: ListingInfo): ListingInfo {
+  const settled = { ...info, tree: settleTree(info.tree, info.breadcrumbs.at(-1)?.name) };
+  return settled.tree?.length ? settled : withBorrowedTree(settled);
+}
+
 function readListing(p: string, page = 1, search = ''): Listing | null {
   const { own } = splitQuery(search);
   const exact = savedListings().get(p + listingQuery(search)) ?? null;
-  const at = exact
-    ? { info: exact, path: p, segment: '' }
-    : (resolve(p, withoutQuery(own), search) ?? resolve(p, own, search));
+  const at = exact ? { info: exact, path: p, segment: '' } : placeOf(p, own, search);
   if (!at) return null;
-  let info: ListingInfo = { ...at.info, tree: settleTree(at.info.tree, at.info.breadcrumbs.at(-1)?.name) };
-  if (!info.tree?.length) info = withBorrowedTree(info);
-  const q = new URLSearchParams(search).get('q')?.trim();
-  const brand = q && !exact && p === SHOP_PATH[at.info.shop] ? brandNamed(q, at.info.shop) : null;
-  if (brand)
-    return {
-      ...info,
-      href: p,
-      moved: `${SHOP_PATH[at.info.shop]}${brand}/`,
-      tiles: [],
-      total: 0,
-      page: 1,
-      pages: 1,
-      facets: [],
-      selection: EMPTY,
-    };
-  if (q && !new URLSearchParams(info.search).get('q')) info = searchOf(info, q, search);
+  let info = withTree(at.info);
+  const brandPage = exact ? null : searchedBrandPage(p, at.info.shop, search);
+  if (brandPage) return movedListing(info, p, brandPage);
+  info = withSearchFor(info, search);
   const facets = facetsOf(info);
   const selection = facets.length ? readSelection(search, facets, at.segment) : EMPTY;
   const pool = pick(info);
   const found = applyFilters(pool, selection, facets);
-  const href = exact ? p + listingQuery(search) : selectionHref(at.path, own, selection, facets);
-  if (!exact && anyChosen(selection)) {
-    const title = titleWith(info.title, selection, facets);
-    info = {
-      ...info,
-      title,
-      metaTitle:
-        brandTopTitle(at.path, selection, facets) ??
-        `${title.charAt(0).toUpperCase()}${title.slice(1)} online at Brand`,
-      tree: info.tree && greyEmpty(info.tree, selection, facets),
-    };
-  }
-  if (!exact) info = carryFilters(info, selectionHref('', '', selection, facets));
   const pages = Math.max(1, Math.ceil(found.length / PAGE_SIZE));
   if (!Number.isInteger(page) || page < 1 || page > pages) return null;
-  const tileOf = ({ slug, href, brand, name, image, pictures, inStock, flags, price }: Summary): Tile => ({
-    slug,
-    href,
-    brand,
-    name,
-    image,
-    pictures,
-    inStock,
-    flags,
-    price,
-  });
-  const tiles = found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(tileOf);
-  const empty =
-    !found.length && anyChosen(selection) ? { reset: at.path + own, others: pool.slice(0, 8).map(tileOf) } : undefined;
-  const moved = empty && !exact && !own ? movedTo(at.path, info.shop, selection, facets) : undefined;
-  if (!info.query) {
-    const titleBrand = brandInEffect(at.path, selection, facets);
-    if (titleBrand && info.title.toLowerCase().startsWith(`${titleBrand.name.toLowerCase()} `))
-      info = { ...info, titleBrand };
-  }
-  info = named(info, at.path, brandInEffect(at.path, selection, facets));
+  if (!exact) info = withChoice(info, at.path, selection, facets);
+  const nothing = !found.length && anyChosen(selection);
+  const moved = nothing && !exact && !own ? movedTo(at.path, info.shop, selection, facets) : undefined;
   return {
-    ...info,
+    ...withBrand(info, at.path, brandInEffect(at.path, selection, facets)),
     path: at.path,
-    href,
+    href: exact ? p + listingQuery(search) : selectionHref(at.path, own, selection, facets),
     ...(moved && { moved }),
-    tiles,
+    tiles: found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(tileOf),
     total: found.length,
     page,
     pages,
     facets: offered(pool, selection, facets),
     selection,
-    ...(empty && { empty }),
+    ...(nothing && { empty: { reset: at.path + own, others: pool.slice(0, 8).map(tileOf) } }),
   };
 }
 

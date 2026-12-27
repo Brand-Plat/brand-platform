@@ -22,6 +22,20 @@ export function useHeaderPop() {
   return { open, set };
 }
 
+function usePanelFocus(mounted: boolean) {
+  const panel = useRef<HTMLDivElement>(null);
+  const goIn = useRef(false);
+  useEffect(() => {
+    if (mounted && goIn.current) panel.current?.focus({ preventScroll: true });
+    goIn.current = false;
+  }, [mounted]);
+  const focusPanel = () => {
+    if (panel.current) panel.current.focus({ preventScroll: true });
+    else goIn.current = true;
+  };
+  return { panel, focusPanel };
+}
+
 /**
  * One of the header's icons: a link to its page, with a panel that opens under
  * it while a mouse is over either. From the keyboard, the down arrow opens the
@@ -54,23 +68,18 @@ export default function HeaderPop({
 }) {
   const { mounted, shown } = usePresence(open, 200);
   const link = useRef<HTMLAnchorElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const goIn = useRef(false);
-  useEffect(() => {
-    if (mounted && goIn.current) panel.current?.focus({ preventScroll: true });
-    goIn.current = false;
-  }, [mounted]);
+  const { panel, focusPanel } = usePanelFocus(mounted);
 
   function onLinkKey(e: KeyboardEvent) {
     if (e.key !== 'ArrowDown' && !(enterOpens && e.key === 'Enter')) return;
     if (!window.matchMedia(ROOM).matches) return;
     e.preventDefault();
     set(true);
-    if (panel.current) panel.current.focus({ preventScroll: true });
-    else goIn.current = true;
+    focusPanel();
   }
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: a wrapper, not a control; it hears what the mouse and the keyboard do to the links and buttons in it.
     <div
       className="header-pop"
       onPointerEnter={(e) => e.pointerType === 'mouse' && set(true)}

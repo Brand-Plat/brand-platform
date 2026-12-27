@@ -42,6 +42,7 @@ export function Nothing({
   action?: ReactNode;
   heading?: 'h1' | 'h2';
 }) {
+  // biome-ignore lint/style/useNamingConvention: JSX reads a lower-case name as an HTML tag, so a tag held in a variable needs a capital
   const Heading = heading;
   return (
     <section className={`sky-panel sky-panel--account${action ? ' bitten' : ''}`}>

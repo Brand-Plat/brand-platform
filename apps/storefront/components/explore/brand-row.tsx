@@ -26,6 +26,60 @@ function wordsOf(row: { title: string; subtitle: string | null }, text: string |
   return { title: row.title, line: row.subtitle, text: text ?? null };
 }
 
+type Shown = {
+  banner: Extract<ExploreRow, { kind: 'products' }>['banner'];
+  image: NonNullable<Shown['banner']['image']>;
+  words: ReturnType<typeof wordsOf>;
+  cta: string | null;
+};
+
+function RowBanner({ banner, image, words, cta, href }: Shown & { href: string }) {
+  return (
+    <>
+      <BrandBanner
+        id={banner.id ?? undefined}
+        href={href}
+        title={words.title}
+        subtitle={words.line}
+        description={words.text}
+        cta={cta}
+        image={{ alt: image.alt, wide: atWidth(image.wide, 1386), narrow: atWidth(image.narrow, 800) }}
+        lowLogo={banner.lowLogo}
+        text={banner.text}
+        words={banner.words}
+        focus={banner.focus}
+        phoneFocus={banner.phoneFocus}
+        zoom={banner.zoom}
+      />
+      <div className="brand-row__words">
+        <h2 className="section-title">{words.title}</h2>
+        {words.line && <p className="section-heading__line">{words.line}</p>}
+      </div>
+    </>
+  );
+}
+
+function LookbookPhoto({ banner, image, words, cta, href }: Shown & { href: string | null }) {
+  const picture = <img src={atWidth(image.narrow, 800)} alt={image.alt} loading="lazy" />;
+  const className = `bitten lookbook__photo${banner.lowLogo ? ' has-low-logo' : ''}`;
+  const style = { '--focus': banner.focus } as CSSProperties;
+  if (!href)
+    return (
+      <div className={className} style={style}>
+        <div className="banner__cover">{picture}</div>
+      </div>
+    );
+  return (
+    <div className={className} style={style}>
+      {/* biome-ignore lint/a11y/useAnchorContent: a repeat for the mouse; the BiteLink below leads to the same address by keyboard and screen reader. */}
+      <a href={href} tabIndex={-1} aria-hidden="true" className="banner__cover">
+        {picture}
+      </a>
+      <BiteLink href={href} cta={cta} title={words.title} left />
+    </div>
+  );
+}
+
 export function ProductsRow({
   row,
   look,
@@ -47,51 +101,20 @@ export function ProductsRow({
   if (banner.image && look.kind === 'banner' && href)
     return (
       <section className="brand-row" aria-label={words.title}>
-        <BrandBanner
-          id={banner.id ?? undefined}
-          href={href}
-          title={words.title}
-          subtitle={words.line}
-          description={words.text}
-          cta={cta}
-          image={{
-            alt: banner.image.alt,
-            wide: atWidth(banner.image.wide, 1386),
-            narrow: atWidth(banner.image.narrow, 800),
-          }}
-          lowLogo={banner.lowLogo}
-          text={banner.text}
-          words={banner.words}
-          focus={banner.focus}
-          phoneFocus={banner.phoneFocus}
-          zoom={banner.zoom}
-        />
-        <div className="brand-row__words">
-          <h2 className="section-title">{words.title}</h2>
-          {words.line && <p className="section-heading__line">{words.line}</p>}
-        </div>
+        <RowBanner banner={banner} image={banner.image} words={words} cta={cta} href={href} />
         {products.length > 0 && <ScrollCarousel label="a carousel of items" items={products} />}
       </section>
     );
 
-  const picture = banner.image && <img src={atWidth(banner.image.narrow, 800)} alt={banner.image.alt} loading="lazy" />;
-  const campaign = (
-    <div
-      className={`bitten lookbook__photo${banner.lowLogo ? ' has-low-logo' : ''}`}
-      style={{ '--focus': banner.focus } as CSSProperties}
-    >
-      {href ? (
-        <a href={href} tabIndex={-1} aria-hidden="true" className="banner__cover">
-          {picture}
-        </a>
-      ) : (
-        <div className="banner__cover">{picture}</div>
-      )}
-      {href && <BiteLink href={href} cta={cta} title={words.title} left />}
-    </div>
-  );
   const items = banner.image
-    ? [{ key: 'campaign', className: 'lookbook__lead', node: campaign }, ...products]
+    ? [
+        {
+          key: 'campaign',
+          className: 'lookbook__lead',
+          node: <LookbookPhoto banner={banner} image={banner.image} words={words} cta={cta} href={href} />,
+        },
+        ...products,
+      ]
     : products;
   return (
     <section className="brand-row" id={banner.id ?? undefined} aria-label={words.title}>
@@ -124,6 +147,7 @@ export function StoryRow({
   return (
     <section className={`brand-row brand-story${flipped ? ' is-flipped' : ''}`} aria-label={words.title}>
       <div className="brand-story__card bitten">
+        {/* biome-ignore lint/a11y/useAnchorContent: a repeat for the mouse; the BiteLink below leads to the same address by keyboard and screen reader. */}
         <a href={row.href} tabIndex={-1} aria-hidden="true" className="banner__cover" />
         <div className="brand-story__words">
           <h2>{words.title}</h2>

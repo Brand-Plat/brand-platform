@@ -39,6 +39,7 @@ function parse(text: string): { digest?: unknown; path?: unknown } {
 
 const refuse = (status: number) => new Response(null, { status });
 
+// biome-ignore lint/style/useNamingConvention: Next.js finds a route's handler by its HTTP method's name
 export async function POST(request: Request) {
   if (!/^application\/json\b/i.test(request.headers.get('content-type') ?? '')) return refuse(415);
   const text = await shortBody(request);

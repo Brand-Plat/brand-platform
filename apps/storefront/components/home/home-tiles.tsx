@@ -89,6 +89,8 @@ export default function HomeTiles({ tiles }: { tiles: FeedTile[] }) {
         return <CreatorRow key={tile.entityId} tile={tile} />;
       case 'creator-spotlight':
         return <CreatorSpotlight key={tile.entityId} tile={tile} />;
+      default:
+        return null;
     }
   });
 }

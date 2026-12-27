@@ -37,6 +37,7 @@ const LOGIN = `/login?target=${encodeURIComponent(CHECKOUT.address)}`;
 function Item({ item, onRemove, onFavourite }: { item: BagItem; onRemove: () => void; onFavourite: () => void }) {
   return (
     <li className="bag-item" data-simple-sku={item.sku}>
+      {/* biome-ignore lint/a11y/useAnchorContent: a second link for the pointer only; the item's name beside it is a link to the same page */}
       <a className="bag-item__picture" href={item.href} tabIndex={-1} aria-hidden="true">
         <img src={item.image} alt="" />
       </a>
@@ -139,18 +140,28 @@ function EmptyBag({ wall, home, signedIn }: { wall: WallProduct[]; home: string;
   );
 }
 
-export default function Bag({ wall, home }: { wall: WallProduct[]; home: string }) {
-  const [items, setItems] = useState<BagItem[] | null>(null);
-  const [signedIn, setSignedIn] = useState(false);
-  const notice = useRef<(() => void) | null>(null);
-  const summary = useRef<HTMLElement>(null);
+function BagUnreachable() {
+  return (
+    <div className="bag bag--empty" data-testid="cart-layout">
+      <div className="sky-panel bitten">
+        <div className="sky-panel__words">
+          <h1 className="display">We can’t reach your bag</h1>
+          <p>Nothing in it is lost. Check your connection and try again.</p>
+        </div>
+        <div className="bite bite--left">
+          <button type="button" className="pill pill--key" onClick={() => void readAgain()}>
+            <PillText>Try again</PillText>
+            <span className="pill__arrow">
+              <ArrowRightIcon className="" />
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
-  useEffect(() => {
-    setSignedIn(signedInHere());
-    return watchBag((bag) => setItems(bag));
-  }, []);
-  useEffect(() => () => notice.current?.(), []);
-
+function useBagTitle(items: BagItem[] | null) {
   useEffect(() => {
     if (!items) return;
     const { count } = bagTotals();
@@ -162,6 +173,11 @@ export default function Bag({ wall, home }: { wall: WallProduct[]; home: string 
     keep.observe(document.head, { childList: true, subtree: true, characterData: true });
     return () => keep.disconnect();
   }, [items]);
+}
+
+function useItemChanges() {
+  const notice = useRef<(() => void) | null>(null);
+  useEffect(() => () => notice.current?.(), []);
 
   const tell = (...said: Parameters<typeof showToast>) => {
     notice.current?.();
@@ -186,27 +202,23 @@ export default function Bag({ wall, home }: { wall: WallProduct[]; home: string 
     await removeFromBag(item);
     tell('Saved to your favourites', undefined, true);
   };
+  return { remove, favourite };
+}
+
+export default function Bag({ wall, home }: { wall: WallProduct[]; home: string }) {
+  const [items, setItems] = useState<BagItem[] | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
+  const summary = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    setSignedIn(signedInHere());
+    return watchBag((bag) => setItems(bag));
+  }, []);
+  const { remove, favourite } = useItemChanges();
+  useBagTitle(items);
 
   if (!items) return <div className="bag bag--reading" data-testid="cart-layout" aria-busy="true" />;
-  if (bagFailed())
-    return (
-      <div className="bag bag--empty" data-testid="cart-layout">
-        <div className="sky-panel bitten">
-          <div className="sky-panel__words">
-            <h1 className="display">We can’t reach your bag</h1>
-            <p>Nothing in it is lost. Check your connection and try again.</p>
-          </div>
-          <div className="bite bite--left">
-            <button type="button" className="pill pill--key" onClick={() => void readAgain()}>
-              <PillText>Try again</PillText>
-              <span className="pill__arrow">
-                <ArrowRightIcon className="" />
-              </span>
-            </button>
-          </div>
-        </div>
-      </div>
-    );
+  if (bagFailed()) return <BagUnreachable />;
   if (!items.length)
     return (
       <div className="bag bag--empty" data-testid="cart-layout">

@@ -42,6 +42,42 @@ const OVERVIEW = [
   { title: 'Your creators', line: 'New outfits as they land', href: '/myaccount/creators/' },
 ];
 
+const GIFT_CARD_HELP = [
+  {
+    title: 'How do I redeem a gift card?',
+    line: 'There are two ways to redeem your Brand gift card',
+    href: '/faq/Vouchers/how-to-redeem-a-gift-card.html',
+  },
+  {
+    title: 'Gift cards and vouchers general info',
+    line: 'Each voucher code may only be used once',
+    href: '/faq/Vouchers/gift-cards-and-vouchers-general-info.html',
+  },
+  {
+    title: 'What can I use my gift card for?',
+    line: 'Our updated gift card terms and conditions',
+    href: '/faq/Vouchers/what-can-i-use-my-gift-card-for.html',
+  },
+];
+
+const TASTES = [
+  {
+    title: 'Brands you like',
+    line: 'Follow brands to see more suggestions from your favourites',
+    href: '/myaccount/preferences/',
+  },
+  {
+    title: 'Sizes that fit',
+    line: 'Tell us about what fits you well to find items in your sizes, faster',
+    href: '/your-sizes/',
+  },
+  {
+    title: 'Items you like',
+    line: 'Heart today’s favourites to meet new future favourites',
+    href: '/myprofile/',
+  },
+];
+
 export function Overview({ name }: { name: string }) {
   return (
     <AccountFrame path="/myaccount/">
@@ -90,75 +126,90 @@ function WishList() {
   );
 }
 
-/** The account page at a path; null when it isn't one of these. */
-export function accountPage(
-  path: string,
-  { notes, products, name }: { notes: AccountNotes; products: Product[]; name: string },
-): ReactNode {
-  const frame = (title: string, line: ReactNode, children: ReactNode) => (
-    <AccountFrame path={path} title={title} line={line}>
-      {children}
-    </AccountFrame>
+function ReturnHelp({ title }: { title: string }) {
+  return (
+    <Rows
+      rows={[
+        {
+          title,
+          line: 'Every step, from the box to the refund',
+          href: siteHref('/faq/how-can-i-return-my-order.html'),
+        },
+        {
+          title: 'Return policy and conditions',
+          line: 'What can come back, and when',
+          href: siteHref('/faq/return-policy-and-conditions.html'),
+        },
+      ]}
+    />
   );
-  switch (path) {
-    case '/your-notifications/':
-      return frame('Your notifications', 'What’s new with your orders, favourites and brands', <Notifications />);
-    case '/myaccount/orders/':
-      return frame('Orders', 'Everything you’ve ordered, newest first', <OrdersList />);
-    case '/returns/':
-      return frame(
+}
+
+type About = { notes: AccountNotes; products: Product[]; name: string };
+
+const frame = (path: string, title: string, line: ReactNode, children: ReactNode) => (
+  <AccountFrame path={path} title={title} line={line}>
+    {children}
+  </AccountFrame>
+);
+
+const PAGES = new Map<string, (about: About) => ReactNode>([
+  [
+    '/your-notifications/',
+    () =>
+      frame(
+        '/your-notifications/',
+        'Your notifications',
+        'What’s new with your orders, favourites and brands',
+        <Notifications />,
+      ),
+  ],
+  [
+    '/myaccount/orders/',
+    () => frame('/myaccount/orders/', 'Orders', 'Everything you’ve ordered, newest first', <OrdersList />),
+  ],
+  [
+    '/returns/',
+    () =>
+      frame(
+        '/returns/',
         'What would you like to return?',
         'Up to 14 days after delivery. We collect it from your door.',
         <>
           <NewReturn />
-          <Rows
-            rows={[
-              {
-                title: 'How to make a return',
-                line: 'Every step, from the box to the refund',
-                href: siteHref('/faq/how-can-i-return-my-order.html'),
-              },
-              {
-                title: 'Return policy and conditions',
-                line: 'What can come back, and when',
-                href: siteHref('/faq/return-policy-and-conditions.html'),
-              },
-            ]}
-          />
+          <ReturnHelp title="How to make a return" />
         </>,
-      );
-    case '/returns/your-returns/':
-      return frame(
+      ),
+  ],
+  [
+    '/returns/your-returns/',
+    () =>
+      frame(
+        '/returns/your-returns/',
         'Returns',
         'Where each one is, and when your money comes back',
         <>
           <ReturnsList />
-          <Rows
-            rows={[
-              {
-                title: 'More about returns',
-                line: 'Every step, from the box to the refund',
-                href: siteHref('/faq/how-can-i-return-my-order.html'),
-              },
-              {
-                title: 'Return policy and conditions',
-                line: 'What can come back, and when',
-                href: siteHref('/faq/return-policy-and-conditions.html'),
-              },
-            ]}
-          />
+          <ReturnHelp title="More about returns" />
         </>,
-      );
-    case '/myaccount/details/':
-      return frame(
+      ),
+  ],
+  [
+    '/myaccount/details/',
+    ({ notes }) =>
+      frame(
+        '/myaccount/details/',
         'Personal details',
         'Who you are and how you sign in',
         <Details phoneInfo={notes.mobileNumberInfo} />,
-      );
-    case '/myaccount/addresses/':
-      return frame('Addresses', 'Where your parcels go', <Addresses />);
-    case '/myaccount/giftvouchers/':
-      return frame(
+      ),
+  ],
+  ['/myaccount/addresses/', () => frame('/myaccount/addresses/', 'Addresses', 'Where your parcels go', <Addresses />)],
+  [
+    '/myaccount/giftvouchers/',
+    () =>
+      frame(
+        '/myaccount/giftvouchers/',
         'Gift Cards',
         'Use them on fashion at checkout. They’re valid for five years from the day they’re bought and can’t be exchanged for cash.',
         <>
@@ -168,43 +219,49 @@ export function accountPage(
             <p className="section-heading__line">
               All about Gift Cards, and <a href="/faq/Vouchers">more in Help</a>
             </p>
-            <Rows
-              rows={[
-                {
-                  title: 'How do I redeem a gift card?',
-                  line: 'There are two ways to redeem your Brand gift card',
-                  href: '/faq/Vouchers/how-to-redeem-a-gift-card.html',
-                },
-                {
-                  title: 'Gift cards and vouchers general info',
-                  line: 'Each voucher code may only be used once',
-                  href: '/faq/Vouchers/gift-cards-and-vouchers-general-info.html',
-                },
-                {
-                  title: 'What can I use my gift card for?',
-                  line: 'Our updated gift card terms and conditions',
-                  href: '/faq/Vouchers/what-can-i-use-my-gift-card-for.html',
-                },
-              ]}
-            />
+            <Rows rows={GIFT_CARD_HELP} />
           </section>
         </>,
-      );
-    case '/messages/':
-      return frame('Messages from us', 'You’re in control: choose what you’d like to hear about', <MessageChoices />);
-    case '/myaccount/support/':
-      return frame('Ask us something', 'A person reads every message and answers right here', <Support />);
-    case '/wardrobe/lists/owned/':
-      return frame(
+      ),
+  ],
+  [
+    '/messages/',
+    () =>
+      frame(
+        '/messages/',
+        'Messages from us',
+        'You’re in control: choose what you’d like to hear about',
+        <MessageChoices />,
+      ),
+  ],
+  [
+    '/myaccount/support/',
+    () =>
+      frame(
+        '/myaccount/support/',
+        'Ask us something',
+        'A person reads every message and answers right here',
+        <Support />,
+      ),
+  ],
+  [
+    '/wardrobe/lists/owned/',
+    ({ products }) =>
+      frame(
+        '/wardrobe/lists/owned/',
         'Owned items',
         'What you’ve bought, ready to style again',
         <>
           <OwnedItems />
           <Recommended products={products} />
         </>,
-      );
-    case '/your-sizes/':
-      return frame(
+      ),
+  ],
+  [
+    '/your-sizes/',
+    () =>
+      frame(
+        '/your-sizes/',
         'Your sizes',
         'Tell us about what fits, and find things in your size',
         <ul className="account-cards" role="list">
@@ -223,29 +280,35 @@ export function accountPage(
             </div>
           </li>
         </ul>,
-      );
-    case '/myaccount/preferences/':
-      return (
-        <AccountFrame
-          path={path}
-          title="Your brands"
-          line="Follow the ones you love to see more of what you like"
-          action={<AddBrands brands={brandNames()} />}
-        >
-          <Following
-            kind="brand"
-            known={brands}
-            others={names(creators)}
-            nothing={
-              <p className="account-lead">
-                Looks like you aren’t following any brands. Add some now to see more of what you like.
-              </p>
-            }
-          />
-        </AccountFrame>
-      );
-    case '/myaccount/creators/':
-      return frame(
+      ),
+  ],
+  [
+    '/myaccount/preferences/',
+    () => (
+      <AccountFrame
+        path="/myaccount/preferences/"
+        title="Your brands"
+        line="Follow the ones you love to see more of what you like"
+        action={<AddBrands brands={brandNames()} />}
+      >
+        <Following
+          kind="brand"
+          known={brands}
+          others={names(creators)}
+          nothing={
+            <p className="account-lead">
+              Looks like you aren’t following any brands. Add some now to see more of what you like.
+            </p>
+          }
+        />
+      </AccountFrame>
+    ),
+  ],
+  [
+    '/myaccount/creators/',
+    () =>
+      frame(
+        '/myaccount/creators/',
         'Your creators',
         'The people whose outfits you want to see first',
         <Following
@@ -266,47 +329,39 @@ export function accountPage(
             </Nothing>
           }
         />,
-      );
-    case '/myaccount/recommendation-preferences/':
-      return frame(
+      ),
+  ],
+  [
+    '/myaccount/recommendation-preferences/',
+    ({ notes }) =>
+      frame(
+        '/myaccount/recommendation-preferences/',
         'Skip the hunt, get the treasure',
         'Find hidden gems quicker. Help us recommend the perfect picks for you by keeping your preferences up to date.',
         <>
-          <Rows
-            rows={[
-              {
-                title: 'Brands you like',
-                line: 'Follow brands to see more suggestions from your favourites',
-                href: '/myaccount/preferences/',
-              },
-              {
-                title: 'Sizes that fit',
-                line: 'Tell us about what fits you well to find items in your sizes, faster',
-                href: '/your-sizes/',
-              },
-              {
-                title: 'Items you like',
-                line: 'Heart today’s favourites to meet new future favourites',
-                href: '/myprofile/',
-              },
-            ]}
-          />
+          <Rows rows={TASTES} />
           <ProfileSwitch saved={notes.recommendationsSaved} />
         </>,
-      );
-    case '/myaccount/privacy/':
-      return frame(
+      ),
+  ],
+  [
+    '/myaccount/privacy/',
+    () =>
+      frame(
+        '/myaccount/privacy/',
         'Request or delete data',
         <>
           Ask for a file of your data, or have it deleted and your account closed. How we store and process it is in our{' '}
           <a href="/brand-privacy-policy/">Privacy notice</a>.
         </>,
         <Privacy />,
-      );
-    case '/myprofile/':
-      return <WishList />;
-    case '/assistant/':
-      return <Assistant name={name || 'there'} />;
-  }
-  return null;
+      ),
+  ],
+  ['/myprofile/', () => <WishList />],
+  ['/assistant/', ({ name }) => <Assistant name={name || 'there'} />],
+]);
+
+/** The account page at a path; null when it isn't one of these. */
+export function accountPage(path: string, about: About): ReactNode {
+  return PAGES.get(path)?.(about) ?? null;
 }

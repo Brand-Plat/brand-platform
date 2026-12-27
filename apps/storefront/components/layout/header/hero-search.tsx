@@ -18,23 +18,28 @@ function Highlighted({ term, typed }: { term: string; typed: string }) {
   );
 }
 
-/**
- * The header's search: a glass pill that lists suggested searches while you type
- * (app/api/search-suggestions). The arrow keys move through them, Enter or a
- * click searches the shop's listing, and Escape or a press outside closes the
- * list. The header has one per layout (wide, phone);
- * `main` is the one with the id that "Skip to search" goes to.
- */
-export default function HeroSearch({ action, shop, main = false }: { action: string; shop: Shop; main?: boolean }) {
+function useSearchWords(shop: Shop) {
   const [value, setValue] = useState('');
   const [typed, setTyped] = useState('');
+  const { suggestions, active, setActive } = useSuggestions(typed, shop);
+
+  function type(words: string) {
+    setValue(words);
+    setTyped(words);
+  }
+  function move(step: 1 | -1) {
+    const n = suggestions.length + 1;
+    const next = ((active + 1 + step + n) % n) - 1;
+    setActive(next);
+    setValue(next < 0 ? typed : suggestions[next]!);
+  }
+
+  return { value, typed, suggestions, active, type, move };
+}
+
+function useSuggestions(typed: string, shop: Shop) {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [active, setActive] = useState(-1);
-  const [open, setOpen] = useState(false);
-  const form = useRef<HTMLFormElement>(null);
-  const field = useRef<HTMLInputElement>(null);
-  const ownId = useId();
-  const listId = main ? 'header-search-dropdown' : ownId;
 
   useEffect(() => {
     const q = typed.trim();
@@ -60,6 +65,12 @@ export default function HeroSearch({ action, shop, main = false }: { action: str
     };
   }, [typed, shop]);
 
+  return { suggestions, active, setActive };
+}
+
+function useOpenList() {
+  const [open, setOpen] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => {
@@ -68,6 +79,55 @@ export default function HeroSearch({ action, shop, main = false }: { action: str
     document.addEventListener('pointerdown', outside);
     return () => document.removeEventListener('pointerdown', outside);
   }, [open]);
+  return { form, open, setOpen };
+}
+
+function Suggestions({
+  listId,
+  terms,
+  typed,
+  active,
+  onChoose,
+}: {
+  listId: string;
+  terms: string[];
+  typed: string;
+  active: number;
+  onChoose: (term: string) => void;
+}) {
+  return (
+    <div id={listId} role="listbox" aria-label="Suggested searches" className="hero-suggestions">
+      {terms.map((term, i) => (
+        <button
+          type="button"
+          tabIndex={-1}
+          key={term}
+          id={`${listId}-${i}`}
+          role="option"
+          aria-selected={i === active}
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => onChoose(term)}
+        >
+          <Highlighted term={term} typed={typed} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The header's search: a glass pill that lists suggested searches while you type
+ * (app/api/search-suggestions). The arrow keys move through them, Enter or a
+ * click searches the shop's listing, and Escape or a press outside closes the
+ * list. The header has one per layout (wide, phone);
+ * `main` is the one with the id that "Skip to search" goes to.
+ */
+export default function HeroSearch({ action, shop, main = false }: { action: string; shop: Shop; main?: boolean }) {
+  const { value, typed, suggestions, active, type, move } = useSearchWords(shop);
+  const { form, open, setOpen } = useOpenList();
+  const field = useRef<HTMLInputElement>(null);
+  const ownId = useId();
+  const listId = main ? 'header-search-dropdown' : ownId;
 
   function search(term: string) {
     const q = term.trim();
@@ -79,14 +139,12 @@ export default function HeroSearch({ action, shop, main = false }: { action: str
     if (event.key === 'Escape') setOpen(false);
     if (!suggestions.length || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
     event.preventDefault();
-    const n = suggestions.length + 1;
-    const next = ((active + 1 + (event.key === 'ArrowDown' ? 1 : -1) + n) % n) - 1;
-    setActive(next);
-    setValue(next < 0 ? typed : suggestions[next]!);
+    move(event.key === 'ArrowDown' ? 1 : -1);
   }
 
   const listed = open && suggestions.length > 0;
   return (
+    // biome-ignore lint/a11y/useSemanticElements: the form is itself an item of the header's flex row (hero-nav.css), and a <search> can't submit, so it would add a box around it.
     <form
       ref={form}
       className="header-search"
@@ -115,32 +173,14 @@ export default function HeroSearch({ action, shop, main = false }: { action: str
           if (!form.current?.contains(event.relatedTarget)) setOpen(false);
         }}
         onChange={(event) => {
-          setValue(event.target.value);
-          setTyped(event.target.value);
+          type(event.target.value);
           setOpen(true);
         }}
         onKeyDown={onKeyDown}
         placeholder="Search"
         aria-label="Search products"
       />
-      {listed && (
-        <div id={listId} role="listbox" aria-label="Suggested searches" className="hero-suggestions">
-          {suggestions.map((term, i) => (
-            <button
-              type="button"
-              tabIndex={-1}
-              key={term}
-              id={`${listId}-${i}`}
-              role="option"
-              aria-selected={i === active}
-              onPointerDown={(event) => event.preventDefault()}
-              onClick={() => search(term)}
-            >
-              <Highlighted term={term} typed={typed} />
-            </button>
-          ))}
-        </div>
-      )}
+      {listed && <Suggestions listId={listId} terms={suggestions} typed={typed} active={active} onChoose={search} />}
     </form>
   );
 }

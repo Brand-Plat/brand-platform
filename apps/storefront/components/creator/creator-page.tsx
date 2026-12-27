@@ -34,6 +34,8 @@ export default function CreatorPage({ creator, phone }: { creator: CreatorProfil
             return creator.suggested.length > 0 && <SuggestedCreators key="suggested" creators={creator.suggested} />;
           case 'divider':
             return creator.divider && <Seen key="divider" divider={creator.divider} />;
+          default:
+            return null;
         }
       })}
       <MoreCreators href={creator.getTheLookHref} />

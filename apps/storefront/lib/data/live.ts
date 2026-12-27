@@ -20,14 +20,15 @@ type State = {
 const EVERY_MS = 5000;
 const KEY = Symbol.for('storefront.live.v2');
 const store = globalThis as unknown as Record<symbol, State | undefined>;
-const state: State = (store[KEY] ??= {
+const state: State = store[KEY] ?? {
   items: new Map(),
   slugs: new Map(),
   added: new Map(),
   categories: new Map(),
   version: '',
   timer: null,
-});
+};
+store[KEY] = state;
 
 const savedSlugs = () => new Set(namesIn(seedPath('products')).map((f) => f.replace(/\.json$/, '')));
 

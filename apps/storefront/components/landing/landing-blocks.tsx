@@ -25,6 +25,29 @@ import type { LandingBlock, LandingContent } from './types';
 
 const A_ROW = 4;
 
+type Base = { entityId: string; hints: string; frame: LandingBlock['frame'] };
+
+function CollectionCards({
+  block,
+  base,
+}: {
+  block: Extract<LandingBlock, { type: 'collection-card-carousel' }>;
+  base: Base;
+}) {
+  if (block.look === 'panels')
+    return (
+      <TileFrame frame={block.frame}>
+        <PanelCards title={block.title} subtitle={block.subtitle} cards={block.cards} />
+      </TileFrame>
+    );
+  if (block.cards.length < A_ROW) return <CollectionGallery block={{ ...block, type: 'collection-gallery' }} />;
+  return (
+    <div className={block.logos ? 'logo-cards' : undefined}>
+      <CollectionCarousel tile={{ ...base, ...block }} />
+    </div>
+  );
+}
+
 function Block({
   block,
   opens,
@@ -81,18 +104,7 @@ function Block({
       if (opens) return <OpeningBanner block={block} />;
       return <Showstopper tile={{ ...base, ...block, subtitle: block.subtitle ?? '' }} />;
     case 'collection-card-carousel':
-      if (block.look === 'panels')
-        return (
-          <TileFrame frame={frame}>
-            <PanelCards title={block.title} subtitle={block.subtitle} cards={block.cards} />
-          </TileFrame>
-        );
-      if (block.cards.length < A_ROW) return <CollectionGallery block={{ ...block, type: 'collection-gallery' }} />;
-      return (
-        <div className={block.logos ? 'logo-cards' : undefined}>
-          <CollectionCarousel tile={{ ...base, ...block }} />
-        </div>
-      );
+      return <CollectionCards block={block} base={base} />;
     case 'empty':
       return null;
   }

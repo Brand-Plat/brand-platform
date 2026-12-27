@@ -8,6 +8,7 @@ import ProductCard from '@/components/ui/product-card';
 export default function HoverCard({ product, phone }: { product: Product; phone: boolean }) {
   const [pointing, setPointing] = useState(false);
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: pointing only previews what the card's own link leads to; there is nothing to press here.
     <div onMouseEnter={() => setPointing(!phone)} onMouseLeave={() => setPointing(false)}>
       <ProductCard product={product} pointing={pointing} />
     </div>

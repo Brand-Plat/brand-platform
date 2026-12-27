@@ -19,7 +19,7 @@ const INTRO_LOOKS = [
   { src: '/images/home/banners/home-1.jpeg', x: 0, y: 0, backdrop: '#f3f3ea' },
 ] as const;
 
-export default function SitePreloader() {
+function useIntro() {
   const [visible, setVisible] = useState(true);
   const [interactive, setInteractive] = useState(true);
 
@@ -66,6 +66,61 @@ export default function SitePreloader() {
     };
   }, [visible]);
 
+  return { visible, interactive };
+}
+
+function Lockup() {
+  return (
+    <div className="site-preloader__lockup-out">
+      <div className="site-preloader__lockup">
+        <div className="site-preloader__word" aria-hidden="true">
+          <span className="site-preloader__word-row">
+            {Array.from(WORDMARK, (letter, index) => (
+              <span key={index} className="site-preloader__glyph">
+                <span className="site-preloader__glyph-ink" style={{ '--i': index } as CSSProperties}>
+                  {letter}
+                </span>
+              </span>
+            ))}
+          </span>
+        </div>
+
+        <div className="site-preloader__art" aria-hidden="true">
+          {INTRO_LOOKS.map(({ src, x, y, backdrop }, index) => (
+            <span
+              key={src}
+              className="site-preloader__layer"
+              style={
+                {
+                  '--layer-x': `${x}em`,
+                  '--layer-y': `${y}em`,
+                  '--look-bg': backdrop,
+                  '--tilt': `${TILTS[index]}deg`,
+                  zIndex: index + 1,
+                } as CSSProperties
+              }
+            >
+              <span className="site-preloader__face" style={{ '--i': index } as CSSProperties}>
+                <img
+                  src={src}
+                  alt=""
+                  width={480}
+                  height={480}
+                  loading="eager"
+                  decoding="async"
+                  fetchPriority={index === 0 ? 'high' : 'auto'}
+                />
+              </span>
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function SitePreloader() {
+  const { visible, interactive } = useIntro();
   if (!visible) return null;
 
   return (
@@ -75,51 +130,7 @@ export default function SitePreloader() {
       style={{ pointerEvents: interactive ? 'auto' : 'none' }}
     >
       <div className="site-preloader__bg" aria-hidden="true" />
-      <div className="site-preloader__lockup-out">
-        <div className="site-preloader__lockup">
-          <div className="site-preloader__word" aria-hidden="true">
-            <span className="site-preloader__word-row">
-              {Array.from(WORDMARK, (letter, index) => (
-                <span key={index} className="site-preloader__glyph">
-                  <span className="site-preloader__glyph-ink" style={{ '--i': index } as CSSProperties}>
-                    {letter}
-                  </span>
-                </span>
-              ))}
-            </span>
-          </div>
-
-          <div className="site-preloader__art" aria-hidden="true">
-            {INTRO_LOOKS.map(({ src, x, y, backdrop }, index) => (
-              <span
-                key={src}
-                className="site-preloader__layer"
-                style={
-                  {
-                    '--layer-x': `${x}em`,
-                    '--layer-y': `${y}em`,
-                    '--look-bg': backdrop,
-                    '--tilt': `${TILTS[index]}deg`,
-                    zIndex: index + 1,
-                  } as CSSProperties
-                }
-              >
-                <span className="site-preloader__face" style={{ '--i': index } as CSSProperties}>
-                  <img
-                    src={src}
-                    alt=""
-                    width={480}
-                    height={480}
-                    loading="eager"
-                    decoding="async"
-                    fetchPriority={index === 0 ? 'high' : 'auto'}
-                  />
-                </span>
-              </span>
-            ))}
-          </div>
-        </div>
-      </div>
+      <Lockup />
 
       <div className="site-preloader__progress" aria-hidden="true">
         <div className="site-preloader__travel">

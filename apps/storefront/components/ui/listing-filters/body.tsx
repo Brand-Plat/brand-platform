@@ -25,6 +25,7 @@ function Brands({ f, sel, onChange }: Props & { f: DiscreteFacet }) {
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
+      {/* biome-ignore lint/a11y/useSemanticElements: a ul may only hold li, and PickRow draws the rows as div. */}
       <div className="filter-pop__scroll filter-pop__scroll--long" role="list">
         {f.options
           .filter((o) => o.label.toLowerCase().includes(words))
@@ -78,6 +79,7 @@ export function Body({
           We simplify sizing for you. When you select a size, we automatically include all matching sizes.
         </p>
       )}
+      {/* biome-ignore lint/a11y/useSemanticElements: a ul may only hold li, and PickRow draws the rows as div. */}
       <div role="list" className={asPills ? 'pick-pills' : undefined}>
         {list.options.map((o) => (
           <CheckRow key={o.key} f={list} o={o} sel={sel} onChange={onChange} pill={asPills} />
