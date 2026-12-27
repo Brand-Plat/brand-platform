@@ -1,5 +1,6 @@
 """Tests for tools/check_codeowners_gates.py: each rule has a case that fails and a near miss that passes."""
 import pathlib
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -168,8 +169,12 @@ class Required(unittest.TestCase):
             for rel, text in {GATE: GATES, ".github/workflows/ci.yml": CI, ".github/CODEOWNERS": "/tools/ @o\n"}.items():
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 (root / rel).write_text(text, encoding="utf-8")
-            planned = [".env.example", "tools/new.mjs", "apps/web/new.ts", ".claude/skills/new/SKILL.md"]
-            self.assertEqual(owners.unowned_planned(root, ["CLAUDE.md"], planned), [".env.example"])
+            planned = [".env.example", "tools/new.mjs", "apps/web/new.ts", ".claude/skills/new/SKILL.md", "./new.config.mjs", "apps\\web\\b.ts", "*.md", "docs", ""]
+            self.assertEqual(owners.unowned_planned(root, ["CLAUDE.md"], planned), [".env.example", "new.config.mjs"])
+
+    def test_planned_files_are_read_from_standard_input_in_any_script(self):
+        out = subprocess.run([sys.executable, "-I", str(ROOT / "tools/check_codeowners_gates.py"), "--planned"], input="ሰላም.mjs\n-x.mjs\nREADME.md\n".encode(), capture_output=True, check=True)
+        self.assertEqual(out.stdout.decode("utf-8").split("\n"), ["ሰላም.mjs", "-x.mjs", ""])
 
     def test_a_missing_codeowners_file_fails(self):
         with tempfile.TemporaryDirectory() as d:

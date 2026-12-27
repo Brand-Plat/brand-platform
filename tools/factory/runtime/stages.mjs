@@ -133,10 +133,11 @@ export async function filesForFounder(sys, cwd, taskId, changed) {
 /**
  * The edits a plan needs that only the founder can make, so founder_plan asks for them before any code is written
  * (FD-001; runs T0-015 and T0-021 each stopped in implement for one): a file the agent guard refuses to an agent, and
- * an owner for a new file G-069 wants owned.
+ * an owner for a new file G-069 wants owned. The check is the one of `root`, the checkout that runs the factory: the
+ * worktree may be older than it.
  */
-export async function editsByHand(sys, cwd, python, files) {
-  const out = await sys.run(python, ['-I', 'tools/check_codeowners_gates.py', '--planned', '--', ...files], { cwd });
+export async function editsByHand(sys, { root, cwd, python, files }) {
+  const out = await sys.run(python, ['-I', path.join(root, 'tools/check_codeowners_gates.py'), '--planned', '--root', cwd], { cwd, input: `${files.join('\n')}\n` });
   if (out.code !== 0) throw new MachineProblem(`tools/check_codeowners_gates.py could not read the planned files: ${String(out.stderr ?? '').trim().slice(-300)}`);
   const refused = files.filter((f) => decidePath(f)?.decision === 'ask');
   return [...refused.map((f) => `your change to ${f}`), ...out.stdout.split(/\r?\n/).filter(Boolean).map((f) => `an owner for ${f} in .github/CODEOWNERS (G-069)`)];

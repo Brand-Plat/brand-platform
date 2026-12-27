@@ -72,16 +72,27 @@ export function gitCredentialProblems(fillOutput, founders, gcmAccounts = '') {
 
 const ENVIRONMENT = 'factory-merge';
 
+/** gh's answer as an object, empty when GitHub says there is none (HTTP 404), or undefined when no answer came (FD-001). */
+function ghAnswer(out) {
+  if (out.code !== 0) return /HTTP 404/.test(out.stderr ?? '') ? {} : undefined;
+  try {
+    return JSON.parse(out.stdout) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Why the factory-merge environment does not keep branches from the founder's token, or nothing. `read` and `list` are
  * gh's answers for the environment and its branch policies. An answer that never came says nothing about the setting,
  * so it is reported as that (FD-001; the first start of run T0-021 blamed a setting that was right).
  */
 export function environmentProblems(read, list) {
-  const failed = [read, list].find((out) => out && out.code !== 0 && !/HTTP 404/.test(out.stderr ?? ''));
-  if (failed) return [`the ${ENVIRONMENT} environment could not be read from GitHub, so its setting is not known; try again (${String(failed.stderr ?? '').trim().replace(/\s*\n\s*/g, '; ').slice(0, 300) || `gh exited ${failed.code}`})`];
-  const p = read.code === 0 ? JSON.parse(read.stdout).deployment_branch_policy : null;
-  const policies = list?.code === 0 ? JSON.parse(list.stdout).branch_policies : [];
+  const [environment, policyList] = [read, list].map((out) => out && ghAnswer(out));
+  const failed = environment ? list && !policyList && list : read;
+  if (failed) return [`the ${ENVIRONMENT} environment could not be read from GitHub, so its setting is not known; try again (${String(failed.stderr ?? '').trim().replace(/\s*\n\s*/g, '; ').slice(0, 300) || `gh exited ${failed.code} without an answer`})`];
+  const p = environment.deployment_branch_policy;
+  const policies = policyList?.branch_policies ?? [];
   const ok = p && p.protected_branches === false && p.custom_branch_policies === true && policies.length === 1 && policies[0].name === 'main' && (policies[0].type ?? 'branch') === 'branch';
   return ok ? [] : [`the ${ENVIRONMENT} environment must exist and admit the branch main alone, before its FOUNDER_MERGE_TOKEN secret is added (Settings, Environments, ${ENVIRONMENT}, Deployment branches: Selected branches, main)`];
 }
@@ -96,7 +107,7 @@ async function preflight(identity, founders) {
   const token = (await run('gh', ['auth', 'token', '--user', identity.login])).stdout.trim();
   const ghEnv = { ...process.env, GH_TOKEN: token };
   const env = await run('gh', ['api', `repos/${REPO}/environments/${ENVIRONMENT}`], { env: ghEnv });
-  const list = env.code === 0 && JSON.parse(env.stdout).deployment_branch_policy?.custom_branch_policies ? await run('gh', ['api', `repos/${REPO}/environments/${ENVIRONMENT}/deployment-branch-policies`], { env: ghEnv }) : undefined;
+  const list = env.code === 0 ? await run('gh', ['api', `repos/${REPO}/environments/${ENVIRONMENT}/deployment-branch-policies`], { env: ghEnv }) : undefined;
   problems.push(...environmentProblems(env, list));
   return { problems, ghEnv };
 }
@@ -594,7 +605,8 @@ async function runLocked(taskId, loaded, variant) {
       const { plan } = readPlan(planText, task.id);
       if (!plan) return { opened: false };
       const needFounder = await filesForFounder(sys, cwd, task.id, plan.files);
-      const byHand = await editsByHand(sys, cwd, python, plan.files);
+      // a replay's files were settled when its task merged, and its old commit may lack the gate catalogue (FD-003)
+      const byHand = bench ? [] : await editsByHand(sys, { root: ROOT, cwd, python, files: plan.files });
       return founderPlanGate({ plan, planHash: sha256(planText), needFounder, byHand, answerFile: path.join(recordDir, 'founder-plan.json') });
     },
     record: saved.record,

@@ -1045,12 +1045,13 @@ describe('the local merge stage', () => {
 
   it('the plan names the edits only the founder can make before any code is written (runs T0-015, T0-021)', async () => {
     const asked = [];
-    const sys = { run: async (cmd, args) => (asked.push([cmd, ...args]), { code: 0, stdout: '.env.example\n', stderr: '' }) };
+    const sys = { run: async (cmd, args, options) => (asked.push([cmd, ...args, options]), { code: 0, stdout: '.env.example\n', stderr: '' }) };
     const files = ['.env.example', '.github/workflows/ci.yml', 'apps/server/src/config/environment.ts', 'pnpm-lock.yaml'];
-    assert.deepEqual(await editsByHand(sys, 'w', 'py', files), ['your change to .github/workflows/ci.yml', 'an owner for .env.example in .github/CODEOWNERS (G-069)']);
-    assert.deepEqual(asked, [['py', '-I', 'tools/check_codeowners_gates.py', '--planned', '--', ...files]]);
+    const where = { root: 'main', cwd: 'w', python: 'py', files };
+    assert.deepEqual(await editsByHand(sys, where), ['your change to .github/workflows/ci.yml', 'an owner for .env.example in .github/CODEOWNERS (G-069)']);
+    assert.deepEqual(asked, [['py', '-I', path.join('main', 'tools/check_codeowners_gates.py'), '--planned', '--root', 'w', { cwd: 'w', input: `${files.join('\n')}\n` }]], "the running factory's check, because the worktree may be older");
     const broken = { run: async () => ({ code: 1, stdout: '', stderr: 'no yaml module' }) };
-    await assert.rejects(editsByHand(broken, 'w', 'py', files), /no yaml module/);
+    await assert.rejects(editsByHand(broken, where), /no yaml module/);
   });
 });
 
@@ -1117,12 +1118,14 @@ describe('agents run without any GitHub credential', () => {
   it('a GitHub that could not be read is not reported as a wrong setting (FD-001)', () => {
     const env = { code: 0, stdout: JSON.stringify({ deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } }), stderr: '' };
     const down = { code: 1, stdout: '', stderr: 'error connecting to api.github.com\ncheck your internet connection\n' };
+    const empty = { code: 0, stdout: '', stderr: '' };
     for (const [read, list] of [[down], [env, down]]) {
       const problems = environmentProblems(read, list);
       assert.equal(problems.length, 1);
       assert.match(problems[0], /could not be read from GitHub.*error connecting to api\.github\.com/);
       assert.doesNotMatch(problems[0], /must exist/);
     }
+    for (const [read, list] of [[empty], [env, empty], [{ code: 0, stdout: 'null', stderr: '' }], [{ code: 0, stdout: '<html>', stderr: '' }]]) assert.match(environmentProblems(read, list).join(), /could not be read from GitHub.*without an answer/);
   });
 });
 
@@ -1257,9 +1260,33 @@ describe('stage results', () => {
     // the headings the reviewers of T0-015 and T0-021 used, with a sub-heading for each note (FD-017)
     for (const heading of ['## Nits', '### Nit', '## Minor findings', '## Non-blocking', '## Suggestions']) assert.equal(judgeNotes(panel((n) => `${heading}\n\n#### 1. ${n}\n`), SHA, 'review'), '```text\n  #### 1. one\n  #### 1. two\n```', heading);
     assert.equal(judgeNotes(panel((n) => `### Notes\n\n- ${n}\n# not a heading\n- more\n\n### Checklist\n\n- R-1\n`), SHA, 'review'), '```text\n  - one\n  # not a heading\n  - more\n  - two\n  # not a heading\n  - more\n```', 'the section ends at a heading of its own level');
+    for (const heading of ['## Nits and suggestions', '**Nits (non-blocking):**', '## Non-blocking observations', '## Nitpicks', '## Minor', '## Notes for the founder']) assert.equal(judgeNotes(panel((n) => `${heading}\n\n- ${n}\n`), SHA, 'review'), '```text\n  - one\n  - two\n```', heading);
     const settled = panel((n) => `## Earlier notes that are fixed\n\n- FIXED\n\n**Test-audit notes**: judged\n\n### Checklist\n\n- R-1\n\n## Notes\n\n- ${n}\n`);
     assert.equal(judgeNotes(settled, SHA, 'review'), '```text\n  - one\n  - two\n```', 'only what is open');
     assert.match(judgeNotes(panel((n) => `## Notes\n\n- ${n} ${n === 'one' ? 'x'.repeat(9000) : ''}\n`), SHA, 'review'), /\[cut\]\n {2}- two\n/, "a long report never hides the other's notes");
+  });
+
+  // [what the report does, its sections, the notes that must reach the founder] (FD-017)
+  const SHAPES = [
+    ['a line in a note that reads like a title', '## Notes\n\n### 1. a.ts:3\n\nSuggestion:\n\n- x\n\n### 2. c.ts:9\n\n- y\n', ['### 1. a.ts:3', 'Suggestion:', '- x', '### 2. c.ts:9', '- y']],
+    ['sub-headings that are titles too', '## Notes\n\n### Suggestions\n\n- x\n\n### Docs\n\n- y\n', ['### Suggestions', '- x', '### Docs', '- y']],
+    ['bold items under a bold title', '**Notes**\n\n**a.ts:3**\n\n- x\n\n## Checklist\n\n- R-1\n', ['**a.ts:3**', '- x']],
+    ['items at the level of the title', '### Notes\n\n### N1\n\n- x\n\n### `b.ts:4` y\n\n### Checklist\n\n- R-1\n', ['### N1', '- x', '### `b.ts:4` y']],
+    ['a numbered section after a numbered title', '## 3. Notes\n\n- x\n\n## 4. Checklist\n\n- R-1\n', ['- x']],
+    ['a heading inside a code block', "## Notes\n\n```md\n## Not a heading\n```\n\n- x\n\n## Checklist\n", ["'''md", '## Not a heading', "'''", '- x']],
+    ['notes under settled ones', '## Earlier notes that are fixed\n\n### Nits\n\n- FIXED\n\n## Notes\n\n- x\n', ['- x']],
+    ['earlier notes that still hold', '## Earlier notes that still hold\n\n### Notes\n\n- x\n', ['- x']],
+  ];
+  for (const [shape, sections, kept] of SHAPES) {
+    it(`no note is lost or added by ${shape} (FD-017)`, () => {
+      const notes = judgeNotes(`# Review\n\n${sections}\nVERDICT: APPROVE ${SHA}\n`, SHA, 'review');
+      assert.deepEqual(notes.split('\n').slice(1, -1).map((l) => l.slice(2)), kept);
+    });
+  }
+
+  it("a line of the test audit's notes that says notes is kept (FD-016)", () => {
+    const text = `# Audit\n\n## Notes\n\n**AC-3** the comment notes a gap in x\n\n### More\n\n- y\n\nVERDICT: PASS ${SHA}\n`;
+    assert.equal(judgeNotes(text, SHA, 'audit-tests'), '```text\n  **AC-3** the comment notes a gap in x\n  ### More\n  - y\n```');
   });
 
   it('the pull request names the reviewer and declares that it had no context', () => {

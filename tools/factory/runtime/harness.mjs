@@ -320,29 +320,61 @@ export function readLabel(text, scorer) {
   return { label: label.value, score: label.score, passed: label.score >= scorer.passingScore };
 }
 
+const NOTE_WORDS = '(?:notes?|nits?|nitpicks?|suggestions?|observations?)';
 const NOTES = {
-  // a review also reports on earlier notes that are fixed and on the test audit's, under headings that may say "notes":
-  // only its own section holds what is open, whatever word it uses (FD-017; the reviews of T0-015 and T0-021 said nits)
-  review: /^(?:#{1,6}[ \t]+|\*\*)?(?:\d+\.[ \t]*)?(?:notes?|nits?|suggestions?|observations?|(?:non-blocking|minor|open|remaining|other)[ \t]+(?:notes?|nits?|findings?|issues?|comments?|suggestions?)|non-blocking):?(?:\*\*)?:?[ \t]*(?:\([^)]*\))?:?[ \t]*$/i,
-  'audit-tests': /^(?:#{2,6}[ \t]|\*\*).*\bnotes\b/i,
+  // a review also reports on the test audit's notes, under headings that say "notes": only its own section holds what is
+  // open, whatever word it uses (FD-017; the reviews of T0-015 and T0-021 said nits)
+  review: new RegExp(`^(?:(?:(?:non-blocking|minor|open|remaining|other) )*${NOTE_WORDS}(?: ?(?:and|&|/|,) ?${NOTE_WORDS})*(?: for the founder)?|(?:non-blocking|minor|open|remaining|other) (?:findings?|issues?|comments?)|non-blocking|minor)$`, 'i'),
+  'audit-tests': /\bnotes\b/i,
 };
+// a heading over notes a later review or audit settled; what it says still holds is open (FD-017)
+const SETTLED = /^(?:earlier|previous|fixed|settled|resolved)\b(?!.*\b(?:open|holds?|remain(?:s|ing)?)\b)/i;
 const NOTES_LIMIT = 6000;
 
+/** A line as a heading: its level (7 for a line in bold or a bare `Notes:`), its words and whether it is numbered (FD-017). */
+function headingOf(line) {
+  const text = line.trim();
+  const marks = /^(#{1,6})[ \t]/.exec(line)?.[1].length;
+  const bold = !marks && /^\*\*[^*]+\*\*:?$/.test(text);
+  if (!marks && !bold && !/^(?:notes?|nits?):?$/i.test(text)) return undefined;
+  const plain = text.replace(/^#+/, '').replaceAll('*', '').trim();
+  const numbered = /^\d+[.)]/.test(plain);
+  const words = plain.replace(/^\d+[.)]/, '').replace(/:$/, '').replace(/\([^()]*\)$/, '').trim().replace(/:$/, '');
+  return { level: marks ?? 7, words, numbered, item: /^(?:[A-Z]{1,2}-?\d+\b|\d+[.)]|`?[\w./-]+:\d+)/.test(plain) };
+}
+
 /**
- * The lines of each section `title` opens. A section ends at the report's verdict or at the next heading of its own
- * level or above; a line in bold alone counts as the lowest level. A `# ` line ends only a section that `# ` opened,
- * because reviewers paste shell comments (FD-017).
+ * The lines of each section `title` opens, outside a heading over settled notes. A section ends at the report's verdict
+ * or at the next heading of its own level or above, unless that heading is one of its items (`### N1`, `### a.ts:3`).
+ * Inside a section every other line is kept, also one that reads like a title, because a lost note is worse than an
+ * extra line. A `# ` line ends only a section that `# ` opened, because reviewers paste shell comments (FD-017).
  */
 function noteSections(lines, title) {
   const sections = [];
+  const settled = [];
   let open;
+  let fenced = false;
   for (const line of lines) {
-    const level = /^(#{1,6})[ \t]/.exec(line)?.[1].length ?? (/^\*\*[^*]+\*\*:?[ \t]*$/.test(line) ? 7 : undefined);
-    if (title.test(line)) {
-      open = { level: level ?? 7, lines: [] };
-      sections.push(open.lines);
-    } else if (/^VERDICT: /.test(line) || (open && level && level <= Math.max(open.level, 2) && (level > 1 || open.level === 1))) open = undefined;
-    else open?.lines.push(line);
+    if (/^VERDICT: /.test(line)) {
+      open = undefined;
+      fenced = false;
+      settled.length = 0;
+      continue;
+    }
+    if (/^[ \t]*```/.test(line)) fenced = !fenced;
+    const heading = fenced ? undefined : headingOf(line);
+    const ends = heading && heading.level < 7 && (!open || (heading.level <= Math.max(open.level, 2) && (heading.level > 1 || open.level === 1) && !(heading.item && !open.numbered)));
+    if (heading && (ends || !open)) {
+      open = undefined;
+      if (heading.level < 7) {
+        settled.length = Math.min(settled.length, heading.level);
+        settled[heading.level] = heading.level > 1 && SETTLED.test(heading.words);
+      }
+      if (title.test(heading.words) && !settled.some(Boolean)) {
+        open = { ...heading, lines: [] };
+        sections.push(open.lines);
+      }
+    } else open?.lines.push(line);
   }
   return sections;
 }
