@@ -6,7 +6,7 @@ Every problem the T0-001 audit found in `apps/storefront`, first taken at commit
 
 - **Severity.** *High*: it would mislead a customer about money, an order or stock, expose someone's data, or stop somebody from using a Stage 0 screen. *Medium*: a Stage 0 or A screen fails without saying so, breaks a requirement, or is hard to use for some people. *Low*: everything else.
 - **How confirmed.** *Chrome*: seen in the running shop, at desktop and phone size unless it says one of them, with the demo content and the demo API. *Code*: read in the source and not reproduced.
-- **Fix in.** The task that owns it. "No task" means none does yet; see [Gaps without a task](#gaps-without-a-task).
+- **Fix in.** The task that owns it.
 - **Status.** *Open*, *Fixed* (with the pull request) or *Accepted* (with the decision).
 - Screens (SF ids) are in [UI_INVENTORY.md](UI_INVENTORY.md). Paths are in `apps/storefront/`.
 
@@ -46,7 +46,7 @@ None of these reach customers today: the shop is not deployed and has no real AP
 
 | ID | Gap | Where | Severity | How confirmed | Fix in | Status |
 |---|---|---|---|---|---|---|
-| GAP-008 | Signing out clears only the session. Favourites, boards, follows, sizes, kids interests and the last delivery time, wallet and address chosen (its id) stay in the browser, so the next person on a shared phone sees them | SF-21, `lib/client/` | High | Code | T0-049 for the checkout choice; the rest: no task | Open |
+| GAP-008 | Signing out clears only the session. Favourites, boards, follows, sizes, kids interests and the last delivery time, wallet and address chosen (its id) stay in the browser, so the next person on a shared phone sees them | SF-21, `lib/client/` | High | Code | T0-170 | Open |
 | GAP-017 | A new device gets a `LIMITED` session (IDN-004), and no screen handles `AUTH_DEVICE_VERIFICATION_REQUIRED`: the customer would only see the API's message | SF-20, SF-31 | High | Code | T0-049 | Open |
 | GAP-071 | "Change it" pressed while a code is sent or checked can bring the customer back to the code step, or show the code's error under the phone number | SF-20, `phone-code.tsx` | Medium | Code | T0-049 | Open |
 | GAP-075 | When a session has ended, the order list, the form for a new return and every change in the account show the API's message with "Try again" and never ask for sign-in | SF-28 to SF-37 | Medium | Chrome, on the order list | T0-049 | Open |
@@ -87,28 +87,28 @@ None of these reach customers today: the shop is not deployed and has no real AP
 
 | ID | Gap | Where | Severity | How confirmed | Fix in | Status |
 |---|---|---|---|---|---|---|
-| GAP-038 | A category menu opened with Enter leaves focus on its button, and Tab goes through the other categories first. Only the Down arrow goes in, and nothing says so | SF-50, desktop | Medium | Chrome | No task | Open |
+| GAP-038 | A category menu opened with Enter leaves focus on its button, and Tab goes through the other categories first. Only the Down arrow goes in, and nothing says so | SF-50, desktop | Medium | Chrome | T0-169 | Open |
 | GAP-039 | A board's filters on wide screens open at the end of the page and leave focus on their button | SF-17, `board-filters.tsx` | Low | Chrome | TC-002 | Open |
 | GAP-040 | The tip to follow a board appears without being announced | SF-17, `board-follow-tip.tsx` | Low | Chrome | TC-002 | Open |
 | GAP-041 | The tick rows of a board's filters are list items without a list | SF-17, `listing-filters/rows.tsx` | Low | Code | TC-002 | Open |
 | GAP-042 | The quantity choice in the bag is read out as "quantity-selection", the same for every item | SF-19 | Medium | Code | T0-049 | Open |
 | GAP-043 | Sign-in and checkout have no link to skip to the content | SF-20, SF-22 to SF-26 | Low | Chrome | T0-049 | Open |
-| GAP-044 | A tip takes the first Tab stop on some listings, before the skip link | SF-04, `size-tip.tsx` | Low | Chrome | No task | Open |
-| GAP-045 | The welcome page has no main heading; stories, closets and collections skip a heading level | SF-01, SF-09, SF-11, SF-15 | Low | Chrome | No task | Open |
-| GAP-046 | Pictures of an outfit that aren't loaded yet are buttons without a name | SF-13, `look-gallery.tsx` | Low | Chrome | No task | Open |
-| GAP-047 | A release page uses the same id twice when a product is on it twice | SF-10, `product-card.tsx` | Low | Chrome | No task | Open |
-| GAP-048 | Text too faint for WCAG AA (4.5 to 1): the quiet word on a home banner (1.7), a policy's side list (3.6), help topic numbers (4.3), board folder counts (4.4) | SF-02, SF-44, SF-45 | Medium | Chrome | No task | Open |
-| GAP-049 | Targets smaller than 24 pixels: the footer's phone link, the search field and its button, the logo, the "Sponsored" label | SF-50, SF-51 | Low | Chrome | No task | Open |
+| GAP-044 | A tip takes the first Tab stop on some listings, before the skip link | SF-04, `size-tip.tsx` | Low | Chrome | T0-169 | Open |
+| GAP-045 | The welcome page has no main heading; stories, closets and collections skip a heading level | SF-01, SF-09, SF-11, SF-15 | Low | Chrome | T0-169 | Open |
+| GAP-046 | Pictures of an outfit that aren't loaded yet are buttons without a name | SF-13, `look-gallery.tsx` | Low | Chrome | T0-169 | Open |
+| GAP-047 | A release page uses the same id twice when a product is on it twice | SF-10, `product-card.tsx` | Low | Chrome | T0-169 | Open |
+| GAP-048 | Text too faint for WCAG AA (4.5 to 1): the quiet word on a home banner (1.7), a policy's side list (3.6), help topic numbers (4.3), board folder counts (4.4) | SF-02, SF-44, SF-45 | Medium | Chrome | T0-169 | Open |
+| GAP-049 | Targets smaller than 24 pixels: the footer's phone link, the search field and its button, the logo, the "Sponsored" label | SF-50, SF-51 | Low | Chrome | T0-169 | Open |
 | GAP-050 | Sign-in is 8 pixels too wide at 320 pixels, so the page moves sideways | SF-20 | Low | Chrome | T0-049 | Open |
 
 ## Search engines and sharing
 
 | ID | Gap | Where | Severity | How confirmed | Fix in | Status |
 |---|---|---|---|---|---|---|
-| GAP-051 | No page has a canonical address, though the same listing answers at many (filters, order, page) | whole shop | Medium | Chrome | No task | Open |
-| GAP-052 | No `robots.txt` and no sitemap | whole shop | Medium | Chrome | No task | Open |
-| GAP-053 | No picture or title for a shared link (Open Graph), and no product data for search engines | whole shop | Medium | Chrome | No task | Open |
-| GAP-054 | Sign-in, the account and the order page have no description | SF-20, SF-26, SF-27 | Low | Chrome | No task | Open |
+| GAP-051 | No page has a canonical address, though the same listing answers at many (filters, order, page) | whole shop | Medium | Chrome | TA-036 | Open |
+| GAP-052 | No `robots.txt` and no sitemap | whole shop | Medium | Chrome | TA-036 | Open |
+| GAP-053 | No picture or title for a shared link (Open Graph), and no product data for search engines | whole shop | Medium | Chrome | TA-036 | Open |
+| GAP-054 | Sign-in, the account and the order page have no description | SF-20, SF-26, SF-27 | Low | Chrome | TA-036 | Open |
 
 ## Speed, structure and safety
 
@@ -121,15 +121,6 @@ None of these reach customers today: the shop is not deployed and has no real AP
 | GAP-058 | The limit on error reports is for the whole server and is lost on restart: one visitor can use it up. A refusal has no `Retry-After`, and an address with encoded letters is refused | `app/api/error-report/route.ts` | Medium | Code | T0-060 | Open |
 | GAP-059 | Listing, filters, sorting and search run in the shop's own server over files, not in the API | SF-04 | Medium | Code | TA-008, TA-009 | Open |
 | GAP-060 | 241 of 271 component files have no test of their own | `components/` | Medium | Code | T0-049 and TA-009, before each change | Open |
-
-## Gaps without a task
-
-Two subjects have no task, so nothing would fix their gaps. A human decides whether to add one, and in which stage.
-
-- **Accessibility**: GAP-038 and GAP-044 to GAP-049. [docs/ux/README.md](../ux/README.md) proposes WCAG 2.2 AA and says the owning task is not planned yet.
-- **Search engines and sharing**: GAP-051 to GAP-054. No requirement mentions them.
-
-Clearing a customer's saved things at sign-out (the rest of GAP-008) is a privacy decision, and also has none.
 
 ## Facts later tasks wait for
 

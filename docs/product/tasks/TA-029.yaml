@@ -4,6 +4,7 @@ stage: A
 title: Security gate
 status: planned
 depends:
+- TA-036
 - TA-035
 - TA-001
 - TA-002
