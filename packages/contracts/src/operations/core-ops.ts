@@ -21,7 +21,7 @@ export const createCreator = operation({
     adultConfirmedOn: text,
     contactPhone: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     creatorId: id,
     handle: z.string(),
     status: z.enum(['PROSPECT']),
@@ -44,9 +44,9 @@ export const listStaffCreators = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         creatorId: id,
         handle: z.string(),
         displayName: z.string(),
@@ -78,7 +78,7 @@ export const updateCreator = operation({
     bio: text.optional(),
     links: z.array(record).optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     creatorId: id,
   }),
   errors: ['VALIDATION_FAILED', 'CREATOR_NOT_FOUND'],
@@ -98,7 +98,7 @@ export const transitionCreator = operation({
     to: z.enum(['ONBOARDING', 'ACTIVE', 'PAUSED', 'TERMINATED']),
     note: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     creatorId: id,
     status: z.string(),
   }),
@@ -124,7 +124,7 @@ export const createContentLicence = operation({
     exclusive: z.boolean(),
     documentAssetId: id.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     licenceId: id,
   }),
   errors: ['VALIDATION_FAILED', 'CREATOR_NOT_FOUND'],
@@ -148,7 +148,7 @@ export const createLook = operation({
     items: z.array(z.strictObject({ variantId: id, offerId: id.optional() })),
     disclosureLabel: z.enum(['STYLED_BY_CREATOR', 'SPONSORED', 'GIFTED', 'OWN_PICK']),
   }),
-  response: z.looseObject({
+  response: z.object({
     lookId: id,
     status: z.enum(['DRAFT']),
   }),
@@ -172,7 +172,7 @@ export const updateLook = operation({
     items: z.array(z.strictObject({ variantId: id, offerId: id.optional() })).optional(),
     disclosureLabel: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     lookId: id,
     status: z.string(),
   }),
@@ -207,9 +207,9 @@ export const listStaffLooks = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         lookId: id,
         title: z.string(),
         creatorId: id,
@@ -241,7 +241,7 @@ export const recordLookCreatorApproval = operation({
     approvedOn: text,
     evidenceRef: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     lookId: id,
     status: z.enum(['APPROVED']),
   }),
@@ -262,7 +262,7 @@ export const publishLook = operation({
     publishAt: timestamp.optional(),
     action: z.enum(['PUBLISH', 'UNPUBLISH']).optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     lookId: id,
     status: z.string(),
   }),
@@ -282,7 +282,7 @@ export const setCreatorCloset = operation({
   body: z.strictObject({
     items: z.array(record),
   }),
-  response: z.looseObject({
+  response: z.object({
     creatorId: id,
     count: z.int(),
   }),
@@ -305,7 +305,7 @@ export const createPage = operation({
     title: text,
     effectiveFrom: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     pageId: id,
     version: z.int(),
     status: z.enum(['DRAFT']),
@@ -329,9 +329,9 @@ export const listStaffPages = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         pageId: id,
         slug: z.string(),
         title: z.string(),
@@ -362,7 +362,7 @@ export const setPageBlocks = operation({
   body: z.strictObject({
     blocks: z.array(z.strictObject({ type: text, payload: record })),
   }),
-  response: z.looseObject({
+  response: z.object({
     pageId: id,
     version: z.int(),
     weightKb: z.int(),
@@ -381,7 +381,7 @@ export const createPagePreview = operation({
   auth: { kind: 'staff', permission: 'content.edit' },
   idempotencyKey: true,
   success: 201,
-  response: z.looseObject({
+  response: z.object({
     previewUrl: z.string(),
     expiresAt: timestamp,
   }),
@@ -402,7 +402,7 @@ export const publishPage = operation({
     action: z.enum(['PUBLISH', 'UNPUBLISH']),
     scheduledForLocal: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     pageId: id,
     status: z.string(),
     publishedVersion: z.int().nullable(),
@@ -431,7 +431,7 @@ export const setCampaignSlot = operation({
       }),
     ),
   }),
-  response: z.looseObject({
+  response: z.object({
     slotKey: z.string(),
     activeEntry: record.nullable(),
   }),
@@ -457,9 +457,9 @@ export const listSupportCases = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         caseId: id,
         caseNo: z.string(),
         subject: z.string(),
@@ -492,11 +492,11 @@ export const getStaffSupportCase = operation({
   auth: { kind: 'staff', permission: 'support.case' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     caseId: id,
     status: z.string(),
     messages: z.array(
-      z.looseObject({
+      z.object({
         noteId: id,
         authorKind: z.string(),
         authorName: z.string(),
@@ -505,7 +505,7 @@ export const getStaffSupportCase = operation({
       }),
     ),
     notes: z.array(
-      z.looseObject({
+      z.object({
         noteId: id,
         authorName: z.string(),
         body: z.string(),
@@ -515,12 +515,12 @@ export const getStaffSupportCase = operation({
     ),
     orderId: id.nullable(),
     returnId: id.nullable(),
-    privacyFlags: z.looseObject({ requestOpen: z.boolean(), legalHold: z.boolean() }),
+    privacyFlags: z.object({ requestOpen: z.boolean(), legalHold: z.boolean() }),
     caseNo: z.string(),
     subject: z.string(),
     category: z.string(),
     priority: z.string(),
-    customer: z.looseObject({
+    customer: z.object({
       customerId: id,
       name: z.string(),
       picture,
@@ -551,7 +551,7 @@ export const updateSupportCase = operation({
     assigneeId: id.optional(),
     priority: z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']).optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     caseId: id,
     status: z.string(),
   }),
@@ -572,7 +572,7 @@ export const addSupportNote = operation({
     body: text,
     correctsNoteId: id.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     noteId: id,
   }),
   errors: ['VALIDATION_FAILED', 'RESOURCE_NOT_FOUND'],
@@ -592,9 +592,9 @@ export const applySupportMacro = operation({
     macroKey: text,
     macroVersion: z.int(),
   }),
-  response: z.looseObject({
+  response: z.object({
     caseId: id,
-    actions: z.array(z.looseObject({ action: z.string(), result: z.string() })),
+    actions: z.array(z.object({ action: z.string(), result: z.string() })),
   }),
   errors: ['VALIDATION_FAILED', 'RESOURCE_NOT_FOUND'],
 });
@@ -613,9 +613,9 @@ export const lookupCustomer = operation({
     orderNo: text.optional(),
     phone: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     matches: z.array(
-      z.looseObject({ customerId: id, name: z.string(), picture, maskedPhone: z.string(), orderCount: z.int() }),
+      z.object({ customerId: id, name: z.string(), picture, maskedPhone: z.string(), orderCount: z.int() }),
     ),
   }),
   errors: ['VALIDATION_FAILED'],
@@ -636,7 +636,7 @@ export const startViewAsSession = operation({
     reason: text,
     caseId: id.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     sessionId: id,
     expiresAt: timestamp,
     viewUrl: z.string(),
@@ -659,8 +659,8 @@ export const listZeroResultQueries = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
-    items: z.array(z.looseObject({ query: z.string(), count: z.int(), lastSeenAt: timestamp })),
+  response: z.object({
+    items: z.array(z.object({ query: z.string(), count: z.int(), lastSeenAt: timestamp })),
     nextCursor: z.string().nullable(),
   }),
   errors: [],
@@ -679,7 +679,7 @@ export const setSearchSynonyms = operation({
   body: z.strictObject({
     groups: z.array(z.strictObject({ terms: z.array(text) })),
   }),
-  response: z.looseObject({
+  response: z.object({
     groupCount: z.int(),
   }),
   errors: ['VALIDATION_FAILED'],
@@ -695,7 +695,7 @@ export const createSearchReindex = operation({
   auth: { kind: 'staff', permission: 'search.reindex' },
   idempotencyKey: true,
   success: 202,
-  response: z.looseObject({
+  response: z.object({
     jobId: id,
     status: z.enum(['QUEUED']),
   }),
@@ -716,16 +716,16 @@ export const getDashboard = operation({
     fromLocalDate: z.string(),
     toLocalDate: z.string(),
   }),
-  response: z.looseObject({
+  response: z.object({
     dashboardKey: z.string(),
     series: z.array(
-      z.looseObject({
+      z.object({
         key: z.string(),
         label: z.string(),
         unit: z.enum(['COUNT', 'MONEY', 'BPS', 'MINUTES']),
         total: z.number(),
         previousTotal: z.number().nullable(),
-        points: z.array(z.looseObject({ label: z.string(), value: z.number() })),
+        points: z.array(z.object({ label: z.string(), value: z.number() })),
       }),
     ),
     generatedAt: timestamp,
@@ -748,7 +748,7 @@ export const listWarehouseTasks = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: shapes.tasks,
     nextCursor: z.string().nullable(),
   }),
@@ -769,7 +769,7 @@ export const claimWarehouseTask = operation({
     type: text.optional(),
     taskId: id.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     task: shapes.task.nullable(),
   }),
   errors: ['CONFLICT_DUPLICATE'],
@@ -798,9 +798,9 @@ export const createScans = operation({
       }),
     ),
   }),
-  response: z.looseObject({
+  response: z.object({
     results: z.array(
-      z.looseObject({
+      z.object({
         clientScanId: id,
         result: z.enum(['OK', 'REJECTED', 'DUPLICATE']),
         errorCode: z.string().nullable(),
@@ -825,7 +825,7 @@ export const confirmPick = operation({
     taskId: id,
     exceptions: z.array(z.strictObject({ orderLineId: id, reasonCode: text, quantity: z.int() })).optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     taskId: id,
     status: z.enum(['DONE', 'EXCEPTION']),
   }),
@@ -846,7 +846,7 @@ export const confirmPack = operation({
     taskId: id,
     parcelWeightGrams: z.int().optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     taskId: id,
     parcelId: id,
     labelUrl: z.string(),
@@ -870,7 +870,7 @@ export const confirmHandover = operation({
     parcelIds: z.array(id),
     handedOverAt: timestamp.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     deliveryIds: z.array(id),
   }),
   errors: ['STATE_INVALID_TRANSITION', 'RESOURCE_NOT_FOUND'],
@@ -890,7 +890,7 @@ export const receiveReturn = operation({
     countedQuantity: z.int(),
     note: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     returnId: id,
     status: z.string(),
   }),
@@ -912,9 +912,9 @@ export const submitCycleCount = operation({
     taskId: id.optional(),
     counts: z.array(z.strictObject({ offerId: id, binCode: text.optional(), countedQuantity: z.int() })),
   }),
-  response: z.looseObject({
+  response: z.object({
     countId: id,
-    variances: z.array(z.looseObject({ offerId: id, delta: z.int() })),
+    variances: z.array(z.object({ offerId: id, delta: z.int() })),
     stateCode: z.enum(['APPROVAL_REQUIRED']).nullable(),
     recount: z.boolean(),
   }),
@@ -938,9 +938,9 @@ export const listDeliveries = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         deliveryId: id,
         orderId: id,
         orderNo: z.string(),
@@ -975,7 +975,7 @@ export const recordDeliveryEvent = operation({
     reasonCode: text.optional(),
     occurredAt: timestamp.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     deliveryId: id,
     status: z.string(),
   }),
@@ -995,7 +995,7 @@ export const overrideDeliveryConfirmation = operation({
   body: z.strictObject({
     reason: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     deliveryId: id,
     status: z.string(),
     stateCode: z.enum(['APPROVAL_REQUIRED']).nullable(),
@@ -1013,9 +1013,9 @@ export const listDeliveryZones = operation({
   auth: { kind: 'staff', permission: 'delivery.manage' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         zoneId: id,
         key: z.string(),
         name: z.string(),
@@ -1048,7 +1048,7 @@ export const setDeliveryZone = operation({
     active: z.boolean(),
     subCities: z.array(text).optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     zoneId: id,
   }),
   errors: ['VALIDATION_FAILED'],
@@ -1068,9 +1068,9 @@ export const listDeliveryScorecards = operation({
     fromLocalDate: z.string(),
     toLocalDate: z.string(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         partner: z.string(),
         onTimeBps: z.int(),
         firstAttemptBps: z.int(),
@@ -1098,7 +1098,7 @@ export const createDeliveryReschedule = operation({
     windowStart: timestamp,
     windowEnd: timestamp,
   }),
-  response: z.looseObject({
+  response: z.object({
     deliveryId: id,
     windowStart: timestamp,
     windowEnd: timestamp,
@@ -1116,7 +1116,7 @@ export const receiveChapaWebhook = operation({
   auth: { kind: 'webhook' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     received: z.boolean(),
   }),
   errors: ['VALIDATION_FAILED'],
@@ -1132,7 +1132,7 @@ export const receiveProviderWebhook = operation({
   auth: { kind: 'webhook' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     received: z.boolean(),
   }),
   errors: ['VALIDATION_FAILED'],
@@ -1148,7 +1148,7 @@ export const receiveDeliveryWebhook = operation({
   auth: { kind: 'webhook' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     received: z.boolean(),
   }),
   errors: ['VALIDATION_FAILED'],
@@ -1164,7 +1164,7 @@ export const receiveFiscalWebhook = operation({
   auth: { kind: 'webhook' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     received: z.boolean(),
   }),
   errors: ['VALIDATION_FAILED'],
@@ -1180,7 +1180,7 @@ export const getHealthLive = operation({
   auth: { kind: 'webhook' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     status: z.enum(['OK']),
   }),
   errors: [],
@@ -1196,9 +1196,9 @@ export const getHealthReady = operation({
   auth: { kind: 'webhook' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     status: z.enum(['OK', 'DEGRADED']),
-    checks: z.array(z.looseObject({ name: z.string(), ok: z.boolean() })),
+    checks: z.array(z.object({ name: z.string(), ok: z.boolean() })),
   }),
   errors: ['SYSTEM_MAINTENANCE'],
 });

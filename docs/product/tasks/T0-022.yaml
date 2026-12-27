@@ -2,7 +2,7 @@ id: T0-022
 kind: task
 stage: '0'
 title: '`packages/contracts`'
-status: planned
+status: done
 depends:
 - S-001
 - T0-010

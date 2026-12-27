@@ -31,7 +31,7 @@ export const createPurchase = operation({
       }),
     ),
   }),
-  response: z.looseObject({
+  response: z.object({
     purchaseId: id,
     reference: z.string(),
     status: z.enum(['PLANNED']),
@@ -69,9 +69,9 @@ export const listPurchases = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         purchaseId: id,
         reference: z.string(),
         seller: z.string(),
@@ -97,13 +97,13 @@ export const getPurchase = operation({
   auth: { kind: 'staff', permission: 'purchasing.manage' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     purchaseId: id,
     reference: z.string(),
     status: z.string(),
     seller: z.string(),
     lines: z.array(
-      z.looseObject({
+      z.object({
         purchaseLineId: id,
         description: z.string(),
         sizeLabel: z.string().nullable(),
@@ -116,7 +116,7 @@ export const getPurchase = operation({
       }),
     ),
     attachments: z.array(
-      z.looseObject({
+      z.object({
         attachmentId: id,
         attachmentType: z.string(),
         fileName: z.string(),
@@ -125,7 +125,7 @@ export const getPurchase = operation({
       }),
     ),
     parcels: z.array(
-      z.looseObject({
+      z.object({
         parcelId: id,
         carrier: z.string(),
         trackingRef: z.string().nullable(),
@@ -134,7 +134,7 @@ export const getPurchase = operation({
       }),
     ),
     claims: z.array(
-      z.looseObject({
+      z.object({
         claimId: id,
         claimType: z.string(),
         quantity: z.int(),
@@ -150,7 +150,7 @@ export const getPurchase = operation({
     paymentMethodNote: z.string().nullable(),
     costEtb: money,
     history: z.array(
-      z.looseObject({ status: z.string(), occurredAt: timestamp, actorName: z.string(), note: z.string().nullable() }),
+      z.object({ status: z.string(), occurredAt: timestamp, actorName: z.string(), note: z.string().nullable() }),
     ),
   }),
   errors: ['RESOURCE_NOT_FOUND'],
@@ -184,7 +184,7 @@ export const updatePurchase = operation({
       )
       .optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     purchaseId: id,
     costEtb: money,
   }),
@@ -205,7 +205,7 @@ export const transitionPurchase = operation({
     to: z.enum(['ORDERED', 'PAID', 'DISPATCHED_BY_SELLER', 'IN_TRANSIT', 'ARRIVED', 'CLOSED', 'CANCELLED', 'DISPUTED']),
     note: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     purchaseId: id,
     status: z.string(),
   }),
@@ -229,7 +229,7 @@ export const createPurchaseAttachment = operation({
     bytes: z.int(),
     sha256: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     attachmentId: id,
     uploadUrl: z.string(),
     uploadHeaders: record,
@@ -248,7 +248,7 @@ export const completePurchaseAttachment = operation({
   auth: { kind: 'staff', permission: 'purchasing.manage' },
   idempotencyKey: true,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     attachmentId: id,
     status: z.enum(['READY']),
   }),
@@ -274,7 +274,7 @@ export const createInboundParcel = operation({
     expectedOn: text.optional(),
     purchaseIds: z.array(id),
   }),
-  response: z.looseObject({
+  response: z.object({
     parcelId: id,
     status: z.enum(['EXPECTED']),
   }),
@@ -296,9 +296,9 @@ export const listInboundParcels = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         parcelId: id,
         parcelNo: z.string(),
         carrier: z.string(),
@@ -326,14 +326,14 @@ export const getInboundParcel = operation({
   auth: { kind: 'staff', permission: 'purchasing.manage' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     parcelId: id,
     status: z.string(),
     purchases: z.array(
-      z.looseObject({ purchaseId: id, reference: z.string(), seller: z.string(), status: z.string(), costEtb: money }),
+      z.object({ purchaseId: id, reference: z.string(), seller: z.string(), status: z.string(), costEtb: money }),
     ),
     costs: z.array(
-      z.looseObject({
+      z.object({
         costId: id,
         costType: z.string(),
         amount: money,
@@ -342,7 +342,7 @@ export const getInboundParcel = operation({
       }),
     ),
     allocations: z.array(
-      z.looseObject({
+      z.object({
         purchaseLineId: id,
         description: z.string(),
         quantity: z.int(),
@@ -378,7 +378,7 @@ export const updateInboundParcel = operation({
     volumeCm3: z.int().optional(),
     status: z.enum(['ARRIVED', 'CLEARED']).optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     parcelId: id,
     status: z.string(),
   }),
@@ -400,9 +400,9 @@ export const addInboundCost = operation({
     amount: money,
     allocationBasis: z.enum(['VALUE', 'WEIGHT', 'VOLUME', 'QUANTITY']),
   }),
-  response: z.looseObject({
+  response: z.object({
     costId: id,
-    allocations: z.array(z.looseObject({ purchaseLineId: id, amount: money })),
+    allocations: z.array(z.object({ purchaseLineId: id, amount: money })),
   }),
   errors: ['STATE_INVALID_TRANSITION', 'VALIDATION_FAILED', 'RESOURCE_NOT_FOUND'],
 });
@@ -417,9 +417,9 @@ export const finaliseLandedCost = operation({
   auth: { kind: 'staff', permission: 'purchasing.cost.finalise' },
   idempotencyKey: true,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     parcelId: id,
-    lines: z.array(z.looseObject({ purchaseLineId: id, offerId: id.nullable(), unitCost: money })),
+    lines: z.array(z.object({ purchaseLineId: id, offerId: id.nullable(), unitCost: money })),
     total: money,
   }),
   errors: ['STATE_INVALID_TRANSITION', 'VALIDATION_FAILED', 'RESOURCE_NOT_FOUND'],
@@ -442,7 +442,7 @@ export const createPurchaseClaim = operation({
     expectedRemedy: z.enum(['REFUND', 'REPLACEMENT', 'CREDIT']),
     evidenceAttachmentIds: z.array(id).optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     claimId: id,
     status: z.enum(['OPEN']),
   }),
@@ -463,7 +463,7 @@ export const updatePurchaseClaim = operation({
     status: z.enum(['ACCEPTED', 'REJECTED', 'SETTLED']),
     resolutionNote: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     claimId: id,
     status: z.string(),
   }),
@@ -494,10 +494,10 @@ export const createReceipt = operation({
     note: text.optional(),
     photoIds: z.array(id).max(6).optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     receiptId: id,
-    batches: z.array(z.looseObject({ batchId: id, quantity: z.int(), status: z.string() })),
-    discrepancies: z.array(z.looseObject({ purchaseLineId: id.nullable(), expected: z.int(), counted: z.int() })),
+    batches: z.array(z.object({ batchId: id, quantity: z.int(), status: z.string() })),
+    discrepancies: z.array(z.object({ purchaseLineId: id.nullable(), expected: z.int(), counted: z.int() })),
   }),
   errors: ['VALIDATION_FAILED', 'RESOURCE_NOT_FOUND'],
 });
@@ -517,9 +517,9 @@ export const listReceipts = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         receiptId: id,
         parcelId: id.nullable(),
         parcelNo: z.string().nullable(),
@@ -552,9 +552,9 @@ export const listStockBatches = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         batchId: id,
         batchNo: z.string(),
         offerId: id.nullable(),
@@ -599,7 +599,7 @@ export const createInspection = operation({
       }),
     ),
   }),
-  response: z.looseObject({
+  response: z.object({
     inspectionId: id,
     proposedDecision: z.enum(['ACCEPTED', 'REWORK', 'REJECTED', 'HOLD']),
     sampleSize: z.int(),
@@ -622,7 +622,7 @@ export const decideBatch = operation({
     concessionText: text.optional(),
     note: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     batchId: id,
     status: z.string(),
     stateCode: z.enum(['APPROVAL_REQUIRED']).nullable(),
@@ -640,14 +640,14 @@ export const listSamplingPlans = operation({
   auth: { kind: 'staff', permission: 'qc.concession.approve' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         planId: id,
         key: z.string(),
         name: z.string(),
         bands: z.array(
-          z.looseObject({ lotMin: z.int(), lotMax: z.int(), sampleSize: z.int(), accept: z.int(), reject: z.int() }),
+          z.object({ lotMin: z.int(), lotMax: z.int(), sampleSize: z.int(), accept: z.int(), reject: z.int() }),
         ),
         active: z.boolean(),
       }),
@@ -673,7 +673,7 @@ export const setSamplingPlan = operation({
     ),
     active: z.boolean(),
   }),
-  response: z.looseObject({
+  response: z.object({
     planId: id,
   }),
   errors: ['VALIDATION_FAILED', 'RESOURCE_NOT_FOUND'],
@@ -694,9 +694,9 @@ export const listNonconformances = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         nonconformanceId: id,
         batchId: id,
         batchNo: z.string(),
@@ -730,7 +730,7 @@ export const closeNonconformance = operation({
     correctiveAction: text.optional(),
     purchaseClaimId: id.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     nonconformanceId: id,
     status: z.enum(['CLOSED']),
   }),
@@ -758,9 +758,9 @@ export const listStaffOrders = operation({
     stage: z.enum(['TO_PAY', 'TO_SEND', 'ON_THE_WAY', 'ON_HOLD', 'DONE']).optional(),
     sort: sortBy('placed', 'total', 'customer').optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         orderId: id,
         orderNo: z.string(),
         status: z.string(),
@@ -792,13 +792,13 @@ export const getStaffOrder = operation({
   auth: { kind: 'staff', permission: 'orders.view' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     orderId: id,
     orderNo: z.string(),
     status: z.string(),
     lines: shapes.orderLines,
     totals: shapes.orderTotals,
-    payment: z.looseObject({
+    payment: z.object({
       intentId: id,
       status: z.string(),
       method: z.string(),
@@ -809,10 +809,10 @@ export const getStaffOrder = operation({
       expiresAt: timestamp,
     }),
     refunds: z.array(
-      z.looseObject({ refundId: id, amount: money, status: z.string(), reasonCode: z.string(), createdAt: timestamp }),
+      z.object({ refundId: id, amount: money, status: z.string(), reasonCode: z.string(), createdAt: timestamp }),
     ),
     events: z.array(
-      z.looseObject({
+      z.object({
         eventType: z.string(),
         occurredAt: timestamp,
         actorType: z.string(),
@@ -823,7 +823,7 @@ export const getStaffOrder = operation({
       }),
     ),
     placedAt: timestamp,
-    customer: z.looseObject({
+    customer: z.object({
       customerId: id,
       name: z.string(),
       picture,
@@ -831,7 +831,7 @@ export const getStaffOrder = operation({
       orderCount: z.int(),
       createdAt: timestamp,
       addresses: z.array(
-        z.looseObject({
+        z.object({
           addressId: id,
           label: z.string().nullable(),
           line1: z.string(),
@@ -843,12 +843,12 @@ export const getStaffOrder = operation({
     address: shapes.address,
     delivery: shapes.orderDelivery.nullable(),
     documents: z.array(
-      z.looseObject({ documentId: id, docType: z.string(), number: z.string(), status: z.string(), total: money }),
+      z.object({ documentId: id, docType: z.string(), number: z.string(), status: z.string(), total: money }),
     ),
-    returns: z.array(z.looseObject({ returnId: id, returnNo: z.string(), status: z.string() })),
-    cases: z.array(z.looseObject({ caseId: id, caseNo: z.string(), subject: z.string(), status: z.string() })),
-    approvals: z.array(z.looseObject({ approvalId: id, actionType: z.string(), status: z.string() })),
-    notes: z.array(z.looseObject({ noteId: id, body: z.string(), authorName: z.string(), createdAt: timestamp })),
+    returns: z.array(z.object({ returnId: id, returnNo: z.string(), status: z.string() })),
+    cases: z.array(z.object({ caseId: id, caseNo: z.string(), subject: z.string(), status: z.string() })),
+    approvals: z.array(z.object({ approvalId: id, actionType: z.string(), status: z.string() })),
+    notes: z.array(z.object({ noteId: id, body: z.string(), authorName: z.string(), createdAt: timestamp })),
     onHold: z.boolean(),
     refundable: money,
     promoCode: z.string().nullable(),
@@ -872,7 +872,7 @@ export const createOrderIntervention = operation({
     note: text.optional(),
     addressId: id.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     orderId: id,
     status: z.string(),
     stateCode: z.enum(['APPROVAL_REQUIRED']).nullable(),
@@ -895,9 +895,9 @@ export const listOrderExceptions = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         orderId: id,
         orderNo: z.string(),
         orderLineId: id,
@@ -932,7 +932,7 @@ export const createRefund = operation({
     reasonCode: text,
     note: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     refundId: id,
     status: z.enum(['REQUESTED', 'PENDING_APPROVAL']),
     stateCode: z.enum(['APPROVAL_REQUIRED']).nullable(),
@@ -973,9 +973,9 @@ export const listRefunds = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         refundId: id,
         refundNo: z.string(),
         orderId: id,
@@ -1004,7 +1004,7 @@ export const getRefund = operation({
   auth: { kind: 'staff', permission: 'finance.view' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     refundId: id,
     orderId: id,
     amount: money,
@@ -1017,7 +1017,7 @@ export const getRefund = operation({
     reasonCode: z.string(),
     note: z.string().nullable(),
     evidence: z.string().nullable(),
-    history: z.array(z.looseObject({ status: z.string(), occurredAt: timestamp, actorName: z.string() })),
+    history: z.array(z.object({ status: z.string(), occurredAt: timestamp, actorName: z.string() })),
   }),
   errors: ['RESOURCE_NOT_FOUND'],
 });
@@ -1038,9 +1038,9 @@ export const listReconciliationExceptions = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         exceptionId: id,
         kind: z.string(),
         status: z.string(),
@@ -1073,7 +1073,7 @@ export const resolveReconciliationException = operation({
     resolution: z.enum(['RESOLVED', 'WRITTEN_OFF']),
     note: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     exceptionId: id,
     status: z.string(),
   }),
@@ -1100,7 +1100,7 @@ export const importProviderSettlement = operation({
     net: money,
     bankStatementRef: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     settlementId: id,
     status: z.enum(['IMPORTED', 'MATCHED', 'EXCEPTION']),
   }),
@@ -1117,9 +1117,9 @@ export const getPaymentHealth = operation({
   auth: { kind: 'staff', permission: 'finance.view' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         provider: z.string(),
         method: z.string(),
         name: z.string(),
@@ -1142,7 +1142,7 @@ export const getRefundReserve = operation({
   auth: { kind: 'staff', permission: 'finance.view' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     balance: money,
     queuedRefunds: z.int(),
     queuedTotal: money,
@@ -1169,9 +1169,9 @@ export const listJournalEntries = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         entryId: id,
         entryNo: z.int(),
         occurredAt: timestamp,
@@ -1197,12 +1197,12 @@ export const getJournalEntry = operation({
   auth: { kind: 'staff', permission: 'finance.view' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     entryId: id,
     eventType: z.string(),
     sourceRef: z.string(),
     lines: z.array(
-      z.looseObject({ accountCode: z.string(), accountName: z.string(), direction: z.string(), amount: money }),
+      z.object({ accountCode: z.string(), accountName: z.string(), direction: z.string(), amount: money }),
     ),
     entryNo: z.int(),
     occurredAt: timestamp,
@@ -1220,9 +1220,9 @@ export const listLedgerPeriods = operation({
   auth: { kind: 'staff', permission: 'finance.view' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         periodId: id,
         label: z.string(),
         startsAt: timestamp,
@@ -1249,7 +1249,7 @@ export const lockPeriod = operation({
     periodId: id,
     note: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     periodId: id,
     status: z.enum(['LOCKED']),
   }),
@@ -1270,7 +1270,7 @@ export const exportJournals = operation({
     periodId: id,
     format: z.enum(['CSV', 'JSON']),
   }),
-  response: z.looseObject({
+  response: z.object({
     downloadUrl: z.string(),
     expiresAt: timestamp,
     rowCount: z.int(),
@@ -1288,8 +1288,8 @@ export const getLedgerInvariants = operation({
   auth: { kind: 'staff', permission: 'finance.view' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
-    items: z.array(z.looseObject({ check: z.string(), status: z.string(), ranAt: timestamp, detail: z.string() })),
+  response: z.object({
+    items: z.array(z.object({ check: z.string(), status: z.string(), ranAt: timestamp, detail: z.string() })),
   }),
   errors: [],
 });
@@ -1307,8 +1307,8 @@ export const getTrialBalance = operation({
   query: z.strictObject({
     periodId: id,
   }),
-  response: z.looseObject({
-    rows: z.array(z.looseObject({ accountCode: z.string(), name: z.string(), debit: money, credit: money })),
+  response: z.object({
+    rows: z.array(z.object({ accountCode: z.string(), name: z.string(), debit: money, credit: money })),
     totalDebit: money,
     totalCredit: money,
   }),
@@ -1332,9 +1332,9 @@ export const listFiscalDocuments = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         documentId: id,
         docType: z.string(),
         number: z.string(),
@@ -1362,15 +1362,15 @@ export const getFiscalDocument = operation({
   auth: { kind: 'staff', permission: 'finance.fiscal' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     documentId: id,
     docType: z.string(),
     number: z.string(),
     status: z.string(),
-    lines: z.array(z.looseObject({ description: z.string(), quantity: z.int(), net: money, vat: money, gross: money })),
-    totals: z.looseObject({ net: money, vat: money, gross: money }),
-    authorityRefs: z.looseObject({ registrationNo: z.string(), registeredAt: timestamp }).nullable(),
-    events: z.array(z.looseObject({ status: z.string(), occurredAt: timestamp, detail: z.string().nullable() })),
+    lines: z.array(z.object({ description: z.string(), quantity: z.int(), net: money, vat: money, gross: money })),
+    totals: z.object({ net: money, vat: money, gross: money }),
+    authorityRefs: z.object({ registrationNo: z.string(), registeredAt: timestamp }).nullable(),
+    events: z.array(z.object({ status: z.string(), occurredAt: timestamp, detail: z.string().nullable() })),
     orderNo: z.string(),
     issuedAt: timestamp,
   }),
@@ -1387,7 +1387,7 @@ export const retryFiscalDocument = operation({
   auth: { kind: 'staff', permission: 'finance.fiscal' },
   idempotencyKey: true,
   success: 202,
-  response: z.looseObject({
+  response: z.object({
     documentId: id,
     status: z.string(),
   }),
@@ -1407,7 +1407,7 @@ export const requestFiscalCancellation = operation({
   body: z.strictObject({
     reason: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     documentId: id,
     status: z.enum(['CANCEL_REQUESTED']),
   }),
@@ -1428,7 +1428,7 @@ export const recordManualFiscalRegistration = operation({
     manualReference: text,
     issuedOn: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     documentId: id,
     status: z.string(),
     manual: z.boolean(),
@@ -1446,9 +1446,9 @@ export const getFiscalReconciliation = operation({
   auth: { kind: 'staff', permission: 'finance.fiscal' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     oldestQueuedAgeMinutes: z.int(),
-    missingRegistrations: z.array(z.looseObject({ documentId: id, number: z.string() })),
+    missingRegistrations: z.array(z.object({ documentId: id, number: z.string() })),
     checkedAt: timestamp,
     queued: z.int(),
     registered: z.int(),

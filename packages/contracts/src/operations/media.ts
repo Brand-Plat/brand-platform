@@ -24,7 +24,7 @@ export const createMediaUpload = operation({
     width: z.int().optional(),
     height: z.int().optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     assetId: id,
     uploadUrl: z.string(),
     uploadHeaders: record,
@@ -43,7 +43,7 @@ export const completeMediaUpload = operation({
   auth: { kind: 'staff', permission: 'media.upload' },
   idempotencyKey: true,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     assetId: id,
     status: z.enum(['PROCESSING', 'REJECTED']),
     problems: z.array(record),
@@ -65,7 +65,7 @@ export const createMediaBulkUpload = operation({
     items: z.array(record),
     targetVariantId: id.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(record),
   }),
   errors: ['VALIDATION_FAILED'],
@@ -89,9 +89,9 @@ export const listMediaAssets = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         assetId: id,
         status: z.string(),
         kind: z.string(),
@@ -124,7 +124,7 @@ export const getMediaAsset = operation({
   auth: { kind: 'staff', permission: 'media.upload' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     assetId: id,
     status: z.enum(['PROCESSING', 'READY', 'APPROVED', 'REJECTED']),
     captureSource: z.enum(['PHONE_CAMERA', 'SUPPLIER_SAMPLE', 'CREATOR_SUPPLIED']),
@@ -134,7 +134,7 @@ export const getMediaAsset = operation({
     approvedBy: id.nullable(),
     approvedAt: timestamp.nullable(),
     derived: z.array(
-      z.looseObject({
+      z.object({
         size: z.string(),
         format: z.string(),
         url: z.string(),
@@ -165,7 +165,7 @@ export const decideMediaAsset = operation({
     reason: text.optional(),
     shotType: z.enum(['FRONT', 'BACK', 'DETAIL', 'ON_MODEL', 'FLAT', 'LABEL']).optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     assetId: id,
     status: z.enum(['APPROVED', 'REJECTED']),
     colourReady: z.boolean(),
@@ -186,9 +186,9 @@ export const setColourMedia = operation({
   body: z.strictObject({
     items: z.array(z.strictObject({ assetId: id, shotType: text, position: z.int() })),
   }),
-  response: z.looseObject({
+  response: z.object({
     variantId: id,
-    items: z.array(z.looseObject({ assetId: id, shotType: z.string(), position: z.int() })),
+    items: z.array(z.object({ assetId: id, shotType: z.string(), position: z.int() })),
     missingShots: z.array(z.string()),
   }),
   errors: ['VALIDATION_FAILED', 'RESOURCE_NOT_FOUND'],
@@ -207,7 +207,7 @@ export const getMediaDownload = operation({
   query: z.strictObject({
     variant: z.enum(['ORIGINAL', 'CARD', 'DETAIL', 'ZOOM']).optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     url: z.string(),
     expiresAt: timestamp,
   }),
@@ -228,9 +228,9 @@ export const listMediaOrphanReports = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({ reportId: id, generatedAt: timestamp, assetCount: z.int(), bytes: z.int(), status: z.string() }),
+      z.object({ reportId: id, generatedAt: timestamp, assetCount: z.int(), bytes: z.int(), status: z.string() }),
     ),
     nextCursor: z.string().nullable(),
   }),
@@ -251,7 +251,7 @@ export const decideMediaOrphanReport = operation({
     decision: z.enum(['APPROVED', 'REJECTED']),
     excludedAssetIds: z.array(id).optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     approvalId: id,
     stateCode: z.enum(['APPROVAL_REQUIRED']),
   }),

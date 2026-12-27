@@ -19,9 +19,9 @@ export const getAttributionReport = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         key: z.string(),
         label: z.string(),
         touches: z.int(),
@@ -53,9 +53,9 @@ export const listCreatorCodes = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         codeId: id,
         code: z.string(),
         creatorId: id,
@@ -86,7 +86,7 @@ export const createCreatorCode = operation({
     code: text,
     expiresAt: timestamp.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     codeId: id,
   }),
   errors: ['VALIDATION_FAILED', 'CONFLICT_DUPLICATE'],
@@ -106,7 +106,7 @@ export const updateCreatorCode = operation({
     status: z.enum(['ACTIVE', 'SUSPENDED']).optional(),
     expiresAt: timestamp.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     codeId: id,
     status: z.string(),
   }),
@@ -129,9 +129,9 @@ export const listCreatorContracts = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         contractId: id,
         creatorId: id,
         creatorName: z.string(),
@@ -164,7 +164,7 @@ export const createCreatorContract = operation({
     effectiveFrom: timestamp,
     documentAssetId: id.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     contractId: id,
     status: z.enum(['DRAFT']),
   }),
@@ -181,7 +181,7 @@ export const activateCreatorContract = operation({
   auth: { kind: 'staff', permission: 'creators.manage' },
   idempotencyKey: true,
   success: 202,
-  response: z.looseObject({
+  response: z.object({
     contractId: id,
     stateCode: z.enum(['APPROVAL_REQUIRED']),
   }),
@@ -203,9 +203,9 @@ export const listCreatorVerifications = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         verificationId: id,
         creatorId: id,
         creatorName: z.string(),
@@ -234,7 +234,7 @@ export const decideCreatorVerification = operation({
     decision: z.enum(['APPROVE', 'REJECT']),
     note: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     verificationId: id,
     status: z.enum(['VERIFIED', 'REJECTED']),
   }),
@@ -257,9 +257,9 @@ export const listCommissionEntries = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         entryId: id,
         creatorId: id,
         creatorName: z.string(),
@@ -292,7 +292,7 @@ export const createCommissionAdjustment = operation({
     amount: money,
     reason: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     stateCode: z.enum(['APPROVAL_REQUIRED']),
   }),
   errors: ['APPROVAL_REQUIRED', 'VALIDATION_FAILED'],
@@ -313,9 +313,9 @@ export const listCommissionStatements = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         statementId: id,
         creatorId: id,
         creatorName: z.string(),
@@ -341,11 +341,11 @@ export const getCommissionStatement = operation({
   auth: { kind: 'staff', permission: 'finance.view' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     statementId: id,
-    lines: z.array(z.looseObject({ orderNo: z.string(), kind: z.string(), amount: money, createdAt: timestamp })),
+    lines: z.array(z.object({ orderNo: z.string(), kind: z.string(), amount: money, createdAt: timestamp })),
     withholdingRuleVersion: z.string(),
-    totals: z.looseObject({ gross: money, withheld: money, net: money }),
+    totals: z.object({ gross: money, withheld: money, net: money }),
     creatorName: z.string(),
     period: z.string(),
   }),
@@ -362,8 +362,8 @@ export const listMyCommissionStatements = operation({
   auth: { kind: 'customer' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
-    items: z.array(z.looseObject({ statementId: id, period: z.string(), net: money, status: z.string() })),
+  response: z.object({
+    items: z.array(z.object({ statementId: id, period: z.string(), net: money, status: z.string() })),
   }),
   errors: [],
 });
@@ -381,7 +381,7 @@ export const createPayoutBatch = operation({
   body: z.strictObject({
     period: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     batchId: id,
     stateCode: z.enum(['APPROVAL_REQUIRED']),
   }),
@@ -398,11 +398,11 @@ export const getPayoutBatch = operation({
   auth: { kind: 'staff', permission: 'finance.view' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     batchId: id,
     status: z.enum(['DRAFT', 'APPROVED', 'RELEASED', 'PARTIAL', 'FAILED']),
     lines: z.array(
-      z.looseObject({ statementId: id, creatorId: id, creatorName: z.string(), net: money, status: z.string() }),
+      z.object({ statementId: id, creatorId: id, creatorName: z.string(), net: money, status: z.string() }),
     ),
     period: z.string(),
     total: money,
@@ -420,9 +420,9 @@ export const listWithholdingRules = operation({
   auth: { kind: 'staff', permission: 'finance.view' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         ruleId: id,
         version: z.string(),
         rateBps: z.int(),
@@ -449,7 +449,7 @@ export const createWithholdingRule = operation({
     effectiveFrom: timestamp,
     note: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     stateCode: z.enum(['APPROVAL_REQUIRED']),
   }),
   errors: ['APPROVAL_REQUIRED', 'VALIDATION_FAILED'],

@@ -1,12 +1,18 @@
 import { z } from 'zod';
 
+/** Gives a schema the name its OpenAPI component has, so that others refer to it with `$ref` (ADR-0055 Decision 2). */
+export function named<T extends z.ZodType>(name: string, schema: T): T {
+  z.globalRegistry.add(schema, { id: name });
+  return schema;
+}
+
 // The field types of docs/api/contracts/README.md, "Field notation".
 
 /** A UUIDv7 string (ADR-0012). */
-export const id = z.uuid();
+export const id = z.uuidv7();
 export const timestamp = z.iso.datetime();
 /** Integer santim, never a float. */
-export const money = z.object({ amountMinor: z.int(), currency: z.literal('ETB') });
+export const money = named('Money', z.object({ amountMinor: z.int(), currency: z.literal('ETB') }));
 export const record = z.record(z.string(), z.unknown());
 export const text = z.string().trim().min(1).max(5000);
 
