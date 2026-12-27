@@ -283,3 +283,11 @@ conditional_additions:
     - docs/architecture/MIGRATIONS.md
     - docs/architecture/DATA_SCHEMA.md
     - docs/architecture/migration-ledger.md
+
+  threats:
+    trigger: >-
+      Task adds or changes an entrypoint, webhook, provider, data store, upload, staff power, or a flow of money,
+      stock or personal data; or reviews such a change.
+    escalation_required: false
+    documents:
+    - docs/security/THREAT_MODEL.md
