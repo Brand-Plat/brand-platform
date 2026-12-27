@@ -1,5 +1,5 @@
 import 'server-only';
-import { type FSWatcher, watch } from 'node:fs';
+import { existsSync, type FSWatcher, watch } from 'node:fs';
 import { seedPath } from '@/lib/data/seed';
 
 type State = { resets: Map<string, Set<() => void>>; watcher: FSWatcher | null };
@@ -20,7 +20,7 @@ export function onContentChange(name: string, reset: () => void): void {
     state.resets.set(name, resets);
   }
   resets.add(reset);
-  if (state.watcher) return;
+  if (state.watcher || !existsSync(seedPath())) return;
   state.watcher = watch(seedPath(), { recursive: true, persistent: false }, () => {
     for (const resets of state.resets.values()) for (const run of resets) run();
   });
