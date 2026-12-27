@@ -50,7 +50,7 @@ stateDiagram-v2
 | audit-tests | pass | e2e | The tests prove every acceptance criterion. |
 | e2e | fail | implement | A user flow failed or exploration broke the change. |
 | e2e | pass | review | Every flow passed and exploration found nothing, or no runnable app exists under apps/ yet (NO-APP), or an app exists without an e2e suite (NO-SUITE). |
-| review | fail | implement | The verdict is CHANGES REQUESTED. |
+| review | fail | implement | A requirement, a written rule or a founder decision is broken, or real use goes wrong and no other check catches it, or money, stock, sign-in, permissions, privacy or fiscal records can go wrong (factory/DECISIONS.md, FD-017). |
 | review | pass | publish | The verdict is APPROVE or SHALLOW for the head commit. |
 | publish | fail | implement | The push was refused or a required check failed on the head commit. |
 | publish | pass | merge | Every required check passed on the head commit. |

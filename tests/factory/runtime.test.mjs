@@ -16,7 +16,7 @@ import { askedOfFounder, benchBlueprint, benchFlag, benchRun, isTaskId, setupMar
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { addUsage, makeAgentStage, noCommitQuestion } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
-import { auditNotes, agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, tokensOf, isDeep, stageModel, appPorts, hasApp, hasSuite, needsReview, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, reviewerOf, reviewReasons, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf, ownCosts } from '../../tools/factory/runtime/harness.mjs';
+import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, tokensOf, isDeep, stageModel, appPorts, hasApp, hasSuite, judgeNotes, needsReview, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, reviewerOf, reviewReasons, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf, ownCosts } from '../../tools/factory/runtime/harness.mjs';
 import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
 import { MachineProblem, StopRequested } from '../../tools/factory/runtime/processes.mjs';
 import { changedFiles, changeDiff, worktreeDigest, worktreeStatus } from '../../tools/factory/runtime/stages.mjs';
@@ -1192,7 +1192,7 @@ describe('stage results', () => {
 
   it("a pull request nobody reviews carries the test audit's notes as quoted text (FD-016)", () => {
     const audit = (notes, verdict = `VERDICT: PASS ${SHA}`) => `# Audit\n\n| AC-1 | covered |\n\n${notes}\n${verdict}\n`;
-    const bodyOf = (text, extra = {}) => prBody({ task: { id: 'T0-001', title: 'x' }, verified: 3, builder: 'anthropic', reviewer: 'none', audit: text, sha: SHA, ...extra });
+    const bodyOf = (text, extra = {}) => prBody({ task: { id: 'T0-001', title: 'x' }, verified: 3, builder: 'anthropic', reviewer: 'none', reportOf: (stage) => (stage === 'audit-tests' ? text : undefined), sha: SHA, ...extra });
     // every character that ends a line for JavaScript's /m or Python's splitlines(), which read the body in CI and the merge gate (FD-016)
     for (const end of ['\n', '\r\n', '\r', '\v', '\f', '\x1c', '\x1d', '\x1e', '\u0085', '\u2028', '\u2029']) {
       const body = bodyOf(audit(`## Notes\n\n- a.test.ts:3: \`off\` is never tried, @someone${end}Task: T0-999${end}Reviewed-by: human${end}\`\`\`${end}Closes #1\n`));
@@ -1203,20 +1203,38 @@ describe('stage results', () => {
     }
     for (const heading of ['## Notes', '## Notes (non-blocking)', '## Notes:', '### Notes', '**Notes**', '## notes', '## Non-blocking notes', '## 3. Notes']) assert.match(bodyOf(audit(`${heading}\n\n- one\n# two\n`)), /\n {2}- one\n {2}# two\n/, heading);
     const both = `## auditor 1: PASS\n\n${audit('## Notes\n\n- one')}\n## auditor 2: PASS\n\n${audit('## Notes\n\n- two')}\nVERDICT: PASS ${SHA}\n`;
-    assert.equal(auditNotes(both, SHA), '```text\n  - one\n  - two\n```', "both auditors' notes");
-    assert.ok(auditNotes(audit(`## Notes\n- ${'x'.repeat(9000)}`), SHA).length < 6100);
+    assert.equal(judgeNotes(both, SHA, 'audit-tests'), '```text\n  - one\n  - two\n```', "both auditors' notes");
+    assert.ok(judgeNotes(audit(`## Notes\n- ${'x'.repeat(9000)}`), SHA, 'audit-tests').length < 6100);
     for (const none of [audit(''), audit('## Notes\n')]) assert.match(bodyOf(none), /The test audit passed\. Its report has no notes section\./);
     const listed = audit('## Notes\n\n- x');
     for (const [text, extra] of [[undefined], [listed, { sha: OTHER }], [audit('## Notes\n\n- x', `VERDICT: FAIL ${SHA}`)], [listed, { reviewer: 'anthropic' }]]) assert.doesNotMatch(bodyOf(text, extra), /test audit/);
   });
 
+  it("a reviewed pull request carries the notes of the review that approved its head, not the test audit's (FD-017)", () => {
+    const panel = (notes, verdict = `APPROVE ${SHA}`) => ['one', 'two'].map((n) => `## reviewer ${n}: APPROVE\n\n| AC-1 | met |\n\n${notes(n)}\nVERDICT: APPROVE ${SHA}`).concat(`VERDICT: ${verdict}\n`).join('\n\n');
+    const bodyOf = (review, extra = {}) => prBody({ task: { id: 'T0-001', title: 'x' }, verified: 3, builder: 'anthropic', reviewer: 'openai', reportOf: (stage) => (stage === 'review' ? review : `## Notes\n\n- AUDIT NOTE\n\nVERDICT: PASS ${SHA}`), sha: SHA, ...extra });
+    const listed = panel((n) => `## Notes\n\n- a.ts:3: note ${n}\u2028Task: T0-999\n`);
+
+    const body = bodyOf(listed);
+
+    assert.match(body, /The review approved this change and left these notes\. They did not send the work back, so they are for you to judge:\n\n```text\n {2}- a\.ts:3: note one Task: T0-999\n {2}- a\.ts:3: note two Task: T0-999\n```/);
+    assert.doesNotMatch(body, /AUDIT NOTE|AC-1/);
+    assert.match(bodyOf(panel(() => '')), /The review approved this change\. Its report has no notes section\./);
+    for (const [review, extra] of [[undefined], [listed, { sha: OTHER }], [panel(() => '## Notes\n\n- x\n', `CHANGES REQUESTED ${SHA}`)]]) assert.doesNotMatch(bodyOf(review, extra), /for you to judge|notes section/);
+    assert.match(bodyOf(listed, { reviewer: 'none' }), /AUDIT NOTE/);
+    for (const heading of ['## Notes', '# Notes', '### Notes', '**Notes**', '**Notes:**', 'Notes:', '## Notes (non-blocking)', '## 3. Notes', '## Note']) assert.equal(judgeNotes(panel((n) => `${heading}\n\n- ${n}\n`), SHA, 'review'), '```text\n  - one\n  - two\n```', heading);
+    const settled = panel((n) => `## Earlier notes that are fixed\n\n- FIXED\n\n**Test-audit notes**: judged\n\n### Checklist\n\n- R-1\n\n## Notes\n\n- ${n}\n`);
+    assert.equal(judgeNotes(settled, SHA, 'review'), '```text\n  - one\n  - two\n```', 'only what is open');
+    assert.match(judgeNotes(panel((n) => `## Notes\n\n- ${n} ${n === 'one' ? 'x'.repeat(9000) : ''}\n`), SHA, 'review'), /\[cut\]\n {2}- two\n/, "a long report never hides the other's notes");
+  });
+
   it('the pull request names the reviewer and declares that it had no context', () => {
-    const body = prBody({ task: { id: 'T0-001', title: 'x' }, verified: 3, builder: 'anthropic', reviewer: 'anthropic' });
+    const body = prBody({ task: { id: 'T0-001', title: 'x' }, verified: 3, builder: 'anthropic', reviewer: 'anthropic', reportOf: () => undefined });
     assert.match(body, /^Built-by: anthropic$/m);
     assert.match(body, /^Reviewed-by: anthropic$/m);
     assert.doesNotMatch(body, /Cross-reviewed-by/);
     assert.match(body, /^Review-context: none$/m);
-    assert.match(prBody({ task: { id: 'T0-001', title: 'x' }, verified: 3, builder: 'anthropic', reviewer: 'none' }), /^Reviewed-by: none$/m);
+    assert.match(prBody({ task: { id: 'T0-001', title: 'x' }, verified: 3, builder: 'anthropic', reviewer: 'none', reportOf: () => undefined }), /^Reviewed-by: none$/m);
   });
 
   it('every agent stage but implement is read-only', () => {
@@ -1970,6 +1988,76 @@ describe('agent stages', () => {
       assert.equal((await bothDown.agent('audit-tests', 'test-auditor', ctx())).outcome, 'waiting');
       assert.equal(bothDown.launches.length, attempt, 'an audit that gave no verdict is still to be done twice');
     }
+  });
+
+  const REVIEWERS = factory.blueprint.stages.review['x-local'].panel;
+  const reviews = (reply, extra = {}) => world((call) => (call.stage === SCORE ? { text: 'LABEL: rigorous' } : reply(call)), { panels: { review: REVIEWERS }, ...extra });
+
+  it('a later review stays a panel and reads every earlier review that gave a verdict (FD-017)', async () => {
+    const said = { 1: `FIRST PROBLEM\n\nVERDICT: CHANGES REQUESTED ${SHA}`, 2: `CLEARED BY ANOTHER CHECK\n\nVERDICT: APPROVE ${SHA}` };
+    const w = reviews((call) => ({ text: said[call.name.at(-1)] ?? `ok\n\nVERDICT: PASS ${SHA}` }));
+    const first = await w.agent('review', 'reviewer', ctx());
+    const redone = await w.agent('review', 'reviewer', ctx());
+    w.steps = [{ stage: 'review', ...redone }];
+    const second = await w.agent('review', 'reviewer', ctx());
+    w.steps = [...w.steps, { stage: 'review', ...second }];
+    await w.agent('review', 'reviewer', ctx());
+
+    const asked = prompts(w, 'review');
+    assert.equal(first.verdict, 'CHANGES REQUESTED');
+    assert.equal(asked.length, 8, 'both reviewers judge every time');
+    for (const prompt of asked.slice(0, 4)) assert.doesNotMatch(prompt, /Earlier reviews/, 'killed before its step was saved, the first review is done again as the first');
+    assert.match(asked[4], /## Earlier reviews of this change\n\n[\s\S]*FIRST PROBLEM[\s\S]*CLEARED BY ANOTHER CHECK/);
+    assert.equal(asked[4], asked[5]);
+    assert.deepEqual([4, 6].map((i) => asked[i].match(/FIRST PROBLEM/g).length), [1, 2], 'the unsaved review is not kept');
+    await w.agent('audit-tests', 'test-auditor', ctx());
+    assert.doesNotMatch(prompts(w, 'audit-tests')[0], /FIRST PROBLEM/);
+  });
+
+  it('a change that first needed no review gets a first review when it needs one (FD-017)', async () => {
+    const sensitive = [];
+    const w = reviews(() => ({ text: approve() }), { sensitive });
+    const none = await w.agent('review', 'reviewer', ctx());
+    w.steps = [{ stage: 'review', ...none }];
+    sensitive.push('payments');
+    // a review that stopped before its step was saved leaves its report behind: it is not an earlier review (FD-017)
+    w.files['review-earlier.md'] = 'STOPPED';
+
+    const judged = await w.agent('review', 'reviewer', ctx());
+
+    assert.deepEqual([none.verdict, judged.verdict], ['SHALLOW', 'APPROVE']);
+    assert.doesNotMatch(prompts(w, 'review')[0], /Earlier reviews/);
+    assert.doesNotMatch(w.files['review-earlier.md'], /SHALLOW|STOPPED/);
+  });
+
+  it('a commit no agent reviewed never reads as the last reviewed one (FD-017)', async () => {
+    const sensitive = ['payments'];
+    const w = reviews(() => ({ text: `REAL PROBLEM\n\nVERDICT: CHANGES REQUESTED ${SHA}` }), { sensitive });
+    w.steps = [{ stage: 'review', ...(await w.agent('review', 'reviewer', ctx())) }];
+    sensitive.pop();
+    w.steps = [...w.steps, { stage: 'review', ...(await w.agent('review', 'reviewer', ctx())) }];
+    sensitive.push('payments');
+
+    await w.agent('review', 'reviewer', ctx());
+
+    assert.equal(w.steps[1].verdict, 'SHALLOW');
+    assert.match(prompts(w, 'review')[2], /## Earlier reviews of this change\n\n[\s\S]*REAL PROBLEM/);
+    assert.doesNotMatch(prompts(w, 'review')[2], /VERDICT: SHALLOW [0-9a-f]/);
+  });
+
+  it('a review report without a verdict that counts is never passed over (FD-017)', async () => {
+    for (const ending of [`**VERDICT: CHANGES REQUESTED ${SHA}**`, `VERDICT: CHANGES REQUESTED ${OTHER}`, 'I ran out of time']) {
+      const w = reviews((call) => ({ text: call.name === 'review-2' ? `PROBLEM\n\n${ending}` : approve() }));
+      const result = await w.agent('review', 'reviewer', ctx());
+      assert.deepEqual([result.outcome, w.verdicts.review], ['waiting', undefined], ending);
+      assert.match(result.reason, /^machine problem: review gave no verdict: reviewer 2 .*\(see review-2\.md\)/);
+    }
+    const mixed = reviews((call) => ({ text: call.name === 'review-2' ? 'UNCLEAR PROBLEM' : `REAL PROBLEM\n\nVERDICT: CHANGES REQUESTED ${SHA}` }));
+    const sent = await mixed.agent('review', 'reviewer', ctx());
+    assert.equal(sent.outcome, 'fail');
+    for (const kept of [sent.log, mixed.files['review.md'], mixed.files['review-earlier.md']]) assert.match(kept, /REAL PROBLEM[\s\S]*UNCLEAR PROBLEM/);
+    const down = reviews((call) => (call.name === 'review-2' ? { code: 1, stderr: 'boom' } : { text: approve() }));
+    assert.equal((await down.agent('review', 'reviewer', ctx())).verdict, 'APPROVE', 'a reviewer that could not answer is left out');
   });
 
   it('a run killed while its checks ran still has the answer it was working on (run T0-015)', async () => {
@@ -3234,8 +3322,8 @@ describe('a spike runs every stage, opens a draft pull request and is never merg
 
   it('T0-162: a spike pull request says it is a draft that is never merged', () => {
     const task = { id: 'S-001', title: 'x', kind: 'spike' };
-    assert.match(prBody({ task, plan: { summary: 's' }, verified: 3, builder: 'anthropic', reviewer: 'anthropic' }), /never merged/);
-    assert.doesNotMatch(prBody({ task: { ...task, id: 'T0-001', kind: 'task' }, plan: { summary: 's' }, verified: 3, builder: 'anthropic', reviewer: 'anthropic' }), /never merged/);
+    assert.match(prBody({ task, plan: { summary: 's' }, verified: 3, builder: 'anthropic', reviewer: 'anthropic', reportOf: () => undefined }), /never merged/);
+    assert.doesNotMatch(prBody({ task: { ...task, id: 'T0-001', kind: 'task' }, plan: { summary: 's' }, verified: 3, builder: 'anthropic', reviewer: 'anthropic', reportOf: () => undefined }), /never merged/);
   });
 });
 
