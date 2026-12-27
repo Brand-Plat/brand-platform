@@ -2,12 +2,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { pendingStates, problem, problems } from '@repo/errors';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { id, type Operation, operations, problemBody } from './index.ts';
+import { id, type Operation, operations, problemBody, shapes } from './index.ts';
 
 const all: Operation[] = Object.values(operations);
 const stage0 = all.filter((o) => o.stage === '0' && !o.proposed);
 const later = all.filter((o) => o.stage !== '0' || o.proposed);
-const nameOf = (schema: z.ZodType) => z.globalRegistry.get(schema)?.id;
+const nameOf = (schema: z.core.$ZodType) => z.globalRegistry.get(schema)?.id;
 const bodies = (list: Operation[]) => list.flatMap((o) => [o.body, o.response].filter((s) => s !== undefined));
 
 type Node = { properties?: object; additionalProperties?: unknown };
@@ -31,6 +31,23 @@ const outsideMoney = (schema: z.ZodType, io: 'input' | 'output') => {
       .map(([, part]) => part),
   ]);
 };
+const childrenOf = (node: object): [string, unknown][] =>
+  Object.entries(node).flatMap(([key, value]): [string, unknown][] =>
+    key === 'properties' || key === '$defs' ? Object.entries(value) : [['', value]],
+  );
+const isFree = (node: object) =>
+  Object.keys(node).length === 0 || ('type' in node && node.type === 'object' && !('properties' in node));
+const freeFieldsIn = (node: unknown, field = ''): string[] =>
+  node !== null && typeof node === 'object'
+    ? isFree(node)
+      ? [field]
+      : childrenOf(node).flatMap(([name, child]) => freeFieldsIn(child, name || field))
+    : [];
+const freeFieldsOf = (part: 'query' | 'body' | 'response', io: 'input' | 'output') =>
+  stage0.flatMap((o) => {
+    const schema = o[part];
+    return schema ? [...new Set(freeFieldsIn(jsonOf(schema, io)))].map((field) => `${o.id}.${field}`) : [];
+  });
 
 describe('ADR-0055 Decision 2: component names', () => {
   it('names the request and the response of every Stage 0 operation', () => {
@@ -54,8 +71,16 @@ describe('ADR-0055 Decision 2: component names', () => {
     ]);
   });
 
-  it('names no later-stage or proposed request or response', () => {
-    expect(bodies(later).filter(nameOf)).toEqual([]);
+  it('leaves unnamed only the shapes no Stage 0 route uses', () => {
+    const unnamed = Object.entries(shapes).filter(([, s]) => !nameOf(s instanceof z.ZodArray ? s.element : s));
+    expect(unnamed.map(([key]) => key).sort()).toEqual(['cart', 'notificationRows', 'task', 'tasks']);
+  });
+
+  it('gives later-stage and proposed routes no name that Stage 0 does not use', () => {
+    const known = new Set(bodies(stage0).flatMap((s) => [...partsOf(s, 'output').keys()]));
+    const names = bodies(later).flatMap((s) => [...partsOf(s, 'output').keys()]);
+    expect(names).toContain('Money');
+    expect(names.filter((n) => !known.has(n))).toEqual([]);
   });
 
   it('writes every name in PascalCase', () => {
@@ -107,11 +132,33 @@ describe('docs/api/contracts/README.md: field notation', () => {
     expect(id.safeParse('9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d').success).toBe(false);
   });
 
-  it('refuses an unknown field at every level of a request, money aside (T0-030)', () => {
+  it('refuses an unknown field in every request object that names its fields, money aside (T0-030)', () => {
     const open = all.filter((o) =>
       [o.query, o.body].some((s) => s && outsideMoney(s, 'input').some((n) => n.additionalProperties !== false)),
     );
     expect(open.map((o) => o.id)).toEqual([]);
+  });
+
+  it('takes free-form content in no Stage 0 request field but these (T0-030)', () => {
+    expect([...freeFieldsOf('query', 'input'), ...freeFieldsOf('body', 'input')].sort()).toEqual([
+      'createCheckoutSession.deliveryWindow',
+      'createSession.device',
+      'setConfigValue.value',
+      'setStaffRoles.scope',
+    ]);
+  });
+
+  it('returns free-form content in no Stage 0 response field but these (T0-030)', () => {
+    expect(freeFieldsOf('response', 'output').sort()).toEqual([
+      'getProduct.ratingSummary',
+      'getVariant.garmentMeasurements',
+      'getVariantBySlug.garmentMeasurements',
+      'listApprovals.payload',
+      'listAuditLog.after',
+      'listAuditLog.before',
+      'listConfigValues.value',
+      'setConfigValue.value',
+    ]);
   });
 
   it('drops a field no response names', () => {
@@ -123,7 +170,7 @@ describe('docs/api/contracts/README.md: field notation', () => {
     expect(operations.createOtpChallenge.response.parse({ ...answer, demoCode: '123456' })).toEqual(answer);
   });
 
-  it('lets no response object carry fields it does not name', () => {
+  it('closes every response object that names its fields', () => {
     const open = all.filter(
       (o) => o.response && objectsIn(jsonOf(o.response, 'output')).some((n) => n.additionalProperties !== false),
     );
