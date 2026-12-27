@@ -139,6 +139,20 @@ test('G-007/G-008: a userID identifier fails', () => {
   });
 });
 
+test('G-007/G-008: a component import keeps its PascalCase name, and userID still fails as an import', () => {
+  const card = 'export default function OrderCard(): string {\n  return "";\n}\n'.replaceAll('"', "'");
+  const use = (name) => `import ${name} from './order-card';\n\nexport const shown = ${name}();\n`;
+  withWorkspace({ 'packages/cart/src/order-card.ts': card, 'packages/cart/src/shown.ts': use('OrderCard') }, BIOME, (dir) => {
+    const r = biome(dir);
+    assert.equal(r.code, 0, r.out);
+  });
+  withWorkspace({ 'packages/cart/src/order-card.ts': card, 'packages/cart/src/shown.ts': use('userID') }, BIOME, (dir) => {
+    const r = biome(dir);
+    assert.notEqual(r.code, 0);
+    assert.match(r.out, /useNamingConvention/);
+  });
+});
+
 test('G-007/G-008: a snake_case property fails', () => {
   withWorkspace({ 'packages/cart/src/line.ts': 'export const line = { unit_price: 1 };\n' }, BIOME, (dir) => {
     const r = biome(dir);
