@@ -24,13 +24,28 @@ async function addSize(sizes: CardSizes, size: ProductSize) {
 
 const nameOf = ({ item, sizes }: Sizing) => (sizes.colour ? `${item.name} - ${sizes.colour}` : item.name);
 
+const offerProduct = (item: BoardCard) =>
+  showToast(`${item.name} can’t be added from here.`, { label: 'View product', href: item.href });
+
 const onlySize = (sizes: CardSizes) => {
   const [size, ...others] = sizes.sizes;
   return size?.available && others.length === 0 ? size : null;
 };
 
-function useBagButton(ask: (sizing: Sizing) => void) {
-  const { pressed, lookedUp, isLooking } = useLastQuestion();
+function useAdds() {
+  const running = useRef(0);
+  const add = useCallback(async (sizes: CardSizes, size: ProductSize) => {
+    running.current += 1;
+    await addSize(sizes, size).finally(() => {
+      running.current -= 1;
+    });
+  }, []);
+  const isAdding = useCallback(() => running.current > 0, []);
+  return { add, isAdding };
+}
+
+function useBagButton(ask: (sizing: Sizing) => void, { add, isAdding }: ReturnType<typeof useAdds>) {
+  const { pressed, lookedUp, isLooking, isLastPress } = useLastQuestion();
   const busy = useRef(new Set<string>());
 
   const look = useCallback(
@@ -40,12 +55,16 @@ function useBagButton(ask: (sizing: Sizing) => void) {
         showToast(unreachable(item.name));
         return lookedUp(item.key, null);
       }
-      if (sizes === 'none') return lookedUp(item.key, () => goTo(item.href));
+      if (sizes === 'none') {
+        const alone = isLastPress(item.key) && busy.current.size === 1 && !isAdding();
+        const asks = lookedUp(item.key, null);
+        return alone && !asks ? goTo(item.href) : offerProduct(item);
+      }
       const only = onlySize(sizes);
       lookedUp(item.key, only ? null : () => ask({ item, sizes, reminder: readReminder(sizes.path) }));
-      if (only) await addSize(sizes, only);
+      if (only) await add(sizes, only);
     },
-    [ask, lookedUp],
+    [ask, add, isAdding, lookedUp, isLastPress],
   );
   return useCallback(
     async (item: BoardCard) => {
@@ -75,7 +94,8 @@ export function useItemToBag(onAsk: () => void) {
     [onAsk],
   );
 
-  const bag = useBagButton(ask);
+  const adds = useAdds();
+  const bag = useBagButton(ask, adds);
 
   const remind = (now: Sizing, size: ProductSize) => {
     if (!signedInHere()) {
@@ -92,7 +112,7 @@ export function useItemToBag(onAsk: () => void) {
     if (!sizing || !open) return;
     if (!size.available) return remind(sizing, size);
     setOpen(false);
-    void addSize(sizing.sizes, size);
+    void adds.add(sizing.sizes, size);
   };
 
   const sizeDialog = (

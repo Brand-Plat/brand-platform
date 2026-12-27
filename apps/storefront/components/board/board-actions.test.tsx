@@ -23,6 +23,7 @@ const item = (key: string): BoardCard => ({
   sale: false,
   category: 'SHOES',
 });
+const NO_SIZES = 'Item one can’t be added from here.';
 const SIZES_FAILED = 'We can’t load the sizes of Item one right now. Check your connection and try again.';
 const items = [item('one'), item('two')];
 
@@ -373,15 +374,18 @@ const second = () => control('Add to bag', find('[data-second]'));
 const asksAbout = (name: string) => document.querySelector(`[aria-label="More options ${name} - Blue"]`) !== null;
 type Answer = [path: string, sizes: CardSizes | null];
 let answers: Map<string, (sizes: CardSizes | null) => void>;
+let failures: Map<string, () => void>;
 const pressBoth = async () => {
   start(card(size('One size')));
   const shop = fetch;
   answers = new Map();
+  failures = new Map();
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
     if (!url.startsWith('/api/card-sizes')) return shop(url, init);
     const asked = new URL(url, 'http://shop.test').searchParams.get('p') ?? '';
-    return new Promise<Response>((resolve) => {
+    return new Promise<Response>((resolve, reject) => {
       answers.set(asked, (sizes) => resolve(new Response(JSON.stringify(sizes), { status: sizes ? 200 : 404 })));
+      failures.set(asked, () => reject(new TypeError('Failed to fetch')));
     });
   });
   await press(control('Add to bag'));
@@ -432,12 +436,106 @@ describe('the bag buttons of several items on a slow connection', () => {
     await vi.waitFor(() => expect(bagged).toHaveLength(3));
     expect(asksAbout('Item one')).toBe(false);
   });
+});
 
-  it('do not leave for the first product while the second is looked up', async () => {
+describe('the bag buttons of several items when one of them needs no size', () => {
+  it.each<[string, Answer, Answer]>([
+    ['before', ['/one.html', null], ['/two.html', single]],
+    ['after', ['/two.html', single], ['/one.html', null]],
+  ])('stay to add the second item when the first turns out %s it to have no sizes', async (_, early, late) => {
     await pressBoth();
     const before = place.href;
+    await answer(...early);
+    await answer(...late);
+    await vi.waitFor(() => expect(bagged).toEqual(['sku-One size']));
+    expect(place.href).toBe(before);
+    expect(noticesShown()).toContain(NO_SIZES);
+  });
+
+  it('stay to finish adding the first item when the second has no sizes', async () => {
+    await pressBoth();
+    const before = place.href;
+    await act(async () => {
+      answers.get('/one.html')?.(single);
+      answers.get('/two.html')?.(null);
+    });
+    await vi.waitFor(() => expect(bagged).toEqual(['sku-One size']));
+    expect(place.href).toBe(before);
+    expect(noticesShown()).toContain('Item two can’t be added from here.');
+  });
+});
+
+const openSizesOfSecond = async () => {
+  await pressBoth();
+  await answer('/one.html', single);
+  await vi.waitFor(() => expect(noticesShown()).toEqual(['In your bag']));
+  await answer('/two.html', several);
+  await press(second());
+};
+
+describe('the bag button of an item without sizes', () => {
+  it('open the product of an item without sizes once the other item is in the bag', async () => {
+    await openSizesOfSecond();
+    await press(control('Close'));
+    await answer('/two.html', null);
+    expect(place.href).toBe('/two.html');
+  });
+
+  it('stay while a size that was picked is still being added', async () => {
+    await openSizesOfSecond();
+    const before = place.href;
+    await act(async () => {
+      control('M').click();
+      answers.get('/two.html')?.(null);
+    });
+    await vi.waitFor(() => expect(bagged).toHaveLength(2));
+    expect(place.href).toBe(before);
+  });
+});
+
+describe('the bag buttons of several items when a size is wanted too', () => {
+  it.each<[string, Answer, Answer]>([
+    ['first', ['/one.html', several], ['/two.html', null]],
+    ['last', ['/two.html', null], ['/one.html', several]],
+  ])('stay to ask about the first item, answered %s, when the second has no sizes', async (_, early, late) => {
+    await pressBoth();
+    const before = place.href;
+    await answer(...early);
+    await answer(...late);
+    expect(asksAbout('Item one')).toBe(true);
+    expect(place.href).toBe(before);
+    expect(noticesShown()).toEqual(['Item two can’t be added from here.']);
+  });
+
+  it('stay with the question about the second item when the first has no sizes', async () => {
+    await pressBoth();
+    const before = place.href;
+    await answer('/two.html', several);
     await answer('/one.html', null);
     expect(place.href).toBe(before);
+    expect(asksAbout('Item two')).toBe(true);
+  });
+
+  it('ask about the first item when the sizes of the second can’t be reached', async () => {
+    await pressBoth();
+    await answer('/one.html', several);
+    await act(async () => failures.get('/two.html')?.());
+    expect(asksAbout('Item one')).toBe(true);
+  });
+
+  it('ask about the second item though the first is pressed again while it is added', async () => {
+    await pressBoth();
+    const shop = fetch;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      url.includes('/by-slug/')
+        ? new Promise<Response>((resolve) => setTimeout(() => resolve(shop(url, init)), 50))
+        : shop(url, init),
+    );
+    await answer('/one.html', single);
+    await press(control('Add to bag'));
+    await answer('/two.html', several);
+    expect(asksAbout('Item two')).toBe(true);
+    await vi.waitFor(() => expect(noticesShown()).toContain('In your bag'));
   });
 });
 

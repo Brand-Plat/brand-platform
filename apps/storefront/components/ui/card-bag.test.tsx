@@ -6,6 +6,7 @@ import { readReminder, writeReminder } from '@/lib/client/reminders';
 import { markSignedIn } from '@/lib/client/session';
 import { control, find, mount, press } from '@/testing/page';
 import { card, clearShop, noticesShown, size, stubLocation, stubShop } from '@/testing/shop';
+import { holdTimeLimits, neverAnswered } from '@/testing/slow-shop';
 import CardBag from './card-bag';
 
 const product = {
@@ -121,9 +122,18 @@ describe('the size sheet of a product card', () => {
     const { pressBag } = start(card(size('S'), size('M')));
     await pressBag();
     const picked = await vi.waitFor(() => control('M', find(SHEET)));
-    vi.stubGlobal('fetch', () => new Promise(() => {}));
+    const time = holdTimeLimits();
+    const shop = fetch;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      init?.method === 'PUT' ? neverAnswered(init) : shop(url, init),
+    );
     await press(picked);
-    expect(control('Add Alpha Tee to bag').getAttribute('aria-busy')).toBe('true');
+    const busy = control('Add Alpha Tee to bag').getAttribute('aria-busy');
+    await vi.waitFor(() => {
+      time.runOut();
+      expect(noticesShown()).toHaveLength(1);
+    });
+    expect(busy).toBe('true');
   });
 });
 
