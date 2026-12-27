@@ -1,4 +1,3 @@
-import { keyed } from '@/lib/utils/keyed';
 import '@/styles/seo-teaser.css';
 import ChevronLeftIcon from '@/components/icons/chevron-left-icon';
 import ChevronRightIcon from '@/components/icons/chevron-right-icon';
@@ -13,6 +12,7 @@ import ListingFilters from '@/components/ui/listing-filters';
 import RecommendationsInfo from '@/components/ui/recommendations-info';
 import type { Listing, Part, SeoBlock } from '@/lib/data/types';
 import { buttonsAsShown, selectedCount } from '@/lib/utils/filter-query';
+import { keyed } from '@/lib/utils/keyed';
 
 const pageHref = (listing: Listing, page: number) => {
   const [path, query = ''] = listing.href.split('?');
@@ -80,8 +80,8 @@ function SeoTeaser({ blocks }: { blocks: SeoBlock[] }) {
   }
   return (
     <section className="category-text" aria-label="About this category">
-      {keyed(groups, (group) => group[0]?.tag ?? '').map(({ key: part, item: group }) => (
-        <div key={part}>
+      {keyed(groups, (group) => group[0]?.tag ?? '').map(({ key: groupKey, item: group }) => (
+        <div key={groupKey}>
           {keyed(group, (block) => block.tag).map(({ key, item: b }) =>
             b.tag === 'ul' ? (
               <ul key={key}>

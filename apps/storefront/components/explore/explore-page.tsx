@@ -71,17 +71,18 @@ export default function ExplorePage({ page }: { page: Explore }) {
           </LinkRow>
         </div>
       )}
-      {keyed(rows, (row) => row.kind).map(({ key, item: row }) =>
-        row.kind === 'story' ? (
-          <StoryRow key={key} row={row} flipped={stories++ % 2 === 1} brand={page.name} />
-        ) : (
-          <ProductsRow
-            key={key}
-            row={row}
-            look={row.banner.image ? nextLook(row.banner) : { kind: 'lookbook' }}
-            brand={page.name}
-          />
-        ),
+      {keyed(rows, (row) => (row.kind === 'story' ? row.href : (row.banner.id ?? row.banner.title))).map(
+        ({ key, item: row }) =>
+          row.kind === 'story' ? (
+            <StoryRow key={key} row={row} flipped={stories++ % 2 === 1} brand={page.name} />
+          ) : (
+            <ProductsRow
+              key={key}
+              row={row}
+              look={row.banner.image ? nextLook(row.banner) : { kind: 'lookbook' }}
+              brand={page.name}
+            />
+          ),
       )}
     </main>
   );

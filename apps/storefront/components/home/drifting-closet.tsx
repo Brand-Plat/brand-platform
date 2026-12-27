@@ -16,7 +16,7 @@ export default function DriftingCloset({ columns }: { columns: string[][] }) {
   return (
     <>
       <div ref={root} className={`drift${playing && onScreen ? ' is-playing' : ''}`} aria-hidden="true">
-        {keyed(columns, (pictures) => pictures[0] ?? '').map(({ key: column, item: pictures }) => (
+        {keyed(columns, (pictures) => pictures.join(' ')).map(({ key: column, item: pictures }) => (
           <div key={column} className="drift__column">
             {keyed([...pictures, ...pictures], (src) => src).map(({ key, item: src }) => (
               <img key={key} src={src} alt="" loading="lazy" draggable={false} />
