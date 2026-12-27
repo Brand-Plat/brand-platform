@@ -5,9 +5,10 @@ title: Accessibility target for the storefront, and the gaps the audit found
 status: planned
 depends:
 - T0-001
-description: 'The T0-001 audit found accessibility gaps that no task owns. (1) Write the accessibility specification that docs/ux/README.md lists as planned: the target (WCAG 2.2 AA is proposed; the founder confirms it) and how each part is checked. (2) Fix GAP-038 and GAP-044 to GAP-049 in docs/baseline/GAP_REGISTER.md. On later-stage screens this fixes the fault and adds nothing. Automated axe checks stay with G-036'
+description: 'The T0-001 audit found accessibility gaps that no task owns. (1) Write the accessibility specification that docs/ux/README.md lists as planned: the target (WCAG 2.2 AA is proposed; the founder confirms it) and how each part is checked, including the accessibility gaps that other tasks fix (GAP-042, GAP-043 and GAP-050 in T0-049). Add it to docs/process/authority.md, and make the accessibility row of docs/testing/TESTING_GUIDE.md say which checks are done in Stage 0. (2) Fix GAP-038 and GAP-044 to GAP-049 in docs/baseline/GAP_REGISTER.md. On later-stage screens this fixes the fault and adds nothing. Automated axe checks stay with G-036'
 acceptance: 'The specification names the target and a check for each part, and docs/ux/README.md links it; each of the seven gaps is Fixed in the register, with a component test where a component test can show it and a recorded check in the running shop where it cannot (contrast, target size, Tab order), or is moved with a reason'
 verification: '`pnpm exec vitest run --project storefront` and `python3 -I tools/check_docs.py` exit 0; Human: the reviewer repeats the recorded keyboard, contrast and target-size checks at desktop and phone size and records the result in the pull request'
 requirements:
 - docs/ux/README.md
 - docs/baseline/GAP_REGISTER.md
+ui_status: not started

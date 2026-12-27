@@ -1747,9 +1747,9 @@ type AccountPages = { nav: { title: string; links: object[] }[] }
 
 ## Kept in the browser
 
-**Files:** none: `localStorage`, and `sessionStorage` for the order just placed. **Screens:** the hearts, Follow buttons and boards on most screens.
+**Files:** none: `localStorage`, `sessionStorage` for the order just placed, and cookies. **Screens:** the hearts, Follow buttons and boards on most screens.
 
-No operation holds these yet. They are never cleared at sign-out (GAP-008).
+No operation holds these yet. Sign-out clears none of them except the signed-in mark (GAP-008).
 
 | What | Written by | Would belong to |
 |---|---|---|
@@ -1765,3 +1765,4 @@ No operation holds these yet. They are never cleared at sign-out (GAP-008).
 | Tips already seen, and which message was shown | tips and message slots | stays in the browser |
 | The order just placed | checkout | stays in the browser |
 | When the bag last changed | the bag | stays in the browser |
+| Cookies: the shop last opened (`home_shop`), this visit and whether it is the first (`home_visit`, `home_visitor`), the app banner closed (`app-banner-closed`), and the mark that somebody is signed in (`signed-in`, the only one sign-out clears) | `proxy.ts`, the app banner, sign-in | stays in the browser |

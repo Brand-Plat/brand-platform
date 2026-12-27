@@ -7,5 +7,5 @@ depends:
 - TA-001
 requirements:
 - SRC-001..009
-acceptance: Conformance suite passes; judged query set does not regress
+acceptance: Conformance suite passes; judged query set does not regress; every gap `docs/baseline/GAP_REGISTER.md` gives this task is fixed there, or moved with a reason
 verification: '`pnpm test:contract -- search`; p95 within budget on seeded 20k colours'

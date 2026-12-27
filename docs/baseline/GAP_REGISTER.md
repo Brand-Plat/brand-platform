@@ -46,7 +46,7 @@ None of these reach customers today: the shop is not deployed and has no real AP
 
 | ID | Gap | Where | Severity | How confirmed | Fix in | Status |
 |---|---|---|---|---|---|---|
-| GAP-008 | Signing out clears only the session. Favourites, boards, follows, sizes, kids interests and the last delivery time, wallet and address chosen (its id) stay in the browser, so the next person on a shared phone sees them | SF-21, `lib/client/` | High | Code | T0-170 | Open |
+| GAP-008 | Signing out clears only the session. Favourites, boards, follows, items owned, kids interests, reminders, the recommendations switch, the shop last opened and the last delivery time, wallet and address chosen (its id) stay in the browser, so the next person on a shared phone sees them | SF-21, `lib/client/` | High | Code | T0-170 | Open |
 | GAP-017 | A new device gets a `LIMITED` session (IDN-004), and no screen handles `AUTH_DEVICE_VERIFICATION_REQUIRED`: the customer would only see the API's message | SF-20, SF-31 | High | Code | T0-049 | Open |
 | GAP-071 | "Change it" pressed while a code is sent or checked can bring the customer back to the code step, or show the code's error under the phone number | SF-20, `phone-code.tsx` | Medium | Code | T0-049 | Open |
 | GAP-075 | When a session has ended, the order list, the form for a new return and every change in the account show the API's message with "Try again" and never ask for sign-in | SF-28 to SF-37 | Medium | Chrome, on the order list | T0-049 | Open |

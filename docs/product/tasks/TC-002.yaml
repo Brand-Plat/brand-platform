@@ -10,5 +10,5 @@ requirements:
 - SAV-005
 - CAT-017
 ui_status: not started
-acceptance: Save, list with live availability, merge on sign-in, boards; retired variants stay listed as unavailable
+acceptance: Save, list with live availability, merge on sign-in, boards; retired variants stay listed as unavailable; every gap `docs/baseline/GAP_REGISTER.md` gives this task is fixed there, or moved with a reason
 verification: '`pnpm test -- saved-items`; catalogue facade contract test'
