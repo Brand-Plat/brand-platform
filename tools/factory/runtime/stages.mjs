@@ -537,9 +537,9 @@ export function withReviewers(body, { reviewer }) {
 
 /**
  * founder_plan: opens when the plan will change a file that needs the founder, has an open question or needs an edit
- * only the founder can make (`byHand`), which the wait then names. The founder
- * answers with `pnpm factory approve|revise <task>`, which records the plan's hash so an answer cannot carry over to
- * a different plan.
+ * only the founder can make (`byHand`), which the wait then names. The founder answers with
+ * `pnpm factory approve|revise <task>`, which records the plan's hash so an answer cannot carry over to a different
+ * plan.
  */
 export function founderPlanGate({ plan, planHash, needFounder, byHand = [], answerFile }) {
   if (!needFounder.length && !plan.openQuestions.length && !byHand.length) return { opened: false };

@@ -1125,7 +1125,7 @@ describe('agents run without any GitHub credential', () => {
       assert.match(problems[0], /could not be read from GitHub.*error connecting to api\.github\.com/);
       assert.doesNotMatch(problems[0], /must exist/);
     }
-    for (const [read, list] of [[empty], [env, empty], [{ code: 0, stdout: 'null', stderr: '' }], [{ code: 0, stdout: '<html>', stderr: '' }]]) assert.match(environmentProblems(read, list).join(), /could not be read from GitHub.*without an answer/);
+    for (const [read, list] of [[empty], [env, empty], [{ code: 0, stdout: 'null', stderr: '' }], [{ code: 0, stdout: '<html>', stderr: '' }], [{ code: 0, stdout: '5', stderr: '' }], [env, { code: 0, stdout: '[]', stderr: '' }]]) assert.match(environmentProblems(read, list).join(), /could not be read from GitHub.*without an answer/);
   });
 });
 
@@ -1278,6 +1278,7 @@ describe('stage results', () => {
     ['earlier notes that still hold', '## Earlier notes that still hold\n\n### Notes\n\n- x\n', ['- x']],
     ['earlier notes that are still valid', '## Earlier notes, still valid\n\n### Notes\n\n- x\n', ['- x']],
     ['a bare title after settled findings', '## Earlier findings\n\nall fixed\n\nNotes:\n\n- x\n', ['- x']],
+    ['a section the top heading opened', '# Notes\n\n- x\n\n# Checklist\n\n- R-1\n', ['- x']],
     ['a report whose own title says fixed', '# Fixed findings of T0-001\n\n## Notes\n\n- x\n', ['- x']],
     ['a numbered section after a plain title', '## Notes\n\n- x\n\n## 4. Checklist\n\n- R-1\n', ['- x']],
     ['a numbered item under a numbered title', '### 3. Notes\n\n### 1. Missing test\n\n- x\n', ['### 1. Missing test', '- x']],

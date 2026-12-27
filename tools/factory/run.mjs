@@ -76,7 +76,8 @@ const ENVIRONMENT = 'factory-merge';
 function ghAnswer(out) {
   if (out.code !== 0) return /HTTP 404/.test(out.stderr ?? '') ? {} : undefined;
   try {
-    return JSON.parse(out.stdout) ?? undefined;
+    const answer = JSON.parse(out.stdout);
+    return answer && typeof answer === 'object' && !Array.isArray(answer) ? answer : undefined;
   } catch {
     return undefined;
   }
@@ -88,11 +89,10 @@ function ghAnswer(out) {
  * so it is reported as that (FD-001; the first start of run T0-021 blamed a setting that was right).
  */
 export function environmentProblems(read, list) {
-  const [environment, policyList] = [read, list].map((out) => out && ghAnswer(out));
-  const failed = environment ? list && !policyList && list : read;
+  const failed = [read, list].find((out) => out && !ghAnswer(out));
   if (failed) return [`the ${ENVIRONMENT} environment could not be read from GitHub, so its setting is not known; try again (${String(failed.stderr ?? '').trim().replace(/\s*\n\s*/g, '; ').slice(0, 300) || `gh exited ${failed.code} without an answer`})`];
-  const p = environment.deployment_branch_policy;
-  const policies = policyList?.branch_policies ?? [];
+  const p = ghAnswer(read).deployment_branch_policy;
+  const policies = (list && ghAnswer(list).branch_policies) ?? [];
   const ok = p && p.protected_branches === false && p.custom_branch_policies === true && policies.length === 1 && policies[0].name === 'main' && (policies[0].type ?? 'branch') === 'branch';
   return ok ? [] : [`the ${ENVIRONMENT} environment must exist and admit the branch main alone, before its FOUNDER_MERGE_TOKEN secret is added (Settings, Environments, ${ENVIRONMENT}, Deployment branches: Selected branches, main)`];
 }
