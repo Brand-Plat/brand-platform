@@ -1759,7 +1759,7 @@ No operation holds these yet. Sign-out clears none of them except the signed-in 
 | Items owned, for size advice | "From your closet" | fit (C) |
 | Kids interests | the kids home | none |
 | Recommendations switch | the account page | recommendations (C) |
-| Reminders for sold-out sizes | the product page | none |
+| Reminders for sold-out sizes | the product page, and the bag button on cards and boards | none |
 | Cookie answer (`analytics`, `maps`) | the cookie notice | identity consents |
 | Address, delivery time and wallet last chosen | checkout | none |
 | Tips already seen, and which message was shown | tips and message slots | stays in the browser |
