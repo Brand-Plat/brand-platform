@@ -12,7 +12,7 @@ A tidying is a tiny structural change that makes the next behaviour change easie
 We squash-merge, so one pull request becomes one commit. A cleanup mixed into a feature disappears into it: the reviewer can't tell which lines change behaviour. (R-REF-001)
 - **Structure-only change:** its own pull request, type `refactor`, with no test expectation changed. If a test has to change, it isn't structure-only.
 - **Feature or fix pull request:** may tidy only code it then changes. Name those tidyings in the PR body ("Tidied first: guard clauses in `reserveStock`, removed dead `legacyPrice` branch").
-- The storefront import (T0-017) is the worked example: copy, then format, then rename, each a separate pull request, with the format and rename commits listed in `.git-blame-ignore-revs`.
+- The storefront import (T0-017) is the worked example: copy, then format, then rename, each a separate pull request.
 
 ## First, after, later or never
 
@@ -56,5 +56,5 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 ## Project binding
 
 - Squash merge, branch naming, branch age and commit types: [ENGINEERING_WORKFLOW.md](../../../docs/process/ENGINEERING_WORKFLOW.md) §2 and §3. Every change names a task.
-- Storefront import order and `.git-blame-ignore-revs`: ENGINEERING_WORKFLOW.md §2 and task T0-017.
+- Storefront import order: ENGINEERING_WORKFLOW.md §2 and task T0-017.
 - Bigger structural moves: `refactoring`. Whether the result is a good design: `module-design` and `design-review`.

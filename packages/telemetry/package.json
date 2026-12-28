@@ -1,0 +1,26 @@
+{
+  "name": "@repo/telemetry",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/context-async-hooks": "3.2.0",
+    "@opentelemetry/core": "3.2.0",
+    "@opentelemetry/resources": "3.2.0",
+    "@opentelemetry/sdk-trace": "3.2.0",
+    "pino": "10.4.0"
+  },
+  "devDependencies": {
+    "@repo/test-support": "workspace:*",
+    "@types/node": "26.6.12",
+    "fast-check": "4.11.0",
+    "vitest": "5.1.2"
+  }
+}
