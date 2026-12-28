@@ -1,7 +1,7 @@
 import type { Attributes, HrTime } from '@opentelemetry/api';
 import { type ExportResult, ExportResultCode } from '@opentelemetry/core';
 import type { ReadableSpan, SpanExporter } from '@opentelemetry/sdk-trace';
-import { scrub, spanName } from './scrub.ts';
+import { scrub, spanName, type Vocabulary } from './scrub.ts';
 
 const REQUEST_TIMEOUT_MS = 3000;
 
@@ -14,12 +14,12 @@ function anyValue(value: unknown): object {
   return { stringValue: String(value) };
 }
 
-const attributesOf = (attributes: Attributes = {}) =>
-  Object.entries(scrub(attributes))
+const attributesOf = (vocabulary: Vocabulary, attributes: Attributes = {}) =>
+  Object.entries(scrub(attributes, vocabulary))
     .filter(([, value]) => value !== null)
     .map(([key, value]) => ({ key, value: anyValue(value) }));
 
-const wireSpan = (span: ReadableSpan) => ({
+const wireSpan = (span: ReadableSpan, vocabulary: Vocabulary) => ({
   traceId: span.spanContext().traceId,
   spanId: span.spanContext().spanId,
   ...(span.parentSpanContext ? { parentSpanId: span.parentSpanContext.spanId } : {}),
@@ -28,16 +28,16 @@ const wireSpan = (span: ReadableSpan) => ({
   kind: span.kind + 1,
   startTimeUnixNano: nanos(span.startTime),
   endTimeUnixNano: nanos(span.endTime),
-  attributes: attributesOf(span.attributes),
+  attributes: attributesOf(vocabulary, span.attributes),
   events: span.events.map((event) => ({
-    name: spanName(event.name),
+    name: 'exception',
     timeUnixNano: nanos(event.time),
-    attributes: attributesOf(event.attributes),
+    attributes: attributesOf(vocabulary, event.attributes),
   })),
   links: span.links.map(({ context, attributes }) => ({
     traceId: context.traceId,
     spanId: context.spanId,
-    attributes: attributesOf(attributes),
+    attributes: attributesOf(vocabulary, attributes),
   })),
   status: { code: span.status.code },
 });
@@ -51,11 +51,13 @@ export type ExportFailure = { statusCode: number } | { error: unknown };
  */
 export class OtlpJsonExporter implements SpanExporter {
   readonly #url: string;
+  readonly #vocabulary: Vocabulary;
   readonly #onResult: (failure?: ExportFailure) => void;
   readonly #stopped = new AbortController();
 
-  constructor(url: string, onResult: (failure?: ExportFailure) => void) {
+  constructor(url: string, vocabulary: Vocabulary, onResult: (failure?: ExportFailure) => void) {
     this.#url = url;
+    this.#vocabulary = vocabulary;
     this.#onResult = onResult;
   }
 
@@ -88,7 +90,9 @@ export class OtlpJsonExporter implements SpanExporter {
               value: anyValue(value),
             })),
           },
-          scopeSpans: [{ scope: { name: '@repo/telemetry' }, spans: spans.map(wireSpan) }],
+          scopeSpans: [
+            { scope: { name: '@repo/telemetry' }, spans: spans.map((span) => wireSpan(span, this.#vocabulary)) },
+          ],
         },
       ],
     });

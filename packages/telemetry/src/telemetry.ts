@@ -1,10 +1,15 @@
 import { type Destination, type Level, type Logger, loggerFor, openLog } from './logging.ts';
 import { type ActiveSpan, activeTraceparent, openTracing, runInSpan, type SpanOptions } from './tracing.ts';
 
-export type TelemetryOptions = {
+export type TelemetryOptions<Word extends string> = {
   service: string;
   env: string;
   releaseId: string;
+  /**
+   * Every word a log field or span attribute may hold: states, error codes, provider and queue names. Any other word is
+   * removed, because it could be a name. A plain `string[]` does not compile: the words come from the code (R-SEC-010).
+   */
+  vocabulary: readonly (string extends Word ? never : Word)[];
   /** The collector's OTLP/HTTP traces address. Without one, spans exist and join traces but are not sent (R-OBS-006). */
   collectorUrl?: string;
   level?: Level;
@@ -22,14 +27,15 @@ export type Telemetry = {
 };
 
 /** Starts logging and tracing for one process. Nothing it returns throws because telemetry failed (R-OBS-006). */
-export function startTelemetry(options: TelemetryOptions): Telemetry {
+export function startTelemetry<const Word extends string>(options: TelemetryOptions<Word>): Telemetry {
   const { service, env, releaseId } = options;
-  const sink = openLog(options.level, options.destination);
-  const logger = (module: string) => loggerFor(sink, { service, env, releaseId }, module);
+  const vocabulary: ReadonlySet<string> = new Set<string>(options.vocabulary);
+  const process = { sink: openLog(options.level, options.destination), base: { service, env, releaseId }, vocabulary };
+  const logger = (module: string) => loggerFor(process, module);
   const log = logger('telemetry');
   let failing = false;
   const resource = { 'service.name': service, 'service.version': releaseId, 'deployment.environment.name': env };
-  const { tracer, stop } = openTracing(resource, options.collectorUrl, (failure) => {
+  const { tracer, stop } = openTracing(resource, options.collectorUrl, vocabulary, (failure) => {
     if (failure && !failing) log.warn({ event: 'telemetry.export.failed', failure });
     failing = failure !== undefined;
   });

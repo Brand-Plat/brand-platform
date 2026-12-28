@@ -1,6 +1,6 @@
 import { context, createContextKey, trace } from '@opentelemetry/api';
 import pino from 'pino';
-import { scrub } from './scrub.ts';
+import { scrub, type Vocabulary } from './scrub.ts';
 
 const LOG_BUFFER_BYTES = 8 * 1024 * 1024;
 
@@ -24,20 +24,22 @@ export function openLog(level: Level = 'info', destination?: Destination) {
   return pino(settings, destination ?? pino.destination({ dest: 1, sync: false, maxLength: LOG_BUFFER_BYTES }));
 }
 
-/** A module's logger. `base` holds the fields every line of the process has (OBSERVABILITY.md, logging rules). */
-export function loggerFor(sink: pino.Logger, base: object, module: string): Logger {
+/** What the lines of one process share: `base` holds the fields each has (OBSERVABILITY.md, logging rules). */
+export type Log = { sink: pino.Logger; base: object; vocabulary: Vocabulary };
+
+export function loggerFor({ sink, base, vocabulary }: Log, module: string): Logger {
   const required = () => ({
     ...base,
     module,
     traceId: trace.getActiveSpan()?.spanContext().traceId ?? null,
-    ...scrub({ requestId: context.active().getValue(REQUEST_ID) ?? null }),
+    ...scrub({ requestId: context.active().getValue(REQUEST_ID) ?? null }, vocabulary),
   });
   const write = (level: Level) => (entry: LogEntry) => {
     try {
-      const { level: _level, ts: _ts, ...fields } = scrub(entry);
+      const { level: _level, ts: _ts, ...fields } = scrub(entry, vocabulary);
       sink[level]({ ...fields, ...required() });
     } catch (error) {
-      sink.error({ event: 'telemetry.log.failed', ...scrub({ error }), ...required() });
+      sink.error({ event: 'telemetry.log.failed', ...scrub({ error }, vocabulary), ...required() });
     }
   };
   return {

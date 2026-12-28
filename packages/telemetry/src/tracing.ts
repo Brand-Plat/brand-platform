@@ -18,6 +18,7 @@ import { AlwaysOnSampler, BatchSpanProcessor, TracerProvider } from '@openteleme
 import { errorFields } from './error-fields.ts';
 import { REQUEST_ID } from './logging.ts';
 import { type ExportFailure, OtlpJsonExporter } from './otlp.ts';
+import type { Vocabulary } from './scrub.ts';
 
 const kinds = {
   internal: SpanKind.INTERNAL,
@@ -41,10 +42,11 @@ export type ActiveSpan = { set(attributes: Attributes): void };
 export function openTracing(
   resource: Attributes,
   collectorUrl: string | undefined,
+  vocabulary: Vocabulary,
   onResult: (failure?: ExportFailure) => void,
 ) {
   context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
-  const exporter = collectorUrl ? new OtlpJsonExporter(collectorUrl, onResult) : undefined;
+  const exporter = collectorUrl ? new OtlpJsonExporter(collectorUrl, vocabulary, onResult) : undefined;
   const provider = new TracerProvider({
     sampler: new AlwaysOnSampler(),
     resource: resourceFromAttributes(resource),

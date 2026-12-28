@@ -2,6 +2,7 @@ import { errorFields, isErrorType, isStackText } from './error-fields.ts';
 
 const NAMED = '[removed]';
 const TEXT = '[removed:text]';
+const WORD = '[removed:word]';
 const OBJECT = '[removed:object]';
 const DEPTH = '[removed:depth]';
 const KEY = '[removed-key]';
@@ -32,19 +33,25 @@ const IPV4 = /(?<!\d)\d{1,3}(?:[._-]\d{1,3}){3}(?!\d)/;
 const OPAQUE = /(?=[a-zA-Z]*\d)[a-zA-Z0-9]{20}/;
 const ROUTE = /^\/$|^(?:\/(?:[a-z][a-z0-9-]*|:[a-zA-Z]+|\{[a-zA-Z]+\}|\*))+$/;
 const METHOD = /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/;
+const EVENT = /^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*(?:\.[a-z0-9]+(?:[_-][a-z0-9]+)*)+$/;
 const FIELD = /^[a-z][A-Za-z0-9_.]{0,63}$/;
 
 const isCode = (value: string) =>
   value.length <= MAX_LENGTH &&
   CODE.test(value) &&
   ![PHONE, LONG_DIGITS, IPV4, OPAQUE].some((personal) => personal.test(value));
-const isOperational = (value: string) =>
-  [UUID, HEX_ID, TIMESTAMP, RELEASE].some((shape) => shape.test(value)) ||
-  (WHOLE.test(value) && !PHONE.test(value)) ||
-  isCode(value);
+const isIdOrNumber = (value: string) =>
+  [UUID, HEX_ID, TIMESTAMP, RELEASE].some((shape) => shape.test(value)) || (WHOLE.test(value) && !PHONE.test(value));
+const isEventName = (value: string) => EVENT.test(value) && isCode(value);
 
-/** OpenTelemetry attribute names whose words or values would otherwise be refused; each has its own shape (R-OBS-003). */
+/** The words a value may be. No shape tells a code from a name, so every other word is removed (R-SEC-010). */
+export type Vocabulary = ReadonlySet<string>;
+type Scope = { vocabulary: Vocabulary; depth: number };
+const deeper = (scope: Scope): Scope => ({ ...scope, depth: scope.depth + 1 });
+
+/** The event name, and OpenTelemetry attribute names whose words or values would otherwise be refused (R-OBS-003). */
 const CONVENTIONS: Readonly<Record<string, (value: string) => boolean>> = {
+  event: isEventName,
   'http.route': (value) => ROUTE.test(value),
   'http.request.method': (value) => METHOD.test(value),
   'server.address': isCode,
@@ -66,24 +73,30 @@ const numberOf = (value: number) => {
   return Math.abs(value) > MAX_WHOLE || PHONE.test(String(value)) ? TEXT : value;
 };
 
-function objectOf(value: object, depth: number): unknown {
+function textOf(value: string, vocabulary: Vocabulary): string {
+  if (isIdOrNumber(value)) return value;
+  if (!isCode(value)) return TEXT;
+  return vocabulary.has(value) ? value : WORD;
+}
+
+function objectOf(value: object, scope: Scope): unknown {
   if (value instanceof Error) return errorFields(value);
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
-  if (depth >= MAX_DEPTH) return DEPTH;
-  if (Array.isArray(value)) return value.slice(0, MAX_ITEMS).map((item) => safeValue(item, depth + 1));
+  if (scope.depth >= MAX_DEPTH) return DEPTH;
+  if (Array.isArray(value)) return value.slice(0, MAX_ITEMS).map((item) => safeValue(item, deeper(scope)));
   const prototype: unknown = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null ? fieldsOf(value, depth + 1) : OBJECT;
+  return prototype === Object.prototype || prototype === null ? fieldsOf(value, deeper(scope)) : OBJECT;
 }
 
-function safeValue(value: unknown, depth: number): unknown {
+function safeValue(value: unknown, scope: Scope): unknown {
   if (value === null || typeof value === 'boolean') return value;
-  if (typeof value === 'string') return isOperational(value) ? value : TEXT;
-  if (typeof value === 'bigint') return safeValue(String(value), depth);
+  if (typeof value === 'string') return textOf(value, scope.vocabulary);
+  if (typeof value === 'bigint') return safeValue(String(value), scope);
   if (typeof value === 'number') return numberOf(value);
-  return typeof value === 'object' ? objectOf(value, depth) : OBJECT;
+  return typeof value === 'object' ? objectOf(value, scope) : OBJECT;
 }
 
-function fieldOf(key: string, value: unknown, depth: number): [string, unknown] {
+function fieldOf(key: string, value: unknown, scope: Scope): [string, unknown] {
   const convention = Object.hasOwn(CONVENTIONS, key) ? CONVENTIONS[key] : undefined;
   if (convention) return [key, typeof value === 'string' && convention(value) ? value : TEXT];
   if (!FIELD.test(key) || PHONE.test(key) || LONG_DIGITS.test(key)) return [KEY, NAMED];
@@ -91,28 +104,30 @@ function fieldOf(key: string, value: unknown, depth: number): [string, unknown] 
   if (words.some((word) => PERSONAL_WORDS.has(word)) || PERSONAL_PARTS.test(words.join(''))) return [key, NAMED];
   if (words.some((word) => /^codes?$/.test(word))) {
     const isStatus = typeof value === 'number' && words.includes('status') && value >= 100 && value <= 599;
-    return [key, isStatus || (typeof value === 'string' && CATALOGUE_CODE.test(value)) ? value : NAMED];
+    const isListed = typeof value === 'string' && CATALOGUE_CODE.test(value) && scope.vocabulary.has(value);
+    return [key, isStatus || isListed ? value : NAMED];
   }
-  return [key, safeValue(value, depth)];
+  return [key, safeValue(value, scope)];
 }
 
-const fieldsOf = (fields: object, depth: number): Record<string, unknown> =>
+const fieldsOf = (fields: object, scope: Scope): Record<string, unknown> =>
   Object.fromEntries(
     Object.entries(fields)
       .filter(([, value]) => value !== undefined)
-      .map(([key, value]) => fieldOf(key, value, depth)),
+      .map(([key, value]) => fieldOf(key, value, scope)),
   );
 
 /**
- * The only way a value reaches a log line or a trace. It keeps what is shaped like an id, a code, a number or a time and
- * removes everything else, because a name or an address has no shape to search for (R-SEC-010, SECURITY_COMPLIANCE.md
- * section 6). A one-word lower-case or upper-case name in a harmless field still looks like a code.
+ * The only way a value reaches a log line or a trace. It keeps ids, numbers, times and the words of
+ * the vocabulary and removes everything else, because a name or an address has no shape to search for (R-SEC-010,
+ * SECURITY_COMPLIANCE.md section 6).
  */
-export const scrub = (fields: object): Record<string, unknown> => fieldsOf(fields, 0);
+export const scrub = (fields: object, vocabulary: Vocabulary): Record<string, unknown> =>
+  fieldsOf(fields, { vocabulary, depth: 0 });
 
 /** A span is named after its operation or its route template; any other name could be a customer's text (R-OBS-002). */
 export function spanName(name: string): string {
   const [method = '', route = '', ...rest] = name.split(' ');
   const isRoute = METHOD.test(method) && ROUTE.test(route) && rest.length === 0;
-  return isRoute || isCode(name) ? name : 'unnamed';
+  return isRoute || isEventName(name) ? name : 'unnamed';
 }

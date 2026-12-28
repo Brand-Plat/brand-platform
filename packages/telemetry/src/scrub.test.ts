@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { scrub } from './scrub.ts';
+import { scrub as scrubWith } from './scrub.ts';
 
+const words = new Set(['SUCCEEDED', 'chapa', 'api.chapa.co', 'STOCK_INSUFFICIENT', 'Abebe', '0911234567']);
+const scrub = (fields: object) => scrubWith(fields, words);
 const textOf = (value: unknown) => JSON.stringify(scrub({ value }));
 
 describe('a field named for personal data or a secret', () => {
@@ -28,7 +30,7 @@ describe('a field named for personal data or a secret', () => {
     'otpCode',
     'giftCardCode',
   ])('%s loses its value, whatever the value is', (name) => {
-    expect(scrub({ [name]: 'ok' })).toEqual({ [name]: '[removed]' });
+    expect(scrub({ [name]: 'chapa' })).toEqual({ [name]: '[removed]' });
     expect(scrub({ [name]: 9.0301 })).toEqual({ [name]: '[removed]' });
     expect(scrub({ [name]: { inner: 'ok' } })).toEqual({ [name]: '[removed]' });
   });
@@ -74,14 +76,38 @@ describe('a value in a field with a harmless name', () => {
   });
 });
 
+describe('a word', () => {
+  it.each(['abebe', 'ABEBE', 'abebe.kebede', 'abebe-kebede', 'ABEBE_KEBEDE', 'FAILED'])(
+    '%s that is not in the vocabulary is removed',
+    (value) => {
+      expect(scrub({ status: value })).toEqual({ status: '[removed:word]' });
+    },
+  );
+
+  it('in the vocabulary is kept', () => {
+    expect(scrub({ outcome: 'SUCCEEDED', provider: 'chapa' })).toEqual({ outcome: 'SUCCEEDED', provider: 'chapa' });
+  });
+
+  it.each(['abebe', 'Abebe', 'abebe kebede', 'order.0911234567'])('%s is not an event name', (event) => {
+    expect(scrub({ event })).toEqual({ event: '[removed:text]' });
+  });
+
+  it('an event name has two parts or more', () => {
+    expect(scrub({ event: 'payment.confirmation.completed' })).toEqual({ event: 'payment.confirmation.completed' });
+  });
+});
+
 describe('a value that needs its own rule', () => {
   it('a code field keeps a catalogue code', () => {
     expect(scrub({ errorCode: 'STOCK_INSUFFICIENT' })).toEqual({ errorCode: 'STOCK_INSUFFICIENT' });
   });
 
-  it.each(['482913', 482913, 'ABCD1234EFGH', 'GIFT_1234', 'summer'])('a code field loses the code %s', (code) => {
-    expect(scrub({ code })).toEqual({ code: '[removed]' });
-  });
+  it.each(['482913', 482913, 'ABCD1234EFGH', 'GIFT_1234', 'summer', 'ABEBE_KEBEDE', 'SUCCEEDED'])(
+    'a code field loses the code %s',
+    (code) => {
+      expect(scrub({ code })).toEqual({ code: '[removed]' });
+    },
+  );
 
   it.each([
     ['class instance', new URL('https://example.com')],
@@ -111,7 +137,6 @@ describe('operational values pass unchanged', () => {
     ['release id', '2026.12.28.3+3073591'],
     ['timestamp', '2026-12-28T07:36:05.449Z'],
     ['constant', 'SUCCEEDED'],
-    ['dotted event', 'payment.confirmation.completed'],
     ['provider', 'chapa'],
     ['minor units', '125000'],
     ['number', 12.345678],

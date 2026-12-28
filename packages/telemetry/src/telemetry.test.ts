@@ -9,6 +9,9 @@ import { startTelemetry, type Telemetry } from './index.ts';
 const planted = { phone: '+251911234567', name: 'Abebe Bikila', address: 'Bole road 12', ip: '196.188.120.4' };
 const leak = /911234567|Abebe|Bole|196\.188/;
 const service = { service: 'server', env: 'ci', releaseId: '2026.12.28.1+3073591' };
+const vocabulary = ['SUCCEEDED', 'chapa'] as const;
+const requestId = '0197b2c4-7a10-7c3e-9d11-9112345678ab';
+const orderId = '0197b2c4-7a10-7c3e-9d11-9112345678ac';
 
 const open: Telemetry[] = [];
 const servers: Server[] = [];
@@ -22,7 +25,12 @@ afterEach(async () => {
 
 function start(options: { collectorUrl?: string } = {}) {
   const lines: string[] = [];
-  const telemetry = startTelemetry({ ...service, ...options, destination: { write: (line) => void lines.push(line) } });
+  const telemetry = startTelemetry({
+    ...service,
+    ...options,
+    vocabulary,
+    destination: { write: (line) => void lines.push(line) },
+  });
   open.push(telemetry);
   return { telemetry, lines, logged: () => lines.map((l) => JSON.parse(l) as Record<string, unknown>) };
 }
@@ -70,7 +78,7 @@ describe('a log line', () => {
   it('has every required field and the release id', async () => {
     const { telemetry, logged } = start();
     const log = telemetry.logger('payments');
-    await telemetry.span('payment.confirm', { requestId: 'req-1' }, async () => {
+    await telemetry.span('payment.confirm', { requestId }, async () => {
       log.info({ event: 'payment.confirmation.completed', outcome: 'SUCCEEDED', durationMs: 12 });
     });
     expect(logged()).toEqual([
@@ -81,7 +89,7 @@ describe('a log line', () => {
         module: 'payments',
         event: 'payment.confirmation.completed',
         traceId: expect.stringMatching(/^[0-9a-f]{32}$/),
-        requestId: 'req-1',
+        requestId,
         outcome: 'SUCCEEDED',
         durationMs: 12,
       },
@@ -126,13 +134,9 @@ describe('a span', () => {
   it('reaches the collector as OTLP JSON', async () => {
     const { url, requests, spans } = await collector();
     const { telemetry } = start({ collectorUrl: url });
-    await telemetry.span(
-      'checkout.reserve',
-      { kind: 'client', attributes: { orderId: 'ord-1', attempt: 2 } },
-      async (span) => {
-        span.set({ ratio: 0.5, cached: true });
-      },
-    );
+    await telemetry.span('checkout.reserve', { kind: 'client', attributes: { orderId, attempt: 2 } }, async (span) => {
+      span.set({ ratio: 0.5, cached: true });
+    });
     await telemetry.stop();
     expect(requests[0]).toMatchObject({ url: '/v1/traces', type: 'application/json' });
     const [resource] = (JSON.parse(requests[0]?.body ?? '') as Payload).resourceSpans;
@@ -147,7 +151,7 @@ describe('a span', () => {
       kind: 3,
       status: { code: 0 },
       attributes: [
-        { key: 'orderId', value: { stringValue: 'ord-1' } },
+        { key: 'orderId', value: { stringValue: orderId } },
         { key: 'attempt', value: { intValue: '2' } },
         { key: 'ratio', value: { doubleValue: 0.5 } },
         { key: 'cached', value: { boolValue: true } },
@@ -205,12 +209,30 @@ describe('a span and its work', () => {
   ])('passes on %s unchanged', async (_, thrown) => {
     const { url, spans } = await collector();
     const { telemetry } = start({ collectorUrl: url });
-    await expect(telemetry.span('order.place', { requestId: 'req-3' }, () => Promise.reject(thrown))).rejects.toBe(
-      thrown,
-    );
+    await expect(telemetry.span('order.place', { requestId }, () => Promise.reject(thrown))).rejects.toBe(thrown);
     await telemetry.stop();
     expect(spans()).toMatchObject([
-      { status: { code: 2 }, attributes: [{ key: 'requestId', value: { stringValue: 'req-3' } }] },
+      { status: { code: 2 }, attributes: [{ key: 'requestId', value: { stringValue: requestId } }] },
+    ]);
+  });
+
+  it('exports a word only when it is in the vocabulary', async () => {
+    const { url, spans } = await collector();
+    const { telemetry } = start({ collectorUrl: url });
+    const attributes = { provider: 'chapa', status: 'abebe', owner: 'ABEBE_KEBEDE' };
+    await telemetry.span('payment.provider.verify', { attributes }, async () => {});
+    await telemetry.span('abebe', {}, async () => {});
+    await telemetry.stop();
+    expect(spans()).toMatchObject([
+      {
+        name: 'payment.provider.verify',
+        attributes: [
+          { key: 'provider', value: { stringValue: 'chapa' } },
+          { key: 'status', value: { stringValue: '[removed:word]' } },
+          { key: 'owner', value: { stringValue: '[removed:word]' } },
+        ],
+      },
+      { name: 'unnamed' },
     ]);
   });
 
@@ -240,15 +262,40 @@ describe('trace context', () => {
 
   it('nests by itself and carries the request id inwards', async () => {
     const { telemetry, logged } = start();
-    await telemetry.span('order.place', { requestId: 'req-2' }, async () => {
+    await telemetry.span('order.place', { requestId }, async () => {
       await sleep(1);
       await telemetry.span('order.reserve', {}, async () => {
         telemetry.logger('orders').info({ event: 'order.reserved' });
       });
     });
-    expect(logged()[0]).toMatchObject({ requestId: 'req-2' });
+    expect(logged()[0]).toMatchObject({ requestId });
+  });
+});
+
+describe('the request id', () => {
+  it('a job inside a request has the trace of its parent and no request id', async () => {
+    const { telemetry, logged } = start();
+    const parent = `00-${'a'.repeat(32)}-${'b'.repeat(16)}-01`;
+    await telemetry.span('order.place', { requestId }, () =>
+      telemetry.span('order.notify', { kind: 'consumer', parent }, async () => {
+        telemetry.logger('orders').info({ event: 'order.notified' });
+      }),
+    );
+    expect(logged()[0]).toMatchObject({ requestId: null, traceId: 'a'.repeat(32) });
   });
 
+  it('a sweeper has a trace of its own and no request id', async () => {
+    const { telemetry, logged } = start();
+    await telemetry.span('order.place', { requestId }, () =>
+      telemetry.span('reservation.sweep', { parent: null }, async () => {
+        telemetry.logger('orders').info({ event: 'reservation.sweep.completed' });
+      }),
+    );
+    expect(logged()[0]).toMatchObject({ requestId: null, traceId: expect.stringMatching(/^[0-9a-f]{32}$/) });
+  });
+});
+
+describe('a parent from outside', () => {
   it('a parent that asks not to be recorded cannot switch tracing off', async () => {
     const { url, spans } = await collector();
     const { telemetry } = start({ collectorUrl: url });
@@ -261,7 +308,7 @@ describe('trace context', () => {
   it('a malformed parent starts a new trace', async () => {
     const { telemetry } = start();
     const inside = await telemetry.span('order.place', { parent: 'Abebe' }, async () => telemetry.traceparent());
-    expect(inside).toMatch(outboxPattern);
+    expect(inside).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
   });
 });
 
@@ -296,10 +343,17 @@ describe('a collector that does not work', () => {
   });
 });
 
+it('a vocabulary read at run time does not compile', () => {
+  const loaded: string[] = ['abebe'];
+  // @ts-expect-error only words written in the code may be registered (R-SEC-010)
+  const options: Parameters<typeof startTelemetry<string>>[0] = { ...service, vocabulary: loaded };
+  expect(options.vocabulary).toBe(loaded);
+});
+
 it('on standard output, every line is written before the process ends', async () => {
   const program = `
     const { startTelemetry } = await import(process.argv[1]);
-    const telemetry = startTelemetry(${JSON.stringify(service)});
+    const telemetry = startTelemetry(${JSON.stringify({ ...service, vocabulary })});
     const log = telemetry.logger('orders');
     for (let count = 0; count < 2000; count += 1) log.info({ event: 'order.placed', count });
     process.exit(0);
