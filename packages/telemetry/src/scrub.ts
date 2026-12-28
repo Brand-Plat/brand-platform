@@ -1,0 +1,118 @@
+import { errorFields, isErrorType, isStackText } from './error-fields.ts';
+
+const NAMED = '[removed]';
+const TEXT = '[removed:text]';
+const OBJECT = '[removed:object]';
+const DEPTH = '[removed:depth]';
+const KEY = '[removed-key]';
+const MAX_DEPTH = 5;
+const MAX_ITEMS = 50;
+const MAX_LENGTH = 64;
+/** Twelve digits is a Fayda number, a card number or a phone with its country code; no id, count or amount is that long (R-SEC-010). */
+const MAX_WHOLE = 99_999_999_999;
+
+const PERSONAL_WORDS = new Set(
+  `phone msisdn mobile tel email mail address street kebele woreda subcity landmark house lat lng lon latitude longitude
+  location coordinates pin geo ip password passcode passwd otp totp token secret authorization cookie credential
+  signature name firstname lastname fullname birthdate dob birth fayda iban cvv`.split(/\s+/),
+);
+const PERSONAL_PARTS =
+  /phone|msisdn|passw|passcode|secret|token|address|email|(?:first|last|full|customer)name|authorization|cookie|credential|apikey|privatekey|deviceid|faydaid|nationalid|cardnumber|giftcardcode|otpcode/;
+
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+const HEX_ID = /^(?=.*[a-f])(?:[0-9a-f]{16}|[0-9a-f]{32}|[0-9a-f]{40})$/;
+const TIMESTAMP = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z)?$/;
+const RELEASE = /^\d{4}\.\d{2}\.\d{2}\.\d{1,4}\+[0-9a-f]{7,40}$/;
+const WHOLE = /^-?\d{1,11}$/;
+const CODE = /^(?:[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)$/;
+const CATALOGUE_CODE = /^[A-Z]+(?:_[A-Z]+)+$/;
+const PHONE = /(?<!\d)(?:251|0)?[79]\d{8}(?!\d)/;
+const LONG_DIGITS = /\d{12}/;
+const IPV4 = /(?<!\d)\d{1,3}(?:[._-]\d{1,3}){3}(?!\d)/;
+const OPAQUE = /(?=[a-zA-Z]*\d)[a-zA-Z0-9]{20}/;
+const ROUTE = /^\/$|^(?:\/(?:[a-z][a-z0-9-]*|:[a-zA-Z]+|\{[a-zA-Z]+\}|\*))+$/;
+const METHOD = /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/;
+const FIELD = /^[a-z][A-Za-z0-9_.]{0,63}$/;
+
+const isCode = (value: string) =>
+  value.length <= MAX_LENGTH &&
+  CODE.test(value) &&
+  ![PHONE, LONG_DIGITS, IPV4, OPAQUE].some((personal) => personal.test(value));
+const isOperational = (value: string) =>
+  [UUID, HEX_ID, TIMESTAMP, RELEASE].some((shape) => shape.test(value)) ||
+  (WHOLE.test(value) && !PHONE.test(value)) ||
+  isCode(value);
+
+/** OpenTelemetry attribute names whose words or values would otherwise be refused; each has its own shape (R-OBS-003). */
+const CONVENTIONS: Readonly<Record<string, (value: string) => boolean>> = {
+  'http.route': (value) => ROUTE.test(value),
+  'http.request.method': (value) => METHOD.test(value),
+  'server.address': isCode,
+  'db.collection.name': isCode,
+  'db.operation.name': isCode,
+  'messaging.destination.name': isCode,
+  'exception.type': isErrorType,
+  'exception.stacktrace': isStackText,
+};
+
+const wordsOf = (key: string) =>
+  key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/);
+
+const numberOf = (value: number) => {
+  if (!Number.isFinite(value)) return null;
+  return Math.abs(value) > MAX_WHOLE || PHONE.test(String(value)) ? TEXT : value;
+};
+
+function objectOf(value: object, depth: number): unknown {
+  if (value instanceof Error) return errorFields(value);
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  if (depth >= MAX_DEPTH) return DEPTH;
+  if (Array.isArray(value)) return value.slice(0, MAX_ITEMS).map((item) => safeValue(item, depth + 1));
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null ? fieldsOf(value, depth + 1) : OBJECT;
+}
+
+function safeValue(value: unknown, depth: number): unknown {
+  if (value === null || typeof value === 'boolean') return value;
+  if (typeof value === 'string') return isOperational(value) ? value : TEXT;
+  if (typeof value === 'bigint') return safeValue(String(value), depth);
+  if (typeof value === 'number') return numberOf(value);
+  return typeof value === 'object' ? objectOf(value, depth) : OBJECT;
+}
+
+function fieldOf(key: string, value: unknown, depth: number): [string, unknown] {
+  const convention = Object.hasOwn(CONVENTIONS, key) ? CONVENTIONS[key] : undefined;
+  if (convention) return [key, typeof value === 'string' && convention(value) ? value : TEXT];
+  if (!FIELD.test(key) || PHONE.test(key) || LONG_DIGITS.test(key)) return [KEY, NAMED];
+  const words = wordsOf(key);
+  if (words.some((word) => PERSONAL_WORDS.has(word)) || PERSONAL_PARTS.test(words.join(''))) return [key, NAMED];
+  if (words.some((word) => /^codes?$/.test(word))) {
+    const isStatus = typeof value === 'number' && words.includes('status') && value >= 100 && value <= 599;
+    return [key, isStatus || (typeof value === 'string' && CATALOGUE_CODE.test(value)) ? value : NAMED];
+  }
+  return [key, safeValue(value, depth)];
+}
+
+const fieldsOf = (fields: object, depth: number): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(fields)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => fieldOf(key, value, depth)),
+  );
+
+/**
+ * The only way a value reaches a log line or a trace. It keeps what is shaped like an id, a code, a number or a time and
+ * removes everything else, because a name or an address has no shape to search for (R-SEC-010, SECURITY_COMPLIANCE.md
+ * section 6). A one-word lower-case or upper-case name in a harmless field still looks like a code.
+ */
+export const scrub = (fields: object): Record<string, unknown> => fieldsOf(fields, 0);
+
+/** A span is named after its operation or its route template; any other name could be a customer's text (R-OBS-002). */
+export function spanName(name: string): string {
+  const [method = '', route = '', ...rest] = name.split(' ');
+  const isRoute = METHOD.test(method) && ROUTE.test(route) && rest.length === 0;
+  return isRoute || isCode(name) ? name : 'unnamed';
+}

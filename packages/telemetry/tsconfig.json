@@ -1,0 +1,5 @@
+{
+  "extends": "../config-ts/base.json",
+  "compilerOptions": { "allowImportingTsExtensions": true },
+  "include": ["src"]
+}

@@ -4,7 +4,7 @@
 OpenTelemetry instrumentation in `packages/telemetry`; Prometheus (metrics); Grafana (dashboards and alerts); Loki (logs); Grafana Alloy or the OpenTelemetry Collector ships logs (Promtail is end of life); GlitchTip (errors); Tempo only if cross-module latency questions appear; an outside uptime probe on public URLs only.
 
 ## Logging rules
-Structured JSON. Required fields: `ts`, `level`, `service`, `env`, `traceId`, `requestId`, `module`, `event`, plus ids as strings (order id, intent id). **Loki labels: `service`, `environment`, `severity` only**; never order, user, trace or request ids as labels. A scrubber removes personal and restricted values (phone, name, address, pin, IP, tokens, codes) and is covered by tests. Retention 30 to 90 days; security logs 12 months.
+Structured JSON. Required fields: `ts`, `level`, `service`, `env`, `traceId`, `requestId`, `module`, `event`, `releaseId` (R-OBS-005), plus ids as strings (order id, intent id). `traceId` and `requestId` are null outside a trace or a request. **Loki labels: `service`, `environment`, `severity` only**; never order, user, trace or request ids as labels. A scrubber removes personal and restricted values (phone, name, address, pin, IP, tokens, codes) and is covered by tests. It runs in `packages/telemetry` on every log line and span and keeps only values shaped like an id, a code, a number or a time: free text and error messages are removed, and an error keeps its type, code and location. Retention 30 to 90 days; security logs 12 months.
 
 ## Metrics (names are stable; labels low-cardinality)
 | Area | Metrics |
@@ -34,4 +34,4 @@ Executive (orders, revenue, funnel); payments; inventory and warehouse; delivery
 GlitchTip receives scrubbed errors with `traceId`; 5xx responses carry the same id; new error groups raise an alert only if they affect checkout, payments, fiscal or identity.
 
 ## Tracing
-OpenTelemetry spans are emitted from day one and exported to a collector; a trace store (Tempo) is added only when needed. Trace context crosses the outbox and the job queue through `core.outbox.trace_parent` (EVENTS.md, trace context), so an asynchronous step joins the trace of the request that caused it.
+OpenTelemetry spans are emitted from day one and exported to a collector as OTLP JSON by our own exporter, because OpenTelemetry's exporters and automatic instrumentation are experimental (ADR-0052), so code wraps each outbound call in a span; a trace store (Tempo) is added only when needed. Trace context crosses the outbox and the job queue through `core.outbox.trace_parent` (EVENTS.md, trace context), so an asynchronous step joins the trace of the request that caused it.

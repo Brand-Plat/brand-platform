@@ -38,7 +38,7 @@ An id in a metric label creates a new time series for every order, and Prometheu
 ## Traces cross every boundary
 
 (R-OBS-003)
-- Every outbound call (provider, Redis, object store, database) is a span. Prefer auto-instrumentation from `packages/telemetry`, plus manual spans around domain steps that matter (re-price, reserve, verify).
+- Every outbound call (provider, Redis, object store, database) is a span. Wrap it with `span()` from `packages/telemetry` (automatic instrumentation is experimental, ADR-0052), and do the same for domain steps that matter (re-price, reserve, verify).
 - **Trace context crosses the outbox and the job queue.** Writing a `core.outbox` row stores the active span's W3C `traceparent` in `trace_parent`. The relay copies it into the job's metadata, and the handler starts its span as a child of it (EVENTS.md, trace context). Then "webhook → saga step → refund job" reads as one trace.
 - A batch job that handles many items links each item's span to the batch span.
 
