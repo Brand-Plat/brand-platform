@@ -9,7 +9,7 @@ import { startTelemetry, type Telemetry } from './index.ts';
 const planted = { phone: '+251911234567', name: 'Abebe Bikila', address: 'Bole road 12', ip: '196.188.120.4' };
 const leak = /911234567|Abebe|Bole|196\.188/;
 const service = { service: 'server', env: 'ci', releaseId: '2026.12.28.1+3073591' };
-const vocabulary = ['SUCCEEDED', 'chapa'] as const;
+const vocabulary = ['SUCCEEDED', 'chapa', '/api/orders/{orderId}'] as const;
 const requestId = '0197b2c4-7a10-7c3e-9d11-9112345678ab';
 const orderId = '0197b2c4-7a10-7c3e-9d11-9112345678ac';
 
@@ -111,22 +111,55 @@ describe('a log line', () => {
     expect(lines).toHaveLength(3);
     expect(lines.join('')).not.toMatch(leak);
   });
+});
 
+describe('a log line that goes wrong', () => {
   it('cannot have its required fields replaced by the caller', () => {
     const { telemetry, logged } = start();
-    telemetry.logger('orders').info({ event: 'order.placed', service: 'other', module: 'other', level: 'fatal' });
-    expect(logged()[0]).toMatchObject({ service: 'server', module: 'orders', level: 'info' });
+    telemetry
+      .logger('orders')
+      .info({ event: 'order.placed', service: 'other', module: 'other', level: 'fatal', ts: 0 });
+    expect(logged()[0]).toMatchObject({
+      service: 'server',
+      module: 'orders',
+      level: 'info',
+      ts: expect.stringMatching(/^20/),
+    });
   });
 
   it('that cannot be built never throws into the caller', () => {
     const { telemetry, logged } = start();
-    const broken = {
-      get total(): number {
-        throw new Error('0911234567');
+    const broken = Object.defineProperty({ event: 'order.placed' }, 'total', {
+      enumerable: true,
+      get: () => {
+        throw new RangeError('0911234567');
       },
+    });
+    telemetry.logger('orders').info(broken);
+    expect(logged()[0]).toMatchObject({
+      level: 'error',
+      event: 'telemetry.log.failed',
+      module: 'orders',
+      error: { type: 'RangeError' },
+    });
+    expect(JSON.stringify(logged())).not.toMatch(leak);
+  });
+
+  it('that cannot be written never throws into the caller', () => {
+    const write = () => {
+      throw new Error('disk full');
     };
-    telemetry.logger('orders').info({ event: 'order.placed', broken });
-    expect(logged()[0]).toMatchObject({ level: 'error', event: 'telemetry.log.failed', module: 'orders' });
+    const telemetry = startTelemetry({ ...service, vocabulary, destination: { write } });
+    open.push(telemetry);
+    expect(() => telemetry.logger('orders').info({ event: 'order.placed' })).not.toThrow();
+  });
+
+  it.each(Object.values(planted))('carries no planted request id %s', async (value) => {
+    const { telemetry, logged } = start();
+    await telemetry.span('order.place', { requestId: value }, async () => {
+      telemetry.logger('orders').info({ event: 'order.placed' });
+    });
+    expect(logged()[0]).toMatchObject({ requestId: '[removed:text]' });
   });
 });
 
@@ -193,13 +226,13 @@ describe('a span and its work', () => {
     const { telemetry } = start({ collectorUrl: url });
     await telemetry.span(
       'GET /api/orders/{orderId}',
-      { attributes: { 'http.route': '/api/orders/:orderId' } },
+      { attributes: { 'http.route': '/api/orders/{orderId}' } },
       async () => {},
     );
     await telemetry.stop();
     expect(spans()[0]).toMatchObject({
       name: 'GET /api/orders/{orderId}',
-      attributes: [{ key: 'http.route', value: { stringValue: '/api/orders/:orderId' } }],
+      attributes: [{ key: 'http.route', value: { stringValue: '/api/orders/{orderId}' } }],
     });
   });
 
@@ -215,7 +248,9 @@ describe('a span and its work', () => {
       { status: { code: 2 }, attributes: [{ key: 'requestId', value: { stringValue: requestId } }] },
     ]);
   });
+});
 
+describe('what a span exports', () => {
   it('exports a word only when it is in the vocabulary', async () => {
     const { url, spans } = await collector();
     const { telemetry } = start({ collectorUrl: url });
@@ -233,6 +268,24 @@ describe('a span and its work', () => {
         ],
       },
       { name: 'unnamed' },
+    ]);
+  });
+
+  it('records the code of an error and of its cause', async () => {
+    const { url, spans } = await collector();
+    const { telemetry } = start({ collectorUrl: url });
+    const refused = Object.assign(new Error('connect'), { code: 'ECONNREFUSED' });
+    const failed = Object.assign(new TypeError('fetch failed', { cause: refused }), {
+      code: 'EFAIL',
+      stack: undefined,
+    });
+    await expect(telemetry.span('payment.verify', {}, () => Promise.reject(failed))).rejects.toBe(failed);
+    await telemetry.stop();
+    expect(spans()[0]?.events[0]?.attributes.map((a) => [a.key, a.value.stringValue])).toEqual([
+      ['exception.type', 'TypeError'],
+      ['exception.code', 'EFAIL'],
+      ['exception.cause.type', 'Error'],
+      ['exception.cause.code', 'ECONNREFUSED'],
     ]);
   });
 
@@ -312,11 +365,41 @@ describe('a parent from outside', () => {
   });
 });
 
+async function closedAddress() {
+  const { url } = await collector();
+  const server = servers.pop();
+  await new Promise((resolve) => server?.close(resolve));
+  return url;
+}
+
+describe('a collector that works', () => {
+  it.each([511, 512, 513, 1024])('receives all of %i spans when the process stops', async (count) => {
+    const { url, spans } = await collector();
+    const { telemetry, logged } = start({ collectorUrl: url });
+    await Promise.all(Array.from({ length: count }, () => telemetry.span('order.place', {}, async () => {})));
+    await telemetry.stop();
+    expect(spans()).toHaveLength(count);
+    expect(logged()).toEqual([]);
+  });
+});
+
 describe('a collector that does not work', () => {
+  it('is reported without the ids of the request that happened to be running', async () => {
+    const { url } = await collector((respond) => respond(503));
+    const { telemetry, logged } = start({ collectorUrl: url });
+    await telemetry.span('order.place', { requestId }, async () => {
+      await telemetry.span('order.reserve', {}, async () => {});
+      await telemetry.stop();
+    });
+    expect(logged()).toMatchObject([
+      { event: 'telemetry.export.failed', statusCode: 503, requestId: null, traceId: null },
+    ]);
+  });
+
   it.each([
     ['refuses', () => collector((respond) => respond(503))],
     ['redirects', () => collector((respond) => respond(302))],
-    ['is absent', async () => ({ url: 'http://127.0.0.1:1/v1/traces' })],
+    ['is absent', async () => ({ url: await closedAddress() })],
   ])('that %s is logged and costs the caller nothing', async (_, build) => {
     const { url } = await build();
     const { telemetry, logged } = start({ collectorUrl: url });
@@ -328,12 +411,14 @@ describe('a collector that does not work', () => {
   });
 
   it('that never answers does not hold up a request or the shutdown', async () => {
-    const { url } = await collector(() => {});
+    const { url, spans } = await collector(() => {});
     const { telemetry } = start({ collectorUrl: url });
     const work = Array.from({ length: 3000 }, () => telemetry.span('order.place', {}, async () => 'done'));
     await expect(Promise.all(work)).resolves.toHaveLength(3000);
     await expect(telemetry.stop()).resolves.toBeUndefined();
-  }, 5000);
+    expect(spans().length).toBeGreaterThan(0);
+    expect(spans().length).toBeLessThan(3000);
+  }, 8000);
 
   it('spans still exist when no collector is configured', async () => {
     const { telemetry } = start();
@@ -350,19 +435,48 @@ it('a vocabulary read at run time does not compile', () => {
   expect(options.vocabulary).toBe(loaded);
 });
 
-it('on standard output, every line is written before the process ends', async () => {
-  const program = `
-    const { startTelemetry } = await import(process.argv[1]);
-    const telemetry = startTelemetry(${JSON.stringify({ ...service, vocabulary })});
-    const log = telemetry.logger('orders');
-    for (let count = 0; count < 2000; count += 1) log.info({ event: 'order.placed', count });
-    process.exit(0);
-  `;
+describe('on standard output', () => {
   const entry = new URL('./index.ts', import.meta.url).href;
-  const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', program, entry]);
-  const counts = stdout
-    .trim()
-    .split('\n')
-    .map((line) => (JSON.parse(line) as { count: number }).count);
-  expect(counts).toEqual(Array.from({ length: 2000 }, (_, count) => count));
+  const child = (setup: string, lines: string) => {
+    const program = `
+      import fs from 'node:fs';
+      const real = fs.writeSync;
+      ${setup}
+      const { startTelemetry } = await import(process.argv[1]);
+      const log = startTelemetry(${JSON.stringify({ ...service, vocabulary })}).logger('orders');
+      ${lines}
+    `;
+    return promisify(execFile)(process.execPath, ['--input-type=module', '-e', program, entry]);
+  };
+
+  it('every line is written before the process ends', async () => {
+    const { stdout } = await child(
+      '',
+      "for (let count = 0; count < 2000; count += 1) log.info({ event: 'order.placed', count }); process.exit(0);",
+    );
+    const counts = stdout
+      .trim()
+      .split('\n')
+      .map((line) => (JSON.parse(line) as { count: number }).count);
+    expect(counts).toEqual(Array.from({ length: 2000 }, (_, count) => count));
+  });
+
+  it('a reader that stalls costs lines, not memory or time', async () => {
+    const { stderr } = await child(
+      'let kept = 0; fs.write = () => {}; fs.writeSync = (_, text) => { kept += text.length; return text.length; };',
+      `const list = Array.from({ length: 50 }, () => '${requestId}');
+      for (let count = 0; count < 6000; count += 1) log.info({ event: 'order.placed', list });
+      process.on('exit', () => real(2, String(kept)));`,
+    );
+    expect(Number(stderr)).toBeGreaterThan(1024 * 1024);
+    expect(Number(stderr)).toBeLessThan(9 * 1024 * 1024);
+  });
+
+  it('a full disk does not end the process', async () => {
+    const { stderr } = await child(
+      "fs.write = (...args) => setImmediate(args.at(-1), Object.assign(new Error('full'), { code: 'ENOSPC' })); fs.writeSync = (_, text) => text.length;",
+      "log.info({ event: 'order.placed' }); setTimeout(() => real(2, 'alive'), 50);",
+    );
+    expect(stderr).toBe('alive');
+  });
 });

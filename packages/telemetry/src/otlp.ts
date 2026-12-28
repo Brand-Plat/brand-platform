@@ -23,7 +23,7 @@ const wireSpan = (span: ReadableSpan, vocabulary: Vocabulary) => ({
   traceId: span.spanContext().traceId,
   spanId: span.spanContext().spanId,
   ...(span.parentSpanContext ? { parentSpanId: span.parentSpanContext.spanId } : {}),
-  name: spanName(span.name),
+  name: spanName(span.name, vocabulary),
   // OTLP numbers the kinds from 1, the API from 0 (https://github.com/open-telemetry/opentelemetry-proto, trace.proto)
   kind: span.kind + 1,
   startTimeUnixNano: nanos(span.startTime),
@@ -53,7 +53,7 @@ export class OtlpJsonExporter implements SpanExporter {
   readonly #url: string;
   readonly #vocabulary: Vocabulary;
   readonly #onResult: (failure?: ExportFailure) => void;
-  readonly #stopped = new AbortController();
+  readonly #sending = new Set<Promise<void>>();
 
   constructor(url: string, vocabulary: Vocabulary, onResult: (failure?: ExportFailure) => void) {
     this.#url = url;
@@ -62,7 +62,7 @@ export class OtlpJsonExporter implements SpanExporter {
   }
 
   export(spans: ReadableSpan[], done: (result: ExportResult) => void): void {
-    this.#send(spans).then(
+    const sending = this.#send(spans).then(
       (statusCode) => {
         const delivered = statusCode >= 200 && statusCode < 300;
         this.#onResult(delivered ? undefined : { statusCode });
@@ -73,10 +73,13 @@ export class OtlpJsonExporter implements SpanExporter {
         done({ code: ExportResultCode.FAILED });
       },
     );
+    this.#sending.add(sending);
+    void sending.finally(() => this.#sending.delete(sending));
   }
 
+  /** Waits for the batches being sent; each gives up by itself after REQUEST_TIMEOUT_MS (R-OPS-011). */
   async shutdown(): Promise<void> {
-    this.#stopped.abort();
+    await Promise.allSettled(this.#sending);
   }
 
   async #send(spans: ReadableSpan[]): Promise<number> {
@@ -101,7 +104,7 @@ export class OtlpJsonExporter implements SpanExporter {
       headers: { 'content-type': 'application/json' },
       body,
       redirect: 'manual',
-      signal: AbortSignal.any([this.#stopped.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     await response.body?.cancel();
     return response.status;

@@ -1,9 +1,17 @@
 import { readFileSync } from 'node:fs';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { scrub as scrubWith } from './scrub.ts';
+import { scrub as scrubWith, spanName } from './scrub.ts';
 
-const words = new Set(['SUCCEEDED', 'chapa', 'api.chapa.co', 'STOCK_INSUFFICIENT', 'Abebe', '0911234567']);
+const words = new Set([
+  'SUCCEEDED',
+  'chapa',
+  'api.chapa.co',
+  'STOCK_INSUFFICIENT',
+  '/orders/{orderId}',
+  'Abebe',
+  '0911234567',
+]);
 const scrub = (fields: object) => scrubWith(fields, words);
 const textOf = (value: unknown) => JSON.stringify(scrub({ value }));
 
@@ -35,11 +43,22 @@ describe('a field named for personal data or a secret', () => {
     expect(scrub({ [name]: { inner: 'ok' } })).toEqual({ [name]: '[removed]' });
   });
 
-  it('is found at any depth', () => {
-    expect(scrub({ order: { recipients: [{ phone: 'ok', orderId: 7 }] } })).toEqual({
-      order: { recipients: [{ phone: '[removed]', orderId: 7 }] },
+  it('may say yes, no or nothing', () => {
+    expect(scrub({ signatureValid: true, phoneVerified: false, address: null })).toEqual({
+      signatureValid: true,
+      phoneVerified: false,
+      address: null,
     });
   });
+
+  it.each(['locationId', 'fromLocationId', 'toLocationId'])(
+    '%s is a stock location and keeps its uuid only',
+    (name) => {
+      const id = '0197b2c4-7a10-7c3e-9d11-9112345678ab';
+      expect(scrub({ [name]: id })).toEqual({ [name]: id });
+      expect(scrub({ [name]: 'chapa' })).toEqual({ [name]: '[removed]' });
+    },
+  );
 });
 
 describe('a value in a field with a harmless name', () => {
@@ -49,7 +68,9 @@ describe('a value in a field with a harmless name', () => {
     ['local phone', '0911234567'],
     ['second operator phone', '0711234567'],
     ['phone as a number', 251911234567],
+    ['phone as a nine-digit number', 911234567],
     ['phone inside a code', 'order-0911234567'],
+    ['phone split by hyphens', 'order-0911-234-567'],
     ['phone inside a constant', 'SMS_251911234567'],
     ['name', 'Abebe'],
     ['full name', 'Abebe Bikila'],
@@ -88,9 +109,12 @@ describe('a word', () => {
     expect(scrub({ outcome: 'SUCCEEDED', provider: 'chapa' })).toEqual({ outcome: 'SUCCEEDED', provider: 'chapa' });
   });
 
-  it.each(['abebe', 'Abebe', 'abebe kebede', 'order.0911234567'])('%s is not an event name', (event) => {
-    expect(scrub({ event })).toEqual({ event: '[removed:text]' });
-  });
+  it.each(['abebe', 'Abebe', 'abebe kebede', 'order.0911234567', 'order.0911-234-567'])(
+    '%s is not an event name',
+    (event) => {
+      expect(scrub({ event })).toEqual({ event: '[removed:text]' });
+    },
+  );
 
   it('an event name has two parts or more', () => {
     expect(scrub({ event: 'payment.confirmation.completed' })).toEqual({ event: 'payment.confirmation.completed' });
@@ -110,6 +134,7 @@ describe('a value that needs its own rule', () => {
   );
 
   it.each([
+    ['plain object', { abebe: 1 }],
     ['class instance', new URL('https://example.com')],
     ['map', new Map([['a', 'b']])],
     ['buffer', Buffer.from('ok')],
@@ -120,14 +145,66 @@ describe('a value that needs its own rule', () => {
   });
 
   it('a key that is not an identifier is removed with its value', () => {
-    const keyed = Object.fromEntries(['Abebe', '0911234567', 'x.0911234567'].map((key) => [key, 1]));
+    const keyed = Object.fromEntries(
+      ['Abebe', '0911234567', 'x.0911234567', 'ip.196.188.120.4', 'k3j9x'.repeat(5)].map((key) => [key, 1]),
+    );
     expect(scrub(keyed)).toEqual({ '[removed-key]': '[removed]' });
   });
 
-  it('nesting without an end stops', () => {
-    const loop: Record<string, unknown> = { count: 1 };
-    loop.self = loop;
-    expect(JSON.stringify(scrub(loop))).toContain('[removed:depth]');
+  it('a list keeps its first fifty items, each checked', () => {
+    expect(scrub({ list: ['chapa', 'abebe', { abebe: 1 }] })).toEqual({
+      list: ['chapa', '[removed:word]', '[removed:object]'],
+    });
+    expect(scrub({ list: Array.from({ length: 60 }, () => 1) })).toEqual({ list: Array.from({ length: 50 }, () => 1) });
+  });
+
+  it('a status code keeps its number, in the range of one', () => {
+    expect(scrub({ statusCode: 503 })).toEqual({ statusCode: 503 });
+    expect(scrub({ statusCode: 482913 })).toEqual({ statusCode: '[removed]' });
+  });
+});
+
+describe('an attribute with a conventional name', () => {
+  const words = ['server.address', 'db.system.name', 'db.collection.name', 'db.operation.name'];
+  const texts = ['http.route', 'http.request.method', 'messaging.destination.name', ...words];
+  const errors = ['type', 'code', 'stacktrace', 'cause.type', 'cause.code'].map((name) => `exception.${name}`);
+  const planted = ['0911234567', 'abebe', 'Abebe Bikila', 'Bole road 12', '196.188.120.4', '/customers/abebe-kebede'];
+
+  it.each([...texts, ...errors])('%s loses what is not its own kind of value', (name) => {
+    expect(planted.map((value) => scrub({ [name]: value })[name])).toEqual(planted.map(() => '[removed:text]'));
+  });
+
+  it.each([
+    ['http.route', '/orders/{orderId}'],
+    ['http.request.method', 'POST'],
+    ['server.address', 'api.chapa.co'],
+    ['db.system.name', 'chapa'],
+    ['exception.type', 'TypeError'],
+    ['exception.code', 'ECONNREFUSED'],
+    ['exception.cause.code', '23505'],
+    ['exception.stacktrace', 'apps/server/src/main.ts:1:2 start'],
+  ])('%s keeps %s', (name, value) => {
+    expect(scrub({ [name]: value })).toEqual({ [name]: value });
+  });
+});
+
+describe('a span name', () => {
+  it.each(['order.place', 'GET /orders/{orderId}'])('%s is kept', (name) => {
+    expect(spanName(name, words)).toBe(name);
+  });
+
+  it.each([
+    'abebe',
+    'GET /orders/0911234567',
+    'GET /customers/abebe-kebede',
+    `GET /reset/${'k3j9x'.repeat(5)}`,
+    'GET /h/x-196-188-120-4',
+    'GET /orders?name=Abebe',
+    'GET Abebe Bikila',
+    'GET /orders/{orderId} Abebe',
+    'Abebe /orders/{orderId}',
+  ])('%s is not kept', (name) => {
+    expect(spanName(name, words)).toBe('unnamed');
   });
 });
 
@@ -213,6 +290,20 @@ describe('an error', () => {
     );
     expect(text).toContain('RangeError');
     expect(text).not.toMatch(/Abebe|0911|Bole|196\.188|outer/);
+  });
+
+  it('that cannot be read is still an error', () => {
+    const error = Object.defineProperty(new Error('x'), 'code', {
+      get: () => {
+        throw new Error(planted);
+      },
+    });
+    expect(scrub({ error })).toEqual({ error: { type: 'Error', stack: [] } });
+  });
+
+  it('loses a constraint or a system call that is not one', () => {
+    const error = Object.assign(new Error('x'), { constraint: 'Abebe 0911', syscall: 'Bole road' });
+    expect(Object.keys(scrub({ error }).error as object)).toEqual(['type', 'stack']);
   });
 
   it('with a type or code that is not one loses it', () => {

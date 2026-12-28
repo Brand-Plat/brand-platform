@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-const TYPE = /^[A-Z][A-Za-z0-9]*(?:Error|Exception)$/;
+const TYPE = /^(?:[A-Z][A-Za-z0-9]*)?(?:Error|Exception)$/;
 const SYSTEM_CODE = /^[A-Z][A-Z_]{2,40}$/;
 const SQLSTATE = /^[0-9A-Z]{5}$/;
 const CONSTRAINT = /^[a-z][a-z_]{0,62}$/;
@@ -47,18 +47,27 @@ const kept = (error: object, field: string, ...shapes: RegExp[]) => {
   return typeof value === 'string' && shapes.some((shape) => shape.test(value)) ? { [field]: value } : {};
 };
 
-/** What may be said about an error: never its message, which can repeat what a customer typed (R-SEC-011). */
-export function errorFields(error: Error, causes = MAX_CAUSES): ErrorFields {
+function readFields(error: Error, causes: number): ErrorFields {
   return {
     type: TYPE.test(error.name) ? error.name : 'Error',
     ...kept(error, 'code', SYSTEM_CODE, SQLSTATE),
     ...kept(error, 'constraint', CONSTRAINT),
     ...kept(error, 'syscall', CONSTRAINT),
     stack: framesOf(error),
-    ...(error.cause instanceof Error && causes > 0 ? { cause: errorFields(error.cause, causes - 1) } : {}),
+    ...(error.cause instanceof Error && causes > 0 ? { cause: readFields(error.cause, causes - 1) } : {}),
   };
 }
 
+/** What may be said about an error: never its message, which can repeat what a customer typed (R-SEC-011). */
+export function errorFields(error: Error): ErrorFields {
+  try {
+    return readFields(error, MAX_CAUSES);
+  } catch {
+    return { type: 'Error', stack: [] };
+  }
+}
+
+export const isErrorCode = (value: string) => SYSTEM_CODE.test(value) || SQLSTATE.test(value);
 export const isErrorType = (value: string) => TYPE.test(value);
 export const isStackText = (value: string) =>
   value.split('\n').every((line) => SAFE_FRAME.test(line) && LOCATION.test(line.split(' ')[0] ?? ''));

@@ -1,12 +1,10 @@
-import { errorFields, isErrorType, isStackText } from './error-fields.ts';
+import { errorFields, isErrorCode, isErrorType, isStackText } from './error-fields.ts';
 
 const NAMED = '[removed]';
 const TEXT = '[removed:text]';
 const WORD = '[removed:word]';
 const OBJECT = '[removed:object]';
-const DEPTH = '[removed:depth]';
 const KEY = '[removed-key]';
-const MAX_DEPTH = 5;
 const MAX_ITEMS = 50;
 const MAX_LENGTH = 64;
 /** Twelve digits is a Fayda number, a card number or a phone with its country code; no id, count or amount is that long (R-SEC-010). */
@@ -35,31 +33,40 @@ const ROUTE = /^\/$|^(?:\/(?:[a-z][a-z0-9-]*|:[a-zA-Z]+|\{[a-zA-Z]+\}|\*))+$/;
 const METHOD = /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/;
 const EVENT = /^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*(?:\.[a-z0-9]+(?:[_-][a-z0-9]+)*)+$/;
 const FIELD = /^[a-z][A-Za-z0-9_.]{0,63}$/;
+const STOCK_LOCATION_ID = /^(?:l|[a-z]+L)ocationId$/;
 
-const isCode = (value: string) =>
-  value.length <= MAX_LENGTH &&
-  CODE.test(value) &&
-  ![PHONE, LONG_DIGITS, IPV4, OPAQUE].some((personal) => personal.test(value));
+/** Digits are also read without the separators that split them, as in `0911-234-567` (R-SEC-010). */
+const isPersonal = (value: string) =>
+  IPV4.test(value) ||
+  OPAQUE.test(value) ||
+  [value, value.replace(/[._-]/g, '')].some((digits) => PHONE.test(digits) || LONG_DIGITS.test(digits));
+const isCode = (value: string) => value.length <= MAX_LENGTH && CODE.test(value) && !isPersonal(value);
 const isIdOrNumber = (value: string) =>
   [UUID, HEX_ID, TIMESTAMP, RELEASE].some((shape) => shape.test(value)) || (WHOLE.test(value) && !PHONE.test(value));
 const isEventName = (value: string) => EVENT.test(value) && isCode(value);
 
-/** The words a value may be. No shape tells a code from a name, so every other word is removed (R-SEC-010). */
+/** The words and route templates a value may be. No shape tells a code from a name, so any other is removed (R-SEC-010). */
 export type Vocabulary = ReadonlySet<string>;
-type Scope = { vocabulary: Vocabulary; depth: number };
-const deeper = (scope: Scope): Scope => ({ ...scope, depth: scope.depth + 1 });
+type Rule = (value: string, vocabulary: Vocabulary) => boolean;
+
+const isWord: Rule = (value, vocabulary) => isCode(value) && vocabulary.has(value);
+const isRoute: Rule = (value, vocabulary) => ROUTE.test(value) && vocabulary.has(value);
 
 /** The event name, and OpenTelemetry attribute names whose words or values would otherwise be refused (R-OBS-003). */
-const CONVENTIONS: Readonly<Record<string, (value: string) => boolean>> = {
+const CONVENTIONS: Readonly<Record<string, Rule>> = {
   event: isEventName,
-  'http.route': (value) => ROUTE.test(value),
+  'http.route': isRoute,
   'http.request.method': (value) => METHOD.test(value),
-  'server.address': isCode,
-  'db.collection.name': isCode,
-  'db.operation.name': isCode,
-  'messaging.destination.name': isCode,
+  'server.address': isWord,
+  'db.system.name': isWord,
+  'db.collection.name': isWord,
+  'db.operation.name': isWord,
+  'messaging.destination.name': isWord,
   'exception.type': isErrorType,
+  'exception.code': isErrorCode,
   'exception.stacktrace': isStackText,
+  'exception.cause.type': isErrorType,
+  'exception.cause.code': isErrorCode,
 };
 
 const wordsOf = (key: string) =>
@@ -79,55 +86,57 @@ function textOf(value: string, vocabulary: Vocabulary): string {
   return vocabulary.has(value) ? value : WORD;
 }
 
-function objectOf(value: object, scope: Scope): unknown {
-  if (value instanceof Error) return errorFields(value);
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
-  if (scope.depth >= MAX_DEPTH) return DEPTH;
-  if (Array.isArray(value)) return value.slice(0, MAX_ITEMS).map((item) => safeValue(item, deeper(scope)));
-  const prototype: unknown = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null ? fieldsOf(value, deeper(scope)) : OBJECT;
-}
-
-function safeValue(value: unknown, scope: Scope): unknown {
+function scalarOf(value: unknown, vocabulary: Vocabulary): unknown {
   if (value === null || typeof value === 'boolean') return value;
-  if (typeof value === 'string') return textOf(value, scope.vocabulary);
-  if (typeof value === 'bigint') return safeValue(String(value), scope);
+  if (typeof value === 'string') return textOf(value, vocabulary);
+  if (typeof value === 'bigint') return textOf(String(value), vocabulary);
   if (typeof value === 'number') return numberOf(value);
-  return typeof value === 'object' ? objectOf(value, scope) : OBJECT;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  return OBJECT;
 }
 
-function fieldOf(key: string, value: unknown, scope: Scope): [string, unknown] {
+function fieldValueOf(value: unknown, vocabulary: Vocabulary): unknown {
+  if (value instanceof Error) return errorFields(value);
+  if (Array.isArray(value)) return value.slice(0, MAX_ITEMS).map((item) => scalarOf(item, vocabulary));
+  return scalarOf(value, vocabulary);
+}
+
+function codeOf(value: unknown, words: string[], vocabulary: Vocabulary): unknown {
+  const isStatus = typeof value === 'number' && words.includes('status') && value >= 100 && value <= 599;
+  const isListed = typeof value === 'string' && CATALOGUE_CODE.test(value) && vocabulary.has(value);
+  return isStatus || isListed ? value : NAMED;
+}
+
+const isPersonalName = (words: string[]) =>
+  words.some((word) => PERSONAL_WORDS.has(word)) || PERSONAL_PARTS.test(words.join(''));
+
+function fieldOf(key: string, value: unknown, vocabulary: Vocabulary): [string, unknown] {
   const convention = Object.hasOwn(CONVENTIONS, key) ? CONVENTIONS[key] : undefined;
-  if (convention) return [key, typeof value === 'string' && convention(value) ? value : TEXT];
-  if (!FIELD.test(key) || PHONE.test(key) || LONG_DIGITS.test(key)) return [KEY, NAMED];
+  if (convention) return [key, typeof value === 'string' && convention(value, vocabulary) ? value : TEXT];
+  if (!FIELD.test(key) || isPersonal(key)) return [KEY, NAMED];
+  if (value === null || typeof value === 'boolean') return [key, value];
+  if (STOCK_LOCATION_ID.test(key)) return [key, typeof value === 'string' && UUID.test(value) ? value : NAMED];
   const words = wordsOf(key);
-  if (words.some((word) => PERSONAL_WORDS.has(word)) || PERSONAL_PARTS.test(words.join(''))) return [key, NAMED];
-  if (words.some((word) => /^codes?$/.test(word))) {
-    const isStatus = typeof value === 'number' && words.includes('status') && value >= 100 && value <= 599;
-    const isListed = typeof value === 'string' && CATALOGUE_CODE.test(value) && scope.vocabulary.has(value);
-    return [key, isStatus || isListed ? value : NAMED];
-  }
-  return [key, safeValue(value, scope)];
+  if (isPersonalName(words)) return [key, NAMED];
+  if (words.some((word) => /^codes?$/.test(word))) return [key, codeOf(value, words, vocabulary)];
+  return [key, fieldValueOf(value, vocabulary)];
 }
 
-const fieldsOf = (fields: object, scope: Scope): Record<string, unknown> =>
+/**
+ * The only way a value reaches a log line or a trace. It keeps ids, numbers, times and the words of the vocabulary and
+ * removes everything else, because a name or an address has no shape to search for (R-SEC-010, SECURITY_COMPLIANCE.md
+ * section 6). Fields are flat: an object is removed whole, because its keys can hold what a customer typed.
+ */
+export const scrub = (fields: object, vocabulary: Vocabulary): Record<string, unknown> =>
   Object.fromEntries(
     Object.entries(fields)
       .filter(([, value]) => value !== undefined)
-      .map(([key, value]) => fieldOf(key, value, scope)),
+      .map(([key, value]) => fieldOf(key, value, vocabulary)),
   );
 
-/**
- * The only way a value reaches a log line or a trace. It keeps ids, numbers, times and the words of
- * the vocabulary and removes everything else, because a name or an address has no shape to search for (R-SEC-010,
- * SECURITY_COMPLIANCE.md section 6).
- */
-export const scrub = (fields: object, vocabulary: Vocabulary): Record<string, unknown> =>
-  fieldsOf(fields, { vocabulary, depth: 0 });
-
-/** A span is named after its operation or its route template; any other name could be a customer's text (R-OBS-002). */
-export function spanName(name: string): string {
+/** A span is named after its operation or a registered route template; any other name could be a customer's (R-OBS-002). */
+export function spanName(name: string, vocabulary: Vocabulary): string {
   const [method = '', route = '', ...rest] = name.split(' ');
-  const isRoute = METHOD.test(method) && ROUTE.test(route) && rest.length === 0;
-  return isRoute || isEventName(name) ? name : 'unnamed';
+  const isRequest = METHOD.test(method) && isRoute(route, vocabulary) && rest.length === 0;
+  return isRequest || isEventName(name) ? name : 'unnamed';
 }

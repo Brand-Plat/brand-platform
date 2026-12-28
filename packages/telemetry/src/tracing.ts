@@ -69,12 +69,14 @@ function contextAbove(parent: string | null | undefined): Context {
 function recordFailure(span: Span, error: unknown): void {
   span.setStatus({ code: SpanStatusCode.ERROR });
   if (!(error instanceof Error)) return;
-  try {
-    const { type, stack } = errorFields(error);
-    span.addEvent('exception', { 'exception.type': type, 'exception.stacktrace': stack.join('\n') });
-  } catch {
-    span.addEvent('exception');
-  }
+  const { type, code, stack, cause } = errorFields(error);
+  span.addEvent('exception', {
+    'exception.type': type,
+    ...(code ? { 'exception.code': code } : {}),
+    ...(stack.length > 0 ? { 'exception.stacktrace': stack.join('\n') } : {}),
+    ...(cause ? { 'exception.cause.type': cause.type } : {}),
+    ...(cause?.code ? { 'exception.cause.code': cause.code } : {}),
+  });
 }
 
 export async function runInSpan<T>(

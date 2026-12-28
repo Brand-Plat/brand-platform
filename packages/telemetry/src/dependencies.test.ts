@@ -3,7 +3,8 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { expect, it } from 'vitest';
 
-type Manifest = { name: string; version: string; dependencies?: Record<string, string> };
+type Dependencies = Record<string, string>;
+type Manifest = { name: string; version: string; dependencies?: Dependencies; optionalDependencies?: Dependencies };
 
 function manifestOf(name: string, from: string): string {
   for (const base of createRequire(from).resolve.paths(name) ?? []) {
@@ -15,7 +16,7 @@ function manifestOf(name: string, from: string): string {
 
 function productionTree(file: string, seen = new Map<string, string>()): Map<string, string> {
   const manifest = JSON.parse(readFileSync(file, 'utf8')) as Manifest;
-  for (const name of Object.keys(manifest.dependencies ?? {})) {
+  for (const name of Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies })) {
     const child = manifestOf(name, file);
     const { version } = JSON.parse(readFileSync(child, 'utf8')) as Manifest;
     if (seen.has(`${name}@${version}`)) continue;
@@ -33,7 +34,9 @@ it('every OpenTelemetry package in the production tree is stable', () => {
 });
 
 it('no source file imports an experimental entry point of a stable package', () => {
-  const sources = readdirSync(import.meta.dirname).filter((f) => !f.endsWith('.test.ts'));
+  const sources = readdirSync(import.meta.dirname, { encoding: 'utf8', recursive: true }).filter(
+    (f) => f.endsWith('.ts') && !f.endsWith('.test.ts'),
+  );
   const text = sources.map((f) => readFileSync(path.join(import.meta.dirname, f), 'utf8')).join('\n');
   expect(text).toContain("from '@opentelemetry/api'");
   expect(text).not.toMatch(/@opentelemetry\/[a-z-]+\/(?:experimental|incubating)/);
