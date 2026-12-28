@@ -1,8 +1,7 @@
 import { context, createContextKey, trace } from '@opentelemetry/api';
 import pino from 'pino';
 import { scrub, type Vocabulary } from './scrub.ts';
-
-const LOG_BUFFER_BYTES = 8 * 1024 * 1024;
+import { StandardOutput } from './standard-output.ts';
 
 /** Where the id of the request being served travels, from its span to every log line inside it. */
 export const REQUEST_ID = createContextKey('request id');
@@ -13,10 +12,7 @@ export type Level = 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 export type Logger = Record<Level, (entry: LogEntry) => void>;
 export type Destination = { write(line: string): void };
 
-/**
- * The process's log. On standard output, lines wait in a buffer that drops when full and is written out at exit; a
- * full disk loses lines instead of ending the process (R-OBS-006).
- */
+/** The process's log, on standard output unless a destination is given (docs/architecture/OBSERVABILITY.md). */
 export function openLog(level: Level = 'info', destination?: Destination) {
   const settings: pino.LoggerOptions = {
     base: null,
@@ -24,10 +20,7 @@ export function openLog(level: Level = 'info', destination?: Destination) {
     timestamp: () => `,"ts":"${new Date().toISOString()}"`,
     formatters: { level: (label) => ({ level: label }) },
   };
-  if (destination) return pino(settings, destination);
-  const stdout = pino.destination({ dest: 1, sync: false, maxLength: LOG_BUFFER_BYTES });
-  stdout.on('error', () => undefined);
-  return pino(settings, stdout);
+  return pino(settings, destination ?? new StandardOutput());
 }
 
 /** What the lines of one process share: `base` holds the fields each has (OBSERVABILITY.md, logging rules). */

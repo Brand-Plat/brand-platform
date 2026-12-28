@@ -32,6 +32,11 @@ describe('a field named for personal data or a secret', () => {
     'client.address',
     'lat',
     'pinLng',
+    'longitude',
+    'coordinates',
+    'geo',
+    'woreda',
+    'subcity',
     'latitude',
     'authorization',
     'cookie',
@@ -56,7 +61,8 @@ describe('a field named for personal data or a secret', () => {
     (name) => {
       const id = '0197b2c4-7a10-7c3e-9d11-9112345678ab';
       expect(scrub({ [name]: id })).toEqual({ [name]: id });
-      expect(scrub({ [name]: 'chapa' })).toEqual({ [name]: '[removed]' });
+      const others = ['chapa', 'Abebe Bikila', 911234567];
+      expect(others.map((value) => scrub({ [name]: value })[name])).toEqual(others.map(() => '[removed]'));
     },
   );
 });
@@ -165,7 +171,7 @@ describe('a value that needs its own rule', () => {
 });
 
 describe('an attribute with a conventional name', () => {
-  const words = ['server.address', 'db.system.name', 'db.collection.name', 'db.operation.name'];
+  const words = ['error.type', 'server.address', 'db.system.name', 'db.collection.name', 'db.operation.name'];
   const texts = ['http.route', 'http.request.method', 'messaging.destination.name', ...words];
   const errors = ['type', 'code', 'stacktrace', 'cause.type', 'cause.code'].map((name) => `exception.${name}`);
   const planted = ['0911234567', 'abebe', 'Abebe Bikila', 'Bole road 12', '196.188.120.4', '/customers/abebe-kebede'];
@@ -179,6 +185,10 @@ describe('an attribute with a conventional name', () => {
     ['http.request.method', 'POST'],
     ['server.address', 'api.chapa.co'],
     ['db.system.name', 'chapa'],
+    ['db.collection.name', 'chapa'],
+    ['db.operation.name', 'chapa'],
+    ['messaging.destination.name', 'chapa'],
+    ['error.type', 'TypeError'],
     ['exception.type', 'TypeError'],
     ['exception.code', 'ECONNREFUSED'],
     ['exception.cause.code', '23505'],

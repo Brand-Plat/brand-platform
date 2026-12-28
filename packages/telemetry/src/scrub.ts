@@ -62,6 +62,7 @@ const CONVENTIONS: Readonly<Record<string, Rule>> = {
   'db.collection.name': isWord,
   'db.operation.name': isWord,
   'messaging.destination.name': isWord,
+  'error.type': isErrorType,
   'exception.type': isErrorType,
   'exception.code': isErrorCode,
   'exception.stacktrace': isStackText,

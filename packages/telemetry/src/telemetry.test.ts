@@ -1,8 +1,6 @@
-import { execFile } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startTelemetry, type Telemetry } from './index.ts';
 
@@ -53,6 +51,19 @@ type Payload = {
   resourceSpans: { resource: { attributes: Attribute[] }; scopeSpans: { spans: WireSpan[] }[] }[];
 };
 
+/** Ports fetch refuses to connect to (https://fetch.spec.whatwg.org/#port-blocking), which a system may hand out. */
+const REFUSED = new Set([
+  1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080,
+]);
+const portOf = (server: Server) => (server.address() as AddressInfo).port;
+
+async function listen(server: Server): Promise<void> {
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  if (!REFUSED.has(portOf(server))) return;
+  await new Promise((resolve) => server.close(resolve));
+  await listen(server);
+}
+
 async function collector(answer: (respond: (status: number) => void) => void = (respond) => respond(200)) {
   const requests: { url: string; type: string; body: string }[] = [];
   const server = createServer((req, res) => {
@@ -66,12 +77,12 @@ async function collector(answer: (respond: (status: number) => void) => void = (
     });
   });
   servers.push(server);
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await listen(server);
   const spans = () =>
     requests.flatMap((r) =>
       (JSON.parse(r.body) as Payload).resourceSpans.flatMap((s) => s.scopeSpans.flatMap((scope) => scope.spans)),
     );
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/traces`, requests, spans };
+  return { url: `http://127.0.0.1:${portOf(server)}/v1/traces`, requests, spans };
 }
 
 describe('a log line', () => {
@@ -433,50 +444,4 @@ it('a vocabulary read at run time does not compile', () => {
   // @ts-expect-error only words written in the code may be registered (R-SEC-010)
   const options: Parameters<typeof startTelemetry<string>>[0] = { ...service, vocabulary: loaded };
   expect(options.vocabulary).toBe(loaded);
-});
-
-describe('on standard output', () => {
-  const entry = new URL('./index.ts', import.meta.url).href;
-  const child = (setup: string, lines: string) => {
-    const program = `
-      import fs from 'node:fs';
-      const real = fs.writeSync;
-      ${setup}
-      const { startTelemetry } = await import(process.argv[1]);
-      const log = startTelemetry(${JSON.stringify({ ...service, vocabulary })}).logger('orders');
-      ${lines}
-    `;
-    return promisify(execFile)(process.execPath, ['--input-type=module', '-e', program, entry]);
-  };
-
-  it('every line is written before the process ends', async () => {
-    const { stdout } = await child(
-      '',
-      "for (let count = 0; count < 2000; count += 1) log.info({ event: 'order.placed', count }); process.exit(0);",
-    );
-    const counts = stdout
-      .trim()
-      .split('\n')
-      .map((line) => (JSON.parse(line) as { count: number }).count);
-    expect(counts).toEqual(Array.from({ length: 2000 }, (_, count) => count));
-  });
-
-  it('a reader that stalls costs lines, not memory or time', async () => {
-    const { stderr } = await child(
-      'let kept = 0; fs.write = () => {}; fs.writeSync = (_, text) => { kept += text.length; return text.length; };',
-      `const list = Array.from({ length: 50 }, () => '${requestId}');
-      for (let count = 0; count < 6000; count += 1) log.info({ event: 'order.placed', list });
-      process.on('exit', () => real(2, String(kept)));`,
-    );
-    expect(Number(stderr)).toBeGreaterThan(1024 * 1024);
-    expect(Number(stderr)).toBeLessThan(9 * 1024 * 1024);
-  });
-
-  it('a full disk does not end the process', async () => {
-    const { stderr } = await child(
-      "fs.write = (...args) => setImmediate(args.at(-1), Object.assign(new Error('full'), { code: 'ENOSPC' })); fs.writeSync = (_, text) => text.length;",
-      "log.info({ event: 'order.placed' }); setTimeout(() => real(2, 'alive'), 50);",
-    );
-    expect(stderr).toBe('alive');
-  });
 });

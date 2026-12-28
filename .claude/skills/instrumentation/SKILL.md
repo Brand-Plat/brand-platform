@@ -15,11 +15,11 @@ Each request, job run, webhook, saga step and sweeper batch emits one structured
 logger.info({
   event: 'payment.confirmation.completed', module: 'payments',
   outcome: 'SUCCEEDED', durationMs, attempt, provider: 'chapa',
-  orderId, paymentIntentId, releaseId, flags: { campaignMode },
+  orderId, paymentIntentId, campaignMode,
 });
 ```
 
-- Add fields as the code learns them, on one event, rather than scattering ten log lines.
+- Add fields as the code learns them, on one event, rather than scattering ten log lines. Fields are flat: the scrubber removes an object whole.
 - Include the outcome even when it is a business result (`STOCK_INSUFFICIENT`), not only on errors.
 - The required fields and the scrubber are in OBSERVABILITY.md. Personal data never appears, only pseudonymous ids (`sensitive-data`).
 
