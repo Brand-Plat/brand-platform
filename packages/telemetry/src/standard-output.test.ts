@@ -162,3 +162,57 @@ describe('a standard output that is busy', () => {
     expect(countsIn(stdout)).toEqual(['1', '2']);
   });
 });
+
+describe('more than the bound that failed or was refused', () => {
+  const list = `Array.from({ length: 50 }, () => '${requestId}')`;
+  /** 12 turns of 500 lines are about 12 MB, and the last line is larger than any room a leak could leave (R-OBS-006). */
+  const turns = (level: string, afterwards: string) => `
+    const list = ${list};
+    for (let turn = 1; turn <= 12; turn += 1) {
+      for (let line = 1; line < 500; line += 1) log.info({ event: 'order.placed', list });
+      log.${level}({ event: 'order.placed', list });
+      await settled(turn);
+    }
+    ${afterwards}
+  `;
+
+  it.each(['info', 'fatal'])('does not count once the disk has room again, after %s lines', async (level) => {
+    const { stderr } = await child(
+      `let isFull = true; let kept = '';
+      const full = () => Object.assign(new Error('full'), { code: 'ENOSPC' });
+      fs.write = (_, bytes, done) => setImmediate(() => {
+        if (isFull) return done(full());
+        kept += bytes;
+        done(null, bytes.length);
+      });
+      fs.writeSync = (_, bytes) => { if (isFull) throw full(); kept += bytes; return bytes.length; };
+      const settled = async () => { for (let wait = 0; wait < 5; wait += 1) await new Promise(setImmediate); };`,
+      turns(
+        level,
+        `isFull = false;
+        log.info({ event: 'order.paid', list, more: list, most: list });
+        process.on('exit', () => real(2, String(kept.includes('order.paid'))));`,
+      ),
+    );
+    expect(stderr).toBe('true');
+  });
+
+  it('is written in full by a pipe that refuses every large batch once', async () => {
+    const { stderr } = await child(
+      `let ends = 0; let isRefused = false;
+      const running = setInterval(() => {}, 1000);
+      const count = (bytes) => { for (const byte of bytes) if (byte === 10) ends += 1; return bytes.length; };
+      fs.writeSync = (_, bytes) => count(bytes);
+      fs.write = (_, bytes, done) => setImmediate(() => {
+        isRefused = bytes.length > 100_000 && !isRefused;
+        if (isRefused) return done(Object.assign(new Error('busy'), { code: 'EAGAIN' }));
+        done(null, count(bytes));
+      });
+      const settled = async (turn) => {
+        for (let wait = 0; wait < 30 && ends < turn * 500; wait += 1) await new Promise((go) => setTimeout(go, 10));
+      };`,
+      turns('info', "clearInterval(running); process.on('exit', () => real(2, String(ends)));"),
+    );
+    expect(Number(stderr)).toBe(6000);
+  });
+});
