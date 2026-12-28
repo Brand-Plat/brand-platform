@@ -106,7 +106,7 @@ export class OtlpJsonExporter implements SpanExporter {
       redirect: 'manual',
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    await response.body?.cancel();
+    await response.body?.cancel().catch(() => undefined);
     return response.status;
   }
 }

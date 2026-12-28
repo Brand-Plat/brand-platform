@@ -30,8 +30,13 @@ function locationOf(raw: string): string | undefined {
 function framesOf(error: Error): string[] {
   const stack = typeof error.stack === 'string' ? error.stack : '';
   const message = String(error.message);
-  const at = message ? stack.indexOf(message) : -1;
-  return (at < 0 ? stack : stack.slice(at + message.length))
+  const [type = ''] = /^[^\n:]*/.exec(stack) ?? [];
+  const headers = message ? [`${type}: ${message}\n`] : [`${type}\n`, `${type}: \n`];
+  const header = headers.find((text) => stack.startsWith(text));
+  // a message changed since the stack was taken cannot be cut from it, and its lines can look like frames (R-SEC-011)
+  if (header === undefined) return [];
+  return stack
+    .slice(header.length)
     .split('\n')
     .flatMap((line) => {
       const [, name = '', raw = ''] = FRAME.exec(line) ?? [];

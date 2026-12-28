@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startTelemetry, type Telemetry } from './index.ts';
 
 const planted = { phone: '+251911234567', name: 'Abebe Bikila', address: 'Bole road 12', ip: '196.188.120.4' };
@@ -391,6 +391,24 @@ describe('a collector that works', () => {
     await telemetry.stop();
     expect(spans()).toHaveLength(count);
     expect(logged()).toEqual([]);
+  });
+});
+
+describe('a collector that hangs up after it accepted', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('has received the batch, so no failure is reported', async () => {
+    const body = () => new ReadableStream({ cancel: () => Promise.reject(new Error('hung up')) });
+    let received = 0;
+    vi.stubGlobal('fetch', async () => {
+      received += 1;
+      return new Response(body(), { status: 200 });
+    });
+    const { telemetry, lines } = start({ collectorUrl: 'http://127.0.0.1:4318/v1/traces' });
+    await telemetry.span('order.place', {}, async () => undefined);
+    await telemetry.stop();
+    expect(received).toBe(1);
+    expect(lines).toEqual([]);
   });
 });
 

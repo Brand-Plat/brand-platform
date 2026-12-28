@@ -8,8 +8,8 @@ export type TelemetryOptions<Word extends string> = {
   releaseId: string;
   /**
    * Every word a log field or span attribute may hold: states, error codes, provider, table and queue names and route
-   * templates. Any other word is
-   * removed, because it could be a name. A plain `string[]` does not compile: the words come from the code (R-SEC-010).
+   * templates. Any other word is removed, because it could be a name. A plain `string[]` does not compile: the words
+   * come from the code (R-SEC-010).
    */
   vocabulary: readonly (string extends Word ? never : Word)[];
   /** The collector's OTLP/HTTP traces address. Without one, spans exist and join traces but are not sent (R-OBS-006). */
@@ -32,8 +32,8 @@ export type Telemetry = {
 export function startTelemetry<const Word extends string>(options: TelemetryOptions<Word>): Telemetry {
   const { service, env, releaseId } = options;
   const vocabulary: ReadonlySet<string> = new Set<string>(options.vocabulary);
-  const process = { sink: openLog(options.level, options.destination), base: { service, env, releaseId }, vocabulary };
-  const logger = (module: string) => loggerFor(process, module);
+  const shared = { sink: openLog(options.level, options.destination), base: { service, env, releaseId }, vocabulary };
+  const logger = (module: string) => loggerFor(shared, module);
   const log = logger('telemetry');
   let failing = false;
   const resource = { 'service.name': service, 'service.version': releaseId, 'deployment.environment.name': env };

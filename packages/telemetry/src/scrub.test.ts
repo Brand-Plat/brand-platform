@@ -321,3 +321,32 @@ describe('an error', () => {
     expect(JSON.stringify(scrub({ error }))).not.toMatch(/Abebe|0911/);
   });
 });
+
+describe('the stack of an error that changed', () => {
+  it.each([
+    ['wrapped', (message: string) => `order: ${message}`],
+    ['replaced', () => 'order'],
+    ['emptied', () => ''],
+  ])('an error whose message was %s after its stack was taken keeps no line of the old one', (_, change) => {
+    const error = new Error('Bole road\n    at Abebe (apps/bole.ts:1:2)');
+    expect(error.stack).toContain('Abebe');
+    error.message = change(error.message);
+    expect(scrub({ error })).toEqual({ error: { type: 'Error', stack: [] } });
+  });
+
+  it('an error without a message, or renamed, keeps its frames', () => {
+    const errors = [new Error(), Object.assign(new Error('x'), { name: 'OrderError' })];
+    const stacks = errors.map((error) => (scrub({ error }) as { error: { stack: string[] } }).error.stack);
+    expect(stacks.map(([first]) => /scrub\.test\.ts/.test(first ?? ''))).toEqual([true, true]);
+  });
+});
+
+describe('a number with a fraction', () => {
+  it.each([0.912345678, 12.911234567, 3.0911234567])('%d is a duration, not a phone', (durationMs) => {
+    expect(scrub({ durationMs })).toEqual({ durationMs });
+  });
+
+  it.each([911234567, 911234567.5, 251911234567.25])('%d still hides a phone', (count) => {
+    expect(scrub({ count })).toEqual({ count: '[removed:text]' });
+  });
+});

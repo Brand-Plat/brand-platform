@@ -78,7 +78,7 @@ const wordsOf = (key: string) =>
 
 const numberOf = (value: number) => {
   if (!Number.isFinite(value)) return null;
-  return Math.abs(value) > MAX_WHOLE || PHONE.test(String(value)) ? TEXT : value;
+  return Math.abs(value) > MAX_WHOLE || PHONE.test(String(Math.trunc(value))) ? TEXT : value;
 };
 
 function textOf(value: string, vocabulary: Vocabulary): string {
