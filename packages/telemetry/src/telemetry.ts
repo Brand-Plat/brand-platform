@@ -40,7 +40,9 @@ export function startTelemetry<const Word extends string>(options: TelemetryOpti
   const { tracer, stop } = openTracing(resource, options.collectorUrl, vocabulary, (failure) => {
     // a batch is sent from inside whichever request started its timer, whose ids are not the failure's (Q-036)
     if (failure && !failing)
-      context.with(ROOT_CONTEXT, () => log.warn({ event: 'telemetry.export.failed', ...failure }));
+      context.with(ROOT_CONTEXT, () =>
+        log.warn({ event: 'telemetry.export.failed', statusCode: failure.statusCode, error: failure.error }),
+      );
     failing = failure !== undefined;
   });
 

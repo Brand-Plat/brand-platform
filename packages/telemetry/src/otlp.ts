@@ -43,7 +43,7 @@ const wireSpan = (span: ReadableSpan, vocabulary: Vocabulary) => ({
 });
 
 /** Why a batch was not delivered: the collector's answer, or the error that prevented one. */
-export type ExportFailure = { statusCode: number } | { error: unknown };
+export type ExportFailure = { statusCode?: number; error?: unknown };
 
 /**
  * Sends spans to the collector as OTLP JSON over HTTP, whose format is stable while the packages that send it are not
