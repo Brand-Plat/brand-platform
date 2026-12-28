@@ -4,6 +4,7 @@ const TYPE = /^(?:[A-Z][A-Za-z0-9]*)?(?:Error|Exception)$/;
 const SYSTEM_CODE = /^[A-Z][A-Z_]{2,40}$/;
 const SQLSTATE = /^[0-9A-Z]{5}$/;
 const CONSTRAINT = /^[a-z][a-z_]{0,62}$/;
+const SYSCALL = /^[a-z][a-z_]{0,31}$/;
 const FRAME = /^\s+at (?:(.*) \()?(.+:\d+:\d+)\)?$/;
 const FUNCTION = /^(?:async |new )*([\w$.<>#]{1,80})/;
 const LOCATION = /^(?:node:|(?:apps|packages|node_modules)\/|[\w-]+\.[cm]?[jt]sx?(?=:))[\w@.+/:$-]*:\d+:\d+$/;
@@ -57,7 +58,7 @@ function readFields(error: Error, causes: number): ErrorFields {
     type: TYPE.test(error.name) ? error.name : 'Error',
     ...kept(error, 'code', SYSTEM_CODE, SQLSTATE),
     ...kept(error, 'constraint', CONSTRAINT),
-    ...kept(error, 'syscall', CONSTRAINT),
+    ...kept(error, 'syscall', SYSCALL),
     stack: framesOf(error),
     ...(error.cause instanceof Error && causes > 0 ? { cause: readFields(error.cause, causes - 1) } : {}),
   };

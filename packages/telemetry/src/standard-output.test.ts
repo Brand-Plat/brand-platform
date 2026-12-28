@@ -31,6 +31,18 @@ describe('the log on standard output', () => {
     expect(counts).toEqual(Array.from({ length: 2000 }, (_, count) => count));
   });
 
+  it('is shared by every start in one process, so exit listeners do not pile up', async () => {
+    const { stdout, stderr } = await child(
+      '',
+      `const { startTelemetry: again } = await import(process.argv[1]);
+      for (let start = 0; start < 12; start += 1)
+        again(${JSON.stringify({ ...service, vocabulary })}).logger('orders').info({ event: 'order.placed' });
+      real(2, String(process.listenerCount('exit')));`,
+    );
+    expect(stdout.trim().split('\n')).toHaveLength(12);
+    expect(stderr).toBe('1');
+  });
+
   it('a fatal line is written at once, with the lines before it', async () => {
     const { stderr } = await child(
       "let kept = ''; fs.write = () => {}; fs.writeSync = (_, bytes) => { kept += bytes; return bytes.length; };",

@@ -12,6 +12,8 @@ export type Level = 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 export type Logger = Record<Level, (entry: LogEntry) => void>;
 export type Destination = { write(line: string): void };
 
+let standardOutput: StandardOutput | undefined;
+
 /** The process's log, on standard output unless a destination is given (docs/architecture/OBSERVABILITY.md). */
 export function openLog(level: Level = 'info', destination?: Destination) {
   const settings: pino.LoggerOptions = {
@@ -20,7 +22,8 @@ export function openLog(level: Level = 'info', destination?: Destination) {
     timestamp: () => `,"ts":"${new Date().toISOString()}"`,
     formatters: { level: (label) => ({ level: label }) },
   };
-  return pino(settings, destination ?? new StandardOutput());
+  standardOutput ??= destination ? undefined : new StandardOutput();
+  return pino(settings, destination ?? standardOutput);
 }
 
 /** What the lines of one process share: `base` holds the fields each has (OBSERVABILITY.md, logging rules). */

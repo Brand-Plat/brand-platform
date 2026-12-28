@@ -3,6 +3,8 @@ import { type ExportResult, ExportResultCode } from '@opentelemetry/core';
 import type { ReadableSpan, SpanExporter } from '@opentelemetry/sdk-trace';
 import { scrub, spanName, type Vocabulary } from './scrub.ts';
 
+/** The instrumentation scope of every span, which the tracer and the exporter both name (R-OBS-003). */
+export const SCOPE = '@repo/telemetry';
 const REQUEST_TIMEOUT_MS = 3000;
 
 const nanos = ([seconds, rest]: HrTime) => String(BigInt(seconds) * 1_000_000_000n + BigInt(rest));
@@ -62,17 +64,7 @@ export class OtlpJsonExporter implements SpanExporter {
   }
 
   export(spans: ReadableSpan[], done: (result: ExportResult) => void): void {
-    const sending = this.#send(spans).then(
-      (statusCode) => {
-        const delivered = statusCode >= 200 && statusCode < 300;
-        this.#onResult(delivered ? undefined : { statusCode });
-        done({ code: delivered ? ExportResultCode.SUCCESS : ExportResultCode.FAILED });
-      },
-      (error: unknown) => {
-        this.#onResult({ error });
-        done({ code: ExportResultCode.FAILED });
-      },
-    );
+    const sending = this.#deliver(spans, done).catch(() => undefined);
     this.#sending.add(sending);
     void sending.finally(() => this.#sending.delete(sending));
   }
@@ -80,6 +72,18 @@ export class OtlpJsonExporter implements SpanExporter {
   /** Waits for the batches being sent; each gives up by itself after REQUEST_TIMEOUT_MS (R-OPS-011). */
   async shutdown(): Promise<void> {
     await Promise.allSettled(this.#sending);
+  }
+
+  async #deliver(spans: ReadableSpan[], done: (result: ExportResult) => void): Promise<void> {
+    let failure: ExportFailure | undefined;
+    try {
+      const statusCode = await this.#send(spans);
+      if (statusCode < 200 || statusCode >= 300) failure = { statusCode };
+    } catch (error) {
+      failure = { error };
+    }
+    done({ code: failure ? ExportResultCode.FAILED : ExportResultCode.SUCCESS });
+    this.#onResult(failure);
   }
 
   async #send(spans: ReadableSpan[]): Promise<number> {
@@ -93,9 +97,7 @@ export class OtlpJsonExporter implements SpanExporter {
               value: anyValue(value),
             })),
           },
-          scopeSpans: [
-            { scope: { name: '@repo/telemetry' }, spans: spans.map((span) => wireSpan(span, this.#vocabulary)) },
-          ],
+          scopeSpans: [{ scope: { name: SCOPE }, spans: spans.map((span) => wireSpan(span, this.#vocabulary)) }],
         },
       ],
     });

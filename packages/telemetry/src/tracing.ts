@@ -17,7 +17,7 @@ import { resourceFromAttributes } from '@opentelemetry/resources';
 import { AlwaysOnSampler, BatchSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace';
 import { errorFields } from './error-fields.ts';
 import { REQUEST_ID } from './logging.ts';
-import { type ExportFailure, OtlpJsonExporter } from './otlp.ts';
+import { type ExportFailure, OtlpJsonExporter, SCOPE } from './otlp.ts';
 import type { Vocabulary } from './scrub.ts';
 
 const kinds = {
@@ -52,7 +52,7 @@ export function openTracing(
     resource: resourceFromAttributes(resource),
     spanProcessors: exporter ? [new BatchSpanProcessor({ exporter })] : [],
   });
-  return { tracer: provider.getTracer('@repo/telemetry'), stop: () => provider.shutdown().catch(() => undefined) };
+  return { tracer: provider.getTracer(SCOPE), stop: () => provider.shutdown().catch(() => undefined) };
 }
 
 function spanContextOf(traceparent: string | null | undefined): SpanContext | undefined {
