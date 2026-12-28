@@ -15,7 +15,7 @@ const child = (setup: string, lines: string) => {
     const log = startTelemetry(${JSON.stringify({ ...service, vocabulary })}).logger('orders');
     ${lines}
   `;
-  return promisify(execFile)(process.execPath, ['--input-type=module', '-e', program, entry]);
+  return promisify(execFile)(process.execPath, ['--input-type=module', '-e', program, entry], { timeout: 10_000 });
 };
 
 describe('the log on standard output', () => {
@@ -29,6 +29,31 @@ describe('the log on standard output', () => {
       .split('\n')
       .map((line) => (JSON.parse(line) as { count: number }).count);
     expect(counts).toEqual(Array.from({ length: 2000 }, (_, count) => count));
+  });
+
+  it('a fatal line is written at once, with the lines before it', async () => {
+    const { stderr } = await child(
+      "let kept = ''; fs.write = () => {}; fs.writeSync = (_, bytes) => { kept += bytes; return bytes.length; };",
+      `log.info({ event: 'order.placed' }); log.info({ event: 'order.paid' }); log.fatal({ event: 'order.failed' });
+      real(2, kept);`,
+    );
+    expect(stderr.match(/order\.\w+/g)).toEqual(['order.paid', 'order.failed']);
+  });
+
+  it('goes on after more than the bound has passed through', async () => {
+    const { stderr } = await child(
+      `let ends = 0; let size = 0;
+      const count = (bytes) => { size += bytes.length; for (const byte of bytes) if (byte === 10) ends += 1; return bytes.length; };
+      fs.write = (_, bytes, done) => setImmediate(done, null, count(bytes));
+      fs.writeSync = (_, bytes) => count(bytes);`,
+      `const list = Array.from({ length: 50 }, () => '${requestId}');
+      for (let turn = 0; turn < 12; turn += 1) {
+        for (let line = 0; line < 500; line += 1) log.info({ event: 'order.placed', list });
+        while (ends < (turn + 1) * 500 && turn < 11) await new Promise(setImmediate);
+      }
+      process.on('exit', () => real(2, JSON.stringify({ ends, large: size > 9 * 1024 * 1024 })));`,
+    );
+    expect(JSON.parse(stderr)).toEqual({ ends: 6000, large: true });
   });
 
   it('a reader that stalls costs lines, not memory or time', async () => {
@@ -60,26 +85,6 @@ describe('a standard output that fails', () => {
     expect(stderr).toBe('alive');
   });
 
-  const busyAtExit = (times: number) => `
-    let left = ${times};
-    fs.write = () => {};
-    fs.writeSync = (fd, bytes) => {
-      if (left-- > 0) throw Object.assign(new Error('busy'), { code: 'EAGAIN' });
-      return real(fd, bytes);
-    };
-  `;
-
-  it.each([
-    ['is busy for a moment gets its last lines', 2, 'order.failed'],
-    ['stays busy does not keep the process from ending', 1000, ''],
-  ])('a pipe that %s', async (_, times, kept) => {
-    const { stdout } = await child(
-      busyAtExit(times),
-      "log.info({ event: 'order.placed' }); log.warn({ event: 'order.failed' }); process.exit(0);",
-    );
-    expect(/order\.failed/.exec(stdout)?.[0] ?? '').toBe(kept);
-  });
-
   it('lines flow again once the disk has room', async () => {
     const { stdout } = await child(
       `const write = fs.write; ${fullDisk}`,
@@ -88,18 +93,48 @@ describe('a standard output that fails', () => {
     );
     expect(JSON.parse(stdout)).toMatchObject({ count: 2 });
   });
+});
 
-  it('a slow pipe that takes a part at a time loses nothing', async () => {
+describe('a standard output that is busy', () => {
+  const busy = "const busy = () => Object.assign(new Error('busy'), { code: 'EAGAIN' });";
+  const twoLines = "log.info({ event: 'order.placed', count: 1 }); log.info({ event: 'order.placed', count: 2 });";
+  const countsIn = (stdout: string) => stdout.match(/(?<="count":)\d+/g) ?? [];
+
+  it.each([
+    ['for a moment', 'process.exit(0);'],
+    ['for a moment, with nothing else to do', ''],
+  ])('%s, still gets every line at exit', async (_, end) => {
     const { stdout } = await child(
-      `const write = fs.write; let calls = 0;
+      `${busy} let left = 2;
+      fs.write = (...args) => setImmediate(args.at(-1), busy());
+      fs.writeSync = (fd, bytes) => { if (left-- > 0) throw busy(); return real(fd, bytes.subarray(0, 100)); };`,
+      `${twoLines} setTimeout(() => { ${end} }, 20);`,
+    );
+    expect(countsIn(stdout)).toEqual(['1', '2']);
+  });
+
+  it('for good, does not keep the process from ending', async () => {
+    const { stdout } = await child(
+      `${busy} fs.write = (...args) => setImmediate(args.at(-1), busy()); fs.writeSync = () => { throw busy(); };`,
+      twoLines,
+    );
+    expect(stdout).toBe('');
+  });
+
+  it('and takes a part at a time, loses nothing while the process runs', async () => {
+    const { stdout } = await child(
+      `${busy} const write = fs.write; const running = setInterval(() => {}, 1000); let calls = 0; let ends = 0;
+      fs.writeSync = (_, bytes) => bytes.length;
       fs.write = (fd, bytes, done) => {
         calls += 1;
-        if (calls % 2) return setImmediate(done, Object.assign(new Error('busy'), { code: 'EAGAIN' }), 0);
-        write(fd, bytes.subarray(0, 100), done);
+        if (calls % 2) return setImmediate(done, busy(), 0);
+        const part = bytes.subarray(0, 100);
+        if (part.includes(10)) ends += 1;
+        if (ends === 2) clearInterval(running);
+        write(fd, part, done);
       };`,
-      "log.info({ event: 'order.placed', count: 1 }); log.info({ event: 'order.placed', count: 2 });",
+      twoLines,
     );
-    const lines = stdout.trim().split('\n');
-    expect(lines.map((line) => (JSON.parse(line) as { count: number }).count)).toEqual([1, 2]);
+    expect(countsIn(stdout)).toEqual(['1', '2']);
   });
 });

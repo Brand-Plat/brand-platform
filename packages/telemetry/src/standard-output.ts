@@ -56,10 +56,20 @@ export class StandardOutput {
     this.#send(this.#take());
   }
 
+  /** Puts the bytes back first in line, so that an exit before the retry still writes them (R-OPS-011). */
+  #retry(bytes: Buffer): void {
+    this.#waiting.unshift(bytes);
+    this.#bytes += bytes.length;
+    setTimeout(() => {
+      this.#writing = false;
+      this.#next();
+    }, RETRY_MS).unref();
+  }
+
   #send(bytes: Buffer): void {
     fs.write(STDOUT, bytes, (error, written) => {
       if (isBusy(error)) {
-        setTimeout(() => this.#send(bytes), RETRY_MS);
+        this.#retry(bytes);
       } else if (!error && written < bytes.length) {
         this.#send(bytes.subarray(written));
       } else {
