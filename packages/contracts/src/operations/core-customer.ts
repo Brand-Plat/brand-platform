@@ -18,11 +18,10 @@ export const createOtpChallenge = operation({
     purpose: z.enum(['LOGIN', 'PHONE_CHANGE', 'STEP_UP']),
     deviceId: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     challengeId: id,
     expiresAt: timestamp,
     resendAfterSeconds: z.int(),
-    demoCode: z.string().optional(),
   }),
   errors: ['VALIDATION_INVALID_PHONE_ET', 'AUTH_OTP_RATE_LIMITED', 'VALIDATION_FAILED'],
 });
@@ -42,7 +41,7 @@ export const createSession = operation({
     code: text,
     device: record,
   }),
-  response: z.looseObject({
+  response: z.object({
     customerId: id,
     sessionToken: z.string().nullable(),
     expiresAt: timestamp,
@@ -75,7 +74,7 @@ export const getMe = operation({
   auth: { kind: 'customer' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     customerId: id,
     status: z.enum(['ACTIVE', 'LOCKED']),
     limited: z.boolean(),
@@ -103,7 +102,7 @@ export const updateMe = operation({
     email: text.nullable().optional(),
     pictureId: id.nullable().optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     customerId: id,
     name: z.string().nullable(),
     email: z.string().nullable(),
@@ -128,7 +127,7 @@ export const createPhoneChange = operation({
     stepUpChallengeId: id,
     stepUpCode: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     stateCode: z.enum(['COOLING_PERIOD_STARTED']),
     riskyActionsUnlockAt: timestamp,
   }),
@@ -155,9 +154,9 @@ export const listAddresses = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         addressId: id,
         label: z.string().nullable(),
         recipientName: z.string(),
@@ -165,7 +164,7 @@ export const listAddresses = operation({
         line1: z.string(),
         landmark: z.string(),
         subCity: z.string(),
-        pin: z.looseObject({ lat: z.number(), lng: z.number() }),
+        pin: z.object({ lat: z.number(), lng: z.number() }),
         zoneKey: z.string(),
         isDefault: z.boolean(),
       }),
@@ -195,7 +194,7 @@ export const createAddress = operation({
     pin: record,
     isDefault: z.boolean().optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     addressId: id,
     zoneKey: z.string(),
   }),
@@ -228,7 +227,7 @@ export const updateAddress = operation({
     pin: record.optional(),
     isDefault: z.boolean().optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     addressId: id,
     zoneKey: z.string(),
   }),
@@ -268,7 +267,7 @@ export const createPrivacyRequest = operation({
     kind: z.enum(['ACCESS', 'EXPORT', 'CORRECTION', 'DELETION', 'OBJECTION']),
     note: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     requestId: id,
     status: z.enum(['RECEIVED']),
     dueAt: timestamp,
@@ -290,9 +289,9 @@ export const listMyPrivacyRequests = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         requestId: id,
         kind: z.string(),
         status: z.string(),
@@ -316,9 +315,9 @@ export const listCategories = operation({
   auth: { kind: 'public' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         categoryId: id,
         parentId: id.nullable(),
         key: z.string(),
@@ -341,7 +340,7 @@ export const getProduct = operation({
   auth: { kind: 'public' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     productId: id,
     title: z.string(),
     brand: z.string(),
@@ -349,15 +348,15 @@ export const getProduct = operation({
     audience: z.enum(['WOMEN', 'MEN', 'UNISEX', 'GIRLS', 'BOYS']),
     categoryId: id,
     variants: z.array(
-      z.looseObject({
+      z.object({
         variantId: id,
         slug: z.string(),
         colour: z.string(),
         price: money,
         compareAt: money.nullable(),
-        images: z.array(z.looseObject({ url: z.string(), shotType: z.string() })),
+        images: z.array(z.object({ url: z.string(), shotType: z.string() })),
         originClass: z.string(),
-        offers: z.array(z.looseObject({ offerId: id, sizeLabel: z.string(), available: z.boolean() })),
+        offers: z.array(z.object({ offerId: id, sizeLabel: z.string(), available: z.boolean() })),
       }),
     ),
     ratingSummary: record.nullable(),
@@ -375,7 +374,7 @@ export const getVariant = operation({
   auth: { kind: 'public' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     variantId: id,
     productId: id,
     slug: z.string(),
@@ -383,7 +382,7 @@ export const getVariant = operation({
     price: money,
     compareAt: money.nullable(),
     offers: z.array(
-      z.looseObject({
+      z.object({
         offerId: id,
         sizeLabel: z.string(),
         available: z.boolean(),
@@ -392,7 +391,7 @@ export const getVariant = operation({
       }),
     ),
     siblings: z.array(
-      z.looseObject({ variantId: id, slug: z.string(), colour: z.string(), thumbnail: z.string().nullable() }),
+      z.object({ variantId: id, slug: z.string(), colour: z.string(), thumbnail: z.string().nullable() }),
     ),
     title: z.string(),
     brand: z.string(),
@@ -410,7 +409,7 @@ export const getVariantBySlug = operation({
   auth: { kind: 'public' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     variantId: id,
     productId: id,
     slug: z.string(),
@@ -418,7 +417,7 @@ export const getVariantBySlug = operation({
     price: money,
     compareAt: money.nullable(),
     offers: z.array(
-      z.looseObject({
+      z.object({
         offerId: id,
         sizeLabel: z.string(),
         available: z.boolean(),
@@ -427,7 +426,7 @@ export const getVariantBySlug = operation({
       }),
     ),
     siblings: z.array(
-      z.looseObject({ variantId: id, slug: z.string(), colour: z.string(), thumbnail: z.string().nullable() }),
+      z.object({ variantId: id, slug: z.string(), colour: z.string(), thumbnail: z.string().nullable() }),
     ),
     title: z.string(),
     brand: z.string(),
@@ -448,10 +447,8 @@ export const resolveOffers = operation({
   body: z.strictObject({
     offerIds: z.array(id),
   }),
-  response: z.looseObject({
-    items: z.array(
-      z.looseObject({ offerId: id, variantId: id, productId: id, status: z.string(), available: z.boolean() }),
-    ),
+  response: z.object({
+    items: z.array(z.object({ offerId: id, variantId: id, productId: id, status: z.string(), available: z.boolean() })),
   }),
   errors: ['VALIDATION_FAILED'],
 });
@@ -469,8 +466,8 @@ export const resolveVariants = operation({
   body: z.strictObject({
     variantIds: z.array(id),
   }),
-  response: z.looseObject({
-    items: z.array(z.looseObject({ variantId: id, productId: id, status: z.string(), slug: z.string() })),
+  response: z.object({
+    items: z.array(z.object({ variantId: id, productId: id, status: z.string(), slug: z.string() })),
   }),
   errors: ['VALIDATION_FAILED'],
 });
@@ -499,9 +496,9 @@ export const searchVariants = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         variantId: id,
         productId: id,
         slug: z.string(),
@@ -535,8 +532,8 @@ export const listSearchSuggestions = operation({
     q: z.string(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
-    items: z.array(z.looseObject({ text: z.string(), kind: z.string(), targetId: id })),
+  response: z.object({
+    items: z.array(z.object({ text: z.string(), kind: z.string(), targetId: id })),
   }),
   errors: ['VALIDATION_FAILED'],
 });
@@ -555,9 +552,9 @@ export const listCreators = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         creatorId: id,
         handle: z.string(),
         displayName: z.string(),
@@ -580,12 +577,12 @@ export const getCreator = operation({
   auth: { kind: 'public' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     creatorId: id,
     handle: z.string(),
     displayName: z.string(),
     bio: z.string().nullable(),
-    links: z.array(z.looseObject({ label: z.string(), url: z.string() })),
+    links: z.array(z.object({ label: z.string(), url: z.string() })),
     avatarUrl: z.string().nullable(),
     followerCount: z.int(),
     favouriteCount: z.int(),
@@ -607,9 +604,9 @@ export const listCreatorLooks = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         lookId: id,
         title: z.string(),
         coverImageUrl: z.string().nullable(),
@@ -636,9 +633,9 @@ export const listCreatorCloset = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         variantId: id,
         productId: id,
         title: z.string(),
@@ -662,15 +659,15 @@ export const getLook = operation({
   auth: { kind: 'public' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     lookId: id,
     creatorId: id,
     title: z.string(),
     description: z.string().nullable(),
     disclosureLabel: z.string(),
-    assets: z.array(z.looseObject({ url: z.string(), position: z.int() })),
+    assets: z.array(z.object({ url: z.string(), position: z.int() })),
     items: z.array(
-      z.looseObject({
+      z.object({
         variantId: id,
         offerId: id.nullable(),
         title: z.string(),
@@ -697,14 +694,14 @@ export const getPage = operation({
   query: z.strictObject({
     previewToken: z.string().optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     pageId: id,
     slug: z.string(),
     kind: z.enum(['HOME', 'LANDING', 'POLICY', 'HELP', 'SIZE_GUIDE']),
     title: z.string(),
     versionNo: z.int(),
     effectiveFrom: timestamp.nullable(),
-    blocks: z.array(z.looseObject({ blockType: z.string(), data: record })),
+    blocks: z.array(z.object({ blockType: z.string(), data: record })),
   }),
   errors: ['CONTENT_NOT_PUBLISHED'],
 });
@@ -719,7 +716,7 @@ export const getPublicConfig = operation({
   auth: { kind: 'public' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     flags: record,
     values: record,
     minimumAppVersion: z.string(),
@@ -738,14 +735,14 @@ export const getCart = operation({
   auth: { kind: 'cart' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     cartId: id,
     lines: shapes.cartLines,
     totals: shapes.cartTotals,
     promo: shapes.cartPromo.nullable(),
-    giftCard: z.looseObject({ giftCardId: id, maskedCode: z.string(), applied: money }).nullable(),
+    giftCard: z.object({ giftCardId: id, maskedCode: z.string(), applied: money }).nullable(),
     giftCardLines: z.array(
-      z.looseObject({ lineId: id, amount: money, recipientPhoneMasked: z.string(), message: z.string().nullable() }),
+      z.object({ lineId: id, amount: money, recipientPhoneMasked: z.string(), message: z.string().nullable() }),
     ),
     itemCount: z.int(),
     freeDeliveryFrom: money.nullable(),
@@ -767,14 +764,14 @@ export const setCartLine = operation({
     quantity: z.int(),
     lookId: id.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     cartId: id,
     lines: shapes.cartLines,
     totals: shapes.cartTotals,
     promo: shapes.cartPromo.nullable(),
-    giftCard: z.looseObject({ giftCardId: id, maskedCode: z.string(), applied: money }).nullable(),
+    giftCard: z.object({ giftCardId: id, maskedCode: z.string(), applied: money }).nullable(),
     giftCardLines: z.array(
-      z.looseObject({ lineId: id, amount: money, recipientPhoneMasked: z.string(), message: z.string().nullable() }),
+      z.object({ lineId: id, amount: money, recipientPhoneMasked: z.string(), message: z.string().nullable() }),
     ),
     itemCount: z.int(),
     freeDeliveryFrom: money.nullable(),
@@ -802,11 +799,11 @@ export const createCheckoutSession = operation({
     addressId: id,
     deliveryWindow: record.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     checkoutSessionId: id,
     expiresAt: timestamp,
     lines: shapes.cartLines,
-    totals: z.looseObject({
+    totals: z.object({
       itemsGross: money,
       discount: money,
       delivery: money,
@@ -814,16 +811,16 @@ export const createCheckoutSession = operation({
       total: money,
       vatTotal: money,
     }),
-    delivery: z.looseObject({
+    delivery: z.object({
       zoneKey: z.string(),
       fee: money,
-      earliestWindow: z.looseObject({ startsAt: timestamp, endsAt: timestamp }),
-      windows: z.array(z.looseObject({ startsAt: timestamp, endsAt: timestamp })),
+      earliestWindow: z.object({ startsAt: timestamp, endsAt: timestamp }),
+      windows: z.array(z.object({ startsAt: timestamp, endsAt: timestamp })),
     }),
-    seller: z.looseObject({ name: z.string(), tinMasked: z.string(), address: z.string() }),
+    seller: z.object({ name: z.string(), tinMasked: z.string(), address: z.string() }),
     returnPolicyPage: z.string(),
     paymentMethods: z.array(
-      z.looseObject({ method: z.string(), name: z.string(), available: z.boolean(), walletLimit: money.nullable() }),
+      z.object({ method: z.string(), name: z.string(), available: z.boolean(), walletLimit: money.nullable() }),
     ),
     policyVersionIds: z.array(id),
   }),
@@ -856,11 +853,11 @@ export const placeOrder = operation({
     reviewAcknowledged: z.boolean(),
     policyVersionIds: z.array(id),
   }),
-  response: z.looseObject({
+  response: z.object({
     orderId: id,
     orderNo: z.string(),
     status: z.enum(['PENDING_PAYMENT']),
-    payment: z.looseObject({
+    payment: z.object({
       intentId: id,
       action: z.enum(['REDIRECT', 'POLL', 'NONE']),
       redirectUrl: z.string().nullable(),
@@ -895,9 +892,9 @@ export const listMyOrders = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         orderId: id,
         orderNo: z.string(),
         status: z.string(),
@@ -922,7 +919,7 @@ export const getMyOrder = operation({
   auth: { kind: 'customer' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     orderId: id,
     orderNo: z.string(),
     status: z.enum([
@@ -938,11 +935,11 @@ export const getMyOrder = operation({
     placedAt: timestamp,
     lines: shapes.orderLines,
     totals: shapes.orderTotals,
-    timeline: z.array(z.looseObject({ eventType: z.string(), occurredAt: timestamp, lineId: id.nullable() })),
+    timeline: z.array(z.object({ eventType: z.string(), occurredAt: timestamp, lineId: id.nullable() })),
     address: shapes.address,
-    window: z.looseObject({ startsAt: timestamp, endsAt: timestamp }),
-    giftCards: z.array(z.looseObject({ lineId: id, amount: money, recipientPhoneMasked: z.string() })),
-    payment: z.looseObject({
+    window: z.object({ startsAt: timestamp, endsAt: timestamp }),
+    giftCards: z.array(z.object({ lineId: id, amount: money, recipientPhoneMasked: z.string() })),
+    payment: z.object({
       intentId: id.nullable(),
       method: z.string(),
       status: z.string(),
@@ -952,7 +949,7 @@ export const getMyOrder = operation({
     returnWindowEndsAt: timestamp.nullable(),
     canCancel: z.boolean(),
     canReturn: z.boolean(),
-    returns: z.array(z.looseObject({ returnId: id, returnNo: z.string(), status: z.string() })),
+    returns: z.array(z.object({ returnId: id, returnNo: z.string(), status: z.string() })),
   }),
   errors: ['ORDER_NOT_FOUND'],
 });
@@ -971,7 +968,7 @@ export const cancelMyOrder = operation({
     reasonCode: text,
     note: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     orderId: id,
     status: z.enum(['CANCELLED']),
     refundId: id.nullable(),
@@ -989,7 +986,7 @@ export const getPaymentStatus = operation({
   auth: { kind: 'customer' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     orderId: id,
     intentStatus: z.enum([
       'CREATED',
@@ -1021,7 +1018,7 @@ export const retryPayment = operation({
   body: z.strictObject({
     method: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     intentId: id,
     action: z.enum(['REDIRECT', 'POLL', 'NONE']),
     redirectUrl: z.string().nullable(),
@@ -1046,9 +1043,9 @@ export const listMyInvoices = operation({
   auth: { kind: 'customer' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         documentId: id,
         docType: z.string(),
         number: z.string(),
@@ -1072,13 +1069,13 @@ export const getMyDelivery = operation({
   auth: { kind: 'customer' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     deliveryId: id.nullable(),
     status: z.string().nullable(),
-    window: z.looseObject({ startsAt: timestamp, endsAt: timestamp }).nullable(),
+    window: z.object({ startsAt: timestamp, endsAt: timestamp }).nullable(),
     trackingNo: z.string().nullable(),
     attempts: z.int(),
-    events: z.array(z.looseObject({ status: z.string(), occurredAt: timestamp })),
+    events: z.array(z.object({ status: z.string(), occurredAt: timestamp })),
     rescheduleToken: z.string().nullable(),
   }),
   errors: ['ORDER_NOT_FOUND'],
@@ -1101,7 +1098,7 @@ export const createReturn = operation({
     customerNote: text.optional(),
     preferredPickup: record.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     returnId: id,
     status: z.enum(['REQUESTED']),
     windowEndsAt: timestamp,
@@ -1121,12 +1118,12 @@ export const getMyReturn = operation({
   auth: { kind: 'customer' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     returnId: id,
     orderId: id,
     status: z.string(),
     lines: z.array(
-      z.looseObject({
+      z.object({
         orderLineId: id,
         title: z.string(),
         sizeLabel: z.string(),
@@ -1135,8 +1132,8 @@ export const getMyReturn = operation({
         reasonCode: z.string(),
       }),
     ),
-    refund: z.looseObject({ amount: money, status: z.string() }).nullable(),
-    timeline: z.array(z.looseObject({ status: z.string(), occurredAt: timestamp })),
+    refund: z.object({ amount: money, status: z.string() }).nullable(),
+    timeline: z.array(z.object({ status: z.string(), occurredAt: timestamp })),
     returnNo: z.string(),
   }),
   errors: ['RESOURCE_NOT_FOUND'],
@@ -1159,7 +1156,7 @@ export const recordAttributionTouch = operation({
     visitToken: text,
     campaignId: id.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     touchId: id,
   }),
   errors: ['VALIDATION_FAILED', 'CREATOR_NOT_FOUND'],
@@ -1178,7 +1175,7 @@ export const ingestAnalyticsEvents = operation({
   body: z.strictObject({
     events: z.array(record),
   }),
-  response: z.looseObject({
+  response: z.object({
     accepted: z.int(),
   }),
   errors: ['ANALYTICS_EVENT_REJECTED'],
@@ -1201,7 +1198,7 @@ export const createSupportCase = operation({
     orderId: id.optional(),
     returnId: id.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     caseId: id,
     caseNo: z.string(),
     status: z.enum(['OPEN']),
@@ -1219,12 +1216,12 @@ export const getMySupportCase = operation({
   auth: { kind: 'customer' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     caseId: id,
     caseNo: z.string(),
     status: z.enum(['OPEN', 'PENDING_CUSTOMER', 'PENDING_INTERNAL', 'RESOLVED', 'CLOSED']),
     subject: z.string(),
-    notes: z.array(z.looseObject({ noteId: id, authorKind: z.string(), body: z.string(), createdAt: timestamp })),
+    notes: z.array(z.object({ noteId: id, authorKind: z.string(), body: z.string(), createdAt: timestamp })),
     category: z.string(),
   }),
   errors: ['RESOURCE_NOT_FOUND'],
@@ -1243,7 +1240,7 @@ export const addSupportCaseMessage = operation({
   body: z.strictObject({
     body: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     noteId: id,
   }),
   errors: ['RESOURCE_NOT_FOUND', 'VALIDATION_FAILED'],

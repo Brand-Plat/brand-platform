@@ -19,9 +19,9 @@ export const listPromotions = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         promotionId: id,
         name: z.string(),
         type: z.string(),
@@ -63,7 +63,7 @@ export const createPromotion = operation({
     excludesSaleItems: z.boolean().optional(),
     automatic: z.boolean(),
   }),
-  response: z.looseObject({
+  response: z.object({
     promotionId: id,
     status: z.enum(['DRAFT']),
   }),
@@ -80,22 +80,22 @@ export const getPromotion = operation({
   auth: { kind: 'staff', permission: 'promotions.manage' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     promotionId: id,
     name: z.string(),
     type: z.enum(['PERCENTAGE', 'FIXED_AMOUNT', 'FREE_DELIVERY']),
     status: z.enum(['DRAFT', 'SCHEDULED', 'ACTIVE', 'PAUSED', 'ENDED']),
-    scope: z.looseObject({ kind: z.string(), ids: z.array(id), names: z.array(z.string()) }),
+    scope: z.object({ kind: z.string(), ids: z.array(id), names: z.array(z.string()) }),
     startsAt: timestamp,
     endsAt: timestamp.nullable(),
-    marginCheck: z.looseObject({ belowFloor: z.int(), checked: z.int(), floorBps: z.int() }).nullable(),
+    marginCheck: z.object({ belowFloor: z.int(), checked: z.int(), floorBps: z.int() }).nullable(),
     approvalId: id.nullable(),
     percentBps: z.int().nullable(),
     amount: money.nullable(),
     minBasket: money.nullable(),
     excludesSaleItems: z.boolean(),
     automatic: z.boolean(),
-    limits: z.looseObject({ segmentId: id.nullable(), budget: money.nullable() }).nullable(),
+    limits: z.object({ segmentId: id.nullable(), budget: money.nullable() }).nullable(),
   }),
   errors: ['RESOURCE_NOT_FOUND'],
 });
@@ -119,7 +119,7 @@ export const updatePromotion = operation({
     endsAt: timestamp.optional(),
     minBasket: money.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     promotionId: id,
     status: z.enum(['DRAFT', 'SCHEDULED', 'ACTIVE', 'PAUSED', 'ENDED']),
   }),
@@ -136,7 +136,7 @@ export const activatePromotion = operation({
   auth: { kind: 'staff', permission: 'promotions.manage' },
   idempotencyKey: true,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     promotionId: id,
     status: z.enum(['SCHEDULED', 'ACTIVE']),
     approvalId: id.nullable(),
@@ -157,7 +157,7 @@ export const deactivatePromotion = operation({
   body: z.strictObject({
     mode: z.enum(['PAUSE', 'END']),
   }),
-  response: z.looseObject({
+  response: z.object({
     promotionId: id,
     status: z.enum(['PAUSED', 'ENDED']),
   }),
@@ -178,9 +178,9 @@ export const listPromotionCodes = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         codeId: id,
         code: z.string(),
         status: z.string(),
@@ -213,8 +213,8 @@ export const createPromotionCodes = operation({
     maxUsesPerCustomer: z.int().optional(),
     expiresAt: timestamp.optional(),
   }),
-  response: z.looseObject({
-    items: z.array(z.looseObject({ codeId: id, code: z.string() })),
+  response: z.object({
+    items: z.array(z.object({ codeId: id, code: z.string() })),
   }),
   errors: ['VALIDATION_FAILED', 'RESOURCE_NOT_FOUND'],
 });
@@ -235,7 +235,7 @@ export const updatePromotionCode = operation({
     maxUsesPerCustomer: z.int().optional(),
     expiresAt: timestamp.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     codeId: id,
     status: z.enum(['ACTIVE', 'DISABLED']),
   }),
@@ -252,7 +252,7 @@ export const getPromotionUsage = operation({
   auth: { kind: 'staff', permission: 'promotions.manage' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     confirmed: z.int(),
     reserved: z.int(),
     discountTotal: money,
@@ -276,9 +276,9 @@ export const evaluatePromotions = operation({
     code: text.optional(),
     at: timestamp.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     lines: z.array(
-      z.looseObject({
+      z.object({
         offerId: id,
         title: z.string(),
         quantity: z.int(),
@@ -308,7 +308,7 @@ export const applyPromoCode = operation({
   body: z.strictObject({
     code: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     cart: shapes.cart,
   }),
   errors: ['PROMO_CODE_INVALID', 'PROMO_CODE_LIMIT_REACHED', 'CART_PROMO_EXPIRED'],
@@ -324,7 +324,7 @@ export const removePromoCode = operation({
   auth: { kind: 'cart' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     cart: shapes.cart,
   }),
   errors: ['CART_EMPTY'],
@@ -344,8 +344,8 @@ export const listPromotionSegments = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
-    items: z.array(z.looseObject({ segmentId: id, name: z.string(), criteria: record, size: z.int() })),
+  response: z.object({
+    items: z.array(z.object({ segmentId: id, name: z.string(), criteria: record, size: z.int() })),
     nextCursor: z.string().nullable(),
   }),
   errors: ['VALIDATION_FAILED'],
@@ -365,7 +365,7 @@ export const createPromotionSegment = operation({
     name: text,
     criteria: record,
   }),
-  response: z.looseObject({
+  response: z.object({
     segmentId: id,
   }),
   errors: ['VALIDATION_FAILED'],
@@ -388,7 +388,7 @@ export const setPromotionLimits = operation({
     bundle: record.optional(),
     compareAtMinDays: z.int().optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     promotionId: id,
   }),
   errors: ['VALIDATION_FAILED', 'STATE_INVALID_TRANSITION', 'RESOURCE_NOT_FOUND'],

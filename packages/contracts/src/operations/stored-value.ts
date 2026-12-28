@@ -18,7 +18,7 @@ export const setGiftCardLine = operation({
     message: text.optional(),
     deliverAt: timestamp.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     lineId: id,
     amount: money,
   }),
@@ -48,9 +48,9 @@ export const listMyGiftCards = operation({
   auth: { kind: 'customer' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         giftCardId: id,
         maskedCode: z.string(),
         balance: money,
@@ -76,7 +76,7 @@ export const redeemGiftCard = operation({
   body: z.strictObject({
     code: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     giftCardId: id,
     balance: money,
   }),
@@ -97,7 +97,7 @@ export const applyGiftCardPayment = operation({
     giftCardId: id,
     amount: money.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     applied: money,
     remainingDue: money,
   }),
@@ -120,9 +120,9 @@ export const searchGiftCards = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         giftCardId: id,
         maskedCode: z.string(),
         status: z.string(),
@@ -148,9 +148,9 @@ export const getGiftCardLedger = operation({
   auth: { kind: 'staff', permission: 'storedvalue.view' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         entryId: id,
         kind: z.string(),
         amount: money,
@@ -177,7 +177,7 @@ export const voidGiftCard = operation({
   body: z.strictObject({
     reason: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     stateCode: z.enum(['APPROVAL_REQUIRED']),
   }),
   errors: ['APPROVAL_REQUIRED', 'STATE_INVALID_TRANSITION'],
@@ -197,7 +197,7 @@ export const adjustGiftCard = operation({
     amount: money,
     reason: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     stateCode: z.enum(['APPROVAL_REQUIRED']),
   }),
   errors: ['APPROVAL_REQUIRED', 'VALIDATION_FAILED'],

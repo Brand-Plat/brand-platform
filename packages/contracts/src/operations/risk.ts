@@ -12,10 +12,8 @@ export const listRiskSignals = operation({
   auth: { kind: 'staff', permission: 'risk.rules.edit' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
-    items: z.array(
-      z.looseObject({ name: z.string(), type: z.string(), sourceModule: z.string(), description: z.string() }),
-    ),
+  response: z.object({
+    items: z.array(z.object({ name: z.string(), type: z.string(), sourceModule: z.string(), description: z.string() })),
   }),
   errors: [],
 });
@@ -36,9 +34,9 @@ export const listRiskRules = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         ruleId: id,
         name: z.string(),
         action: z.string(),
@@ -69,7 +67,7 @@ export const createRiskRule = operation({
     weight: z.int(),
     condition: record,
   }),
-  response: z.looseObject({
+  response: z.object({
     ruleId: id,
     versionId: id,
     status: z.enum(['DRAFT']),
@@ -87,11 +85,11 @@ export const getRiskRule = operation({
   auth: { kind: 'staff', permission: 'risk.rules.edit' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     ruleId: id,
     name: z.string(),
     versions: z.array(
-      z.looseObject({
+      z.object({
         versionId: id,
         number: z.int(),
         status: z.string(),
@@ -101,7 +99,7 @@ export const getRiskRule = operation({
         createdAt: timestamp,
         condition: record,
         dryRun: z
-          .looseObject({
+          .object({
             dryRunId: id,
             status: z.string(),
             hits: z.int(),
@@ -131,7 +129,7 @@ export const createRiskRuleVersion = operation({
     action: z.enum(['ALLOW', 'STEP_UP', 'REVIEW', 'BLOCK']).optional(),
     weight: z.int().optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     versionId: id,
     number: z.int(),
   }),
@@ -151,7 +149,7 @@ export const startRiskDryRun = operation({
   body: z.strictObject({
     windowDays: z.int(),
   }),
-  response: z.looseObject({
+  response: z.object({
     dryRunId: id,
     status: z.enum(['QUEUED']),
   }),
@@ -168,7 +166,7 @@ export const getRiskDryRun = operation({
   auth: { kind: 'staff', permission: 'risk.rules.edit' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     dryRunId: id,
     status: z.enum(['QUEUED', 'RUNNING', 'DONE', 'FAILED']),
     hits: z.int(),
@@ -189,7 +187,7 @@ export const activateRiskRuleVersion = operation({
   auth: { kind: 'staff', permission: 'risk.rules.edit' },
   idempotencyKey: true,
   success: 202,
-  response: z.looseObject({
+  response: z.object({
     versionId: id,
     stateCode: z.enum(['APPROVAL_REQUIRED']),
   }),
@@ -220,9 +218,9 @@ export const listRiskDecisions = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         decisionId: id,
         subjectType: z.string(),
         subjectId: id,
@@ -248,10 +246,10 @@ export const getRiskDecision = operation({
   auth: { kind: 'staff', permission: 'risk.review' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     decisionId: id,
     outcome: z.enum(['ALLOW', 'STEP_UP', 'REVIEW', 'BLOCK']),
-    rules: z.array(z.looseObject({ ruleId: id, name: z.string(), versionId: id, weight: z.int() })),
+    rules: z.array(z.object({ ruleId: id, name: z.string(), versionId: id, weight: z.int() })),
     signals: record,
     label: z.enum(['GOOD', 'FRAUD', 'ABUSE', 'UNKNOWN']).nullable(),
   }),
@@ -274,9 +272,9 @@ export const listRiskReviews = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         reviewId: id,
         subjectType: z.string(),
         subjectId: id,
@@ -305,14 +303,14 @@ export const getRiskReview = operation({
   auth: { kind: 'staff', permission: 'risk.review' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     reviewId: id,
     decisionId: id,
     subjectType: z.string(),
     subjectId: id,
     status: z.enum(['OPEN', 'APPROVED', 'REJECTED', 'INFO_REQUESTED']),
     dueAt: timestamp,
-    context: z.looseObject({
+    context: z.object({
       orderNo: z.string().nullable(),
       customerId: id,
       customerName: z.string(),
@@ -322,7 +320,7 @@ export const getRiskReview = operation({
       orderCount: z.int(),
       amount: money.nullable(),
       signals: record,
-      rules: z.array(z.looseObject({ name: z.string(), weight: z.int() })),
+      rules: z.array(z.object({ name: z.string(), weight: z.int() })),
     }),
     openedAt: timestamp,
   }),
@@ -344,7 +342,7 @@ export const decideRiskReview = operation({
     label: z.enum(['GOOD', 'FRAUD', 'ABUSE', 'UNKNOWN']),
     note: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     reviewId: id,
     status: z.enum(['APPROVED', 'REJECTED', 'INFO_REQUESTED']),
     label: z.enum(['GOOD', 'FRAUD', 'ABUSE', 'UNKNOWN']),
@@ -367,7 +365,7 @@ export const verifyStepUp = operation({
     challengeId: id,
     code: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     checkoutSessionId: id,
     stepUp: z.enum(['PASSED']),
   }),

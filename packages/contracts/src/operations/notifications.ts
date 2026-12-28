@@ -19,9 +19,9 @@ export const listNotificationTemplates = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         templateId: id,
         key: z.string(),
         type: z.string(),
@@ -53,7 +53,7 @@ export const createNotificationTemplate = operation({
     channel: z.enum(['SMS', 'IN_APP', 'PUSH', 'EMAIL']),
     eventType: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     templateId: id,
   }),
   errors: ['VALIDATION_FAILED'],
@@ -69,11 +69,11 @@ export const getNotificationTemplate = operation({
   auth: { kind: 'staff', permission: 'notifications.template.edit' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     templateId: id,
     key: z.string(),
     versions: z.array(
-      z.looseObject({
+      z.object({
         versionId: id,
         number: z.int(),
         status: z.string(),
@@ -103,10 +103,10 @@ export const createNotificationTemplateVersion = operation({
   body: z.strictObject({
     body: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     versionId: id,
     placeholders: z.array(z.string()),
-    segments: z.looseObject({ gsm7: z.int(), unicode: z.int() }),
+    segments: z.object({ gsm7: z.int(), unicode: z.int() }),
   }),
   errors: ['VALIDATION_FAILED', 'RESOURCE_NOT_FOUND'],
 });
@@ -124,7 +124,7 @@ export const previewNotificationTemplateVersion = operation({
   body: z.strictObject({
     payload: record,
   }),
-  response: z.looseObject({
+  response: z.object({
     text: z.string(),
     segments: z.int(),
     encoding: z.enum(['GSM7', 'UNICODE']),
@@ -143,7 +143,7 @@ export const publishNotificationTemplateVersion = operation({
   auth: { kind: 'staff', permission: 'notifications.template.edit' },
   idempotencyKey: true,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     versionId: id,
     status: z.enum(['PUBLISHED']),
   }),
@@ -166,7 +166,7 @@ export const searchNotificationDeliveries = operation({
     to: timestamp.optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: shapes.notificationRows,
   }),
   errors: ['VALIDATION_INVALID_PHONE_ET', 'VALIDATION_FAILED'],
@@ -182,13 +182,13 @@ export const getNotificationDelivery = operation({
   auth: { kind: 'staff', permission: 'notifications.log.view' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     deliveryId: id,
     templateKey: z.string(),
     channel: z.string(),
     state: z.enum(['QUEUED', 'SENT', 'DELIVERED', 'FAILED', 'SUPPRESSED']),
     provider: z.string(),
-    attempts: z.array(z.looseObject({ at: timestamp, provider: z.string(), result: z.string() })),
+    attempts: z.array(z.object({ at: timestamp, provider: z.string(), result: z.string() })),
     suppressedReason: z.string().nullable(),
   }),
   errors: ['RESOURCE_NOT_FOUND'],
@@ -204,10 +204,8 @@ export const getNotificationPreferences = operation({
   auth: { kind: 'customer' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
-    items: z.array(
-      z.looseObject({ channel: z.string(), category: z.string(), enabled: z.boolean(), updatedAt: timestamp }),
-    ),
+  response: z.object({
+    items: z.array(z.object({ channel: z.string(), category: z.string(), enabled: z.boolean(), updatedAt: timestamp })),
   }),
   errors: [],
 });
@@ -225,10 +223,8 @@ export const setNotificationPreferences = operation({
   body: z.strictObject({
     items: z.array(z.strictObject({ channel: text, category: text, enabled: z.boolean() })),
   }),
-  response: z.looseObject({
-    items: z.array(
-      z.looseObject({ channel: z.string(), category: z.string(), enabled: z.boolean(), updatedAt: timestamp }),
-    ),
+  response: z.object({
+    items: z.array(z.object({ channel: z.string(), category: z.string(), enabled: z.boolean(), updatedAt: timestamp })),
   }),
   errors: ['VALIDATION_FAILED'],
 });
@@ -243,9 +239,9 @@ export const listMyConsents = operation({
   auth: { kind: 'customer' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         consentId: id,
         purpose: z.string(),
         wordingVersion: z.string(),
@@ -273,7 +269,7 @@ export const grantConsent = operation({
     wordingVersion: text,
     channel: z.enum(['SMS', 'EMAIL']),
   }),
-  response: z.looseObject({
+  response: z.object({
     consentId: id,
     grantedAt: timestamp,
   }),
@@ -319,9 +315,9 @@ export const listConsentWordings = operation({
   auth: { kind: 'staff', permission: 'notifications.template.edit' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         wordingVersion: z.string(),
         purpose: z.string(),
         text: z.string(),
@@ -348,7 +344,7 @@ export const createConsentWording = operation({
     text: text,
     effectiveFrom: timestamp,
   }),
-  response: z.looseObject({
+  response: z.object({
     wordingVersion: z.string(),
   }),
   errors: ['VALIDATION_FAILED'],

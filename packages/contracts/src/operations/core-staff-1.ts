@@ -16,10 +16,9 @@ export const createStaffSession = operation({
     email: text,
     password: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     mfaChallengeId: id,
     expiresAt: timestamp,
-    demoCode: z.string().optional(),
   }),
   errors: ['AUTH_FORBIDDEN', 'AUTH_OTP_INVALID', 'RATE_LIMIT_EXCEEDED'],
 });
@@ -38,7 +37,7 @@ export const completeStaffSession = operation({
     mfaChallengeId: id,
     totpCode: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     staffId: id,
     sessionToken: z.string().nullable(),
     expiresAt: timestamp,
@@ -75,16 +74,16 @@ export const listStaffUsers = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         staffId: id,
         name: z.string(),
         picture,
         email: z.string(),
         staffCode: z.string(),
         status: z.string(),
-        roles: z.array(z.looseObject({ roleId: id, key: z.string(), name: z.string() })),
+        roles: z.array(z.object({ roleId: id, key: z.string(), name: z.string() })),
         mfaEnrolled: z.boolean(),
         lastLoginAt: timestamp.nullable(),
       }),
@@ -109,7 +108,7 @@ export const inviteStaffUser = operation({
     email: text,
     roleIds: z.array(id),
   }),
-  response: z.looseObject({
+  response: z.object({
     staffId: id,
     invitationExpiresAt: timestamp,
   }),
@@ -129,7 +128,7 @@ export const updateStaffUser = operation({
   body: z.strictObject({
     status: z.enum(['ACTIVE', 'DISABLED']),
   }),
-  response: z.looseObject({
+  response: z.object({
     staffId: id,
     status: z.enum(['ACTIVE', 'DISABLED']),
   }),
@@ -152,7 +151,7 @@ export const startCustomerRecovery = operation({
     verificationNote: text,
     newPhone: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     stateCode: z.enum(['APPROVAL_REQUIRED']),
   }),
   errors: ['APPROVAL_REQUIRED', 'RESOURCE_NOT_FOUND', 'VALIDATION_FAILED'],
@@ -173,9 +172,9 @@ export const listPrivacyRequests = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         requestId: id,
         customerId: id,
         customerName: z.string(),
@@ -207,7 +206,7 @@ export const decidePrivacyRequest = operation({
     decision: z.enum(['VERIFY', 'REJECT', 'EXECUTE']),
     reason: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     stateCode: z.enum(['APPROVAL_REQUIRED']).nullable(),
     status: z.string(),
   }),
@@ -234,7 +233,7 @@ export const placeLegalHold = operation({
     customerId: id,
     reason: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     holdId: id,
   }),
   errors: ['RESOURCE_NOT_FOUND'],
@@ -267,9 +266,9 @@ export const listRoles = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         roleId: id,
         key: z.string(),
         name: z.string(),
@@ -297,7 +296,7 @@ export const createRole = operation({
     name: text,
     permissions: z.array(z.string()),
   }),
-  response: z.looseObject({
+  response: z.object({
     stateCode: z.enum(['APPROVAL_REQUIRED']),
   }),
   errors: ['APPROVAL_REQUIRED', 'VALIDATION_FAILED', 'CONFLICT_DUPLICATE'],
@@ -316,7 +315,7 @@ export const setRolePermissions = operation({
   body: z.strictObject({
     permissions: z.array(z.string()),
   }),
-  response: z.looseObject({
+  response: z.object({
     stateCode: z.enum(['APPROVAL_REQUIRED']),
   }),
   errors: ['APPROVAL_REQUIRED', 'VALIDATION_FAILED', 'RESOURCE_NOT_FOUND'],
@@ -332,8 +331,8 @@ export const listPermissions = operation({
   auth: { kind: 'staff', permission: 'admin.roles' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
-    items: z.array(z.looseObject({ key: z.string(), description: z.string(), stage: z.string() })),
+  response: z.object({
+    items: z.array(z.object({ key: z.string(), description: z.string(), stage: z.string() })),
   }),
   errors: [],
 });
@@ -351,7 +350,7 @@ export const setStaffRoles = operation({
   body: z.strictObject({
     assignments: z.array(z.strictObject({ roleId: id, scope: record.optional() })),
   }),
-  response: z.looseObject({
+  response: z.object({
     stateCode: z.enum(['APPROVAL_REQUIRED']),
   }),
   errors: ['APPROVAL_REQUIRED', 'VALIDATION_FAILED', 'RESOURCE_NOT_FOUND'],
@@ -372,9 +371,9 @@ export const listApprovals = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         approvalId: id,
         actionType: z.string(),
         summary: z.string(),
@@ -393,7 +392,7 @@ export const listApprovals = operation({
         reason: z.string().nullable(),
         canDecide: z.boolean(),
         products: z.array(
-          z.looseObject({
+          z.object({
             variantId: id.nullable(),
             title: z.string(),
             brand: z.string(),
@@ -403,7 +402,7 @@ export const listApprovals = operation({
             image: z.string().nullable(),
             quantity: z.int().nullable(),
             price: money.nullable(),
-            change: z.looseObject({ unit: z.enum(['STOCK', 'PRICE']), from: z.int(), to: z.int() }).nullable(),
+            change: z.object({ unit: z.enum(['STOCK', 'PRICE']), from: z.int(), to: z.int() }).nullable(),
           }),
         ),
       }),
@@ -427,7 +426,7 @@ export const decideApproval = operation({
     decision: z.enum(['APPROVED', 'REJECTED']),
     reason: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     approvalId: id,
     status: z.enum(['APPROVED', 'REJECTED', 'EXECUTED']),
   }),
@@ -454,9 +453,9 @@ export const listAuditLog = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         auditId: id,
         occurredAt: timestamp,
         actorType: z.string(),
@@ -487,9 +486,9 @@ export const listFeatureFlags = operation({
   auth: { kind: 'staff', permission: 'admin.config' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         key: z.string(),
         enabled: z.boolean(),
         stage: z.string(),
@@ -517,7 +516,7 @@ export const updateFeatureFlag = operation({
     enabled: z.boolean().optional(),
     rolloutBps: z.int().optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     key: z.string(),
     enabled: z.boolean(),
     rolloutBps: z.int(),
@@ -535,9 +534,9 @@ export const listConfigValues = operation({
   auth: { kind: 'staff', permission: 'admin.config' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         key: z.string(),
         value: z.unknown(),
         type: z.string(),
@@ -567,7 +566,7 @@ export const setConfigValue = operation({
   body: z.strictObject({
     value: z.unknown(),
   }),
-  response: z.looseObject({
+  response: z.object({
     key: z.string(),
     value: z.unknown(),
     version: z.int(),
@@ -594,7 +593,7 @@ export const createProductModel = operation({
     ageGroup: z.enum(['ADULT', 'KIDS']),
     sizeChartId: id.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     productId: id,
   }),
   errors: ['VALIDATION_FAILED', 'RESOURCE_NOT_FOUND'],
@@ -617,9 +616,9 @@ export const listProductModels = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         productId: id,
         title: z.string(),
         brand: z.string(),
@@ -646,14 +645,14 @@ export const getProductModel = operation({
   auth: { kind: 'staff', permission: 'catalogue.edit' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     productId: id,
     title: z.string(),
     description: z.string().nullable(),
     audience: z.string(),
     ageGroup: z.string(),
     variants: z.array(
-      z.looseObject({
+      z.object({
         variantId: id,
         slug: z.string(),
         shopColour: z.string(),
@@ -688,7 +687,7 @@ export const updateProductModel = operation({
     categoryId: id.optional(),
     sizeChartId: id.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     productId: id,
   }),
   errors: ['VALIDATION_FAILED', 'RESOURCE_NOT_FOUND'],
@@ -713,7 +712,7 @@ export const createProductColour = operation({
     originClass: z.enum(['ETHIOPIA_MADE', 'ETHIOPIA_FINISHED', 'IMPORTED', 'UNKNOWN']),
     originCountry: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     variantId: id,
     status: z.enum(['DRAFT']),
   }),
@@ -738,9 +737,9 @@ export const listStaffVariants = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         variantId: id,
         productId: id,
         title: z.string(),
@@ -769,14 +768,14 @@ export const getStaffVariant = operation({
   auth: { kind: 'staff', permission: 'catalogue.edit' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     variantId: id,
     productId: id,
     slug: z.string(),
     status: z.string(),
     originClass: z.string(),
     offers: z.array(
-      z.looseObject({
+      z.object({
         offerId: id,
         sizeLabel: z.string(),
         sku: z.string(),
@@ -787,7 +786,7 @@ export const getStaffVariant = operation({
       }),
     ),
     media: z.array(
-      z.looseObject({ assetId: id, url: z.string(), shotType: z.string(), position: z.int(), status: z.string() }),
+      z.object({ assetId: id, url: z.string(), shotType: z.string(), position: z.int(), status: z.string() }),
     ),
     title: z.string(),
     brand: z.string(),
@@ -820,7 +819,7 @@ export const updateProductColour = operation({
     originClass: z.enum(['ETHIOPIA_MADE', 'ETHIOPIA_FINISHED', 'IMPORTED', 'UNKNOWN']).optional(),
     originCountry: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     variantId: id,
   }),
   errors: ['VALIDATION_FAILED', 'CONFLICT_DUPLICATE', 'RESOURCE_NOT_FOUND'],
@@ -842,7 +841,7 @@ export const createProductSize = operation({
     sku: text,
     gtin: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     offerId: id,
   }),
   errors: ['VALIDATION_FAILED', 'CONFLICT_DUPLICATE', 'RESOURCE_NOT_FOUND'],
@@ -863,7 +862,7 @@ export const updateProductSize = operation({
     gtin: text.optional(),
     status: z.enum(['ACTIVE', 'HIDDEN', 'RETIRED']).optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     offerId: id,
     status: z.enum(['ACTIVE', 'HIDDEN', 'RETIRED']),
   }),
@@ -880,11 +879,11 @@ export const getActivationChecks = operation({
   auth: { kind: 'staff', permission: 'catalogue.edit' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     variantId: id,
     canActivate: z.boolean(),
-    blockers: z.array(z.looseObject({ code: z.string(), message: z.string() })),
-    checks: z.array(z.looseObject({ code: z.string(), label: z.string(), ok: z.boolean(), detail: z.string() })),
+    blockers: z.array(z.object({ code: z.string(), message: z.string() })),
+    checks: z.array(z.object({ code: z.string(), label: z.string(), ok: z.boolean(), detail: z.string() })),
   }),
   errors: ['RESOURCE_NOT_FOUND'],
 });
@@ -899,7 +898,7 @@ export const activateProductColour = operation({
   auth: { kind: 'staff', permission: 'catalogue.activate' },
   idempotencyKey: true,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     variantId: id,
     status: z.enum(['ACTIVE']),
     activatedAt: timestamp,
@@ -921,7 +920,7 @@ export const transitionProductColour = operation({
     to: z.enum(['READY', 'HIDDEN', 'RETIRED']),
     reason: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     variantId: id,
     status: z.string(),
   }),
@@ -938,14 +937,14 @@ export const listSizeCharts = operation({
   auth: { kind: 'staff', permission: 'catalogue.edit' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         chartId: id,
         key: z.string(),
         name: z.string(),
         basis: z.string(),
-        rows: z.array(z.looseObject({ sizeLabel: z.string(), measurements: record })),
+        rows: z.array(z.object({ sizeLabel: z.string(), measurements: record })),
       }),
     ),
   }),
@@ -967,7 +966,7 @@ export const setSizeChart = operation({
     basis: z.enum(['FLAT', 'BODY', 'GARMENT_CIRCUMFERENCE']),
     rows: z.array(z.strictObject({ sizeLabel: text, measurements: record })),
   }),
-  response: z.looseObject({
+  response: z.object({
     chartId: id,
   }),
   errors: ['VALIDATION_FAILED', 'RESOURCE_NOT_FOUND'],
@@ -989,7 +988,7 @@ export const createCategory = operation({
     name: text,
     vatClass: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     categoryId: id,
   }),
   errors: ['VALIDATION_FAILED', 'CONFLICT_DUPLICATE'],
@@ -1010,7 +1009,7 @@ export const updateCategory = operation({
     name: text.optional(),
     vatClass: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     categoryId: id,
   }),
   errors: ['VALIDATION_FAILED', 'RESOURCE_NOT_FOUND'],
@@ -1031,7 +1030,7 @@ export const createCatalogueImport = operation({
     dryRun: z.boolean(),
     csv: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     importId: id,
     status: z.enum(['QUEUED']),
   }),
@@ -1048,12 +1047,12 @@ export const getCatalogueImport = operation({
   auth: { kind: 'staff', permission: 'catalogue.edit' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     importId: id,
     status: z.enum(['QUEUED', 'RUNNING', 'DONE', 'FAILED']),
     rowCount: z.int(),
     errorCount: z.int(),
-    errors: z.array(z.looseObject({ row: z.int(), field: z.string(), code: z.string(), detail: z.string() })),
+    errors: z.array(z.object({ row: z.int(), field: z.string(), code: z.string(), detail: z.string() })),
     dryRun: z.boolean(),
     appliedCount: z.int(),
   }),
@@ -1070,9 +1069,9 @@ export const listPrices = operation({
   auth: { kind: 'staff', permission: 'pricing.edit' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         priceId: id,
         price: money,
         compareAt: money.nullable(),
@@ -1102,7 +1101,7 @@ export const setPrice = operation({
     validFrom: timestamp.optional(),
     validTo: timestamp.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     priceId: id.nullable(),
     stateCode: z.enum(['APPROVAL_REQUIRED']).nullable(),
   }),
@@ -1119,9 +1118,9 @@ export const listVatRates = operation({
   auth: { kind: 'staff', permission: 'admin.config' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({ vatClass: z.string(), rateBps: z.int(), validFrom: z.string(), validTo: z.string().nullable() }),
+      z.object({ vatClass: z.string(), rateBps: z.int(), validFrom: z.string(), validTo: z.string().nullable() }),
     ),
   }),
   errors: [],
@@ -1142,7 +1141,7 @@ export const createVatRate = operation({
     rateBps: z.int(),
     validFrom: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     vatClass: z.string(),
     validFrom: z.string(),
   }),
@@ -1169,9 +1168,9 @@ export const listStockLevels = operation({
     q: z.string().optional(),
     sort: sortBy('title', 'available', 'reserved', 'allocated').optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         offerId: id,
         variantId: id,
         title: z.string(),
@@ -1217,9 +1216,9 @@ export const listStockMovements = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         movementId: id,
         occurredAt: timestamp,
         offerId: id,
@@ -1261,7 +1260,7 @@ export const createStockAdjustment = operation({
     reasonCode: text,
     note: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     movementId: id.nullable(),
     stateCode: z.enum(['APPROVAL_REQUIRED']).nullable(),
   }),
@@ -1285,7 +1284,7 @@ export const createSampleLoan = operation({
     creatorId: id,
     dueOn: text,
   }),
-  response: z.looseObject({
+  response: z.object({
     loanId: id,
   }),
   errors: ['STOCK_INSUFFICIENT', 'VALIDATION_FAILED'],
@@ -1304,7 +1303,7 @@ export const returnSampleLoan = operation({
   body: z.strictObject({
     quantity: z.int(),
   }),
-  response: z.looseObject({
+  response: z.object({
     loanId: id,
     status: z.enum(['OPEN', 'RETURNED']),
   }),
@@ -1326,9 +1325,9 @@ export const listInventoryExceptions = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         exceptionId: id,
         kind: z.string(),
         offerId: id,

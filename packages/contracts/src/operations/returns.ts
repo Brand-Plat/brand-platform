@@ -17,9 +17,9 @@ export const listReturnCases = operation({
     cursor: z.string().optional(),
     limit: limit.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     items: z.array(
-      z.looseObject({
+      z.object({
         returnId: id,
         returnNo: z.string(),
         orderId: id,
@@ -50,11 +50,11 @@ export const getReturnCase = operation({
   auth: { kind: 'staff', permission: 'returns.manage' },
   idempotencyKey: false,
   success: 200,
-  response: z.looseObject({
+  response: z.object({
     returnId: id,
     status: z.string(),
     lines: z.array(
-      z.looseObject({
+      z.object({
         lineId: id,
         orderLineId: id,
         title: z.string(),
@@ -72,18 +72,18 @@ export const getReturnCase = operation({
       }),
     ),
     history: z.array(
-      z.looseObject({ status: z.string(), occurredAt: timestamp, actorName: z.string(), note: z.string().nullable() }),
+      z.object({ status: z.string(), occurredAt: timestamp, actorName: z.string(), note: z.string().nullable() }),
     ),
     returnNo: z.string(),
     orderId: id,
     orderNo: z.string(),
-    customer: z.looseObject({ customerId: id, name: z.string(), picture, phoneMasked: z.string() }),
+    customer: z.object({ customerId: id, name: z.string(), picture, phoneMasked: z.string() }),
     customerNote: z.string().nullable(),
     openedAt: timestamp,
     dueAt: timestamp,
     windowEndsAt: timestamp,
     countedQuantity: z.int().nullable(),
-    refund: z.looseObject({ refundId: id, amount: money, status: z.string() }).nullable(),
+    refund: z.object({ refundId: id, amount: money, status: z.string() }).nullable(),
     flagged: z.boolean(),
   }),
   errors: ['RESOURCE_NOT_FOUND'],
@@ -103,7 +103,7 @@ export const decideReturnCase = operation({
     decision: z.enum(['APPROVE', 'REJECT']),
     reason: text.optional(),
   }),
-  response: z.looseObject({
+  response: z.object({
     returnId: id,
     status: z.string(),
   }),
@@ -131,7 +131,7 @@ export const inspectReturn = operation({
       }),
     ),
   }),
-  response: z.looseObject({
+  response: z.object({
     returnId: id,
     status: z.enum(['INSPECTED']),
   }),

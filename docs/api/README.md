@@ -12,9 +12,10 @@ This index is **navigation-only** and does not define routes, schemas, error cod
 | [error-catalogue.yaml](error-catalogue.yaml) | Current — canonical | Canonical error-code catalogue (71 codes), HTTP statuses, and retryability |
 | [ERROR_CODES.md](ERROR_CODES.md) | Current — canonical | Error-code semantics and client/server handling guide |
 | `packages/errors` | Current — generated constants and the problem-details builder | Built from `error-catalogue.yaml` by `pnpm generate:errors` (task `T0-021`) |
+| `packages/contracts` | Current — Zod v4 schemas and route descriptions | Stage 0 requests, responses and shared shapes carry their OpenAPI component names (task `T0-022`) |
 
 ## Planned API artifacts
 
 | Artifact | Classification | Owning task and notes |
 |---|---|---|
-| `packages/contracts` | Planned — planned placeholder | Future executable Zod v4 contract package (owning task: `T0-022`) and the committed OpenAPI document and generated clients (generated from `apps/server`, owning task: `T0-030`) |
+| The OpenAPI document and generated clients in `packages/contracts` | Planned | Generated from `apps/server` (owning task: `T0-030`) |

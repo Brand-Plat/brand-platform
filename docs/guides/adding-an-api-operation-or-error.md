@@ -34,8 +34,8 @@ This guide explains how to add a new REST API operation or error code while keep
 2. **Update the API surface and route contract docs:**
    - Add the route, `operationId`, method, permission (from [`docs/architecture/ROLE_PERMISSION_MATRIX.md`](../architecture/ROLE_PERMISSION_MATRIX.md)), and stage tag to [`docs/api/API_SURFACE.md`](../api/API_SURFACE.md).
    - Add the request, response, and error contract details to the owning file under [`docs/api/contracts/README.md`](../api/contracts/README.md).
-3. **Update Zod contracts and OpenAPI (Stage 0 targets `T0-022` and `T0-030`):**
-   - Once `packages/contracts` exists (`T0-022`), define the Zod v4 schema; once `apps/server` generates OpenAPI (`T0-030`), regenerate OpenAPI 3.1.
+3. **Update Zod contracts and OpenAPI (`T0-022`, `T0-030`):**
+   - Describe the route in `packages/contracts/src/operations/` with `operation({ ... })`, which names a Stage 0 request and response from the operation id; name a new shared shape with `named`. Once `apps/server` generates OpenAPI (`T0-030`), regenerate OpenAPI 3.1.
 
 ### Adding an error code or pending state
 
