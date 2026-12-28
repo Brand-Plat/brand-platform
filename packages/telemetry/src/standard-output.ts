@@ -10,7 +10,7 @@ const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0,
 
 /**
  * Writes log lines to standard output without holding up the caller (R-OBS-006). Lines wait while one write runs, and
- * are dropped when too many wait or when the write fails. pino's own stream retries a full disk for ever at exit.
+ * are dropped when the write fails or when too many bytes wait, those being written included. pino's own stream retries a full disk for ever at exit.
  */
 export class StandardOutput {
   #waiting: Buffer[] = [];
@@ -32,6 +32,7 @@ export class StandardOutput {
   /** Writes out what waits, at exit and after a fatal line, and gives up when it cannot (R-OPS-011). */
   flushSync(): void {
     let rest = this.#take();
+    this.#bytes -= rest.length;
     for (let retries = 0; rest.length > 0 && retries < MAX_RETRIES_AT_EXIT; ) {
       try {
         rest = rest.subarray(fs.writeSync(STDOUT, rest));
@@ -46,7 +47,6 @@ export class StandardOutput {
   #take(): Buffer {
     const all = Buffer.concat(this.#waiting);
     this.#waiting = [];
-    this.#bytes = 0;
     return all;
   }
 
@@ -59,7 +59,6 @@ export class StandardOutput {
   /** Puts the bytes back first in line, so that an exit before the retry still writes them (R-OPS-011). */
   #retry(bytes: Buffer): void {
     this.#waiting.unshift(bytes);
-    this.#bytes += bytes.length;
     setTimeout(() => {
       this.#writing = false;
       this.#next();
@@ -71,8 +70,10 @@ export class StandardOutput {
       if (isBusy(error)) {
         this.#retry(bytes);
       } else if (!error && written < bytes.length) {
+        this.#bytes -= written;
         this.#send(bytes.subarray(written));
       } else {
+        this.#bytes -= bytes.length;
         this.#writing = false;
         this.#next();
       }

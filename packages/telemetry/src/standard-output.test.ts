@@ -40,20 +40,25 @@ describe('the log on standard output', () => {
     expect(stderr.match(/order\.\w+/g)).toEqual(['order.paid', 'order.failed']);
   });
 
-  it('goes on after more than the bound has passed through', async () => {
+  it.each([
+    ['whole batches', 'bytes.length', 'info'],
+    ['parts of batches', '65536', 'info'],
+    ['fatal lines', 'bytes.length', 'fatal'],
+  ])('goes on after more than the bound has passed through in %s', async (_, most, level) => {
     const { stderr } = await child(
-      `let ends = 0; let size = 0;
-      const count = (bytes) => { size += bytes.length; for (const byte of bytes) if (byte === 10) ends += 1; return bytes.length; };
-      fs.write = (_, bytes, done) => setImmediate(done, null, count(bytes));
+      `let ends = 0;
+      const count = (bytes) => { for (const byte of bytes) if (byte === 10) ends += 1; return bytes.length; };
+      fs.write = (_, bytes, done) => setImmediate(() => done(null, count(bytes.subarray(0, ${most}))));
       fs.writeSync = (_, bytes) => count(bytes);`,
       `const list = Array.from({ length: 50 }, () => '${requestId}');
-      for (let turn = 0; turn < 12; turn += 1) {
-        for (let line = 0; line < 500; line += 1) log.info({ event: 'order.placed', list });
-        while (ends < (turn + 1) * 500 && turn < 11) await new Promise(setImmediate);
+      for (let turn = 1; turn <= 12; turn += 1) {
+        for (let line = 1; line < 500; line += 1) log.info({ event: 'order.placed', list });
+        log.${level}({ event: 'order.placed', list });
+        for (let wait = 0; wait < 100 && ends < turn * 500; wait += 1) await new Promise(setImmediate);
       }
-      process.on('exit', () => real(2, JSON.stringify({ ends, large: size > 9 * 1024 * 1024 })));`,
+      process.on('exit', () => real(2, String(ends)));`,
     );
-    expect(JSON.parse(stderr)).toEqual({ ends: 6000, large: true });
+    expect(Number(stderr)).toBe(6000);
   });
 
   it('a reader that stalls costs lines, not memory or time', async () => {
@@ -108,7 +113,7 @@ describe('a standard output that is busy', () => {
       `${busy} let left = 2;
       fs.write = (...args) => setImmediate(args.at(-1), busy());
       fs.writeSync = (fd, bytes) => { if (left-- > 0) throw busy(); return real(fd, bytes.subarray(0, 100)); };`,
-      `${twoLines} setTimeout(() => { ${end} }, 20);`,
+      `${twoLines} setImmediate(() => { ${end} });`,
     );
     expect(countsIn(stdout)).toEqual(['1', '2']);
   });
@@ -119,6 +124,25 @@ describe('a standard output that is busy', () => {
       twoLines,
     );
     expect(stdout).toBe('');
+  });
+
+  it('for long, keeps no more than the bound', async () => {
+    const { stderr } = await child(
+      `${busy} let largest = 0; let tries = 0; let more;
+      const running = setInterval(() => {}, 1000);
+      fs.writeSync = (_, bytes) => bytes.length;
+      fs.write = (_, bytes, done) => {
+        largest = Math.max(largest, bytes.length);
+        tries += 1;
+        if (tries === 4) { real(2, String(largest)); process.exit(0); }
+        setImmediate(() => { more(tries === 1 ? 5000 : 1000); done(busy()); });
+      };`,
+      `const list = Array.from({ length: 50 }, () => '${requestId}');
+      more = (lines) => { for (let line = 0; line < lines; line += 1) log.info({ event: 'order.placed', list }); };
+      more(1);`,
+    );
+    expect(Number(stderr)).toBeGreaterThan(7 * 1024 * 1024);
+    expect(Number(stderr)).toBeLessThan(9 * 1024 * 1024);
   });
 
   it('and takes a part at a time, loses nothing while the process runs', async () => {
