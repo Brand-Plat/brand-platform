@@ -238,27 +238,32 @@ function askedByStop(state) {
   return last?.step === 'final' && last.outcome === 'stopped' ? `the run stopped at ${last.stage}: ${last.reason}. How does it go on?` : undefined;
 }
 
-/** Whether the founder answered a stopped run after it stopped; an older answer is about something else (FD-001 item 5). */
-const mayGoOn = (state, answers) => Boolean(askedByStop(state)) && (answers ?? []).some((a) => a.at > state.steps.at(-1).at);
+/**
+ * Whether the founder answered a stopped run after it stopped; an older answer is about something else. A run that
+ * already went on has its place saved in `resume` (FD-001 item 5).
+ */
+const mayGoOn = (state, answers) => !state?.resume && Boolean(askedByStop(state)) && (answers ?? []).some((a) => a.at > state.steps.at(-1).at);
 
 /**
  * Where a stopped run goes on once the founder has said so, with every return to use again, or undefined (FD-001 item 5).
- * It goes where the failure would have sent it. A branch that has moved since the failed commit holds someone else's fix,
- * so implement has nothing to do and the stage after it runs, with every check behind it. `stages` are the blueprint's.
+ * It goes where the failure would have sent it; a stage that broke off left no step, so it runs again. A branch that has
+ * moved since the last judged commit, other than by implement itself, holds someone else's fix: implement has nothing to
+ * do, and the stage after it runs, with every check behind it. `stages` are the blueprint's.
  */
 export async function goOnAfterStop({ state, answers, stages, git }) {
   if (!mayGoOn(state, answers)) return undefined;
   const numbered = state.steps.filter((s) => typeof s.step === 'number');
-  const failed = numbered.at(-1);
-  if (!failed) return undefined;
+  const latest = numbered.at(-1);
   const next = (from, outcome) => stages[from]?.edges.find((e) => e.outcome === outcome)?.to;
+  const stopped = state.steps.at(-1).stage;
+  const back = next(latest?.stage, latest?.outcome) ?? stopped;
   const judged = numbered.findLast((s) => s.sha)?.sha;
-  const back = next(failed.stage, failed.outcome) ?? failed.stage;
-  const fixed = back === 'implement' && failed.stage !== 'implement' && judged && (await git.head()) !== judged;
+  const fixed = !['plan', 'implement'].includes(stopped) && (await git.head()) !== judged;
   const stage = fixed ? next('implement', 'pass') : back;
   const changes = stage === 'implement' ? '' : (await git.status()).trimEnd();
-  if (changes) throw new Error(`the run would go on at ${stage}, which judges commits, but its worktree holds uncommitted changes; commit or undo them first:\n${changes}`);
-  return { stage, gate: INTERRUPTED, step: failed.step, returns: 0, lastFailure: failed };
+  if (changes) throw new Error(`the run would go on at ${stage}, which works on commits, but its worktree holds uncommitted changes; commit or undo them first:\n${changes}`);
+  const lastFailure = numbered.findLast((s) => s.outcome !== 'pass');
+  return { stage, gate: INTERRUPTED, step: latest?.step ?? 0, returns: 0, ...(lastFailure ? { lastFailure } : {}) };
 }
 
 /**

@@ -1672,12 +1672,32 @@ describe('stage results', () => {
       assert.equal((await goOn(FIXED)).stage, 'verify');
     });
 
-    it('runs a stage again when its result led nowhere', async () => {
-      assert.equal((await goOn(SHA, { last: { step: 13, stage: 'audit-tests', outcome: 'error', reason: 'a judge changed the worktree' } })).stage, 'audit-tests');
+    /** The record of a run whose stage `at` ended in `error`, as the engine writes it: the stage itself has no step (FD-001 item 5). */
+    const errorAt = async (at) => {
+      const { ports, records } = stubPorts({ [at]: [{ outcome: 'error', reason: 'a judge changed the worktree' }] });
+      await runTask({ blueprint, task: { id: 'T0-000' }, ports: { ...ports, record: async (entry) => records.push({ at: '2026-12-30T10:48:00.000Z', ...(entry.stage === 'plan' ? {} : { sha: SHA }), ...entry }) } });
+      return { runId: 'r', task: 'T0-000', steps: records };
+    };
+    const goOnFrom = (state, head) => goOnAfterStop({ state, answers: decided(), stages, git: worktree(head) });
+
+    for (const stage of ['verify', 'audit-tests', 'e2e', 'review', 'publish', 'merge']) {
+      it(`runs ${stage} again when it broke off, and every check when the commit is no longer the one they passed`, async () => {
+        const state = await errorAt(stage);
+        assert.deepEqual([(await goOnFrom(state, SHA)).stage, (await goOnFrom(state, FIXED)).stage], [stage, 'verify']);
+      });
+    }
+
+    it('starts plan or implement again when it broke off, whatever it had committed', async () => {
+      assert.deepEqual([(await goOnFrom(await errorAt('plan'), FIXED)).stage, (await goOnFrom(await errorAt('implement'), FIXED)).stage], ['plan', 'implement']);
     });
 
     it("keeps implement's own commits with implement", async () => {
       assert.equal((await goOn(FIXED, { last: { step: 13, stage: 'implement', outcome: 'fail', reason: 'uncommitted changes remain' } })).stage, 'implement');
+    });
+
+    it('keeps its place when it is killed after going on, though the stop is still the last record', async () => {
+      const resume = await goOn(SHA);
+      assert.equal(await goOnAfterStop({ state: { ...stoppedRun(), resume }, answers: decided(), stages, git: worktree(FIXED, ' M a.ts\n') }), undefined);
     });
 
     it('refuses to judge a worktree with uncommitted changes', async () => {
@@ -2154,6 +2174,13 @@ describe('agent stages', () => {
     assert.ok(!prompts(w, 'review')[0].includes('BUILDER REASONING'), "a judge is not given the builder's reasoning");
     w.steps = [{ step: 2, stage: 'implement', outcome: 'pass', at: '2026-12-17T10:30:00.000Z' }];
     assert.match((await w.agent('implement', 'implementer', onReturn())).reason, /^founder_answer: implement made no new commit on a return/);
+  });
+
+  it("the planner of a run that went on at plan reads the founder's decision (FD-001 item 5)", async () => {
+    const files = { 'founder-answers.json': JSON.stringify([{ question: 'the run stopped at plan', note: 'Split off the worker.', at: '2026-12-17T10:00:00.000Z' }]) };
+    const w = world(() => ({ text: PLAN }), { files });
+    await w.agent('plan', 'planner', ctx());
+    assert.match(prompts(w, 'plan')[0], /The founder: Split off the worker\./);
   });
 
   it('a later test audit reads every earlier one that gave a verdict, and no other stage does (FD-016)', async () => {
