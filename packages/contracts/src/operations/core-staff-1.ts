@@ -1,5 +1,16 @@
 import { z } from 'zod';
-import { id, limit, money, picture, record, requestMoney, sortBy, text, timestamp } from '../fields.ts';
+import {
+  id,
+  limit,
+  money,
+  notNegativeRequestMoney,
+  picture,
+  positiveRequestMoney,
+  record,
+  sortBy,
+  text,
+  timestamp,
+} from '../fields.ts';
 import { operation } from '../operation.ts';
 
 /** First step of staff sign-in: work email and password, from an allowed network (`BACKOFFICE_ALLOWED_CIDRS`). No session is issued yet; the response carries a challenge for the authenticator-app code. After five consecutive failures the account locks for 15 minutes. */
@@ -1096,8 +1107,8 @@ export const setPrice = operation({
   idempotencyKey: true,
   success: 200,
   body: z.strictObject({
-    price: requestMoney,
-    compareAt: requestMoney.optional(),
+    price: notNegativeRequestMoney,
+    compareAt: positiveRequestMoney.optional(),
     validFrom: timestamp.optional(),
     validTo: timestamp.optional(),
   }),

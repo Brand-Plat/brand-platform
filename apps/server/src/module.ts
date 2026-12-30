@@ -55,13 +55,25 @@ export function route<O extends Operation>(
   return { operation, handle: (accepted) => handle(accepted as Accepted<O>) };
 }
 
-/** A refusal the caller is told about by its catalogue code. Any other error is answered as a masked 500 (ADR-0014). */
+/** `field` is a path such as `lines[0].quantity`; `detail` is our own words and never repeats what was sent (R-SEC-011). */
+export type RefusedField = { readonly field: string; readonly detail: string };
+
+type Refusal =
+  | [code: Exclude<ProblemCode, 'VALIDATION_FAILED'>]
+  | [code: 'VALIDATION_FAILED', fields: readonly [RefusedField, ...RefusedField[]]];
+
+/**
+ * A refusal the caller is told about by its catalogue code; `VALIDATION_FAILED` also names the fields. Any other error is
+ * answered as a masked 500 (ADR-0014).
+ */
 export class ProblemError extends Error {
   override readonly name = 'ProblemError';
   readonly code: ProblemCode;
+  readonly fields: readonly RefusedField[] | undefined;
 
-  constructor(code: ProblemCode) {
+  constructor(...[code, fields]: Refusal) {
     super(code);
     this.code = code;
+    this.fields = fields;
   }
 }

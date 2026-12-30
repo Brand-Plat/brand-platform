@@ -91,6 +91,7 @@ it.each([
   ['HTTP_PORT', '1'],
   ['HTTP_PORT', '65535'],
   ['RELEASE_ID', '2026.12.29.12+34614305e2a9bc05307e28bce7ca8e5aa6a9d74e'],
+  ['RELEASE_ID', '2028.02.29.1+3461430'],
 ])('%s=%s is accepted', (name, value) => {
   const { http, releaseId } = loadConfig(localEnvironment({ [name]: value }));
 
@@ -182,6 +183,18 @@ describe('boot fails when a value is invalid', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('APP_ENV is invalid');
   });
+});
+
+it.each([
+  '2026.02.29.1+3461430',
+  '2026.00.10.1+3461430',
+  '2026.13.10.1+3461430',
+  '2026.04.31.1+3461430',
+  '2026.12.00.1+3461430',
+])('RELEASE_ID=%s is refused, because there is no such day', (value) => {
+  const { message } = bootError(localEnvironment({ RELEASE_ID: value }));
+
+  expect(message).toContain('RELEASE_ID is invalid');
 });
 
 describe.each(VARIABLES)('%s with unusual text', (name) => {

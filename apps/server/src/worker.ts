@@ -6,15 +6,22 @@ import { runUntilStopped } from './shutdown.ts';
 
 const ONE_DAY_MS = 86_400_000;
 
-/** Runs one job in a span of its own. A failed job is logged and does not end the others; retries are T0-033's. */
+/**
+ * Runs one job in a span of its own and logs one line when it ends (R-OBS-001). A failed job does not end the others;
+ * retries are T0-033's.
+ */
 async function runJob(telemetry: Telemetry, job: Job, signal: AbortSignal): Promise<void> {
   const log = telemetry.logger('worker');
+  const event = `worker.job.${job.name}.completed`;
+  const started = performance.now();
+  const durationMs = () => Math.round(performance.now() - started);
   await telemetry
     .span(`worker.job.${job.name}`, { parent: null }, async () => {
       try {
         await job.run(signal);
+        log.info({ event, succeeded: true, durationMs: durationMs() });
       } catch (error) {
-        log.error({ event: 'worker.job.failed', error });
+        log.error({ event, succeeded: false, durationMs: durationMs(), error });
         throw error;
       }
     })

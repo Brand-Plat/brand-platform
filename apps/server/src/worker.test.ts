@@ -15,14 +15,14 @@ function start(file: string, env: Record<string, string>) {
       .split('\n')
       .filter((line) => line.startsWith('{'))
       .map((line) => JSON.parse(line) as Record<string, unknown>);
-  return { ...worker, line: (event: string) => lines().find((line) => line.event === event) };
+  return { ...worker, lines, line: (event: string) => lines().find((line) => line.event === event) };
 }
 
 describe(`the worker process${signalNote}`, () => {
   it('runs a job and stops on SIGTERM', async () => {
     const worker = start('run-worker.ts', { TIMEOUT_MS: '5000' });
     await worker.says('"event":"example.job.running"');
-    await worker.says('"event":"worker.job.failed"');
+    await worker.says('"event":"worker.job.failing.completed"');
     worker.signal('SIGTERM');
 
     expect(await worker.exited).toBe(0);
@@ -30,8 +30,6 @@ describe(`the worker process${signalNote}`, () => {
       requestId: null,
       traceId: expect.stringMatching(/^[0-9a-f]{32}$/),
     });
-    expect(worker.line('worker.job.failed')).toMatchObject({ requestId: null, error: { type: 'Error' } });
-    expect(worker.output()).not.toContain('planted job failure');
     expect(worker.output().match(/listeners \d+|job finished|close \w+/g)).toEqual([
       'listeners 0',
       'job finished',
@@ -39,6 +37,24 @@ describe(`the worker process${signalNote}`, () => {
       'close second',
       'close first',
     ]);
+  }, 20_000);
+
+  it('logs one line for each job that ends, with its outcome and duration', async () => {
+    const worker = start('run-worker.ts', { TIMEOUT_MS: '5000' });
+    await worker.says('"event":"worker.job.failing.completed"');
+    worker.signal('SIGTERM');
+    await worker.exited;
+
+    const shared = {
+      requestId: null,
+      traceId: expect.stringMatching(/^[0-9a-f]{32}$/),
+      durationMs: expect.any(Number),
+    };
+    expect(worker.lines().filter(({ event }) => String(event).startsWith('worker.job.'))).toMatchObject([
+      { ...shared, event: 'worker.job.failing.completed', level: 'error', succeeded: false, error: { type: 'Error' } },
+      { ...shared, event: 'worker.job.example.completed', level: 'info', succeeded: true },
+    ]);
+    expect(worker.output()).not.toContain('planted job failure');
   }, 20_000);
 
   it('exits 1 when a job ignores the signal', async () => {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, limit, money, picture, record, requestMoney, text, timestamp } from '../fields.ts';
+import { id, limit, money, notNegativeRequestMoney, picture, record, text, timestamp } from '../fields.ts';
 import { operation } from '../operation.ts';
 import * as shapes from '../shapes.ts';
 
@@ -1042,7 +1042,7 @@ export const setDeliveryZone = operation({
   success: 200,
   body: z.strictObject({
     name: text,
-    fee: requestMoney,
+    fee: notNegativeRequestMoney,
     polygon: record,
     cutoffLocalTime: text.optional(),
     active: z.boolean(),

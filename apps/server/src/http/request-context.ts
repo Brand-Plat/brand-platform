@@ -6,13 +6,10 @@ declare module 'fastify' {
     /** Such as `/api/orders/{orderId}`, as telemetry's vocabulary has it (docs/architecture/OBSERVABILITY.md). */
     template?: string;
   }
-}
-
-const failures = new WeakMap<FastifyRequest, unknown>();
-
-/** Marks the request's span as failed, once it ends. */
-export function recordFailure(request: FastifyRequest, failure: unknown): void {
-  failures.set(request, failure);
+  interface FastifyRequest {
+    /** What went wrong, when nobody foresaw it; the request's span then ends as failed (docs/architecture/OBSERVABILITY.md). */
+    failure?: { readonly error: unknown };
+  }
 }
 
 /** The trace id the answer carries in its header, for the problem in its body (docs/api/API_GUIDELINES.md). */
@@ -48,7 +45,7 @@ export function openRequest(
       durationMs: Math.round(performance.now() - started),
       aborted: !reply.raw.writableFinished,
     });
-    if (failures.has(request)) throw failures.get(request);
+    if (request.failure) throw request.failure.error;
   };
   telemetry
     .span(name, { kind: 'server', requestId: request.id, parent: null, attributes }, serve)

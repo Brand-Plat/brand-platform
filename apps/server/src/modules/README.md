@@ -17,18 +17,20 @@ Make a folder when it gets its first file. `pnpm test:arch` checks these rules.
 
 - `index.ts` exports one function, `create<Name>Module(deps)`. It returns `{ facade, routes?, jobs? }`, the `Module` type of [module.ts](../module.ts).
 - `deps` lists what the module needs by name: `logger`, resources, and the facades of other modules. The module reads no environment variable and builds nothing it could be given.
-- Only [composition-root.ts](../composition-root.ts) calls the factory. Add the call after those of the modules whose facades it is given. A resource the module needs is opened there too, and closed there at stop.
+- Only [composition-root.ts](../composition-root.ts) calls the factory. Add the call to `shippedParts`, after those of the modules whose facades it is given. A resource the module needs is opened there too, and closed there at stop.
 - The facade is the only thing other modules call. It is `{}` until one needs it.
 
 ## Routes
 
-- A route is `route(operation, handler)`: an operation of `packages/contracts` and the code that answers it. Path, method, statuses and checks come from the operation, so write the contract first ([adding an API operation](../../../../docs/guides/adding-an-api-operation-or-error.md)).
+- A route is `route(operation, handler)`: an operation of `packages/contracts` and the code that answers it. Path, method, statuses and the checks of query and body come from the operation, so write the contract first ([adding an API operation](../../../../docs/guides/adding-an-api-operation-or-error.md)).
 - The handler gets `{ params, query, body }`. The query and the body have passed the contract; a path parameter is unchecked text.
-- To refuse, throw `ProblemError` with a code of the error catalogue. Any other error is answered as a masked 500 and logged.
+- Sign-in, permissions and the `Idempotency-Key` are not checked yet, so the server refuses to start with a route that needs one. T0-034, T0-035 and T0-032 add those checks.
+- An answer whose `stateCode` is a pending state of the error catalogue is sent with 202, any other with the operation's success status.
+- To refuse, throw `ProblemError` with a code of the error catalogue; `VALIDATION_FAILED` also takes the refused fields. Any other error is answered as a masked 500 and logged.
 
 ## Jobs
 
-A job is `{ name, run(signal) }`. The worker process starts it once and aborts `signal` when it must stop. `run` then finishes or releases what it holds and returns within the shutdown time ([shutdown.ts](../shutdown.ts)). A job that throws is logged and not started again.
+A job is `{ name, run(signal) }`. The worker process starts it once and aborts `signal` when it must stop. `run` then finishes or releases what it holds and returns within the shutdown time ([shutdown.ts](../shutdown.ts)). A job that throws is not started again. Each job logs one line when it ends, `worker.job.<name>.completed`.
 
 ## Tests
 

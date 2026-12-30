@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, limit, money, picture, record, text, timestamp } from '../fields.ts';
+import { id, limit, money, picture, queryInteger, record, text, timestamp } from '../fields.ts';
 import { operation } from '../operation.ts';
 import * as shapes from '../shapes.ts';
 
@@ -488,8 +488,8 @@ export const searchVariants = operation({
     brand: z.string().optional(),
     size: z.string().optional(),
     colour: z.string().optional(),
-    priceMin: z.coerce.number().int().optional(),
-    priceMax: z.coerce.number().int().optional(),
+    priceMin: queryInteger.optional(),
+    priceMax: queryInteger.optional(),
     audience: z.enum(['WOMEN', 'MEN', 'UNISEX', 'GIRLS', 'BOYS']).optional(),
     creatorId: id.optional(),
     sort: z.enum(['RELEVANCE', 'NEWEST', 'PRICE_ASC', 'PRICE_DESC']).optional(),

@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { operation } from '@repo/contracts';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
@@ -120,7 +121,13 @@ it.each<[string, Answer]>([
     'an error that carries a status of its own',
     async () => Promise.reject(Object.assign(new Error(PLANTED), { statusCode: 400 })),
   ],
-  ['an answer its schema refuses', async () => ({ saved: PLANTED }) as unknown as { saved: boolean }],
+  ['an answer its schema refuses', async () => ({ saved: PLANTED }) as never],
+  ['an answer that is text', async () => PLANTED as never],
+  ['an answer that is bytes', async () => Buffer.from(PLANTED) as never],
+  ['an answer that is a stream', async () => Readable.from([PLANTED]) as never],
+  ['a whole answer of its own', async () => new Response(PLANTED) as never],
+  ['no answer', async () => undefined as never],
+  ['a null answer', async () => null as never],
 ])('TM-014: %s is masked, without a message or stack, and logged', async (_, answer) => {
   const { app, lines, text } = appThat(answer);
   const body = await send(app, { lines: [] });
@@ -131,6 +138,18 @@ it.each<[string, Answer]>([
     { event: 'http.request.completed', 'http.response.status_code': 500 },
   ]);
   expect(text()).not.toMatch(LEAK);
+});
+
+it('a refusal of the values names their fields', async () => {
+  const { app } = appThat(async () => {
+    throw new ProblemError('VALIDATION_FAILED', [{ field: 'lines[0].quantity', detail: 'This is more than one box.' }]);
+  });
+  const body = await send(app, { lines: [] });
+
+  expect(body).toMatchObject({
+    status: 422,
+    errors: [{ field: 'lines[0].quantity', code: 'VALIDATION_FAILED', detail: 'This is more than one box.' }],
+  });
 });
 
 it('a refusal keeps its code and is no failure', async () => {

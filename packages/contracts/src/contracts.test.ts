@@ -27,7 +27,7 @@ const outsideMoney = (schema: z.ZodType, io: 'input' | 'output') => {
   return objectsIn([
     root,
     ...Object.entries($defs ?? {})
-      .filter(([name]) => name !== 'Money' && name !== 'RequestMoney')
+      .filter(([name]) => !name.endsWith('Money'))
       .map(([, part]) => part),
   ]);
 };
@@ -64,11 +64,12 @@ describe('ADR-0055 Decision 2: component names', () => {
       'CartPromo',
       'CartTotals',
       'Money',
+      'NotNegativeRequestMoney',
       'OrderDelivery',
       'OrderLine',
       'OrderTotals',
+      'PositiveRequestMoney',
       'Problem',
-      'RequestMoney',
     ]);
   });
 
@@ -139,16 +140,28 @@ describe('docs/api/contracts/README.md: field notation', () => {
     );
     expect(open.map((o) => o.id)).toEqual([]);
   });
+});
 
-  it('refuses an unknown money field in the price and refund requests', () => {
-    const amount = { amountMinor: 235_500, currency: 'ETB' };
-    const refund = { orderId: '0193f5a5-0000-7a00-8b00-c0d0e0f01021', reasonCode: 'DAMAGED' };
-    const accepts = (value: object) => [
-      operations.setPrice.body.safeParse({ price: value }).success,
-      operations.createRefund.body.safeParse({ ...refund, amount: value }).success,
-    ];
-    expect(accepts(amount)).toEqual([true, true]);
-    expect(accepts({ ...amount, note: 'x' })).toEqual([false, false]);
+describe('docs/architecture/DATA_SCHEMA.md: money in a request', () => {
+  const refund = { orderId: '0193f5a5-0000-7a00-8b00-c0d0e0f01021', reasonCode: 'DAMAGED' };
+  const etb = (amountMinor: number) => ({ amountMinor, currency: 'ETB' });
+
+  it.each([
+    ['a price of nothing', operations.setPrice, { price: etb(0) }, true],
+    ['a price below zero', operations.setPrice, { price: etb(-1) }, false],
+    ['a price with an unknown field', operations.setPrice, { price: { ...etb(1), note: 'x' } }, false],
+    ['a compare-at price', operations.setPrice, { price: etb(0), compareAt: etb(1) }, true],
+    ['a compare-at price of nothing', operations.setPrice, { price: etb(0), compareAt: etb(0) }, false],
+    ['a refund of one santim', operations.createRefund, { ...refund, amount: etb(1) }, true],
+    ['a refund of nothing', operations.createRefund, { ...refund, amount: etb(0) }, false],
+    ['a refund below zero', operations.createRefund, { ...refund, amount: etb(-1) }, false],
+    ['a refund with an unknown field', operations.createRefund, { ...refund, amount: { ...etb(1), note: 'x' } }, false],
+    ['a free delivery zone', operations.setDeliveryZone, { fee: etb(0) }, true],
+    ['a delivery fee below zero', operations.setDeliveryZone, { fee: etb(-1) }, false],
+    ['a gift card adjusted down', operations.adjustGiftCard, { amount: etb(-1) }, true],
+  ])('%s', (_, { body }, sent, isAccepted) => {
+    const issues = body.safeParse(sent).error?.issues ?? [];
+    expect(issues.some(({ path }) => /^(?:price|compareAt|amount|fee)$/.test(String(path[0])))).toBe(!isAccepted);
   });
 
   it('a response drops an unknown money field', () => {
@@ -157,9 +170,16 @@ describe('docs/api/contracts/README.md: field notation', () => {
   });
 
   it('no response holds the strict money of a request', () => {
+    // money that is not the shared `Money`: one of the named request kinds, or the signed one, which has no name (docs/api/contracts/README.md)
     const holding = (part: 'body' | 'response', io: 'input' | 'output') =>
-      all.filter((o) => o[part] && partsOf(o[part], io).has('RequestMoney')).map((o) => o.id);
-    expect(holding('body', 'input')).toEqual(expect.arrayContaining(['setPrice', 'createRefund']));
+      all
+        .filter((o) => {
+          const { $defs = {}, ...root } = o[part] ? jsonOf(o[part], io) : {};
+          const others = Object.entries($defs).filter(([name]) => name !== 'Money');
+          return objectsIn([root, others]).some(({ properties = {} }) => 'amountMinor' in properties);
+        })
+        .map((o) => o.id);
+    expect(holding('body', 'input')).toEqual(expect.arrayContaining(['setPrice', 'createRefund', 'adjustGiftCard']));
     expect(holding('response', 'output')).toEqual([]);
   });
 
@@ -171,6 +191,21 @@ describe('docs/api/contracts/README.md: field notation', () => {
     );
     expect(limits.length).toBeGreaterThan(40);
     expect(limits.filter(({ maximum }) => maximum !== 100)).toEqual([]);
+  });
+});
+
+describe('a whole number in a query', () => {
+  it.each(['1', '100'])('%s is a limit', (limit) => {
+    expect(operations.listRefunds.query.parse({ limit })).toEqual({ limit: Number(limit) });
+  });
+
+  it.each(['0', '101', '99.9', '100.000000000000001', '0x64', ' 5', ''])('"%s" is no limit', (limit) => {
+    expect(operations.listRefunds.query.safeParse({ limit }).success).toBe(false);
+  });
+
+  it.each(['100.000000000000001', '0x64', ''])('"%s" is no lowest or highest price', (price) => {
+    const { error } = operations.searchVariants.query.safeParse({ priceMin: price, priceMax: price });
+    expect(error?.issues.map(({ path }) => path[0])).toEqual(['priceMin', 'priceMax']);
   });
 });
 

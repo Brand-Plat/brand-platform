@@ -27,7 +27,7 @@ it(`TM-013: a real request is logged by its template, and nothing of its address
   await Promise.all([known.text(), unknown.text()]);
   server.signal('SIGTERM');
 
-  expect([known.status, unknown.status, await server.exited]).toEqual([200, 404, 0]);
+  expect([known.status, unknown.status, await server.exited]).toEqual([422, 404, 0]);
   expect(server.output()).toContain('"http.route":"/api/health/live"');
   expect(server.output().match(/"event":"http.request.completed"/g)).toHaveLength(2);
   expect(server.output()).not.toMatch(/planted-(?:path|query)/);

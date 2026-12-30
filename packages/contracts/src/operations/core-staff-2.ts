@@ -1,5 +1,16 @@
 import { z } from 'zod';
-import { id, limit, money, picture, record, requestMoney, sortBy, text, timestamp } from '../fields.ts';
+import {
+  id,
+  limit,
+  money,
+  picture,
+  positiveRequestMoney,
+  record,
+  requestMoney,
+  sortBy,
+  text,
+  timestamp,
+} from '../fields.ts';
 import { operation } from '../operation.ts';
 import * as shapes from '../shapes.ts';
 
@@ -928,7 +939,7 @@ export const createRefund = operation({
   body: z.strictObject({
     orderId: id,
     orderLineId: id.optional(),
-    amount: requestMoney,
+    amount: positiveRequestMoney,
     reasonCode: text,
     note: text.optional(),
   }),

@@ -1,8 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { operation, operations } from '@repo/contracts';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { appWith, recordedTelemetry } from '../../test/run-http.ts';
+import { recordedTelemetry } from '../../test/run-http.ts';
 import { route } from '../module.ts';
 import { createApp } from './app.ts';
 
@@ -18,6 +18,7 @@ const echo = operation({
   auth: { kind: 'internal' },
   idempotencyKey: false,
   success: 200,
+  query: z.strictObject({ word: z.string().optional() }),
   body: z.strictObject({ note: z.string() }),
   errors: [],
 });
@@ -130,8 +131,8 @@ it.each([
 });
 
 it('the completion line holds the route template, method, status and duration', async () => {
-  const { app, lines } = appWith(route(operations.getHealthLive, async () => ({ status: 'OK' as const })));
-  await app.inject('/api/health/live?word=secret');
+  const { app, lines } = loggingApp();
+  await app.inject('/api/health/live');
 
   expect(lines()).toEqual([
     {
@@ -153,22 +154,65 @@ it('the completion line holds the route template, method, status and duration', 
   ]);
 });
 
-it.each([
+const PLANTED = [
   ['phone number', '0911234567', '911234567'],
   ['name', 'Abebe Kebede', 'Abebe'],
   ['Ethiopic name', 'አበበ ከበደ', 'አበበ'],
   ['address', 'Bole Road 12', 'Bole'],
   ['token', 'planted-token-4f1c', 'planted-token'],
-])('TM-013: a planted %s in the path, query, headers and body reaches no log line', async (_, planted, trace) => {
-  const { app, text, lines } = loggingApp();
-  const encoded = encodeURIComponent(planted);
-  const url = `/api/echo/${encoded}?word=${encoded}`;
-  const headers = { cookie: `a=${encoded}`, authorization: `Bearer ${encoded}`, 'user-agent': encoded };
-  await app.inject({ method: 'POST', url, headers, payload: { note: planted } });
-  await app.inject({ method: 'POST', url, headers, payload: { [planted]: planted } });
-  await app.inject({ url: `/api/unknown/${encoded}?word=${encoded}`, headers });
+] as const;
 
-  expect(lines().filter((line) => line.event === 'http.request.completed')).toHaveLength(3);
-  expect(text()).not.toContain(trace);
-  expect(text()).not.toContain(encodeURIComponent(trace));
+describe.each(PLANTED)('TM-013: a planted %s reaches no log line', (_, planted, trace) => {
+  const encoded = encodeURIComponent(planted);
+  const headers = { cookie: `a=${encoded}`, authorization: `Bearer ${encoded}`, 'user-agent': encoded };
+  const address = `${encoded}?word=${encoded}`;
+
+  it.each([
+    ['a request that is answered', 200, { method: 'POST', url: `/api/echo/${address}`, payload: { note: planted } }],
+    [
+      'one with an unknown field',
+      422,
+      { method: 'POST', url: `/api/echo/${address}`, payload: { [planted]: planted } },
+    ],
+    ['one with an unknown query', 422, { method: 'GET', url: `/api/health/live?${encoded}=${encoded}` }],
+    ['one to an unknown address', 404, { method: 'GET', url: `/api/unknown/${address}` }],
+  ] as const)('in %s', async (_kind, status, request) => {
+    const { app, text, lines } = loggingApp();
+    const answer = await app.inject({ ...request, headers });
+
+    expect(answer.statusCode).toBe(status);
+    expect(lines().at(-1)?.event).toBe('http.request.completed');
+    expect(text()).not.toContain(trace);
+    expect(text()).not.toContain(encodeURIComponent(trace));
+  });
+});
+
+it('of two requests at once, only the span of the one that failed is marked as failed', async () => {
+  const { telemetry } = recordedTelemetry();
+  const ended: { name: string; failure: unknown }[] = [];
+  const span: typeof telemetry.span = async (name, options, work) => {
+    try {
+      const result = await telemetry.span(name, options, work);
+      ended.push({ name, failure: null });
+      return result;
+    } catch (failure) {
+      ended.push({ name, failure });
+      throw failure;
+    }
+  };
+  const failure = new Error('planted failure');
+  const failing = route(echo, async () => {
+    await sleep(20);
+    throw failure;
+  });
+  const live = route(operations.getHealthLive, async () => sleep(5, { status: 'OK' as const }));
+  const app = createApp({ ...telemetry, span }, [{ facade: {}, routes: [failing, live] }]);
+  await Promise.all([app.inject(post()), app.inject('/api/health/live')]);
+
+  await expect
+    .poll(() => ended)
+    .toEqual([
+      { name: 'GET /api/health/live', failure: null },
+      { name: 'POST /api/echo/{word}', failure },
+    ]);
 });
