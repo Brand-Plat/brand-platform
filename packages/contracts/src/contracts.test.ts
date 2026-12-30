@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { pendingStates, problem, problems } from '@repo/errors';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { id, type Operation, operations, problemBody, shapes } from './index.ts';
+import { id, money, type Operation, operations, problemBody, shapes } from './index.ts';
 
 const all: Operation[] = Object.values(operations);
 const stage0 = all.filter((o) => o.stage === '0' && !o.proposed);
@@ -27,7 +27,7 @@ const outsideMoney = (schema: z.ZodType, io: 'input' | 'output') => {
   return objectsIn([
     root,
     ...Object.entries($defs ?? {})
-      .filter(([name]) => name !== 'Money')
+      .filter(([name]) => !name.endsWith('Money'))
       .map(([, part]) => part),
   ]);
 };
@@ -64,9 +64,11 @@ describe('ADR-0055 Decision 2: component names', () => {
       'CartPromo',
       'CartTotals',
       'Money',
+      'NotNegativeRequestMoney',
       'OrderDelivery',
       'OrderLine',
       'OrderTotals',
+      'PositiveRequestMoney',
       'Problem',
     ]);
   });
@@ -132,14 +134,116 @@ describe('docs/api/contracts/README.md: field notation', () => {
     expect(id.safeParse('9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d').success).toBe(false);
   });
 
-  it('refuses an unknown field in every request object that names its fields, money aside (T0-030)', () => {
+  it('refuses an unknown field in every request object that names its fields', () => {
     const open = all.filter((o) =>
-      [o.query, o.body].some((s) => s && outsideMoney(s, 'input').some((n) => n.additionalProperties !== false)),
+      [o.query, o.body].some((s) => s && objectsIn(jsonOf(s, 'input')).some((n) => n.additionalProperties !== false)),
     );
     expect(open.map((o) => o.id)).toEqual([]);
   });
+});
 
-  it('takes free-form content in no Stage 0 request field but these (T0-030)', () => {
+describe('docs/architecture/DATA_SCHEMA.md: money in a request', () => {
+  const refund = { orderId: '0193f5a5-0000-7a00-8b00-c0d0e0f01021', reasonCode: 'DAMAGED' };
+  const etb = (amountMinor: number) => ({ amountMinor, currency: 'ETB' });
+
+  it.each([
+    ['a price of nothing', operations.setPrice, { price: etb(0) }, true],
+    ['a price below zero', operations.setPrice, { price: etb(-1) }, false],
+    ['a price with an unknown field', operations.setPrice, { price: { ...etb(1), note: 'x' } }, false],
+    ['a compare-at price', operations.setPrice, { price: etb(0), compareAt: etb(1) }, true],
+    ['a compare-at price of nothing', operations.setPrice, { price: etb(0), compareAt: etb(0) }, false],
+    ['a refund of one santim', operations.createRefund, { ...refund, amount: etb(1) }, true],
+    ['a refund of nothing', operations.createRefund, { ...refund, amount: etb(0) }, false],
+    ['a refund below zero', operations.createRefund, { ...refund, amount: etb(-1) }, false],
+    ['a refund with an unknown field', operations.createRefund, { ...refund, amount: { ...etb(1), note: 'x' } }, false],
+    ['a free delivery zone', operations.setDeliveryZone, { fee: etb(0) }, true],
+    ['a delivery fee below zero', operations.setDeliveryZone, { fee: etb(-1) }, false],
+    ['a gift card adjusted down', operations.adjustGiftCard, { amount: etb(-1) }, true],
+  ])('%s', (_, { body }, sent, isAccepted) => {
+    const issues = body.safeParse(sent).error?.issues ?? [];
+    expect(issues.some(({ path }) => /^(?:price|compareAt|amount|fee)$/.test(String(path[0])))).toBe(!isAccepted);
+  });
+
+  it('a response drops an unknown money field', () => {
+    const amount = { amountMinor: 235_500, currency: 'ETB' };
+    expect(money.parse({ ...amount, note: 'x' })).toEqual(amount);
+  });
+
+  it('no response holds the strict money of a request', () => {
+    // money that is not the shared `Money`: one of the named request kinds, or the signed one, which has no name (docs/api/contracts/README.md)
+    const holding = (part: 'body' | 'response', io: 'input' | 'output') =>
+      all
+        .filter((o) => {
+          const { $defs = {}, ...root } = o[part] ? jsonOf(o[part], io) : {};
+          const others = Object.entries($defs).filter(([name]) => name !== 'Money');
+          return objectsIn([root, others]).some(({ properties = {} }) => 'amountMinor' in properties);
+        })
+        .map((o) => o.id);
+    expect(holding('body', 'input')).toEqual(expect.arrayContaining(['setPrice', 'createRefund', 'adjustGiftCard']));
+    expect(holding('response', 'output')).toEqual([]);
+  });
+
+  it('TM-025: no list takes a limit over 100', () => {
+    const limits = all.flatMap((o) =>
+      Object.entries(o.query ? (jsonOf(o.query, 'output').properties ?? {}) : {})
+        .filter(([name]) => name === 'limit')
+        .map(([, schema]) => ({ id: o.id, maximum: Object(schema).maximum })),
+    );
+    expect(limits.length).toBeGreaterThan(40);
+    expect(limits.filter(({ maximum }) => maximum !== 100)).toEqual([]);
+  });
+});
+
+describe('docs/architecture/DATA_SCHEMA_STAGE_*.md: money in a request', () => {
+  const etb = (amountMinor: number) => ({ amountMinor, currency: 'ETB' });
+  const settlement = operations.importProviderSettlement.body.shape;
+  const bounds = [
+    ['addInboundCost.amount', operations.addInboundCost.body.shape.amount, 0],
+    ['importProviderSettlement.fee', settlement.fee, 0],
+    ['createPromotion.amount', operations.createPromotion.body.shape.amount, 1],
+    ['createPromotion.minBasket', operations.createPromotion.body.shape.minBasket, 0],
+    ['updatePromotion.amount', operations.updatePromotion.body.shape.amount, 1],
+    ['updatePromotion.minBasket', operations.updatePromotion.body.shape.minBasket, 0],
+    ['setPromotionLimits.budget', operations.setPromotionLimits.body.shape.budget, 1],
+    ['setGiftCardLine.amount', operations.setGiftCardLine.body.shape.amount, 1],
+    ['applyGiftCardPayment.amount', operations.applyGiftCardPayment.body.shape.amount, 0],
+  ] as const;
+
+  it.each(bounds)('%s accepts its least amount', (_, field, least) => {
+    expect(field.safeParse(etb(least)).success).toBe(true);
+  });
+
+  it.each(bounds)('%s refuses one santim below its least amount', (_, field, least) => {
+    const { error } = field.safeParse(etb(least - 1));
+
+    expect(error?.issues.map(({ path }) => path.join('.'))).toEqual(['amountMinor']);
+  });
+
+  it.each([
+    ['gross', settlement.gross],
+    ['net', settlement.net],
+  ])('a settlement of more refunds than sales has a %s below zero', (_, field) => {
+    expect(field.safeParse(etb(-1)).success).toBe(true);
+  });
+});
+
+describe('a whole number in a query', () => {
+  it.each(['1', '100'])('%s is a limit', (limit) => {
+    expect(operations.listRefunds.query.parse({ limit })).toEqual({ limit: Number(limit) });
+  });
+
+  it.each(['0', '101', '99.9', '100.000000000000001', '0x64', ' 5', ''])('"%s" is no limit', (limit) => {
+    expect(operations.listRefunds.query.safeParse({ limit }).success).toBe(false);
+  });
+
+  it.each(['100.000000000000001', '0x64', ''])('"%s" is no lowest or highest price', (price) => {
+    const { error } = operations.searchVariants.query.safeParse({ priceMin: price, priceMax: price });
+    expect(error?.issues.map(({ path }) => path[0])).toEqual(['priceMin', 'priceMax']);
+  });
+});
+
+describe('docs/api/contracts/README.md: open and closed objects', () => {
+  it('takes free-form content in no Stage 0 request field but these (T0-171)', () => {
     expect([...freeFieldsOf('query', 'input'), ...freeFieldsOf('body', 'input')].sort()).toEqual([
       'createCheckoutSession.deliveryWindow',
       'createSession.device',
@@ -148,7 +252,7 @@ describe('docs/api/contracts/README.md: field notation', () => {
     ]);
   });
 
-  it('returns free-form content in no Stage 0 response field but these (T0-030)', () => {
+  it('returns free-form content in no Stage 0 response field but these (T0-171)', () => {
     expect(freeFieldsOf('response', 'output').sort()).toEqual([
       'getProduct.ratingSummary',
       'getVariant.garmentMeasurements',
@@ -181,6 +285,11 @@ describe('docs/api/contracts/README.md: field notation', () => {
     const telling = all.filter((o) => o.response && namesIn(o.response, 'output').includes('demoCode'));
     expect(telling.map((o) => o.id)).toEqual([]);
   });
+});
+
+it('only the health routes are internal', () => {
+  const internal = all.filter((o) => String(o.auth.kind) === 'internal').map((o) => o.id);
+  expect(internal.sort()).toEqual(['getHealthLive', 'getHealthReady']);
 });
 
 describe('ADR-0014: errors', () => {

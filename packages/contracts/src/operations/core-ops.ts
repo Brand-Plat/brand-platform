@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, limit, money, picture, record, text, timestamp } from '../fields.ts';
+import { id, limit, money, notNegativeRequestMoney, picture, record, text, timestamp } from '../fields.ts';
 import { operation } from '../operation.ts';
 import * as shapes from '../shapes.ts';
 
@@ -1042,7 +1042,7 @@ export const setDeliveryZone = operation({
   success: 200,
   body: z.strictObject({
     name: text,
-    fee: money,
+    fee: notNegativeRequestMoney,
     polygon: record,
     cutoffLocalTime: text.optional(),
     active: z.boolean(),
@@ -1177,7 +1177,7 @@ export const getHealthLive = operation({
   path: '/health/live',
   stage: '0',
   module: 'config',
-  auth: { kind: 'webhook' },
+  auth: { kind: 'internal' },
   idempotencyKey: false,
   success: 200,
   response: z.object({
@@ -1193,7 +1193,7 @@ export const getHealthReady = operation({
   path: '/health/ready',
   stage: '0',
   module: 'config',
-  auth: { kind: 'webhook' },
+  auth: { kind: 'internal' },
   idempotencyKey: false,
   success: 200,
   response: z.object({

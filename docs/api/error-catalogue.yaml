@@ -69,7 +69,7 @@ codes:
   - { code: LOOK_LICENCE_INVALID, status: 422, retryable: false, clientAction: "Attach a valid licence", stage: "A" }
   - { code: WAREHOUSE_SCAN_UNKNOWN_ITEM, status: 422, retryable: false, clientAction: "Show wrong-item message", stage: "A" }
   - { code: ANALYTICS_EVENT_REJECTED, status: 422, retryable: false, clientAction: "Drop the event silently on the client", stage: "A" }
-  - { code: RESOURCE_NOT_FOUND, status: 404, retryable: false, clientAction: "Show not found; refresh the list", stage: "A" }
+  - { code: RESOURCE_NOT_FOUND, status: 404, retryable: false, clientAction: "Show not found; refresh the list", stage: "0" }
   - { code: CONFLICT_DUPLICATE, status: 409, retryable: false, clientAction: "Show that it already exists", stage: "A" }
   - { code: RISK_DRY_RUN_REQUIRED, status: 409, retryable: false, clientAction: "Run a dry run for this version first", stage: "A" }
   - { code: REVIEW_NOT_ELIGIBLE, status: 422, retryable: false, clientAction: "Explain that only delivered items can be reviewed or rated for fit", stage: "C" }

@@ -5,6 +5,7 @@ title: Analytics events
 status: planned
 depends:
 - T0-030
+- T0-171
 requirements:
 - ANL-001..007
 acceptance: Allow-listed events only; partitions created and dropped

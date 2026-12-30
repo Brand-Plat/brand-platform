@@ -5,6 +5,7 @@ title: Fiscal invoicing (real adapter)
 status: planned
 depends:
 - X-006
+- T0-171
 requirements:
 - FIS-006..008
 acceptance: Registered invoices before dispatch if configured; queue and credit notes

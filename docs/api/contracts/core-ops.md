@@ -1110,7 +1110,7 @@ Fiscal provider registration result. Offered only when the provider has an API; 
 
 ### `GET /health/live`: getHealthLive
 
-Stage [0] · module `config` · auth: provider webhook (signature or lookup verification) · no idempotency key · success `200` · requirements none (infrastructure contract)
+Stage [0] · module `config` · auth: internal network only (no signature, never public) · no idempotency key · success `200` · requirements none (infrastructure contract)
 
 Process liveness. Internal network only, never public.
 
@@ -1122,7 +1122,7 @@ Process liveness. Internal network only, never public.
 
 ### `GET /health/ready`: getHealthReady
 
-Stage [0] · module `config` · auth: provider webhook (signature or lookup verification) · no idempotency key · success `200` · requirements none (infrastructure contract)
+Stage [0] · module `config` · auth: internal network only (no signature, never public) · no idempotency key · success `200` · requirements none (infrastructure contract)
 
 Readiness: database, Redis and secret store reachable. Internal only.
 

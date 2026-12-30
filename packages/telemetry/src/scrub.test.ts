@@ -218,6 +218,40 @@ describe('a span name', () => {
   });
 });
 
+describe('a route with a verb after a colon', () => {
+  const kept = ['/api/offers:resolve', '/api/variants:resolve', '/orders/{orderId}:cancel'];
+  const refusedByShape = [
+    '/api/offers:0911234567',
+    '/api/offers:Abebe',
+    '/api/offers:abebe-kebede',
+    '/api/offers:resolve0911234567',
+    '/api/offers:',
+    '/api/offers:resolve:cancel',
+    '/api/offers:resolve/abebe',
+  ];
+  const listed = new Set([...kept, ...refusedByShape]);
+  const unlisted = ['/api/offers:cancel', '/api/offers:abebe', '/api/offers', '/api/refunds:resolve'];
+
+  it.each(kept)('%s is kept', (route) => {
+    expect(scrubWith({ 'http.route': route }, listed)).toEqual({ 'http.route': route });
+    expect(spanName(`POST ${route}`, listed)).toBe(`POST ${route}`);
+  });
+
+  it.each(unlisted)('%s is removed, because the vocabulary does not hold it', (route) => {
+    expect(scrubWith({ 'http.route': route }, listed)).toEqual({ 'http.route': '[removed:text]' });
+    expect(spanName(`POST ${route}`, listed)).toBe('unnamed');
+  });
+
+  it.each(refusedByShape)('%s is removed, even if the vocabulary held it', (route) => {
+    expect(scrubWith({ 'http.route': route }, listed)).toEqual({ 'http.route': '[removed:text]' });
+    expect(spanName(`POST ${route}`, listed)).toBe('unnamed');
+  });
+
+  it('is removed from a field that holds no route', () => {
+    expect(scrubWith({ value: '/api/offers:resolve' }, listed)).toEqual({ value: '[removed:text]' });
+  });
+});
+
 describe('operational values pass unchanged', () => {
   it.each([
     ['uuid', '0197b2c4-7a10-7c3e-9d11-9112345678ab'],

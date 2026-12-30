@@ -29,7 +29,7 @@ const PHONE = /(?<!\d)(?:251|0)?[79]\d{8}(?!\d)/;
 const LONG_DIGITS = /\d{12}/;
 const IPV4 = /(?<!\d)\d{1,3}(?:[._-]\d{1,3}){3}(?!\d)/;
 const OPAQUE = /(?=[a-zA-Z]*\d)[a-zA-Z0-9]{20}/;
-const ROUTE = /^\/$|^(?:\/(?:[a-z][a-z0-9-]*|:[a-zA-Z]+|\{[a-zA-Z]+\}|\*))+$/;
+const ROUTE = /^\/$|^(?:\/(?:[a-z][a-z0-9-]*|:[a-zA-Z]+|\{[a-zA-Z]+\}|\*))+(?::[a-z]+)?$/;
 const METHOD = /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/;
 const EVENT = /^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*(?:\.[a-z0-9]+(?:[_-][a-z0-9]+)*)+$/;
 const FIELD = /^[a-z][A-Za-z0-9_.]{0,63}$/;

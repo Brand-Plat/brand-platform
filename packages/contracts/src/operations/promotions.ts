@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, limit, money, record, text, timestamp } from '../fields.ts';
+import { id, limit, money, notNegativeRequestMoney, positiveRequestMoney, record, text, timestamp } from '../fields.ts';
 import { operation } from '../operation.ts';
 import * as shapes from '../shapes.ts';
 
@@ -55,11 +55,11 @@ export const createPromotion = operation({
     name: text,
     type: z.enum(['PERCENTAGE', 'FIXED_AMOUNT', 'FREE_DELIVERY']),
     percentBps: z.int().optional(),
-    amount: money.optional(),
+    amount: positiveRequestMoney.optional(),
     scope: z.strictObject({ kind: z.enum(['ALL', 'CATEGORY', 'BRAND', 'COLOUR']), ids: z.array(id) }),
     startsAt: timestamp,
     endsAt: timestamp.optional(),
-    minBasket: money.optional(),
+    minBasket: notNegativeRequestMoney.optional(),
     excludesSaleItems: z.boolean().optional(),
     automatic: z.boolean(),
   }),
@@ -113,11 +113,11 @@ export const updatePromotion = operation({
   body: z.strictObject({
     name: text.optional(),
     percentBps: z.int().optional(),
-    amount: money.optional(),
+    amount: positiveRequestMoney.optional(),
     scope: z.strictObject({ kind: z.enum(['ALL', 'CATEGORY', 'BRAND', 'COLOUR']), ids: z.array(id) }).optional(),
     startsAt: timestamp.optional(),
     endsAt: timestamp.optional(),
-    minBasket: money.optional(),
+    minBasket: notNegativeRequestMoney.optional(),
   }),
   response: z.object({
     promotionId: id,
@@ -383,7 +383,7 @@ export const setPromotionLimits = operation({
   success: 200,
   body: z.strictObject({
     segmentId: id.optional(),
-    budget: money.optional(),
+    budget: positiveRequestMoney.optional(),
     tiers: z.array(z.strictObject({ minQuantity: z.int(), percentBps: z.int() })).optional(),
     bundle: record.optional(),
     compareAtMinDays: z.int().optional(),

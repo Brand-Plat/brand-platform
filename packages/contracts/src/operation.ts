@@ -8,7 +8,9 @@ export type Auth =
   | { kind: 'customer' }
   | { kind: 'staff'; permission?: string }
   | { kind: 'warehouse' }
-  | { kind: 'webhook' };
+  | { kind: 'webhook' }
+  /** No signature and never public: the edge refuses the route (docs/security/THREAT_MODEL.md TM-036). */
+  | { kind: 'internal' };
 
 export type Operation = {
   id: string;

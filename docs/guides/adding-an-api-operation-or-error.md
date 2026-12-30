@@ -6,7 +6,7 @@
 - **Effective date:** 2026-12-04
 - **Last reviewed:** 2026-12-04
 - **Next review:** 2027-03-04
-- **Parent tasks:** `T0-012`, `T0-021`, `T0-022`, `T0-030`
+- **Parent tasks:** `T0-012`, `T0-021`, `T0-022`, `T0-030`, `T0-171`
 
 This guide explains how to add a new REST API operation or error code while keeping route contracts, error catalogues, naming rules, and permissions synchronized.
 
@@ -34,8 +34,8 @@ This guide explains how to add a new REST API operation or error code while keep
 2. **Update the API surface and route contract docs:**
    - Add the route, `operationId`, method, permission (from [`docs/architecture/ROLE_PERMISSION_MATRIX.md`](../architecture/ROLE_PERMISSION_MATRIX.md)), and stage tag to [`docs/api/API_SURFACE.md`](../api/API_SURFACE.md).
    - Add the request, response, and error contract details to the owning file under [`docs/api/contracts/README.md`](../api/contracts/README.md).
-3. **Update Zod contracts and OpenAPI (`T0-022`, `T0-030`):**
-   - Describe the route in `packages/contracts/src/operations/` with `operation({ ... })`, which names a Stage 0 request and response from the operation id; name a new shared shape with `named`. Once `apps/server` generates OpenAPI (`T0-030`), regenerate OpenAPI 3.1.
+3. **Update Zod contracts and OpenAPI (`T0-022`, `T0-171`):**
+   - Describe the route in `packages/contracts/src/operations/` with `operation({ ... })`, which names a Stage 0 request and response from the operation id; name a new shared shape with `named`. Once `apps/server` generates OpenAPI (`T0-171`), regenerate OpenAPI 3.1.
 
 ### Adding an error code or pending state
 
@@ -63,8 +63,8 @@ pnpm generate:errors    # needs origin/main fetched; fails when a shipped code i
 
 Stage 0 target commands (not yet implemented in `package.json`):
 
-- `pnpm generate:openapi` — **Stage 0 target (`T0-030`)**: regenerates OpenAPI 3.1 from Zod v4 schemas and runs Spectral lint.
-- `pnpm test:contract` — **Stage 0 target (`T0-030`)**: runs OpenAPI and provider adapter contract tests.
+- `pnpm generate:openapi` — **Stage 0 target (`T0-171`)**: regenerates OpenAPI 3.1 from Zod v4 schemas and runs Spectral lint.
+- `pnpm test:contract` — **Stage 0 target (`T0-171`)**: runs OpenAPI and provider adapter contract tests.
 
 ## Rollback and fix guidance
 

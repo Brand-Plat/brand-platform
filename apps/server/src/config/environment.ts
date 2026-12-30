@@ -12,6 +12,8 @@ export interface Config {
     readonly fiscal: Environment['FISCAL_PROVIDER_MODE'];
   };
   readonly debugEndpointsEnabled: boolean;
+  readonly http: { readonly host: string; readonly port: number };
+  readonly releaseId: string;
 }
 
 /** The environment cannot be used. The message names each variable at fault and never repeats a value it was given. */
@@ -70,5 +72,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
       fiscal: parsed.data.FISCAL_PROVIDER_MODE,
     },
     debugEndpointsEnabled: parsed.data.DEBUG_ENDPOINTS_ENABLED,
+    http: { host: parsed.data.HTTP_HOST, port: parsed.data.HTTP_PORT },
+    releaseId: parsed.data.RELEASE_ID,
   };
 }
