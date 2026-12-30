@@ -65,17 +65,16 @@ describe('process.env is read only at the entrypoints', () => {
 describe('only zod-bridge.ts imports the bridge', () => {
   const bridge = ['fastify', 'type', 'provider', 'zod'].join('-');
   const imported = new RegExp(`(?:\\bfrom|\\bimport(?:Actual)?|\\brequire)\\s*\\(?\\s*['"\`]${bridge}`);
-  const folders = ['apps', 'packages', 'tools', 'tests'];
+  const scanned = ['apps', 'packages', 'tools', 'tests'].map((folder) => ({ folder, sources: sourcesIn(folder) }));
 
   it('in apps, packages, tools and tests', () => {
-    const scanned = folders.map((folder) => sourcesIn(folder));
+    const everySource = scanned.flatMap(({ sources }) => sources);
 
-    expect(scanned.map((sources) => sources.length > 0)).toEqual([true, true, true, true]);
-    expect(matching(scanned.flat(), imported)).toEqual(['apps/server/src/http/zod-bridge.ts']);
+    expect(scanned.map(({ sources }) => sources.length > 0)).toEqual([true, true, true, true]);
+    expect(matching(everySource, imported)).toEqual(['apps/server/src/http/zod-bridge.ts']);
   });
 
-  it.each(folders)('and an import planted in %s is reported', (folder) => {
-    const [first] = sourcesIn(folder);
+  it.each(scanned)('and an import planted in $folder is reported', ({ sources: [first] }) => {
     const quoted = `'${bridge}'`;
     const forms = [
       `import { a } from ${quoted}`,
