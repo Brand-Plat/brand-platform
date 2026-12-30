@@ -103,6 +103,30 @@ export async function changedFiles(sys, cwd) {
   return out.split(/\r?\n/).filter(Boolean);
 }
 
+const ONLY_IDS = /^\s*(?:[A-Z]{2,4}-\d{3}[\s,]*)+$/;
+
+/**
+ * The requirement ids in the `Req:` trailers of the branch's own commits, oldest first and each once. The squash
+ * commit takes its message from the pull request body, so the body must carry them (G-002). They are looked for where
+ * tools/check_commit.py looks, in the last paragraph, because git's own trailer rules find none under a line of prose.
+ * A list also goes on over the next line after a comma, when that line holds only ids: G-001 does not read that line,
+ * so G-002 is the first to refuse an unknown id there.
+ */
+export async function requirementIds(sys, cwd) {
+  const messages = await mustRead(sys, cwd, "the commits' Req trailers", ['log', '--no-merges', '--reverse', '--format=%B%x00', 'origin/main..HEAD']);
+  const trailers = messages.split('\0').flatMap((message) => {
+    const text = message.split(/\r?\n/).filter((line) => !line.startsWith('#')).join('\n').trim();
+    const paragraphs = text.split(/\n\s*\n/);
+    let goesOn = false;
+    return paragraphs.length < 2 ? [] : paragraphs.at(-1).split('\n').filter((line) => {
+      const ofReq = /^\s*Req: /.test(line) || (goesOn && ONLY_IDS.test(line));
+      goesOn = ofReq && /,\s*$/.test(line);
+      return ofReq;
+    });
+  });
+  return [...new Set(trailers.join('\n').match(/\b[A-Z]{2,4}-\d{3}\b/g) ?? [])];
+}
+
 /** The task branch's diff against main, which the reviewers judge. */
 export const changeDiff = (sys, cwd) => mustRead(sys, cwd, 'the diff against main', ['diff', 'origin/main...HEAD']);
 

@@ -59,6 +59,8 @@ describe('hiding tracked files for one launch', () => {
     try {
       const git = (...a) => execFileSync('git', a, { cwd: dir, encoding: 'utf8' });
       git('init', '-q');
+      // Git for Windows turns this on for the machine, and the file would come back with CRLF (G-077)
+      git('config', 'core.autocrlf', 'false');
       git('config', 'user.email', 'a@example.test');
       git('config', 'user.name', 'a');
       mkdirSync(path.join(dir, '.claude/skills/s'), { recursive: true });

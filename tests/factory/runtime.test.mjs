@@ -12,14 +12,14 @@ import { readGates, readRules } from '../../tools/catalogue.mjs';
 import { branchPolicyOk, enqueueRequest, enqueueResult, landProblem } from '../../tools/factory/land.mjs';
 import { decide, DEEP_FILES, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
 import { pickGates } from '../../tools/factory/gate.mjs';
-import { askedOfFounder, benchBlueprint, benchFlag, benchRun, isTaskId, setupMarker, titleProblems, claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, openRecord, prBody, prepareWorktree, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unansweredQuestion, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
+import { askedOfFounder, benchBlueprint, benchFlag, benchRun, isTaskId, setupMarker, titleProblems, claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, openRecord, prBody, prepareWorktree, progressLine, pullRequestOf, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unansweredQuestion, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { addUsage, makeAgentStage, noCommitQuestion } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
 import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, tokensOf, isDeep, stageModel, appPorts, hasApp, hasSuite, judgeNotes, needsReview, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, reviewerOf, reviewReasons, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf, ownCosts } from '../../tools/factory/runtime/harness.mjs';
 import { askToStop, processAlive, readLock, takeLock } from '../../tools/factory/runtime/lock.mjs';
 import { MachineProblem, StopRequested } from '../../tools/factory/runtime/processes.mjs';
-import { changedFiles, changeDiff, worktreeDigest, worktreeStatus } from '../../tools/factory/runtime/stages.mjs';
+import { changedFiles, changeDiff, requirementIds, worktreeDigest, worktreeStatus } from '../../tools/factory/runtime/stages.mjs';
 import { resolvePython } from '../../tools/factory/runtime/python.mjs';
 import { checkedBefore, cannotStart, cleanUpAfterRun, conflictWithMain, editsByHand, founderMergeGate, founderPlanGate, localGates, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, verify, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
 
@@ -1325,6 +1325,90 @@ describe('stage results', () => {
     assert.doesNotMatch(body, /Cross-reviewed-by/);
     assert.match(body, /^Review-context: none$/m);
     assert.match(prBody({ task: { id: 'T0-001', title: 'x' }, verified: 3, builder: 'anthropic', reviewer: 'none', reportOf: () => undefined }), /^Reviewed-by: none$/m);
+  });
+
+  it("the pull request the factory sends carries the Req ids of the branch's own commits, so G-002 passes module code (FD-001)", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'factory-reqs-'));
+    try {
+      const cwd = path.join(root, 'work');
+      const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
+      const commit = (...paragraphs) => git('commit', '-q', '--allow-empty', ...paragraphs.flatMap((p) => ['-m', p]));
+      const code = 'apps/server/src/modules/config/index.ts';
+      mkdirSync(path.join(cwd, path.dirname(code)), { recursive: true });
+      git('init', '-q', '-b', 'main');
+      for (const [key, value] of [['user.name', 'x'], ['user.email', 'x@example.test'], ['commit.gpgsign', 'false']]) git('config', key, value);
+      cpSync(path.join(ROOT, 'tools/check_pr_scope.py'), path.join(cwd, 'tools/check_pr_scope.py'));
+      git('add', '-A');
+      commit('main', 'Task: T0-001\nReq: INV-001');
+      git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+      writeFileSync(path.join(cwd, code), 'export {};\n');
+      git('add', '-A');
+      commit('no ids', 'Req: CFG-001 is only prose here', 'Task: T0-030');
+      const python = await resolvePython(run, [ROOT]);
+      const sent = () => pullRequestOf({ task: { id: 'T0-030', title: 'x' }, plan: { title: 'feat(server): x', summary: 's' }, cwd, python, recordDir: root, branch: 'feat/t0-030-x', verified: 3, builder: 'anthropic', reviewerProvider: 'openai' });
+      const gate = async ({ title, body, branch }) => {
+        writeFileSync(path.join(root, 'body.md'), body);
+        writeFileSync(path.join(root, 'paths.txt'), `${code}\n`);
+        return run(python, ['-I', 'tools/check_commit.py', '--pr-title', title, '--pr-body', path.join(root, 'body.md'), '--branch', branch, '--pr-base', 'main', '--paths', path.join(root, 'paths.txt')], { cwd: ROOT });
+      };
+
+      const without = await sent();
+      const refused = await gate(without);
+      commit('one', 'Task: T0-030\nReq: PRC-001, PRC-003');
+      git('checkout', '-q', '-b', 'side');
+      commit('side', 'Task: T0-030');
+      git('checkout', '-q', 'main');
+      commit('two', 'Task: T0-030\nReq: PRC-003, PAY-007');
+      git('merge', '-q', '--no-ff', 'side', '-m', 'merge', '-m', 'Task: T0-030\nReq: INV-002');
+      const withIds = await sent();
+      const passed = await gate(withIds);
+
+      assert.doesNotMatch(without.body, /^Req:/m, "neither prose nor main's own commits count");
+      assert.notEqual(refused.code, 0);
+      assert.match(refused.stdout + refused.stderr, /missing `Req: <ids>` trailer/);
+      assert.match(withIds.body, /^Task: T0-030\nReq: PRC-001, PRC-003, PAY-007$/m, 'oldest commit first, each id once, and none of a merge commit');
+      assert.equal(passed.code, 0, passed.stdout + passed.stderr);
+      assert.match(withIds.body, /^Reviewed-by: none$/m, 'one file outside the sensitive areas needs no review');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reads the Req ids of every message G-001 accepts, where git itself finds no trailer (FD-001)', async () => {
+    const python = await resolvePython(run, [ROOT]);
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-req-'));
+    try {
+      for (const [name, end, ids] of [
+        ['prose above the trailers', 'Some prose that wraps\nTask: T0-030\nReq: PRC-001', ['PRC-001']],
+        ['a list that goes on after a comma', 'Task: T0-030\nReq: PRC-001,\nPRC-003', ['PRC-001', 'PRC-003']],
+        ['a list over three lines', 'Task: T0-030\nReq: PRC-001,\nPRC-003,\nPAY-007', ['PRC-001', 'PRC-003', 'PAY-007']],
+        ['prose after a trailing comma', 'Task: T0-030\nReq: PRC-001,\nThis follows CFG-001.', ['PRC-001']],
+        ['another trailer after a trailing comma', 'Req: PRC-001,\nRefs: CFG-001\nTask: T0-030', ['PRC-001']],
+        ['an id on its own line with no comma before it', 'Task: T0-030\nReq: PRC-001\nCFG-001', ['PRC-001']],
+        ['an indented trailer', 'Task: T0-030\n  Req: PRC-001', ['PRC-001']],
+        ['a comment line that G-001 leaves out', 'Task: T0-030\nReq: PRC-001\n\n# Req: PAY-007', ['PRC-001']],
+        ['prose that cites another id', 'Task: T0-030\nReq: PRC-001\nThis follows CFG-001.', ['PRC-001']],
+      ]) {
+        const message = `feat(server): x\n\nReq: INV-001 is prose, above the last paragraph.\n\n${end}\n`;
+        writeFileSync(path.join(dir, 'message.txt'), message);
+        writeFileSync(path.join(dir, 'paths.txt'), 'apps/server/src/modules/config/index.ts\n');
+        const accepted = await run(python, ['-I', 'tools/check_commit.py', '--message', path.join(dir, 'message.txt'), '--paths', path.join(dir, 'paths.txt')], { cwd: ROOT });
+        assert.equal(accepted.code, 0, `${name}: ${accepted.stdout}${accepted.stderr}`);
+        execFileSync('git', ['init', '-q', '-b', 'main', name], { cwd: dir });
+        const git = (...args) => execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: path.join(dir, name) });
+        git('commit', '-q', '--allow-empty', '-m', 'main');
+        git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+        git('commit', '-q', '--allow-empty', '--cleanup=verbatim', '-F', path.join(dir, 'message.txt'));
+        assert.deepEqual(await requirementIds({ run }, path.join(dir, name)), ids, name);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('a branch whose Req ids git cannot read pauses the run instead of sending a body without them (FD-001)', async () => {
+    const broken = { run: async () => ({ code: 128, stdout: '', stderr: 'fatal: bad revision' }) };
+    await assert.rejects(requirementIds(broken, ROOT), (e) => e instanceof MachineProblem && /Req trailers.*bad revision/.test(e.message));
   });
 
   it('every agent stage but implement is read-only', () => {
