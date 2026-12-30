@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { recordedTelemetry } from '../../../../test/run-http.ts';
-import { compose } from '../../../composition-root.ts';
+import { compose, shippedParts } from '../../../composition-root.ts';
 import { createApp } from '../../../http/app.ts';
 
 type Given = { name: string; required: boolean; works: boolean };
@@ -17,7 +17,7 @@ async function appOn(...given: Given[]) {
     },
     close: async () => undefined,
   }));
-  const { modules } = await compose(recorded.telemetry, { resources });
+  const { modules } = await compose(recorded.telemetry, { ...shippedParts, resources });
   return { ...recorded, checked, app: createApp(recorded.telemetry, modules) };
 }
 

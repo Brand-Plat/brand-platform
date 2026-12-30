@@ -3,7 +3,7 @@ import * as states from '@repo/contracts/states';
 import { pendingStates, problems } from '@repo/errors';
 import { describe, expect, it } from 'vitest';
 import { recordedTelemetry } from '../test/run-http.ts';
-import { compose } from './composition-root.ts';
+import { compose, shippedParts } from './composition-root.ts';
 import { createApp } from './http/app.ts';
 import { telemetryVocabulary } from './telemetry-vocabulary.ts';
 
@@ -30,7 +30,7 @@ describe('the telemetry vocabulary holds', () => {
 
   it('the template of every route Fastify registered', async () => {
     const { telemetry } = recordedTelemetry();
-    const app = createApp(telemetry, (await compose(telemetry)).modules);
+    const app = createApp(telemetry, (await compose(telemetry, shippedParts)).modules);
     const registered: string[] = [];
     app.addHook(
       'onRoute',

@@ -2,9 +2,9 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { operations } from '@repo/contracts';
+import { type Operation, operations } from '@repo/contracts';
 import { startTelemetry } from '@repo/telemetry';
-import type { Parts } from '../src/composition-root.ts';
+import { type Parts, shippedParts } from '../src/composition-root.ts';
 import { createApp } from '../src/http/app.ts';
 import { main } from '../src/main.ts';
 import { type Route, route } from '../src/module.ts';
@@ -36,6 +36,13 @@ export function recordedTelemetry() {
   });
   return { telemetry, text: () => written.join(''), lines: () => written.map((line) => JSON.parse(line) as Line) };
 }
+
+/** The operation as if it were internal and took no key: the server cannot check sign-in or keys yet (T0-034, T0-032). */
+export const withoutChecks = <O extends Operation>(operation: O): O => ({
+  ...operation,
+  auth: { kind: 'internal' },
+  idempotencyKey: false,
+});
 
 /** The HTTP app with these routes, in this process and without a listener. */
 export function appWith(...routes: Route[]) {
@@ -84,7 +91,7 @@ const print = (text: string) => void process.stdout.write(`${text}\n`);
 const after = (ms: number) => (ms < 0 ? new Promise<never>(() => undefined) : sleep(ms));
 
 /** Three resources that print when they open and close; the last takes `OPEN_MS` to open and `CLOSE_MS` to close, or never closes when negative. */
-export const printingResources = (closeMs: number): NonNullable<Parts['resources']> =>
+export const printingResources = (closeMs: number): Parts['resources'] =>
   ['first', 'second', 'third'].map((name) => async () => {
     if (name === 'third') await after(Number(process.env.OPEN_MS ?? 0));
     print(`open ${name}`);
@@ -101,7 +108,7 @@ export const printingResources = (closeMs: number): NonNullable<Parts['resources
   });
 
 if (import.meta.main) {
-  const slow = route(operations.getMe, async () => {
+  const slow = route(withoutChecks(operations.getMe), async () => {
     print('request started');
     await after(Number(process.env.ANSWER_MS));
     print('request answered');
@@ -109,7 +116,10 @@ if (import.meta.main) {
   });
   await main(
     process.env,
-    { resources: printingResources(Number(process.env.CLOSE_MS)), modules: [() => ({ facade: {}, routes: [slow] })] },
+    {
+      resources: printingResources(Number(process.env.CLOSE_MS)),
+      modules: (deps) => [...shippedParts.modules(deps), { facade: {}, routes: [slow] }],
+    },
     Number(process.env.TIMEOUT_MS) || undefined,
   );
 }

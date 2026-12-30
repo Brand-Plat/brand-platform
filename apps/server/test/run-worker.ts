@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { shippedParts } from '../src/composition-root.ts';
 import type { Job, ModuleDeps } from '../src/module.ts';
 import { main } from '../src/worker.ts';
 import { printingResources } from './run-http.ts';
@@ -28,6 +29,9 @@ const jobs = ({ logger }: ModuleDeps): Job[] => [
 
 await main(
   process.env,
-  { resources: printingResources(0), modules: [(deps) => ({ facade: {}, jobs: jobs(deps) })] },
+  {
+    resources: printingResources(0),
+    modules: (deps) => [...shippedParts.modules(deps), { facade: {}, jobs: jobs(deps) }],
+  },
   Number(process.env.TIMEOUT_MS),
 );

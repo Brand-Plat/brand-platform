@@ -4,10 +4,18 @@ import type { Module, ModuleDeps, Resource } from './module.ts';
 import { createConfigModule } from './modules/config/index.ts';
 import { telemetryVocabulary } from './telemetry-vocabulary.ts';
 
-/** What a process is made of besides the shipped modules; only a test adds any. */
+/** What a process is made of. */
 export type Parts = {
-  readonly resources?: readonly (() => Promise<Resource>)[];
-  readonly modules?: readonly ((deps: ModuleDeps) => Module)[];
+  /** Opened in this order and closed in the reverse one (ADR-0054 Decision 5). */
+  readonly resources: readonly (() => Promise<Resource>)[];
+  /** Wires the modules: one comes after those whose facades it is given (ADR-0054 Decision 3). */
+  modules(deps: ModuleDeps & { readonly resources: readonly Resource[] }): readonly Module[];
+};
+
+/** What both entrypoints run. */
+export const shippedParts: Parts = {
+  resources: [],
+  modules: (deps) => [createConfigModule(deps)],
 };
 
 export type Root = {
@@ -22,10 +30,10 @@ export function openTelemetry(service: 'server' | 'worker', config: Config): Tel
 }
 
 /**
- * Opens the resources and wires the modules, in order: a module comes after those whose facades it is given (ADR-0054
- * Decision 3). When one fails, what is already open is closed before the error is passed on.
+ * Opens the resources, then wires the modules. When one fails, what is already open is closed before the error is
+ * passed on (ADR-0054 Decision 5).
  */
-export async function compose(telemetry: Telemetry, parts: Parts = {}): Promise<Root> {
+export async function compose(telemetry: Telemetry, parts: Parts): Promise<Root> {
   const { logger } = telemetry;
   const log = logger('composition');
   const resources: Resource[] = [];
@@ -44,13 +52,9 @@ export async function compose(telemetry: Telemetry, parts: Parts = {}): Promise<
   };
 
   try {
-    for (const open of parts.resources ?? []) resources.push(await open());
-    const modules = [
-      createConfigModule({ logger, resources }),
-      ...(parts.modules ?? []).map((create) => create({ logger })),
-    ];
+    for (const open of parts.resources) resources.push(await open());
     return {
-      modules,
+      modules: parts.modules({ logger, resources }),
       stop: async () => {
         const failures = await closeAll();
         await telemetry.stop();

@@ -1,5 +1,5 @@
 import type { Telemetry } from '@repo/telemetry';
-import { compose, openTelemetry, type Parts } from './composition-root.ts';
+import { compose, openTelemetry, type Parts, shippedParts } from './composition-root.ts';
 import { loadConfig } from './config/environment.ts';
 import type { Job } from './module.ts';
 import { runUntilStopped } from './shutdown.ts';
@@ -22,7 +22,7 @@ async function runJob(telemetry: Telemetry, job: Job, signal: AbortSignal): Prom
 }
 
 /** The worker process: runs the modules' jobs and opens no listener (ADR-0054 Decision 4). */
-export async function main(env: NodeJS.ProcessEnv, parts?: Parts, timeoutMs?: number): Promise<void> {
+export async function main(env: NodeJS.ProcessEnv, parts: Parts = shippedParts, timeoutMs?: number): Promise<void> {
   const telemetry = openTelemetry('worker', loadConfig(env));
   const log = telemetry.logger('worker');
   await runUntilStopped(

@@ -1,10 +1,10 @@
-import { compose, openTelemetry, type Parts } from './composition-root.ts';
+import { compose, openTelemetry, type Parts, shippedParts } from './composition-root.ts';
 import { loadConfig } from './config/environment.ts';
 import { createApp } from './http/app.ts';
 import { runUntilStopped } from './shutdown.ts';
 
 /** The HTTP process: serves the modules' routes and runs no job (ADR-0054 Decision 4). */
-export async function main(env: NodeJS.ProcessEnv, parts?: Parts, timeoutMs?: number): Promise<void> {
+export async function main(env: NodeJS.ProcessEnv, parts: Parts = shippedParts, timeoutMs?: number): Promise<void> {
   const config = loadConfig(env);
   const telemetry = openTelemetry('server', config);
   const log = telemetry.logger('http');
