@@ -1,9 +1,13 @@
+import { createServer } from 'node:http';
+import { json } from 'node:stream/consumers';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { operation, operations } from '@repo/contracts';
+import { startTelemetry } from '@repo/telemetry';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { recordedTelemetry } from '../../test/run-http.ts';
+import { recordedTelemetry, testEnvironment, withoutChecks } from '../../test/run-http.ts';
 import { route } from '../module.ts';
+import { telemetryVocabulary } from '../telemetry-vocabulary.ts';
 import { createApp } from './app.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -185,6 +189,49 @@ describe.each(PLANTED)('TM-013: a planted %s reaches no log line', (_, planted, 
     expect(text()).not.toContain(trace);
     expect(text()).not.toContain(encodeURIComponent(trace));
   });
+});
+
+async function openCollector() {
+  type Batch = { resourceSpans: { scopeSpans: { spans: { name: string }[] }[] }[] };
+  const names: string[] = [];
+  const server = createServer(async (request, response) => {
+    const { resourceSpans } = (await json(request)) as Batch;
+    const spans = resourceSpans.flatMap(({ scopeSpans }) => scopeSpans.flatMap((scope) => scope.spans));
+    names.push(...spans.map(({ name }) => name));
+    response.end('{}');
+  });
+  const url = await new Promise<string>((resolve) =>
+    server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${Object(server.address()).port}/v1/traces`)),
+  );
+  return { names, url, close: () => server.close() };
+}
+
+it.each([
+  ['/api/offers:resolve', { offerIds: [] }],
+  ['/api/variants:resolve', { variantIds: [] }],
+])('%s is kept in the completion line and in the span name', async (url, payload) => {
+  const collector = await openCollector();
+  const written: string[] = [];
+  const telemetry = startTelemetry({
+    service: 'server',
+    env: 'ci',
+    releaseId: testEnvironment.RELEASE_ID,
+    vocabulary: telemetryVocabulary,
+    collectorUrl: collector.url,
+    destination: { write: (line) => void written.push(line) },
+  });
+  const routes = [
+    route(withoutChecks(operations.resolveOffers), async () => ({ items: [] })),
+    route(withoutChecks(operations.resolveVariants), async () => ({ items: [] })),
+  ];
+  const answer = await createApp(telemetry, [{ facade: {}, routes }]).inject({ method: 'POST', url, payload });
+  await expect.poll(() => written).toHaveLength(1);
+  await telemetry.stop();
+  collector.close();
+
+  expect(answer.statusCode).toBe(200);
+  expect(JSON.parse(written.join(''))).toMatchObject({ event: 'http.request.completed', 'http.route': url });
+  expect(collector.names).toEqual([`POST ${url}`]);
 });
 
 it('of two requests at once, only the span of the one that failed is marked as failed', async () => {
