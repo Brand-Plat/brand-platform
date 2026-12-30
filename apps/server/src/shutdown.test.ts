@@ -64,6 +64,33 @@ describe(`stopping the HTTP process${signalNote}`, () => {
   }, 20_000);
 });
 
+describe(`a signal at another moment${signalNote}`, () => {
+  it('a second signal does not stop it again', async () => {
+    const server = await start({ ANSWER_MS: '700' });
+    const answer = server.request();
+    await server.says('request started');
+    server.signal('SIGTERM');
+    await server.says('"event":"server.stopping"');
+    server.signal('SIGINT');
+
+    expect(await answer).toBe(500);
+    expect(await server.exited).toBe(0);
+    expect(server.output().match(/"event":"server.stopping"/g)).toHaveLength(1);
+    expect(printed(server.output()).slice(5)).toEqual(['close third', 'close second', 'close first']);
+  }, 20_000);
+
+  it('a signal while it is still starting stops it once it has started', async () => {
+    const env = { ...defaults, OPEN_MS: '700', HTTP_PORT: String(await freePort()) };
+    const server = startProcess('run-http.ts', env);
+    running.push(server);
+    await server.says('open second');
+    server.signal('SIGTERM');
+
+    expect(await server.exited).toBe(0);
+    expect(printed(server.output()).slice(2)).toEqual(['open third', 'close third', 'close second', 'close first']);
+  }, 20_000);
+});
+
 describe(`a stop that fails${signalNote}`, () => {
   it('exits 1 when a request outlasts the timeout', async () => {
     const server = await start({ ANSWER_MS: '-1', TIMEOUT_MS: '300' });
@@ -84,6 +111,14 @@ describe(`a stop that fails${signalNote}`, () => {
     expect(await server.exited).toBe(1);
     expect(server.output()).toContain('"event":"server.stop.timedout"');
   }, 20_000);
+
+  it('gives up after 10 seconds when no other timeout is set', async () => {
+    const server = await start({ CLOSE_MS: '-1', TIMEOUT_MS: '' });
+    server.signal('SIGTERM');
+
+    expect(await server.exited).toBe(1);
+    expect(server.output()).toMatch(/"event":"server.stop.timedout".*"timeoutMs":10000\b/);
+  }, 30_000);
 
   it('exits 1 when a resource fails to close, and still closes the others', async () => {
     const server = await start({ FAIL_CLOSE: 'second' });

@@ -55,7 +55,7 @@ export async function freePort(): Promise<number> {
 export const isWindows = process.platform === 'win32';
 /** How a test title says that Windows, which cannot deliver SIGTERM to a handler, emits it inside the process. */
 export const signalNote = isWindows ? ' (SIGTERM emitted inside the process on Windows)' : '';
-const emitOnMessage = `process.once('message', (signal) => { process.disconnect(); process.emit(signal); });`;
+const emitOnMessage = `process.on('message', (signal) => { process.channel?.unref(); process.emit(signal); });`;
 const windowsOptions = ['--import', `data:text/javascript,${encodeURIComponent(emitOnMessage)}`];
 
 /** Starts an entrypoint, or a file of this folder, as a process of its own. */
@@ -83,9 +83,10 @@ export function startProcess(file: string, env: Record<string, string>) {
 const print = (text: string) => void process.stdout.write(`${text}\n`);
 const after = (ms: number) => (ms < 0 ? new Promise<never>(() => undefined) : sleep(ms));
 
-/** Three resources that print when they open and close; the last takes `CLOSE_MS` to close, or never does when negative. */
+/** Three resources that print when they open and close; the last takes `OPEN_MS` to open and `CLOSE_MS` to close, or never closes when negative. */
 export const printingResources = (closeMs: number): NonNullable<Parts['resources']> =>
   ['first', 'second', 'third'].map((name) => async () => {
+    if (name === 'third') await after(Number(process.env.OPEN_MS ?? 0));
     print(`open ${name}`);
     return {
       name,
@@ -109,6 +110,6 @@ if (import.meta.main) {
   await main(
     process.env,
     { resources: printingResources(Number(process.env.CLOSE_MS)), modules: [() => ({ facade: {}, routes: [slow] })] },
-    Number(process.env.TIMEOUT_MS),
+    Number(process.env.TIMEOUT_MS) || undefined,
   );
 }

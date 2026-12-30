@@ -21,19 +21,26 @@ const serverSources = sourcesIn('apps/server/src').filter(({ file }) => !file.en
 const planted = (text: string) => ({ file: 'planted.ts', text });
 
 describe('module factories are called only by the composition root', () => {
-  const call = /(?<!function )\bcreate[A-Z]\w*Module\(/;
+  const named = /(?<!function )\bcreate[A-Z]\w*Module\b/;
 
   it('in the server', () => {
-    expect(matching(serverSources, call)).toEqual(['apps/server/src/composition-root.ts']);
+    expect(matching(serverSources, named)).toEqual(['apps/server/src/composition-root.ts']);
   });
 
-  it('and a call elsewhere is reported', () => {
-    expect(matching([planted('const orders = createOrdersModule({ log });')], call)).toEqual(['planted.ts']);
+  it.each([
+    'const orders = createOrdersModule({ log });',
+    'const orders = createOrdersModule<Log>({ log });',
+    "import { createOrdersModule as make } from './modules/orders/index.ts';",
+  ])('and %s elsewhere is reported', (text) => {
+    expect(matching([planted(text)], named)).toEqual(['planted.ts']);
   });
 });
 
 describe('process.env is read only at the entrypoints', () => {
-  const read = /\bprocess\s*(?:\?\.|\.)\s*env\b|\bprocess\[|\benv\b[^;]*from 'node:process'/;
+  const member = /\bprocess\s*(?:\?\.|\.)\s*env\b|\bprocess\s*(?:\?\.)?\[/;
+  const imported = /\benv\b[^;]*from '(?:node:)?process'/;
+  const destructured = /\{[^}]*\benv\b[^}]*\}[^=;]*=\s*(?:globalThis\s*\.\s*)?process\b/;
+  const read = new RegExp([member, imported, destructured].map(({ source }) => source).join('|'));
   const allowed = (file: string) =>
     /^apps\/server\/src\/(?:main|worker)\.ts$/.test(file) || file.startsWith('apps/server/src/config/');
 
@@ -44,17 +51,20 @@ describe('process.env is read only at the entrypoints', () => {
     expect(readers.filter((file) => !allowed(file))).toEqual([]);
   });
 
-  it.each(['const { HTTP_PORT } = process.env;', "process['env']", "import { env } from 'node:process';"])(
-    'and %s elsewhere is reported',
-    (text) => {
-      expect(matching([planted(text)], read)).toEqual(['planted.ts']);
-    },
-  );
+  it.each([
+    'const { HTTP_PORT } = process.env;',
+    "process['env']",
+    "import { env } from 'node:process';",
+    'const { env } = process;',
+    'const { pid, env: settings }: NodeJS.Process = globalThis.process;',
+  ])('and %s elsewhere is reported', (text) => {
+    expect(matching([planted(text)], read)).toEqual(['planted.ts']);
+  });
 });
 
 describe('only zod-bridge.ts imports the bridge', () => {
   const bridge = ['fastify', 'type', 'provider', 'zod'].join('-');
-  const imported = new RegExp(`(?:\\bfrom|\\bimport|\\brequire)\\s*\\(?\\s*['"\`]${bridge}`);
+  const imported = new RegExp(`(?:\\bfrom|\\bimport(?:Actual)?|\\brequire)\\s*\\(?\\s*['"\`]${bridge}`);
   const folders = ['apps', 'packages', 'tools', 'tests'];
 
   it('in apps, packages, tools and tests', () => {
@@ -67,7 +77,12 @@ describe('only zod-bridge.ts imports the bridge', () => {
   it.each(folders)('and an import planted in %s is reported', (folder) => {
     const [first] = sourcesIn(folder);
     const quoted = `'${bridge}'`;
-    const forms = [`import { a } from ${quoted}`, `export * from ${quoted}`, `await import(${quoted})`];
+    const forms = [
+      `import { a } from ${quoted}`,
+      `export * from ${quoted}`,
+      `await import(${quoted})`,
+      `await vi.importActual(${quoted})`,
+    ];
     const reported = forms.map((form) =>
       matching([{ file: first?.file ?? '', text: `${first?.text}\n${form};` }], imported),
     );
@@ -76,9 +91,17 @@ describe('only zod-bridge.ts imports the bridge', () => {
   });
 });
 
+const folder = path.join(import.meta.dirname, 'modules');
+const template = readFileSync(path.join(folder, 'README.md'), 'utf8');
+
+it('the module template covers folders, factory, routes, jobs and tests', () => {
+  const headings = [...template.matchAll(/^## (.+)$/gm)].map(([, heading]) => heading);
+
+  expect(headings).toEqual(['Folders', 'Factory', 'Routes', 'Jobs', 'Tests']);
+  expect(template).toContain('`create<Name>Module(deps)`');
+});
+
 it('every path the module template names exists', () => {
-  const folder = path.join(import.meta.dirname, 'modules');
-  const template = readFileSync(path.join(folder, 'README.md'), 'utf8');
   const named = [...template.matchAll(/\]\(([^)#]+)/g)]
     .map(([, link = '']) => link)
     .filter((l) => !l.startsWith('http'));

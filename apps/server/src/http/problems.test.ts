@@ -4,7 +4,9 @@ import { z } from 'zod';
 import { appWith } from '../../test/run-http.ts';
 import { ProblemError, route } from '../module.ts';
 
-const PHONE = '+251911234567';
+/** Synthetic, and of every kind SECURITY_TESTING.md section 3 item 5 names (docs/security/SECURITY_TESTING.md). */
+const PLANTED = '+251911234567 Abebe Kebede አበበ ከበደ, Bole Road 12, planted-token-4f1c';
+const LEAK = /911234567|Abebe|አበበ|Bole|planted-token/;
 
 const save = operation({
   id: 'save',
@@ -36,12 +38,12 @@ async function send(app: ReturnType<typeof appThat>['app'], payload: unknown, he
   expect(body.traceId).toMatch(/^[0-9a-f]{32}$/);
   expect(body.traceId).toBe(answer.headers['trace-id']);
   expect(body.status).toBe(answer.statusCode);
-  expect(answer.body).not.toContain('911234567');
+  expect(answer.body).not.toMatch(LEAK);
   return body;
 }
 
-it('a wrong value is refused by field, without the value', async () => {
-  const body = await send(appThat().app, { lines: [{ quantity: 1 }, { quantity: PHONE }] });
+it('TM-013: a wrong value is refused by field, without the value', async () => {
+  const body = await send(appThat().app, { lines: [{ quantity: 1 }, { quantity: PLANTED }] });
 
   expect(body).toEqual({
     type: 'urn:<brand>:problem:validation-failed',
@@ -53,8 +55,8 @@ it('a wrong value is refused by field, without the value', async () => {
   });
 });
 
-it('an unknown field is refused, and its name is not repeated', async () => {
-  const body = await send(appThat().app, { lines: [{ quantity: 1, [PHONE]: PHONE }], [PHONE]: 1 });
+it('TM-013: an unknown field is refused, and its name is not repeated', async () => {
+  const body = await send(appThat().app, { lines: [{ quantity: 1, [PLANTED]: PLANTED }], [PLANTED]: 1 });
 
   expect(body.errors).toEqual([
     { field: 'lines[0]', code: 'VALIDATION_FAILED', detail: 'This has a field that is not accepted here.' },
@@ -71,11 +73,11 @@ it('a wrong query parameter is named', async () => {
 });
 
 it.each([
-  ['malformed', `{"lines": ${PHONE}`, 'application/json'],
+  ['malformed', `{"lines": ${PLANTED}`, 'application/json'],
   ['empty', '', 'application/json'],
-  ['oversized', JSON.stringify({ note: PHONE.repeat(100_000) }), 'application/json'],
-  ['of the wrong type', `<lines>${PHONE}</lines>`, 'application/xml'],
-  ['plain text', PHONE, 'text/plain'],
+  ['oversized', JSON.stringify({ note: PLANTED.repeat(20_000) }), 'application/json'],
+  ['of the wrong type', `<lines>${PLANTED}</lines>`, 'application/xml'],
+  ['plain text', PLANTED, 'text/plain'],
 ])('a body that is %s is refused', async (_, payload, contentType) => {
   const body = await send(appThat().app, payload, { 'content-type': contentType });
 
@@ -84,11 +86,11 @@ it.each([
 
 it.each([
   ['a valid body', '{}'],
-  ['a broken body', `{"broken": ${PHONE}`],
+  ['a broken body', `{"broken": ${PLANTED}`],
 ])('an unknown route is not found, with %s', async (_, payload) => {
   const answer = await appThat().app.inject({
     method: 'POST',
-    url: `/api/unknown/${PHONE}`,
+    url: `/api/unknown/${encodeURIComponent(PLANTED)}`,
     headers: { 'content-type': 'application/json' },
     payload,
   });
@@ -112,14 +114,14 @@ const masked = {
 };
 
 it.each<[string, Answer]>([
-  ['an unexpected error', async () => Promise.reject(new TypeError(`cannot reach ${PHONE}`))],
-  ['a thrown value that is no error', async () => Promise.reject(PHONE)],
+  ['an unexpected error', async () => Promise.reject(new TypeError(`cannot reach ${PLANTED}`))],
+  ['a thrown value that is no error', async () => Promise.reject(PLANTED)],
   [
     'an error that carries a status of its own',
-    async () => Promise.reject(Object.assign(new Error(PHONE), { statusCode: 400 })),
+    async () => Promise.reject(Object.assign(new Error(PLANTED), { statusCode: 400 })),
   ],
-  ['an answer its schema refuses', async () => ({ saved: PHONE }) as unknown as { saved: boolean }],
-])('%s is masked and logged', async (_, answer) => {
+  ['an answer its schema refuses', async () => ({ saved: PLANTED }) as unknown as { saved: boolean }],
+])('TM-014: %s is masked, without a message or stack, and logged', async (_, answer) => {
   const { app, lines, text } = appThat(answer);
   const body = await send(app, { lines: [] });
 
@@ -128,7 +130,7 @@ it.each<[string, Answer]>([
     { event: 'http.request.failed', level: 'error', traceId: body.traceId },
     { event: 'http.request.completed', 'http.response.status_code': 500 },
   ]);
-  expect(text()).not.toContain('911234567');
+  expect(text()).not.toMatch(LEAK);
 });
 
 it('a refusal keeps its code and is no failure', async () => {

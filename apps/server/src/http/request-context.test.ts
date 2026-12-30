@@ -108,18 +108,24 @@ it('a client traceparent is ignored', async () => {
 });
 
 it.each([
-  ['a known route', '/api/health/live', 200],
-  ['an unknown route', '/api/nothing', 404],
-  ['a malformed address', '/api/%zz', 404],
-  ['an address with a part that is too long', `/api/echo/${'x'.repeat(200)}`, 404],
-])('%s is answered with a Trace-Id and logged once', async (_, url, status) => {
+  ['a known route', '/api/health/live', 200, { status: 'OK' }],
+  ['an unknown route', '/api/nothing', 404, { code: 'RESOURCE_NOT_FOUND' }],
+  ['a malformed address', '/api/%zz', 404, { code: 'RESOURCE_NOT_FOUND' }],
+  ['an address with a part that is too long', `/api/echo/${'x'.repeat(200)}`, 404, { code: 'RESOURCE_NOT_FOUND' }],
+])('%s is answered with a Trace-Id and logged once', async (_, url, status, body) => {
   const { app, lines } = loggingApp();
   const answer = await app.inject(url);
 
   expect(answer.statusCode).toBe(status);
+  expect(answer.json()).toMatchObject(body);
   expect(answer.headers['trace-id']).toMatch(TRACE);
   expect(lines()).toMatchObject([
-    { event: 'http.request.completed', traceId: answer.headers['trace-id'], 'http.response.status_code': status },
+    {
+      event: 'http.request.completed',
+      requestId: expect.stringMatching(UUID),
+      traceId: answer.headers['trace-id'],
+      'http.response.status_code': status,
+    },
   ]);
 });
 
@@ -147,14 +153,22 @@ it('the completion line holds the route template, method, status and duration', 
   ]);
 });
 
-it('a planted phone number in the path, query and body reaches no log line', async () => {
+it.each([
+  ['phone number', '0911234567', '911234567'],
+  ['name', 'Abebe Kebede', 'Abebe'],
+  ['Ethiopic name', 'አበበ ከበደ', 'አበበ'],
+  ['address', 'Bole Road 12', 'Bole'],
+  ['token', 'planted-token-4f1c', 'planted-token'],
+])('TM-013: a planted %s in the path, query, headers and body reaches no log line', async (_, planted, trace) => {
   const { app, text, lines } = loggingApp();
-  const planted = '0911234567';
-  const url = `/api/echo/${planted}?phone=${planted}`;
-  await app.inject({ method: 'POST', url, headers: { cookie: planted }, payload: { note: planted } });
-  await app.inject({ method: 'POST', url, payload: { [planted]: planted } });
-  await app.inject(`/api/unknown/${planted}?phone=${planted}`);
+  const encoded = encodeURIComponent(planted);
+  const url = `/api/echo/${encoded}?word=${encoded}`;
+  const headers = { cookie: `a=${encoded}`, authorization: `Bearer ${encoded}`, 'user-agent': encoded };
+  await app.inject({ method: 'POST', url, headers, payload: { note: planted } });
+  await app.inject({ method: 'POST', url, headers, payload: { [planted]: planted } });
+  await app.inject({ url: `/api/unknown/${encoded}?word=${encoded}`, headers });
 
   expect(lines().filter((line) => line.event === 'http.request.completed')).toHaveLength(3);
-  expect(text()).not.toContain('911234567');
+  expect(text()).not.toContain(trace);
+  expect(text()).not.toContain(encodeURIComponent(trace));
 });

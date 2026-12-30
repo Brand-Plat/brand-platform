@@ -32,7 +32,8 @@ describe(`the worker process${signalNote}`, () => {
     });
     expect(worker.line('worker.job.failed')).toMatchObject({ requestId: null, error: { type: 'Error' } });
     expect(worker.output()).not.toContain('planted job failure');
-    expect(worker.output().match(/job finished|close \w+/g)).toEqual([
+    expect(worker.output().match(/listeners \d+|job finished|close \w+/g)).toEqual([
+      'listeners 0',
       'job finished',
       'close third',
       'close second',

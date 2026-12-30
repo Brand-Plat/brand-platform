@@ -62,9 +62,10 @@ it('a path with a parameter and one with a verb after a colon reach their handle
     url: `/api/product-colours/${id}/prices`,
     payload: { price: amount },
   });
+  const verb = await app.inject({ method: 'POST', url: '/api/offers:resolve', payload: { offerIds: [id] } });
   const wrongVerb = await app.inject({ method: 'POST', url: '/api/offersresolve', payload: {} });
 
   expect(price.json()).toMatchObject({ priceId: id });
   expect(wrongVerb.statusCode).toBe(404);
-  expect(app.hasRoute({ method: 'POST', url: '/api/offers::resolve' })).toBe(true);
+  expect([verb.statusCode, verb.json()]).toEqual([200, { items: [] }]);
 });

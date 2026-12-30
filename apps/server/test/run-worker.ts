@@ -14,6 +14,7 @@ const jobs = ({ logger }: ModuleDeps): Job[] => [
       if (process.env.IGNORE_SIGNAL) return new Promise(() => undefined);
       await once(signal, 'abort');
       await sleep(100);
+      print(`listeners ${process.getActiveResourcesInfo().filter((name) => name === 'TCPServerWrap').length}`);
       print('job finished');
     },
   },

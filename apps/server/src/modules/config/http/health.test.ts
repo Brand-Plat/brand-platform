@@ -63,6 +63,17 @@ it('a required resource fails: 503 SYSTEM_MAINTENANCE', async () => {
   expect(answer.body).not.toContain('database');
 });
 
+it('an optional and a required resource fail: 503, whichever comes first', async () => {
+  const [brokenCache, brokenDatabase] = [
+    { ...cache, works: false },
+    { ...database, works: false },
+  ];
+  const optionalFirst = await (await appOn(brokenCache, brokenDatabase)).app.inject('/api/health/ready');
+  const requiredFirst = await (await appOn(brokenDatabase, brokenCache)).app.inject('/api/health/ready');
+
+  expect([optionalFirst.statusCode, requiredFirst.statusCode]).toEqual([503, 503]);
+});
+
 it('liveness calls no check', async () => {
   const { app, checked } = await appOn({ ...database, works: false });
   const answer = await app.inject('/api/health/live');

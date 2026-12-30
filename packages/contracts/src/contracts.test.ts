@@ -155,6 +155,23 @@ describe('docs/api/contracts/README.md: field notation', () => {
     const amount = { amountMinor: 235_500, currency: 'ETB' };
     expect(money.parse({ ...amount, note: 'x' })).toEqual(amount);
   });
+
+  it('no response holds the strict money of a request', () => {
+    const holding = (part: 'body' | 'response', io: 'input' | 'output') =>
+      all.filter((o) => o[part] && partsOf(o[part], io).has('RequestMoney')).map((o) => o.id);
+    expect(holding('body', 'input')).toEqual(expect.arrayContaining(['setPrice', 'createRefund']));
+    expect(holding('response', 'output')).toEqual([]);
+  });
+
+  it('TM-025: no list takes a limit over 100', () => {
+    const limits = all.flatMap((o) =>
+      Object.entries(o.query ? (jsonOf(o.query, 'output').properties ?? {}) : {})
+        .filter(([name]) => name === 'limit')
+        .map(([, schema]) => ({ id: o.id, maximum: Object(schema).maximum })),
+    );
+    expect(limits.length).toBeGreaterThan(40);
+    expect(limits.filter(({ maximum }) => maximum !== 100)).toEqual([]);
+  });
 });
 
 describe('docs/api/contracts/README.md: open and closed objects', () => {

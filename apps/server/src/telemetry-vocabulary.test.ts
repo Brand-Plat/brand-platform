@@ -8,6 +8,9 @@ import { createApp } from './http/app.ts';
 import { telemetryVocabulary } from './telemetry-vocabulary.ts';
 
 const words: ReadonlySet<string> = new Set(telemetryVocabulary);
+const machines = Object.entries(states).filter(([name]) => name.endsWith('_MOVES'));
+const machineStates = machines.flatMap(([, moves]) => [...Object.keys(moves), ...Object.values(moves).flat()]);
+const codes = [...Object.keys(problems), ...Object.keys(pendingStates)];
 const missing = (wanted: Iterable<string>) => [...wanted].filter((word) => !words.has(word));
 
 describe('the telemetry vocabulary holds', () => {
@@ -17,27 +20,33 @@ describe('the telemetry vocabulary holds', () => {
   });
 
   it('every state of every other machine', () => {
-    const machines = Object.entries(states).filter(([name]) => name.endsWith('_MOVES'));
-    const named = machines.flatMap(([, moves]) => [...Object.keys(moves), ...Object.values(moves).flat()]);
-
     expect(machines.length).toBeGreaterThanOrEqual(13);
-    expect(missing(named)).toEqual([]);
+    expect(missing(machineStates)).toEqual([]);
   });
 
   it('every problem and pending code', () => {
-    expect(missing([...Object.keys(problems), ...Object.keys(pendingStates)])).toEqual([]);
+    expect(missing(codes)).toEqual([]);
   });
 
   it('the template of every route Fastify registered', async () => {
     const { telemetry } = recordedTelemetry();
     const app = createApp(telemetry, (await compose(telemetry)).modules);
     const registered: string[] = [];
-    app.addHook('onRoute', ({ url }) => void registered.push(url.replace(/:(\w+)/g, '{$1}')));
+    app.addHook(
+      'onRoute',
+      ({ url }) => void registered.push(url.replace(/(?<!:):(\w+)/g, '{$1}').replaceAll('::', ':')),
+    );
     await app.ready();
 
     expect(registered.sort()).toEqual(['/api/health/live', '/api/health/ready']);
     expect(missing(registered)).toEqual([]);
   });
+});
+
+it('holds only states, codes and route templates: the server uses no provider or table yet', () => {
+  const known = new Set<string>([...states.ORDER_STATES, ...machineStates, ...codes]);
+
+  expect([...words].filter((word) => !known.has(word) && !word.startsWith('/api/'))).toEqual([]);
 });
 
 it('no later-stage or proposed route template is in the vocabulary', () => {
