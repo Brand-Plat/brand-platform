@@ -110,7 +110,7 @@ Change a DRAFT or PAUSED promotion. An ACTIVE promotion can only change `endsAt`
 | Field | Type | Required | Rules |
 |---|---|---|---|
 | `name` | string | no |  |
-| `percentBps` | int | no |  |
+| `percentBps` | int | no | 1 to 10000 |
 | `amount` | money | no |  |
 | `scope` | object | no |  |
 | `startsAt` | timestamp | no |  |
@@ -139,6 +139,7 @@ Schedule or start a promotion. The margin guard compares discounted prices with 
 | `promotionId` | id | yes |  |
 | `status` | enum(SCHEDULED,ACTIVE) | yes |  |
 | `approvalId` | id\|null | yes |  |
+| `stateCode` | enum(APPROVAL_REQUIRED)\|null | yes |  |
 
 **Errors:** `APPROVAL_REQUIRED`, `STATE_INVALID_TRANSITION`, `RESOURCE_NOT_FOUND`
 
@@ -199,8 +200,8 @@ Create one named code or generate a batch. Codes are case-insensitive and unique
 |---|---|---|---|
 | `code` | string | no | 3 to 32 characters A to Z and 0 to 9; omit to generate |
 | `count` | int | no | 1 to 1000 when generating |
-| `maxUses` | int | no |  |
-| `maxUsesPerCustomer` | int | no |  |
+| `maxUses` | int | no | 1 or more |
+| `maxUsesPerCustomer` | int | no | 1 or more |
 | `expiresAt` | timestamp | no |  |
 
 **Response body**
@@ -224,8 +225,8 @@ Disable a code or change its limits and expiry.
 | Field | Type | Required | Rules |
 |---|---|---|---|
 | `status` | enum(ACTIVE,DISABLED) | no |  |
-| `maxUses` | int | no |  |
-| `maxUsesPerCustomer` | int | no |  |
+| `maxUses` | int | no | 1 or more |
+| `maxUsesPerCustomer` | int | no | 1 or more |
 | `expiresAt` | timestamp | no |  |
 
 **Response body**
@@ -374,7 +375,7 @@ Set segment, budget, tiered discounts, bundle rule and compare-at display rule f
 |---|---|---|---|
 | `segmentId` | id | no |  |
 | `budget` | money | no | Promotion stops applying when exhausted |
-| `tiers` | array<object> | no | `minQuantity`, `percentBps` |
+| `tiers` | array<object> | no | `minQuantity`, `percentBps` (1 to 10000) |
 | `bundle` | object | no | `offerIds` and `price` |
 | `compareAtMinDays` | int | no | Overrides `PRICE_COMPARE_AT_MIN_DAYS` |
 

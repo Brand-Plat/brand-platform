@@ -94,7 +94,7 @@ Apply a wallet card to the cart as tender, up to the balance.
 | Field | Type | Required | Rules |
 |---|---|---|---|
 | `giftCardId` | id | yes |  |
-| `amount` | money | no |  |
+| `amount` | money | no | Until TB-001, 0 takes the card off the cart; then greater than 0, and a route of its own takes it off (Q-038) |
 
 **Response body**
 
@@ -171,7 +171,7 @@ Manual balance adjustment. Requires a second approver.
 
 | Field | Type | Required | Rules |
 |---|---|---|---|
-| `amount` | money | yes | Signed |
+| `amount` | money | yes | Signed; not zero |
 | `reason` | string | yes |  |
 
 **Response body**

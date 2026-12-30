@@ -31,7 +31,8 @@ export function recordedTelemetry() {
     service: 'server',
     env: 'ci',
     releaseId: testEnvironment.RELEASE_ID,
-    vocabulary: telemetryVocabulary,
+    // the stores of the health tests, which the server does not have yet (T0-172)
+    vocabulary: [...telemetryVocabulary, 'cache', 'database'],
     destination: { write: (line) => void written.push(line) },
   });
   return { telemetry, text: () => written.join(''), lines: () => written.map((line) => JSON.parse(line) as Line) };
@@ -110,6 +111,11 @@ export const printingResources = (closeMs: number): Parts['resources'] =>
 if (import.meta.main) {
   const slow = route(withoutChecks(operations.getMe), async () => {
     print('request started');
+    if (process.env.CRASH === 'throw')
+      setImmediate(() => {
+        throw new Error('planted crash');
+      });
+    if (process.env.CRASH === 'reject') void Promise.reject(new Error('planted crash'));
     await after(Number(process.env.ANSWER_MS));
     print('request answered');
     throw new Error('the answer itself does not matter');

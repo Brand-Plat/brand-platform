@@ -918,7 +918,7 @@ export const submitCycleCount = operation({
     stateCode: z.enum(['APPROVAL_REQUIRED']).nullable(),
     recount: z.boolean(),
   }),
-  errors: ['VALIDATION_FAILED'],
+  errors: ['APPROVAL_REQUIRED', 'VALIDATION_FAILED'],
 });
 
 /** Deliveries by status, partner and zone. */

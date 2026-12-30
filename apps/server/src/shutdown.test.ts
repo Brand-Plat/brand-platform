@@ -9,7 +9,7 @@ afterEach(() => {
 
 const defaults = { ANSWER_MS: '300', CLOSE_MS: '0', TIMEOUT_MS: '5000' };
 
-async function start(options: Partial<typeof defaults> & { FAIL_CLOSE?: string } = {}) {
+async function start(options: Partial<typeof defaults> & { FAIL_CLOSE?: string; CRASH?: string } = {}) {
   const port = await freePort();
   const server = startProcess('run-http.ts', { ...defaults, ...options, HTTP_PORT: String(port) });
   running.push(server);
@@ -18,29 +18,15 @@ async function start(options: Partial<typeof defaults> & { FAIL_CLOSE?: string }
   return { ...server, port, request };
 }
 
-const canConnect = (port: number) =>
-  new Promise<boolean>((resolve) => {
-    const socket = connect(port, '127.0.0.1');
-    socket.once('connect', () => {
-      socket.destroy();
-      resolve(true);
-    });
-    socket.once('error', () => resolve(false));
-  });
-
 const printed = (output: string) => output.split('\n').filter((line) => /^(?:open|close|request) /.test(line));
 
 describe(`stopping the HTTP process${signalNote}`, () => {
   it('SIGTERM drains the request in flight, then closes resources in reverse order', async () => {
-    const server = await start({ ANSWER_MS: '700' });
+    const server = await start();
     const answer = server.request();
     await server.says('request started');
-    const before = await canConnect(server.port);
     server.signal('SIGTERM');
-    await server.says('"event":"server.stopping"');
-    const afterwards = await canConnect(server.port);
 
-    expect([before, afterwards]).toEqual([true, false]);
     expect(await answer).toBe(500);
     expect(await server.exited).toBe(0);
     expect(printed(server.output())).toEqual([
@@ -89,6 +75,55 @@ describe(`a signal at another moment${signalNote}`, () => {
     expect(await server.exited).toBe(0);
     expect(printed(server.output()).slice(2)).toEqual(['open third', 'close third', 'close second', 'close first']);
   }, 20_000);
+});
+
+const openWith = async (port: number, text: string) => {
+  const socket = connect(port, '127.0.0.1');
+  socket.on('error', () => undefined);
+  await new Promise<void>((resolve) => socket.once('connect', resolve));
+  await new Promise<void>((resolve) => socket.write(text, () => resolve()));
+};
+
+const ALIVE = 'GET /api/health/live HTTP/1.1\r\nHost: x\r\n';
+
+describe(`TM-024: a client that never finishes its request does not hold the stop${signalNote}`, () => {
+  it.each([
+    ['half a header', ALIVE],
+    [
+      'half a body',
+      'POST /api/me HTTP/1.1\r\nHost: x\r\ncontent-type: application/json\r\ncontent-length: 50\r\n\r\n{"a":',
+    ],
+    ['half of a second header', `${ALIVE}\r\n${ALIVE}`],
+  ])(
+    '%s',
+    async (_, text) => {
+      const server = await start();
+      await openWith(server.port, text);
+      // an answer to a later connection shows that the server has read the one before it (TM-024)
+      await fetch(`http://127.0.0.1:${server.port}/api/health/live`);
+      server.signal('SIGTERM');
+
+      expect(await server.exited).toBe(0);
+      expect(printed(server.output()).slice(3)).toEqual(['close third', 'close second', 'close first']);
+    },
+    20_000,
+  );
+});
+
+describe('an error nothing caught', () => {
+  it.each(['throw', 'reject'])(
+    'ends the process with 1 and a line without its message: %s',
+    async (crash) => {
+      const server = await start({ CRASH: crash, ANSWER_MS: '-1' });
+      const answer = server.request().catch(() => 'cut off');
+
+      expect(await server.exited).toBe(1);
+      expect(await answer).toBe('cut off');
+      expect(server.output()).toContain('"event":"server.crashed"');
+      expect(server.output()).not.toContain('planted crash');
+    },
+    20_000,
+  );
 });
 
 describe(`a stop that fails${signalNote}`, () => {

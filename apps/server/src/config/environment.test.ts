@@ -197,6 +197,12 @@ it.each([
   expect(message).toContain('RELEASE_ID is invalid');
 });
 
+it.each(['dev', '', '2026.02.29.1+3461430'])('RELEASE_ID=%s is reported once', (value) => {
+  const { message } = bootError(localEnvironment({ RELEASE_ID: value }));
+
+  expect(message.match(/RELEASE_ID/g)).toHaveLength(1);
+});
+
 describe.each(VARIABLES)('%s with unusual text', (name) => {
   it.each([
     ['a very long value', 'x'.repeat(100_000)],

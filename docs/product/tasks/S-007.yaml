@@ -4,5 +4,5 @@ stage: '0'
 title: Caddy
 status: planned
 depends: []
-acceptance: 'Renewal safeguards: DNS-01 or backup certificate; alerts'
+acceptance: 'Renewal safeguards: DNS-01 or backup certificate; alerts; a request for `/api/health/live` or `/api/health/ready` through the edge is refused, while the server still answers both inside (TM-036); a client that sends its request too slowly is cut off by the edge (TM-024)'
 verification: 'Human: the founder reviews the Caddy spike report and the resulting ADR'

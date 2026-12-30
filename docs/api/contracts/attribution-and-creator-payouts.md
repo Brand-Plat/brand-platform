@@ -252,7 +252,7 @@ Manual adjustment with reason; requires a second approver.
 | Field | Type | Required | Rules |
 |---|---|---|---|
 | `creatorId` | id | yes |  |
-| `amount` | money | yes |  |
+| `amount` | money | yes | Not 0; negative takes back commission |
 | `reason` | string | yes |  |
 
 **Response body**

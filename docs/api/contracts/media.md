@@ -258,4 +258,4 @@ Approve deletion of the listed assets. Nothing is deleted without this approval;
 | `approvalId` | id | yes |  |
 | `stateCode` | enum(APPROVAL_REQUIRED) | yes | Returned as a pending state until a second person approves |
 
-**Errors:** `APPROVAL_SELF_NOT_ALLOWED`, `STATE_INVALID_TRANSITION`, `RESOURCE_NOT_FOUND`
+**Errors:** `APPROVAL_REQUIRED`, `APPROVAL_SELF_NOT_ALLOWED`, `STATE_INVALID_TRANSITION`, `RESOURCE_NOT_FOUND`

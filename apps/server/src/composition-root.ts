@@ -1,6 +1,6 @@
-import { startTelemetry, type Telemetry } from '@repo/telemetry';
+import { isEventName, startTelemetry, type Telemetry } from '@repo/telemetry';
 import type { Config } from './config/environment.ts';
-import type { Module, ModuleDeps, Resource } from './module.ts';
+import { completedEvent, type Module, type ModuleDeps, type Resource } from './module.ts';
 import { createConfigModule } from './modules/config/index.ts';
 import { telemetryVocabulary } from './telemetry-vocabulary.ts';
 
@@ -29,6 +29,13 @@ export function openTelemetry(service: 'server' | 'worker', config: Config): Tel
   return startTelemetry({ service, env, releaseId, vocabulary: telemetryVocabulary });
 }
 
+/** Telemetry removes an event name it does not accept, and then nobody could tell which job ended (R-OBS-001). */
+function requireLoggableJobs(modules: readonly Module[]): void {
+  const jobs = modules.flatMap((module) => module.jobs ?? []);
+  const position = jobs.findIndex((job) => !isEventName(completedEvent(job))) + 1;
+  if (position > 0) throw new Error(`the name of job ${position} is too long or not in the form Job asks for`);
+}
+
 /**
  * Opens the resources, then wires the modules. When one fails, what is already open is closed before the error is
  * passed on (ADR-0054 Decision 5).
@@ -53,8 +60,10 @@ export async function compose(telemetry: Telemetry, parts: Parts): Promise<Root>
 
   try {
     for (const open of parts.resources) resources.push(await open());
+    const modules = parts.modules({ logger, resources });
+    requireLoggableJobs(modules);
     return {
-      modules: parts.modules({ logger, resources }),
+      modules,
       stop: async () => {
         const failures = await closeAll();
         await telemetry.stop();

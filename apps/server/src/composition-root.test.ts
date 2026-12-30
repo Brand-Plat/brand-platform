@@ -51,6 +51,28 @@ it('a failed close does not stop the others', async () => {
   expect(lines().map((line) => line.event)).toEqual(['resource.close.failed']);
 });
 
+const withJob = (name: string) => ({ modules: () => [{ facade: {}, jobs: [{ name, run: async () => undefined }] }] });
+
+it('a job name of 43 characters is the longest the logs keep', async () => {
+  const name = 'a'.repeat(43);
+  const { telemetry, lines } = recordedTelemetry();
+  const { modules } = await compose(telemetry, { resources: [], ...withJob(name) });
+  telemetry.logger('worker').info({ event: `worker.job.${name}.completed` });
+
+  expect(modules[0]?.jobs?.map((job) => job.name)).toEqual([name]);
+  expect(lines().map(({ event }) => event)).toEqual([`worker.job.${name}.completed`]);
+});
+
+it.each(['a'.repeat(44), 'Upper', 'two__marks'])('the job name %s closes what was opened', async (name) => {
+  const steps: string[] = [];
+  const { telemetry } = recordedTelemetry();
+
+  await expect(compose(telemetry, { resources: recordingResources(steps), ...withJob(name) })).rejects.toThrow(
+    'the name of job 1 ',
+  );
+  expect(steps.slice(3)).toEqual(['close third', 'close second', 'close first']);
+});
+
 it('ADR-0054 Decision 3: modules keep the order they are wired in, after those that ship', async () => {
   const { telemetry } = recordedTelemetry();
   const added = { facade: { name: 'added' } };

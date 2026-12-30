@@ -1,7 +1,7 @@
 import type { Telemetry } from '@repo/telemetry';
 import { compose, openTelemetry, type Parts, shippedParts } from './composition-root.ts';
 import { loadConfig } from './config/environment.ts';
-import type { Job } from './module.ts';
+import { completedEvent, type Job } from './module.ts';
 import { runUntilStopped } from './shutdown.ts';
 
 const ONE_DAY_MS = 86_400_000;
@@ -12,7 +12,7 @@ const ONE_DAY_MS = 86_400_000;
  */
 async function runJob(telemetry: Telemetry, job: Job, signal: AbortSignal): Promise<void> {
   const log = telemetry.logger('worker');
-  const event = `worker.job.${job.name}.completed`;
+  const event = completedEvent(job);
   const started = performance.now();
   const durationMs = () => Math.round(performance.now() - started);
   await telemetry

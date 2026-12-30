@@ -50,7 +50,13 @@ it('an optional resource fails: 200 DEGRADED', async () => {
       { name: 'cache', ok: false },
     ],
   });
-  expect(lines()[0]).toMatchObject({ event: 'health.check.failed', level: 'warn', error: { type: 'Error' } });
+  expect(lines()[0]).toMatchObject({
+    event: 'health.check.failed',
+    level: 'warn',
+    resource: 'cache',
+    required: false,
+    error: { type: 'Error' },
+  });
   expect(text()).not.toContain('planted check failure');
 });
 

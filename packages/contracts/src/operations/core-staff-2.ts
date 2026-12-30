@@ -29,7 +29,7 @@ export const createPurchase = operation({
     seller: text,
     sellerOrderRef: text.optional(),
     foreignCurrency: text,
-    exchangeRateMicro: z.int(),
+    exchangeRateMicro: z.int().min(1),
     paymentMethodNote: text.optional(),
     orderedOn: text.optional(),
     lines: z.array(
@@ -38,8 +38,8 @@ export const createPurchase = operation({
         freeDescription: text.optional(),
         offerId: id.optional(),
         sizeRun: text.optional(),
-        quantity: z.int(),
-        unitPriceForeignMinor: z.int(),
+        quantity: z.int().min(1),
+        unitPriceForeignMinor: z.int().min(0),
       }),
     ),
   }),
@@ -181,7 +181,7 @@ export const updatePurchase = operation({
   body: z.strictObject({
     seller: text.optional(),
     sellerOrderRef: text.optional(),
-    exchangeRateMicro: z.int().optional(),
+    exchangeRateMicro: z.int().min(1).optional(),
     paymentMethodNote: text.optional(),
     lines: z
       .array(
@@ -190,8 +190,8 @@ export const updatePurchase = operation({
           freeDescription: text.optional(),
           offerId: id.optional(),
           sizeRun: text.optional(),
-          quantity: z.int(),
-          unitPriceForeignMinor: z.int(),
+          quantity: z.int().min(1),
+          unitPriceForeignMinor: z.int().min(0),
         }),
       )
       .optional(),
@@ -280,9 +280,9 @@ export const createInboundParcel = operation({
   body: z.strictObject({
     carrier: text,
     trackingRef: text.optional(),
-    weightGrams: z.int().optional(),
-    volumeCm3: z.int().optional(),
-    declaredValueMinor: z.int().optional(),
+    weightGrams: z.int().min(1).optional(),
+    volumeCm3: z.int().min(1).optional(),
+    declaredValueMinor: z.int().min(0).optional(),
     expectedOn: text.optional(),
     purchaseIds: z.array(id),
   }),
@@ -386,8 +386,8 @@ export const updateInboundParcel = operation({
   success: 200,
   body: z.strictObject({
     trackingRef: text.optional(),
-    weightGrams: z.int().optional(),
-    volumeCm3: z.int().optional(),
+    weightGrams: z.int().min(1).optional(),
+    volumeCm3: z.int().min(1).optional(),
     status: z.enum(['ARRIVED', 'CLEARED']).optional(),
   }),
   response: z.object({
@@ -450,7 +450,7 @@ export const createPurchaseClaim = operation({
   body: z.strictObject({
     purchaseLineId: id,
     claimType: z.enum(['WRONG_ITEM', 'SHORT_SHIPMENT', 'DAMAGED']),
-    quantity: z.int(),
+    quantity: z.int().min(1),
     expectedRemedy: z.enum(['REFUND', 'REPLACEMENT', 'CREDIT']),
     evidenceAttachmentIds: z.array(id).optional(),
   }),

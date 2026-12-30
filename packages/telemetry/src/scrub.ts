@@ -43,7 +43,8 @@ const isPersonal = (value: string) =>
 const isCode = (value: string) => value.length <= MAX_LENGTH && CODE.test(value) && !isPersonal(value);
 const isIdOrNumber = (value: string) =>
   [UUID, HEX_ID, TIMESTAMP, RELEASE].some((shape) => shape.test(value)) || (WHOLE.test(value) && !PHONE.test(value));
-const isEventName = (value: string) => EVENT.test(value) && isCode(value);
+/** Whether a log line keeps this event name and a span this name (R-OBS-002). */
+export const isEventName = (value: string): boolean => EVENT.test(value) && isCode(value);
 
 /** The words and route templates a value may be. No shape tells a code from a name, so any other is removed (R-SEC-010). */
 export type Vocabulary = ReadonlySet<string>;

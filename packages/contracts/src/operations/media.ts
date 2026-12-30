@@ -255,5 +255,5 @@ export const decideMediaOrphanReport = operation({
     approvalId: id,
     stateCode: z.enum(['APPROVAL_REQUIRED']),
   }),
-  errors: ['APPROVAL_SELF_NOT_ALLOWED', 'STATE_INVALID_TRANSITION', 'RESOURCE_NOT_FOUND'],
+  errors: ['APPROVAL_REQUIRED', 'APPROVAL_SELF_NOT_ALLOWED', 'STATE_INVALID_TRANSITION', 'RESOURCE_NOT_FOUND'],
 });

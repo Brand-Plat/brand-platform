@@ -3,9 +3,9 @@ import {
   id,
   limit,
   money,
+  nonZeroRequestMoney,
   notNegativeRequestMoney,
   positiveRequestMoney,
-  requestMoney,
   text,
   timestamp,
 } from '../fields.ts';
@@ -203,7 +203,7 @@ export const adjustGiftCard = operation({
   idempotencyKey: true,
   success: 202,
   body: z.strictObject({
-    amount: requestMoney,
+    amount: nonZeroRequestMoney,
     reason: text,
   }),
   response: z.object({

@@ -445,7 +445,7 @@ export const resolveOffers = operation({
   idempotencyKey: false,
   success: 200,
   body: z.strictObject({
-    offerIds: z.array(id),
+    offerIds: z.array(id).min(1).max(100),
   }),
   response: z.object({
     items: z.array(z.object({ offerId: id, variantId: id, productId: id, status: z.string(), available: z.boolean() })),
@@ -464,7 +464,7 @@ export const resolveVariants = operation({
   idempotencyKey: false,
   success: 200,
   body: z.strictObject({
-    variantIds: z.array(id),
+    variantIds: z.array(id).min(1).max(100),
   }),
   response: z.object({
     items: z.array(z.object({ variantId: id, productId: id, status: z.string(), slug: z.string() })),

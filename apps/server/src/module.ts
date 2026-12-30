@@ -3,6 +3,9 @@ import type { ProblemCode, problems } from '@repo/errors';
 import type { Logger } from '@repo/telemetry';
 import type { z } from 'zod';
 
+/** Every module's routes are under it (docs/api/API_SURFACE.md). */
+export const API_PREFIX = '/api';
+
 type Parsed<O, Part extends string> = O extends { [P in Part]: infer Schema extends z.ZodType }
   ? z.output<Schema>
   : undefined;
@@ -21,10 +24,16 @@ export type Route = {
 
 /** Work the worker process runs until its signal aborts; then it ends soon, with nothing left half done (R-OPS-011). */
 export type Job = {
-  /** Lower-case words with dots or hyphens between them, because it is part of a span name (R-OBS-002). */
+  /**
+   * Lower-case words with dots or hyphens between them, because it is part of a span name (R-OBS-002). A process
+   * does not start with a name that telemetry would remove.
+   */
   readonly name: string;
   run(signal: AbortSignal): Promise<void>;
 };
+
+/** The line the worker logs when a job ends (R-OBS-001). */
+export const completedEvent = (job: Job): string => `worker.job.${job.name}.completed`;
 
 /** What a module factory returns: `create<Name>Module(deps)` (ADR-0054 Decision 3). */
 export type Module = {
@@ -39,6 +48,7 @@ export type ModuleDeps = { readonly logger: (module: string) => Logger };
 
 /** Something the process opens at start and closes at stop, such as a database pool. */
 export type Resource = {
+  /** The task that adds a resource also adds its name to `telemetryVocabulary`, or the logs lose it (R-SEC-010). */
   readonly name: string;
   /** Whether the process is unfit to serve without it (docs/api/contracts/core-ops.md, getHealthReady). */
   readonly required: boolean;
