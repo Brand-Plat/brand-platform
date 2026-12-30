@@ -12,7 +12,7 @@ import { readGates, readRules } from '../../tools/catalogue.mjs';
 import { branchPolicyOk, enqueueRequest, enqueueResult, landProblem } from '../../tools/factory/land.mjs';
 import { decide, DEEP_FILES, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
 import { pickGates } from '../../tools/factory/gate.mjs';
-import { askedOfFounder, benchBlueprint, benchFlag, benchRun, isTaskId, setupMarker, titleProblems, claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, openRecord, prBody, prepareWorktree, progressLine, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unansweredQuestion, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
+import { askedOfFounder, benchBlueprint, benchFlag, benchRun, isTaskId, setupMarker, titleProblems, claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, openRecord, prBody, prepareWorktree, progressLine, pullRequestOf, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unansweredQuestion, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { addUsage, makeAgentStage, noCommitQuestion } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
@@ -1327,37 +1327,44 @@ describe('stage results', () => {
     assert.match(prBody({ task: { id: 'T0-001', title: 'x' }, verified: 3, builder: 'anthropic', reviewer: 'none', reportOf: () => undefined }), /^Reviewed-by: none$/m);
   });
 
-  it("the pull request body carries the Req ids of the branch's own commits, so G-002 passes module code (FD-001)", async () => {
+  it("the pull request the factory sends carries the Req ids of the branch's own commits, so G-002 passes module code (FD-001)", async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'factory-reqs-'));
     try {
-      const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+      const cwd = path.join(root, 'work');
+      const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
       const commit = (...paragraphs) => git('commit', '-q', '--allow-empty', ...paragraphs.flatMap((p) => ['-m', p]));
+      const code = 'apps/server/src/modules/config/index.ts';
+      mkdirSync(path.join(cwd, path.dirname(code)), { recursive: true });
       git('init', '-q', '-b', 'main');
       for (const [key, value] of [['user.name', 'x'], ['user.email', 'x@example.test'], ['commit.gpgsign', 'false']]) git('config', key, value);
+      cpSync(path.join(ROOT, 'tools/check_pr_scope.py'), path.join(cwd, 'tools/check_pr_scope.py'));
+      git('add', '-A');
       commit('main', 'Task: T0-001\nReq: INV-001');
       git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-      const bodyWith = (reqs) => prBody({ task: { id: 'T0-030', title: 'x' }, reqs, verified: 3, builder: 'anthropic', reviewer: 'none', reportOf: () => undefined });
-      assert.deepEqual(await requirementIds({ run }, root), [], "main's own commits do not count");
-      assert.doesNotMatch(bodyWith([]), /^Req:/m);
-
-      commit('one', 'Req: CFG-001 is only prose here', 'Task: T0-030\nReq: PRC-001, PRC-003');
-      commit('two', 'Task: T0-030\nReq: PRC-003, PAY-007');
-      const reqs = await requirementIds({ run }, root);
-      const body = bodyWith(reqs);
-
-      assert.deepEqual(reqs, ['PRC-001', 'PRC-003', 'PAY-007'], 'oldest commit first, each id once');
-      assert.match(body, /^Task: T0-030\nReq: PRC-001, PRC-003, PAY-007$/m);
+      writeFileSync(path.join(cwd, code), 'export {};\n');
+      git('add', '-A');
+      commit('no ids', 'Req: CFG-001 is only prose here', 'Task: T0-030');
       const python = await resolvePython(run, [ROOT]);
-      const checked = async (text) => {
-        writeFileSync(path.join(root, 'body.md'), text);
-        writeFileSync(path.join(root, 'paths.txt'), 'apps/server/src/modules/config/index.ts\n');
-        return run(python, ['-I', 'tools/check_commit.py', '--pr-title', 'feat(server): x', '--pr-body', path.join(root, 'body.md'), '--branch', 'feat/t0-030-x', '--pr-base', 'main', '--paths', path.join(root, 'paths.txt')], { cwd: ROOT });
+      const sent = () => pullRequestOf({ task: { id: 'T0-030', title: 'x' }, plan: { title: 'feat(server): x', summary: 's' }, cwd, python, recordDir: root, branch: 'feat/t0-030-x', verified: 3, builder: 'anthropic', reviewerProvider: 'openai' });
+      const gate = async ({ title, body, branch }) => {
+        writeFileSync(path.join(root, 'body.md'), body);
+        writeFileSync(path.join(root, 'paths.txt'), `${code}\n`);
+        return run(python, ['-I', 'tools/check_commit.py', '--pr-title', title, '--pr-body', path.join(root, 'body.md'), '--branch', branch, '--pr-base', 'main', '--paths', path.join(root, 'paths.txt')], { cwd: ROOT });
       };
-      const passed = await checked(body);
-      assert.equal(passed.code, 0, passed.stdout + passed.stderr);
-      const refused = await checked(bodyWith([]));
+
+      const without = await sent();
+      const refused = await gate(without);
+      commit('one', 'Task: T0-030\nReq: PRC-001, PRC-003');
+      commit('two', 'Task: T0-030\nReq: PRC-003, PAY-007');
+      const withIds = await sent();
+      const passed = await gate(withIds);
+
+      assert.doesNotMatch(without.body, /^Req:/m, "neither prose nor main's own commits count");
       assert.notEqual(refused.code, 0);
       assert.match(refused.stdout + refused.stderr, /missing `Req: <ids>` trailer/);
+      assert.match(withIds.body, /^Task: T0-030\nReq: PRC-001, PRC-003, PAY-007$/m, 'oldest commit first, each id once');
+      assert.equal(passed.code, 0, passed.stdout + passed.stderr);
+      assert.match(withIds.body, /^Reviewed-by: none$/m, 'one file outside the sensitive areas needs no review');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

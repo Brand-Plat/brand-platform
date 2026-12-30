@@ -370,6 +370,17 @@ export function prBody({ task, plan, reqs = [], verified, builder, reviewer, rep
   ].join('\n');
 }
 
+/** The title, body and branch `publish` sends for the worktree `cwd`, and `verify` checks first. Without `plan`, the run record's is read. */
+export async function pullRequestOf({ task, plan: given, cwd, python, recordDir, branch, verified, builder, reviewerProvider }) {
+  const plan = given ?? readPlan(readIf(path.join(recordDir, 'plan.md')) ?? '', task.id).plan;
+  // only a change that needs a review gets one (factory/DECISIONS.md item 5), so only its body names a reviewer
+  const files = await changedFiles(sys, cwd);
+  const reviewer = reviewerOf({ sensitive: await sensitiveModules(python, cwd, files), files, dependencies: await dependencyUpdates(sys, cwd, files), provider: reviewerProvider });
+  const sha = (await run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim();
+  const body = prBody({ task, plan, reqs: await requirementIds(sys, cwd), verified, builder, reviewer, reportOf: (stage) => readIf(path.join(recordDir, `${stage}.md`)), sha });
+  return { title: plan?.title ?? `feat(repo): ${task.title.toLowerCase()}`, body, branch };
+}
+
 /**
  * What tools/check_commit.py says of a plan's title as the subject of a commit for the task, or [] when it passes
  * (T0-152). The pull request title follows the same subject rules, and the planner, not the implementer, can fix it.
@@ -525,15 +536,7 @@ async function runLocked(taskId, loaded, variant) {
 
   const last = (stage) => [...(state.steps ?? [])].reverse().find((s) => s.stage === stage);
 
-  const pullRequestFor = async (ctx, verified) => {
-    const plan = ctx.plan ?? readPlan(readIf(path.join(recordDir, 'plan.md')) ?? '', task.id).plan;
-    // only a change that needs a review gets one (factory/DECISIONS.md item 5), so only its body names a reviewer
-    const files = await changedFiles(sys, cwd);
-    const reviewer = reviewerOf({ sensitive: await sensitiveModules(python, cwd, files), files, dependencies: await dependencyUpdates(sys, cwd, files), provider: harnesses[chooseHarness({ worker: workers.reviewer })].provider });
-    const sha = (await run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim();
-    const body = prBody({ task, plan, reqs: await requirementIds(sys, cwd), verified, builder: harnesses[builderType].provider, reviewer, reportOf: (stage) => readIf(path.join(recordDir, `${stage}.md`)), sha });
-    return { title: plan?.title ?? `feat(repo): ${task.title.toLowerCase()}`, body, branch };
-  };
+  const pullRequestFor = (ctx, verified) => pullRequestOf({ task, plan: ctx.plan, cwd, python, recordDir, branch, verified, builder: harnesses[builderType].provider, reviewerProvider: harnesses[chooseHarness({ worker: workers.reviewer })].provider });
   const { agent, grade, verdicts } = makeAgentStage({
     task,
     workers,
