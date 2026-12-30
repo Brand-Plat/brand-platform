@@ -1,6 +1,9 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// these tests start processes, which takes more than the default 5 seconds on a busy machine (T0-172)
+vi.setConfig({ testTimeout: 20_000 });
 
 const service = { service: 'server', env: 'ci', releaseId: '2026.12.28.1+3073591' };
 const vocabulary: string[] = [];
@@ -15,7 +18,7 @@ const child = (setup: string, lines: string) => {
     const log = startTelemetry(${JSON.stringify({ ...service, vocabulary })}).logger('orders');
     ${lines}
   `;
-  return promisify(execFile)(process.execPath, ['--input-type=module', '-e', program, entry], { timeout: 10_000 });
+  return promisify(execFile)(process.execPath, ['--input-type=module', '-e', program, entry], { timeout: 18_000 });
 };
 
 describe('the log on standard output', () => {

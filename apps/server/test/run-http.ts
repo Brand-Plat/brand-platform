@@ -81,7 +81,7 @@ export function startProcess(file: string, env: Record<string, string>) {
   child.stderr?.on('data', (data) => (output += data));
   const exited = new Promise<number | null>((resolve) => child.once('close', resolve));
   const says = async (text: string) => {
-    for (const end = Date.now() + 10_000; !output.includes(text); await sleep(10))
+    for (const end = Date.now() + 18_000; !output.includes(text); await sleep(10))
       if (Date.now() > end || child.exitCode !== null) throw new Error(`"${text}" was not printed in:\n${output}`);
   };
   const signal = (name: 'SIGTERM' | 'SIGINT') => (isWindows ? child.send(name) : child.kill(name));

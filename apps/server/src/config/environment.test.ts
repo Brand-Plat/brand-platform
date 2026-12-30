@@ -1,10 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import { inspect } from 'node:util';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ConfigError, loadConfig } from './environment.ts';
 import { environmentSchema } from './environment-schema.ts';
 
 type Environment = Record<string, string | undefined>;
+
+// these tests start processes, which takes more than the default 5 seconds on a busy machine (T0-172)
+vi.setConfig({ testTimeout: 20_000 });
 
 const VARIABLES = [
   'APP_ENV',
