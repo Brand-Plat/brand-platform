@@ -1,5 +1,5 @@
 import type { Operation, ResponseOf } from '@repo/contracts';
-import type { ProblemCode } from '@repo/errors';
+import type { ProblemCode, problems } from '@repo/errors';
 import type { Logger } from '@repo/telemetry';
 import type { z } from 'zod';
 
@@ -58,12 +58,17 @@ export function route<O extends Operation>(
 /** `field` is a path such as `lines[0].quantity`; `detail` is our own words and never repeats what was sent (R-SEC-011). */
 export type RefusedField = { readonly field: string; readonly detail: string };
 
+/** The codes whose status is 422 (docs/api/error-catalogue.yaml). */
+type UnprocessableCode = {
+  [Code in ProblemCode]: (typeof problems)[Code]['status'] extends 422 ? Code : never;
+}[ProblemCode];
+
 type Refusal =
-  | [code: Exclude<ProblemCode, 'VALIDATION_FAILED'>]
-  | [code: 'VALIDATION_FAILED', fields: readonly [RefusedField, ...RefusedField[]]];
+  | [code: Exclude<ProblemCode, UnprocessableCode>]
+  | [code: UnprocessableCode, fields: readonly [RefusedField, ...RefusedField[]]];
 
 /**
- * A refusal the caller is told about by its catalogue code; `VALIDATION_FAILED` also names the fields. Any other error is
+ * A refusal the caller is told about by its catalogue code; one with status 422 also names the fields. Any other error is
  * answered as a masked 500 (ADR-0014).
  */
 export class ProblemError extends Error {

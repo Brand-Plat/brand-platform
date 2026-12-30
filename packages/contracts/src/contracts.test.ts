@@ -194,6 +194,32 @@ describe('docs/architecture/DATA_SCHEMA.md: money in a request', () => {
   });
 });
 
+describe('docs/architecture/DATA_SCHEMA_STAGE_*.md: money in a request', () => {
+  const isRefused = (name: keyof typeof operations, field: string, amountMinor: number) => {
+    const { body } = operations[name] as Operation;
+    const issues = body?.safeParse({ [field]: { amountMinor, currency: 'ETB' } }).error?.issues ?? [];
+    return issues.some(({ path }) => path.join('.') === `${field}.amountMinor`);
+  };
+
+  it.each([
+    ['addInboundCost', 'amount', 0],
+    ['importProviderSettlement', 'fee', 0],
+    ['createPromotion', 'amount', 1],
+    ['createPromotion', 'minBasket', 0],
+    ['updatePromotion', 'amount', 1],
+    ['updatePromotion', 'minBasket', 0],
+    ['setPromotionLimits', 'budget', 1],
+    ['setGiftCardLine', 'amount', 1],
+    ['applyGiftCardPayment', 'amount', 0],
+  ] as const)('%s: %s is at least %i santim', (name, field, least) => {
+    expect([least - 1, least].map((amount) => isRefused(name, field, amount))).toEqual([true, false]);
+  });
+
+  it.each(['gross', 'net'])('a settlement of more refunds than sales has a %s below zero', (field) => {
+    expect(isRefused('importProviderSettlement', field, -1)).toBe(false);
+  });
+});
+
 describe('a whole number in a query', () => {
   it.each(['1', '100'])('%s is a limit', (limit) => {
     expect(operations.listRefunds.query.parse({ limit })).toEqual({ limit: Number(limit) });

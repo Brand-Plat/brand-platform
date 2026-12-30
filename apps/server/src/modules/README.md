@@ -26,7 +26,7 @@ Make a folder when it gets its first file. `pnpm test:arch` checks these rules.
 - The handler gets `{ params, query, body }`. The query and the body have passed the contract; a path parameter is unchecked text.
 - Sign-in, permissions and the `Idempotency-Key` are not checked yet, so the server refuses to start with a route that needs one. T0-034, T0-035 and T0-032 add those checks.
 - An answer whose `stateCode` is a pending state of the error catalogue is sent with 202, any other with the operation's success status.
-- To refuse, throw `ProblemError` with a code of the error catalogue; `VALIDATION_FAILED` also takes the refused fields. Any other error is answered as a masked 500 and logged.
+- To refuse, throw `ProblemError` with a code of the error catalogue; one with status 422 also takes the refused fields. Any other error is answered as a masked 500 and logged.
 
 ## Jobs
 

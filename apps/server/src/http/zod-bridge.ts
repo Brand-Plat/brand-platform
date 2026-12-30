@@ -1,6 +1,6 @@
 import { type Operation, problemBody } from '@repo/contracts';
 import { pendingStates, problems } from '@repo/errors';
-import type { FastifyInstance, FastifyReply, HTTPMethods } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods } from 'fastify';
 import { hasZodFastifySchemaValidationErrors, serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { ProblemError, type Route } from '../module.ts';
@@ -95,6 +95,15 @@ function requireNoMissingCheck({ id, auth, idempotencyKey }: Operation): void {
 }
 
 /**
+ * Whether the client sent more than an empty object. Fastify leaves the body of a GET unread, so there the headers tell
+ * (https://www.rfc-editor.org/rfc/rfc9112#section-6).
+ */
+function hasBody({ body, headers }: FastifyRequest): boolean {
+  if (body !== undefined) return JSON.stringify(body) !== '{}';
+  return headers['transfer-encoding'] !== undefined || Number(headers['content-length'] ?? 0) > 0;
+}
+
+/**
  * Serves a route at its contract's path and method. Its schemas check the request, what they do not name is refused, and
  * an unknown field of the answer is dropped (docs/api/contracts/README.md).
  */
@@ -112,7 +121,7 @@ export function registerRoute(app: FastifyInstance, { operation, handle }: Route
       response: responsesOf(operation),
     },
     handler: async (request, reply) => {
-      if (!body && JSON.stringify(request.body ?? {}) !== '{}')
+      if (!body && hasBody(request))
         throw new ProblemError('VALIDATION_FAILED', [{ field: 'body', detail: 'This route takes no body.' }]);
       const answer = await handle({
         params: request.params as Record<string, string>,

@@ -21,7 +21,7 @@ const fieldOf = ({ instancePath, part }: { instancePath: string; part: 'query' |
     .replaceAll('/', '.') || part;
 
 function send(reply: FastifyReply, code: ProblemCode, fields?: readonly RefusedField[]): void {
-  const errors = fields?.map(({ field, detail }) => ({ field, code: 'VALIDATION_FAILED' as const, detail }));
+  const errors = fields?.map(({ field, detail }) => ({ field, code, detail }));
   const body = problem(code, { traceId: traceIdOf(reply), ...(errors && { errors }) });
   // text, so that Fastify does not look for a response schema (https://fastify.dev/docs/latest/Reference/Reply/#strings)
   reply.code(body.status).type('application/problem+json; charset=utf-8').send(JSON.stringify(body));

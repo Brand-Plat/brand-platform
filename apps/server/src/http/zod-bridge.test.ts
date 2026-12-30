@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { type Operation, operation, operations } from '@repo/contracts';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -175,13 +176,37 @@ describe('what the contract does not name', () => {
     expect(seen).toEqual([]);
   });
 
-  it.each([{ extra: 1 }, [1]])('is refused in a body: %j', async (payload) => {
-    const { app, seen } = recording(withoutBody);
-    const answer = await app.inject({ ...post, payload });
+  it.each(
+    [
+      { served: withoutBody, request: post },
+      { served: operations.getHealthLive, request: { method: 'GET', url: '/api/health/live' } as const },
+      { served: operations.getHealthReady, request: { method: 'GET', url: '/api/health/ready' } as const },
+    ].flatMap((route) => ['{"extra":1}', '[1]', 'null', '{'].map((payload) => ({ ...route, payload }))),
+  )('is refused in a body: $request.method $request.url $payload', async ({ served, request, payload }) => {
+    const { app, seen } = recording(served);
+    const sent = { ...headers, 'content-length': String(payload.length) };
+    const answer = await app.inject({ ...request, headers: sent, payload });
 
     expect(answer.statusCode).toBe(422);
     expect(answer.json()).toMatchObject({ code: 'VALIDATION_FAILED', errors: [{ field: 'body' }] });
+    expect(answer.json().traceId).toBe(answer.headers['trace-id']);
     expect(seen).toEqual([]);
+  });
+
+  it('is refused in a body whose length is not said', async () => {
+    const { app, seen } = recording(operations.getHealthLive);
+    const sent = { ...headers, 'transfer-encoding': 'chunked' };
+    const answer = await app.inject({ url: '/api/health/live', headers: sent, payload: Readable.from(['[1]']) });
+
+    expect(answer.statusCode).toBe(422);
+    expect(seen).toEqual([]);
+  });
+
+  it('is not seen in a GET that says its body is empty', async () => {
+    const { app, seen } = recording(operations.getHealthLive);
+    await app.inject({ url: '/api/health/live', headers: { 'content-length': '0' } });
+
+    expect(seen).toHaveLength(1);
   });
 
   it.each([

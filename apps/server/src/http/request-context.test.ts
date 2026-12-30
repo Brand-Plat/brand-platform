@@ -207,8 +207,8 @@ async function openCollector() {
 }
 
 it.each([
-  ['/api/offers:resolve', { offerIds: [] }],
-  ['/api/variants:resolve', { variantIds: [] }],
+  ['/api/offers:resolve', { offerIds: ['0193f5a5-0000-7a00-8b00-c0d0e0f01021'] }],
+  ['/api/variants:resolve', { variantIds: ['0193f5a5-0000-7a00-8b00-c0d0e0f01021'] }],
 ])('%s is kept in the completion line and in the span name', async (url, payload) => {
   const collector = await openCollector();
   const written: string[] = [];

@@ -3,6 +3,7 @@ import {
   id,
   limit,
   money,
+  notNegativeRequestMoney,
   picture,
   positiveRequestMoney,
   record,
@@ -408,7 +409,7 @@ export const addInboundCost = operation({
   success: 201,
   body: z.strictObject({
     costType: z.enum(['FREIGHT', 'INSURANCE', 'DUTY', 'SURTAX', 'CLEARING', 'HANDLING', 'BANK_CHARGES']),
-    amount: requestMoney,
+    amount: notNegativeRequestMoney,
     allocationBasis: z.enum(['VALUE', 'WEIGHT', 'VOLUME', 'QUANTITY']),
   }),
   response: z.object({
@@ -1107,7 +1108,7 @@ export const importProviderSettlement = operation({
     periodStart: text,
     periodEnd: text,
     gross: requestMoney,
-    fee: requestMoney,
+    fee: notNegativeRequestMoney,
     net: requestMoney,
     bankStatementRef: text.optional(),
   }),

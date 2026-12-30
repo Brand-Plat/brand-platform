@@ -152,6 +152,26 @@ it('a refusal of the values names their fields', async () => {
   });
 });
 
+it.each([
+  ['VALIDATION_INVALID_PHONE_ET', { field: 'phone', detail: 'This is not an Ethiopian phone number.' }],
+  ['REFUND_EXCEEDS_CAPTURED', { field: 'amount', detail: 'This is more than was paid.' }],
+] as const)('ADR-0014: %s has status 422, so it names its field', async (code, refused) => {
+  const { app } = appThat(async () => {
+    throw new ProblemError(code, [refused]);
+  });
+  const body = await send(app, { lines: [] });
+
+  expect(body).toMatchObject({ status: 422, code, errors: [{ ...refused, code }] });
+});
+
+// Never called: `pnpm typecheck` fails if one of these starts to compile (ADR-0014).
+void [
+  // @ts-expect-error a refusal with status 422 names its fields
+  () => new ProblemError('VALIDATION_INVALID_PHONE_ET'),
+  // @ts-expect-error at least one of them
+  () => new ProblemError('REFUND_EXCEEDS_CAPTURED', []),
+];
+
 it('a refusal keeps its code and is no failure', async () => {
   const { app, lines } = appThat(async () => {
     throw new ProblemError('STOCK_INSUFFICIENT');

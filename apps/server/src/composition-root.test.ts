@@ -51,6 +51,17 @@ it('a failed close does not stop the others', async () => {
   expect(lines().map((line) => line.event)).toEqual(['resource.close.failed']);
 });
 
+it('ADR-0054 Decision 3: modules keep the order they are wired in, after those that ship', async () => {
+  const { telemetry } = recordedTelemetry();
+  const added = { facade: { name: 'added' } };
+  const { modules } = await compose(telemetry, {
+    ...shippedParts,
+    modules: (deps) => [...shippedParts.modules(deps), added],
+  });
+
+  expect(modules.map(({ facade }) => facade)).toEqual([{}, added.facade]);
+});
+
 it('what ships is the config module, with the health routes', async () => {
   const { telemetry } = recordedTelemetry();
   const { modules } = await compose(telemetry, shippedParts);
