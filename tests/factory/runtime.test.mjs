@@ -1668,6 +1668,13 @@ describe('stage results', () => {
       assert.deepEqual(await goOn(SHA), { stage: 'implement', gate: INTERRUPTED, step: 15, returns: 0, lastFailure: review });
     });
 
+    it('goes by the last return and the last commit, not by an earlier one', async () => {
+      const state = stoppedRun();
+      state.steps.unshift({ step: 4, stage: 'verify', outcome: 'pass', sha: FIXED }, { step: 5, stage: 'audit-tests', outcome: 'fail', log: 'an older gap' });
+      const { stage, lastFailure } = await goOnAfterStop({ state, answers: decided(), stages, git: worktree(SHA) });
+      assert.deepEqual([stage, lastFailure], ['implement', review]);
+    });
+
     it('goes to verify, so every check runs again, when someone else committed the fix', async () => {
       assert.equal((await goOn(FIXED)).stage, 'verify');
     });

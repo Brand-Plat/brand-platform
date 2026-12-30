@@ -247,7 +247,7 @@ const mayGoOn = (state, answers) => !state?.resume && Boolean(askedByStop(state)
 /**
  * Where a stopped run goes on once the founder has said so, with every return to use again, or undefined (FD-001 item 5).
  * It goes where the failure would have sent it; a stage that broke off left no step, so it runs again. A branch that has
- * moved since the last judged commit, other than by implement itself, holds someone else's fix: implement has nothing to
+ * moved since the last commit a step recorded, other than by implement itself, holds someone else's fix: implement has nothing to
  * do, and the stage after it runs, with every check behind it. `stages` are the blueprint's.
  */
 export async function goOnAfterStop({ state, answers, stages, git }) {
