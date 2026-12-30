@@ -1363,6 +1363,38 @@ describe('stage results', () => {
     }
   });
 
+  it('reads the Req ids of every message G-001 accepts, where git itself finds no trailer (FD-001)', async () => {
+    const python = await resolvePython(run, [ROOT]);
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-req-'));
+    try {
+      for (const [name, end, ids] of [
+        ['prose above the trailers', 'Some prose that wraps\nTask: T0-030\nReq: PRC-001', ['PRC-001']],
+        ['a list that goes on after a comma', 'Task: T0-030\nReq: PRC-001,\nPRC-003', ['PRC-001', 'PRC-003']],
+        ['a list over three lines', 'Task: T0-030\nReq: PRC-001,\nPRC-003,\nPAY-007', ['PRC-001', 'PRC-003', 'PAY-007']],
+        ['prose after a trailing comma', 'Task: T0-030\nReq: PRC-001,\nThis follows CFG-001.', ['PRC-001']],
+        ['another trailer after a trailing comma', 'Req: PRC-001,\nRefs: CFG-001\nTask: T0-030', ['PRC-001']],
+        ['an id on its own line with no comma before it', 'Task: T0-030\nReq: PRC-001\nCFG-001', ['PRC-001']],
+        ['an indented trailer', 'Task: T0-030\n  Req: PRC-001', ['PRC-001']],
+        ['a comment line that G-001 leaves out', 'Task: T0-030\nReq: PRC-001\n\n# Req: PAY-007', ['PRC-001']],
+        ['prose that cites another id', 'Task: T0-030\nReq: PRC-001\nThis follows CFG-001.', ['PRC-001']],
+      ]) {
+        const message = `feat(server): x\n\nReq: INV-001 is prose, above the last paragraph.\n\n${end}\n`;
+        writeFileSync(path.join(dir, 'message.txt'), message);
+        writeFileSync(path.join(dir, 'paths.txt'), 'apps/server/src/modules/config/index.ts\n');
+        const accepted = await run(python, ['-I', 'tools/check_commit.py', '--message', path.join(dir, 'message.txt'), '--paths', path.join(dir, 'paths.txt')], { cwd: ROOT });
+        assert.equal(accepted.code, 0, `${name}: ${accepted.stdout}${accepted.stderr}`);
+        execFileSync('git', ['init', '-q', '-b', 'main', name], { cwd: dir });
+        const git = (...args) => execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: path.join(dir, name) });
+        git('commit', '-q', '--allow-empty', '-m', 'main');
+        git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+        git('commit', '-q', '--allow-empty', '--cleanup=verbatim', '-F', path.join(dir, 'message.txt'));
+        assert.deepEqual(await requirementIds({ run }, path.join(dir, name)), ids, name);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('a branch whose Req ids git cannot read pauses the run instead of sending a body without them (FD-001)', async () => {
     const broken = { run: async () => ({ code: 128, stdout: '', stderr: 'fatal: bad revision' }) };
     await assert.rejects(requirementIds(broken, ROOT), (e) => e instanceof MachineProblem && /Req trailers.*bad revision/.test(e.message));
