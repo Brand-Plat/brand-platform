@@ -1355,14 +1355,18 @@ describe('stage results', () => {
       const without = await sent();
       const refused = await gate(without);
       commit('one', 'Task: T0-030\nReq: PRC-001, PRC-003');
+      git('checkout', '-q', '-b', 'side');
+      commit('side', 'Task: T0-030');
+      git('checkout', '-q', 'main');
       commit('two', 'Task: T0-030\nReq: PRC-003, PAY-007');
+      git('merge', '-q', '--no-ff', 'side', '-m', 'merge', '-m', 'Task: T0-030\nReq: INV-002');
       const withIds = await sent();
       const passed = await gate(withIds);
 
       assert.doesNotMatch(without.body, /^Req:/m, "neither prose nor main's own commits count");
       assert.notEqual(refused.code, 0);
       assert.match(refused.stdout + refused.stderr, /missing `Req: <ids>` trailer/);
-      assert.match(withIds.body, /^Task: T0-030\nReq: PRC-001, PRC-003, PAY-007$/m, 'oldest commit first, each id once');
+      assert.match(withIds.body, /^Task: T0-030\nReq: PRC-001, PRC-003, PAY-007$/m, 'oldest commit first, each id once, and none of a merge commit');
       assert.equal(passed.code, 0, passed.stdout + passed.stderr);
       assert.match(withIds.body, /^Reviewed-by: none$/m, 'one file outside the sensitive areas needs no review');
     } finally {
