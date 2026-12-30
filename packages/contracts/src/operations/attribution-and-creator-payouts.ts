@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, limit, money, picture, text, timestamp } from '../fields.ts';
+import { id, limit, money, picture, requestMoney, text, timestamp } from '../fields.ts';
 import { operation } from '../operation.ts';
 
 /** Orders and net revenue by creator, look, code and period. Aggregated; no customer data. */
@@ -289,7 +289,7 @@ export const createCommissionAdjustment = operation({
   success: 202,
   body: z.strictObject({
     creatorId: id,
-    amount: money,
+    amount: requestMoney,
     reason: text,
   }),
   response: z.object({

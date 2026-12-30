@@ -12,7 +12,12 @@ const VARIABLES = [
   'SMS_PROVIDER_MODE',
   'FISCAL_PROVIDER_MODE',
   'DEBUG_ENDPOINTS_ENABLED',
+  'HTTP_HOST',
+  'HTTP_PORT',
+  'RELEASE_ID',
 ];
+
+const listening = { HTTP_HOST: '127.0.0.1', HTTP_PORT: '3000', RELEASE_ID: '2026.12.29.1+3461430' };
 
 const localEnvironment = (changes: Environment = {}): Environment => ({
   APP_ENV: 'local',
@@ -20,6 +25,7 @@ const localEnvironment = (changes: Environment = {}): Environment => ({
   SMS_PROVIDER_MODE: 'mock',
   FISCAL_PROVIDER_MODE: 'stub',
   DEBUG_ENDPOINTS_ENABLED: 'true',
+  ...listening,
   ...changes,
 });
 
@@ -29,6 +35,7 @@ const stagingEnvironment = (changes: Environment = {}): Environment => ({
   SMS_PROVIDER_MODE: 'sandbox',
   FISCAL_PROVIDER_MODE: 'sandbox',
   DEBUG_ENDPOINTS_ENABLED: 'false',
+  ...listening,
   ...changes,
 });
 
@@ -38,6 +45,7 @@ const productionEnvironment = (changes: Environment = {}): Environment => ({
   SMS_PROVIDER_MODE: 'live',
   FISCAL_PROVIDER_MODE: 'live',
   DEBUG_ENDPOINTS_ENABLED: 'false',
+  ...listening,
   ...changes,
 });
 
@@ -73,7 +81,20 @@ it('a valid environment becomes the typed configuration', () => {
     appEnv: 'ci',
     providerModes: { payment: 'sandbox', sms: 'mock', fiscal: 'sandbox' },
     debugEndpointsEnabled: false,
+    http: { host: '127.0.0.1', port: 3000 },
+    releaseId: '2026.12.29.1+3461430',
   });
+});
+
+it.each([
+  ['HTTP_HOST', '0.0.0.0'],
+  ['HTTP_PORT', '1'],
+  ['HTTP_PORT', '65535'],
+  ['RELEASE_ID', '2026.12.29.12+34614305e2a9bc05307e28bce7ca8e5aa6a9d74e'],
+])('%s=%s is accepted', (name, value) => {
+  const { http, releaseId } = loadConfig(localEnvironment({ [name]: value }));
+
+  expect([http.host, String(http.port), releaseId]).toContain(value);
 });
 
 describe('boot fails when a variable is missing', () => {
@@ -136,6 +157,18 @@ describe('boot fails when a value is invalid', () => {
     ['DEBUG_ENDPOINTS_ENABLED', 'off'],
     ['DEBUG_ENDPOINTS_ENABLED', '0'],
     ['DEBUG_ENDPOINTS_ENABLED', 'FALSE'],
+    ['HTTP_HOST', 'localhost'],
+    ['HTTP_HOST', '10.0.0.4'],
+    ['HTTP_PORT', '0'],
+    ['HTTP_PORT', '65536'],
+    ['HTTP_PORT', '080'],
+    ['HTTP_PORT', '3e3'],
+    ['HTTP_PORT', '-1'],
+    ['HTTP_PORT', '80.5'],
+    ['RELEASE_ID', 'dev'],
+    ['RELEASE_ID', '2026.12.29+3461430'],
+    ['RELEASE_ID', '2026.12.29.1'],
+    ['RELEASE_ID', '2026.12.29.1+346143'],
   ])('%s=%s', (name, value) => {
     const { message } = bootError(localEnvironment({ [name]: value }));
 
@@ -143,27 +176,27 @@ describe('boot fails when a value is invalid', () => {
     expect(namedIn(message)).toEqual([name]);
   });
 
-  describe.each(VARIABLES)('%s with unusual text', (name) => {
-    it.each([
-      ['a very long value', 'x'.repeat(100_000)],
-      ['a valid value with a line break after it', `${localEnvironment()[name]}\n`],
-      ['a valid value with a space before it', ` ${localEnvironment()[name]}`],
-      ['Ethiopic text', 'አካባቢ'],
-      ['a Cyrillic letter among Latin ones', 'lосal'],
-    ])('%s is refused and not printed', (_, value) => {
-      const error = bootError(localEnvironment({ [name]: value }));
-
-      expect(error.message).toContain(`${name} is invalid`);
-      expect(namedIn(error.message)).toEqual([name]);
-      expect(inspect(error, { depth: null, showHidden: true })).not.toContain(value);
-    });
-  });
-
   it('a real process exits non-zero and names the variable', () => {
     const result = boot(localEnvironment({ APP_ENV: 'development' }));
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('APP_ENV is invalid');
+  });
+});
+
+describe.each(VARIABLES)('%s with unusual text', (name) => {
+  it.each([
+    ['a very long value', 'x'.repeat(100_000)],
+    ['a valid value with a line break after it', `${localEnvironment()[name]}\n`],
+    ['a valid value with a space before it', ` ${localEnvironment()[name]}`],
+    ['Ethiopic text', 'አካባቢ'],
+    ['a Cyrillic letter among Latin ones', 'lосal'],
+  ])('%s is refused and not printed', (_, value) => {
+    const error = bootError(localEnvironment({ [name]: value }));
+
+    expect(error.message).toContain(`${name} is invalid`);
+    expect(namedIn(error.message)).toEqual([name]);
+    expect(inspect(error, { depth: null, showHidden: true })).not.toContain(value);
   });
 });
 

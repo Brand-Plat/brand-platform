@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { pendingStates, problem, problems } from '@repo/errors';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { id, type Operation, operations, problemBody, shapes } from './index.ts';
+import { id, money, type Operation, operations, problemBody, shapes } from './index.ts';
 
 const all: Operation[] = Object.values(operations);
 const stage0 = all.filter((o) => o.stage === '0' && !o.proposed);
@@ -27,7 +27,7 @@ const outsideMoney = (schema: z.ZodType, io: 'input' | 'output') => {
   return objectsIn([
     root,
     ...Object.entries($defs ?? {})
-      .filter(([name]) => name !== 'Money')
+      .filter(([name]) => name !== 'Money' && name !== 'RequestMoney')
       .map(([, part]) => part),
   ]);
 };
@@ -68,6 +68,7 @@ describe('ADR-0055 Decision 2: component names', () => {
       'OrderLine',
       'OrderTotals',
       'Problem',
+      'RequestMoney',
     ]);
   });
 
@@ -132,14 +133,32 @@ describe('docs/api/contracts/README.md: field notation', () => {
     expect(id.safeParse('9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d').success).toBe(false);
   });
 
-  it('refuses an unknown field in every request object that names its fields, money aside (T0-030)', () => {
+  it('refuses an unknown field in every request object that names its fields', () => {
     const open = all.filter((o) =>
-      [o.query, o.body].some((s) => s && outsideMoney(s, 'input').some((n) => n.additionalProperties !== false)),
+      [o.query, o.body].some((s) => s && objectsIn(jsonOf(s, 'input')).some((n) => n.additionalProperties !== false)),
     );
     expect(open.map((o) => o.id)).toEqual([]);
   });
 
-  it('takes free-form content in no Stage 0 request field but these (T0-030)', () => {
+  it('refuses an unknown money field in the price and refund requests', () => {
+    const amount = { amountMinor: 235_500, currency: 'ETB' };
+    const refund = { orderId: '0193f5a5-0000-7a00-8b00-c0d0e0f01021', reasonCode: 'DAMAGED' };
+    const accepts = (value: object) => [
+      operations.setPrice.body.safeParse({ price: value }).success,
+      operations.createRefund.body.safeParse({ ...refund, amount: value }).success,
+    ];
+    expect(accepts(amount)).toEqual([true, true]);
+    expect(accepts({ ...amount, note: 'x' })).toEqual([false, false]);
+  });
+
+  it('a response drops an unknown money field', () => {
+    const amount = { amountMinor: 235_500, currency: 'ETB' };
+    expect(money.parse({ ...amount, note: 'x' })).toEqual(amount);
+  });
+});
+
+describe('docs/api/contracts/README.md: open and closed objects', () => {
+  it('takes free-form content in no Stage 0 request field but these (T0-171)', () => {
     expect([...freeFieldsOf('query', 'input'), ...freeFieldsOf('body', 'input')].sort()).toEqual([
       'createCheckoutSession.deliveryWindow',
       'createSession.device',
@@ -148,7 +167,7 @@ describe('docs/api/contracts/README.md: field notation', () => {
     ]);
   });
 
-  it('returns free-form content in no Stage 0 response field but these (T0-030)', () => {
+  it('returns free-form content in no Stage 0 response field but these (T0-171)', () => {
     expect(freeFieldsOf('response', 'output').sort()).toEqual([
       'getProduct.ratingSummary',
       'getVariant.garmentMeasurements',
@@ -181,6 +200,11 @@ describe('docs/api/contracts/README.md: field notation', () => {
     const telling = all.filter((o) => o.response && namesIn(o.response, 'output').includes('demoCode'));
     expect(telling.map((o) => o.id)).toEqual([]);
   });
+});
+
+it('only the health routes are internal', () => {
+  const internal = all.filter((o) => String(o.auth.kind) === 'internal').map((o) => o.id);
+  expect(internal.sort()).toEqual(['getHealthLive', 'getHealthReady']);
 });
 
 describe('ADR-0014: errors', () => {

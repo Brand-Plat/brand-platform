@@ -7,6 +7,7 @@ depends:
 - T0-023
 - T0-030
 - T0-027
+- T0-171
 acceptance: Old version receives upgrade-required problem
 verification: '`pnpm test -- config` passes every case of CFG-001..003 and CFG-010 in docs/modules/config/TESTS.md'
 requirements:

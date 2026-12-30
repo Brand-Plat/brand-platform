@@ -23,6 +23,7 @@ Evidence labels: **Decided**, **Verified**, **Proposed** as defined in [ENGINEER
 - One variable, `APP_ENV`, with the values `local`, `ci`, `preview`, `staging`, `production`. The configuration module (T0-015) validates the whole environment with Zod at boot and refuses to start on a missing or invalid value.
 - Provider modes are separate variables: `PAYMENT_PROVIDER_MODE` (`mock`, `sandbox`, `live`), `SMS_PROVIDER_MODE` (`mock`, `sandbox`, `live`), `FISCAL_PROVIDER_MODE` (`stub`, `sandbox`, `live`).
 - `DEBUG_ENDPOINTS_ENABLED` (`true` or `false`) turns the debug endpoints on.
+- `HTTP_HOST` (`127.0.0.1` or `0.0.0.0`) and `HTTP_PORT` (1 to 65535) say where the HTTP process listens; the worker reads them and opens no listener. `RELEASE_ID` is the release id of section 5 (`YYYY.MM.DD.N+sha`), which every log line carries.
 - **Guard rules, tested in T0-015:** `production` refuses to boot if any provider mode is not `live` or if debug endpoints are enabled. Every other environment refuses to boot if any provider mode is `live`. `local`, `ci` and `preview` are the only environments that may use `mock`.
 - **Guard rule, tested in T0-029:** `production` refuses to boot if a secret was read from a file or the process environment instead of OpenBao. No variable holds a secret yet.
 - Every variable is required in every environment and has no default in code. A new variable arrives with the task that first reads it.

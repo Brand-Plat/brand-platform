@@ -1,6 +1,6 @@
 # API surface (inventory)
 
-Paths follow API_GUIDELINES.md (kebab-case plural, no verbs where avoidable, no URL versioning; every route sits under the `/api` gateway prefix, which is not repeated below; JSON names are camelCase, ADR-0030). `I` = Idempotency-Key required. Auth: P public, C customer session, S staff session (+ permission), W warehouse device session, H provider webhook (signature or lookup), K service. Stage = first stage.
+Paths follow API_GUIDELINES.md (kebab-case plural, no verbs where avoidable, no URL versioning; every route sits under the `/api` gateway prefix, which is not repeated below; JSON names are camelCase, ADR-0030). `I` = Idempotency-Key required. Auth: P public, C customer session, S staff session (+ permission), W warehouse device session, H provider webhook (signature or lookup), N internal network only (no signature, never public), K service. Stage = first stage.
 
 ## Contents
 
@@ -200,8 +200,8 @@ Every route below is defined field by field in `docs/api/contracts/` (see its RE
 | POST /webhooks/payments/{provider} | payments | H |  | B | [core-ops.md](contracts/core-ops.md) |
 | POST /webhooks/delivery/{partner} | delivery | H |  | A | [core-ops.md](contracts/core-ops.md) |
 | POST /webhooks/fiscal/{provider} | invoicing | H |  | A | [core-ops.md](contracts/core-ops.md) |
-| GET /health/live | config | H |  | 0 | [core-ops.md](contracts/core-ops.md) |
-| GET /health/ready | config | H |  | 0 | [core-ops.md](contracts/core-ops.md) |
+| GET /health/live | config | N |  | 0 | [core-ops.md](contracts/core-ops.md) |
+| GET /health/ready | config | N |  | 0 | [core-ops.md](contracts/core-ops.md) |
 
 ### Staff routes
 

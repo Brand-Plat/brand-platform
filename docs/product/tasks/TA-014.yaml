@@ -5,6 +5,7 @@ title: Delivery partner adapter and delivery code
 status: planned
 depends:
 - X-005
+- T0-171
 requirements:
 - DEL-003..007
 acceptance: After a delivery partner is chosen, handover, status updates, failed attempts, and code confirmation work; the times offered for a new delivery come from the API and are not made up in the shop (ADR-0050 item 1; today `times` in `apps/storefront/components/account/order-detail.tsx`)

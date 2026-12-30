@@ -11,8 +11,14 @@ export function named<T extends z.ZodType>(name: string, schema: T): T {
 /** A UUIDv7 string (ADR-0012). */
 export const id = z.uuidv7();
 export const timestamp = z.iso.datetime();
-/** Integer santim, never a float. */
-export const money = named('Money', z.object({ amountMinor: z.int(), currency: z.literal('ETB') }));
+const moneyFields = { amountMinor: z.int(), currency: z.literal('ETB') };
+/** Integer santim, never a float. For responses, which drop an unknown field; a request takes `requestMoney`. */
+export const money = named('Money', z.object(moneyFields));
+/**
+ * Money in a request, which refuses an unknown field. It is not called `MoneyInput`: the OpenAPI bridge gives that name
+ * to the request side of `Money`, and two components with one name are an error (ADR-0055 Decision 2).
+ */
+export const requestMoney = named('RequestMoney', z.strictObject(moneyFields));
 export const record = z.record(z.string(), z.unknown());
 export const text = z.string().trim().min(1).max(5000);
 

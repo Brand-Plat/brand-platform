@@ -18,4 +18,4 @@ This index is **navigation-only** and does not define routes, schemas, error cod
 
 | Artifact | Classification | Owning task and notes |
 |---|---|---|
-| The OpenAPI document and generated clients in `packages/contracts` | Planned | Generated from `apps/server` (owning task: `T0-030`) |
+| The OpenAPI document and generated clients in `packages/contracts` | Planned | Generated from `apps/server` (owning task: `T0-171`) |

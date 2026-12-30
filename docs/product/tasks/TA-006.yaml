@@ -6,6 +6,7 @@ status: planned
 depends:
 - T0-030
 - X-013
+- T0-171
 requirements:
 - WHS-001
 - WHS-004

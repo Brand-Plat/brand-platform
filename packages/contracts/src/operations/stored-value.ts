@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, limit, money, text, timestamp } from '../fields.ts';
+import { id, limit, money, requestMoney, text, timestamp } from '../fields.ts';
 import { operation } from '../operation.ts';
 
 /** Add or replace a gift-card purchase line. Gift cards are bought only with money, never with other gift cards. */
@@ -13,7 +13,7 @@ export const setGiftCardLine = operation({
   idempotencyKey: true,
   success: 200,
   body: z.strictObject({
-    amount: money,
+    amount: requestMoney,
     recipientPhone: text,
     message: text.optional(),
     deliverAt: timestamp.optional(),
@@ -95,7 +95,7 @@ export const applyGiftCardPayment = operation({
   success: 200,
   body: z.strictObject({
     giftCardId: id,
-    amount: money.optional(),
+    amount: requestMoney.optional(),
   }),
   response: z.object({
     applied: money,
@@ -194,7 +194,7 @@ export const adjustGiftCard = operation({
   idempotencyKey: true,
   success: 202,
   body: z.strictObject({
-    amount: money,
+    amount: requestMoney,
     reason: text,
   }),
   response: z.object({

@@ -11,6 +11,7 @@ depends:
 - T0-065
 - T0-071
 - T0-027
+- T0-171
 description: 'Auth skeleton: phone OTP with stub SMS, sessions, device binding stub, OTP rate limits; staff sign-in with password and authenticator code (IDN-014)'
 acceptance: Rate limits enforced; recycled-number and new-device flows covered
 verification: '`pnpm test -- identity` passes every case of IDN-001..005 and IDN-014 in docs/modules/identity/TESTS.md'

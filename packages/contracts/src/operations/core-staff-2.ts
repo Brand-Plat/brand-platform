@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, limit, money, picture, record, sortBy, text, timestamp } from '../fields.ts';
+import { id, limit, money, picture, record, requestMoney, sortBy, text, timestamp } from '../fields.ts';
 import { operation } from '../operation.ts';
 import * as shapes from '../shapes.ts';
 
@@ -397,7 +397,7 @@ export const addInboundCost = operation({
   success: 201,
   body: z.strictObject({
     costType: z.enum(['FREIGHT', 'INSURANCE', 'DUTY', 'SURTAX', 'CLEARING', 'HANDLING', 'BANK_CHARGES']),
-    amount: money,
+    amount: requestMoney,
     allocationBasis: z.enum(['VALUE', 'WEIGHT', 'VOLUME', 'QUANTITY']),
   }),
   response: z.object({
@@ -928,7 +928,7 @@ export const createRefund = operation({
   body: z.strictObject({
     orderId: id,
     orderLineId: id.optional(),
-    amount: money,
+    amount: requestMoney,
     reasonCode: text,
     note: text.optional(),
   }),
@@ -1095,9 +1095,9 @@ export const importProviderSettlement = operation({
     settlementRef: text,
     periodStart: text,
     periodEnd: text,
-    gross: money,
-    fee: money,
-    net: money,
+    gross: requestMoney,
+    fee: requestMoney,
+    net: requestMoney,
     bankStatementRef: text.optional(),
   }),
   response: z.object({

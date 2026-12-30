@@ -8,6 +8,7 @@ depends:
 - T0-023
 - T0-031
 - T0-027
+- T0-171
 description: 'Catalogue model: model, colour and size entities, the colour status machine, audience and age group, ONE_SIZE rows, and size rows that are retired, never deleted. Public reads are T0-080; prices are T0-079'
 ui_status: not started
 acceptance: The entities, status machine and size rules hold in domain and database tests
