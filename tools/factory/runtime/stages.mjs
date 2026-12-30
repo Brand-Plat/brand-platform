@@ -103,6 +103,16 @@ export async function changedFiles(sys, cwd) {
   return out.split(/\r?\n/).filter(Boolean);
 }
 
+/**
+ * The requirement ids in the `Req:` trailers of the branch's own commits, oldest first and each once. The squash
+ * commit takes its message from the pull request body, so the body must carry them (G-002). A malformed id is left
+ * out here and refused in its commit (G-001).
+ */
+export async function requirementIds(sys, cwd) {
+  const trailers = await mustRead(sys, cwd, "the commits' Req trailers", ['log', '--no-merges', '--reverse', '--format=%(trailers:key=Req,valueonly)', 'origin/main..HEAD']);
+  return [...new Set(trailers.match(/\b[A-Z]{2,4}-\d{3}\b/g) ?? [])];
+}
+
 /** The task branch's diff against main, which the reviewers judge. */
 export const changeDiff = (sys, cwd) => mustRead(sys, cwd, 'the diff against main', ['diff', 'origin/main...HEAD']);
 

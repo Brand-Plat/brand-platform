@@ -28,7 +28,7 @@ import { applyVariant, variantOf } from './variants.mjs';
 import { askToStop, holdLock, readLock } from './runtime/lock.mjs';
 import { run, shell, sleep, stopRequested } from './runtime/processes.mjs';
 import { resolvePython } from './runtime/python.mjs';
-import { changedFiles, changeDiff, checkedBefore, cleanUpAfterRun, editsByHand, filesForFounder, founderMergeGate, founderPlanGate, handoff, isFinished, merge, publish, reviewProviders, taskStatusOnMain, verify, waitForChecks, withReviewers, worktreeDigest, worktreeStatus } from './runtime/stages.mjs';
+import { changedFiles, changeDiff, checkedBefore, cleanUpAfterRun, editsByHand, filesForFounder, founderMergeGate, founderPlanGate, handoff, isFinished, merge, publish, requirementIds, reviewProviders, taskStatusOnMain, verify, waitForChecks, withReviewers, worktreeDigest, worktreeStatus } from './runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const REPO = 'Brand-Plat/brand-platform';
@@ -339,9 +339,9 @@ async function addWorktree(root, dir, task, resumed, bench) {
 
 /**
  * `reportOf` reads a stage's report from the run record, and `sha` is the head commit. The body carries the review's
- * notes (FD-017), or the test audit's when nobody reviews the change (FD-016).
+ * notes (FD-017), or the test audit's when nobody reviews the change (FD-016). `reqs` are the ids of `requirementIds`.
  */
-export function prBody({ task, plan, verified, builder, reviewer, reportOf, sha }) {
+export function prBody({ task, plan, reqs = [], verified, builder, reviewer, reportOf, sha }) {
   const reviewed = reviewer !== 'none';
   const judging = reviewed ? 'review' : 'audit-tests';
   const notes = judgeNotes(reportOf(judging), sha, judging);
@@ -361,6 +361,7 @@ export function prBody({ task, plan, verified, builder, reviewer, reportOf, sha 
     'Review-context: none',
     '',
     `Task: ${task.id}`,
+    ...(reqs.length ? [`Req: ${reqs.join(', ')}`] : []),
     '',
     // a spike's evidence stays on its branch for the founder's decision (factory/DECISIONS.md, FD-001 item 11)
     ...(task.kind === 'spike' ? ['This is a spike: the pull request is a draft and is never merged. A documentation pull request records the founder\'s decision.', ''] : []),
@@ -530,7 +531,7 @@ async function runLocked(taskId, loaded, variant) {
     const files = await changedFiles(sys, cwd);
     const reviewer = reviewerOf({ sensitive: await sensitiveModules(python, cwd, files), files, dependencies: await dependencyUpdates(sys, cwd, files), provider: harnesses[chooseHarness({ worker: workers.reviewer })].provider });
     const sha = (await run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim();
-    const body = prBody({ task, plan, verified, builder: harnesses[builderType].provider, reviewer, reportOf: (stage) => readIf(path.join(recordDir, `${stage}.md`)), sha });
+    const body = prBody({ task, plan, reqs: await requirementIds(sys, cwd), verified, builder: harnesses[builderType].provider, reviewer, reportOf: (stage) => readIf(path.join(recordDir, `${stage}.md`)), sha });
     return { title: plan?.title ?? `feat(repo): ${task.title.toLowerCase()}`, body, branch };
   };
   const { agent, grade, verdicts } = makeAgentStage({
