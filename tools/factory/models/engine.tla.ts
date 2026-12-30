@@ -1,7 +1,8 @@
 // A model of the factory's state machine (tools/factory/runtime/engine.mjs), checked with TLA-ts
 // (factory/DECISIONS.md FD-004). The edges are factory/factory.yaml's, and tests/factory/models.test.mjs fails when
 // they drift. The model keeps only what decides where a run goes: the stage, the returns counted against loopLimit,
-// whether the last deterministic failure would repeat, and whether the head commit is the one the checks passed.
+// whether the last deterministic failure would repeat, and whether the head commit is the one the checks passed. It ends
+// where the run stops: one the founder lets go on counts its returns from zero again (FD-001 item 5).
 
 type Stage = "plan" | "implement" | "verify" | "publish" | "audit-tests" | "review" | "e2e" | "merge" | "handoff" | "end";
 type Outcome = "pass" | "fail" | "revise";
