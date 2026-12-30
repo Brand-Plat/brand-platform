@@ -221,7 +221,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     const progress = records.read('progress.md');
     if (['plan', 'implement'].includes(stage) && progress) inputs['The run so far'] = progress;
     const answered = answers();
-    if (stage === 'implement' && answered.length) inputs["The founder's answers"] = answered.map((a) => `- You asked: ${a.question}\n  The founder: ${a.note}`).join('\n');
+    if (['plan', 'implement'].includes(stage) && answered.length) inputs["The founder's answers"] = answered.map((a) => `- You asked: ${a.question}\n  The founder: ${a.note}`).join('\n');
     if (CHECK_STAGES.has(stage)) {
       if (answered.length) inputs["The founder's decisions on this change"] = answered.map((a) => `- ${a.note}`).join('\n');
       inputs['verify.json'] = records.read('verify.json') ?? '';
