@@ -2,8 +2,9 @@
 // The software factory's local runtime (factory/DECISIONS.md, T0-095).
 //   pnpm factory run <task>            walk the blueprint for one task; run it again to resume a waiting run
 //   pnpm factory approve <task>        the founder approves the plan waiting at founder_plan
-//   pnpm factory revise <task> <note>  the founder sends that plan back with what to change
-//                                      or answers an implementer that ended with NEEDS FOUNDER
+//   pnpm factory revise <task> <note>  the founder sends that plan back with what to change,
+//                                      or answers an implementer that ended with NEEDS FOUNDER,
+//                                      or lets a run that stopped go on
 //   pnpm factory stop <task>           stop a task's run where it is, from any terminal; `run` continues it
 //   pnpm factory pending               list every run that waits for the founder or stopped, with its cost and grades
 //   pnpm factory doctor                check this machine can run the factory
@@ -229,19 +230,52 @@ export function resumesAfterDone(runJsonText) {
 }
 
 /**
+ * What a run that stopped asks the founder, or undefined (FD-001 item 5). Only the last record counts: a run that went on
+ * has a later one.
+ */
+function askedByStop(state) {
+  const last = state?.steps?.at(-1);
+  return last?.step === 'final' && last.outcome === 'stopped' ? `the run stopped at ${last.stage}: ${last.reason}. How does it go on?` : undefined;
+}
+
+/** Whether the founder answered a stopped run after it stopped; an older answer is about something else (FD-001 item 5). */
+const mayGoOn = (state, answers) => Boolean(askedByStop(state)) && (answers ?? []).some((a) => a.at > state.steps.at(-1).at);
+
+/**
+ * Where a stopped run goes on once the founder has said so, with every return to use again, or undefined (FD-001 item 5).
+ * It goes where the failure would have sent it. A branch that has moved since the failed commit holds someone else's fix,
+ * so implement has nothing to do and the stage after it runs, with every check behind it. `stages` are the blueprint's.
+ */
+export async function goOnAfterStop({ state, answers, stages, git }) {
+  if (!mayGoOn(state, answers)) return undefined;
+  const numbered = state.steps.filter((s) => typeof s.step === 'number');
+  const failed = numbered.at(-1);
+  if (!failed) return undefined;
+  const next = (from, outcome) => stages[from]?.edges.find((e) => e.outcome === outcome)?.to;
+  const judged = numbered.findLast((s) => s.sha)?.sha;
+  const back = next(failed.stage, failed.outcome) ?? failed.stage;
+  const fixed = back === 'implement' && failed.stage !== 'implement' && judged && (await git.head()) !== judged;
+  const stage = fixed ? next('implement', 'pass') : back;
+  const changes = stage === 'implement' ? '' : (await git.status()).trimEnd();
+  if (changes) throw new Error(`the run would go on at ${stage}, which judges commits, but its worktree holds uncommitted changes; commit or undo them first:\n${changes}`);
+  return { stage, gate: INTERRUPTED, step: failed.step, returns: 0, lastFailure: failed };
+}
+
+/**
  * How a run starts. The task row comes from origin/main, never the checkout, so a stale branch cannot start a finished
  * task; and the checkout must contain origin/main, so the factory's own code and rules are current. A waiting run
  * resumes. A run that was interrupted (killed or crashed before its final step) continues in its own worktree with
  * its record, at the stage it had reached, so commits not yet pushed are kept. A finished earlier run of the same task is archived, so a
  * new run gets a new id and none of the old run's stage files; its leftover worktree must be removed first, so the new
- * run starts from origin/main. A new run also needs every task it depends on to be done or retired on origin/main.
+ * run starts from origin/main. A stopped run that the founder's `answers` let go on is not finished: it resumes (FD-001
+ * item 5). A new run also needs every task it depends on to be done or retired on origin/main.
  * A new run of a spike also needs its branch gone from GitHub (`remoteBranch`: present, absent or unknown): an earlier
  * run's branch holds the draft the founder decides from, and a new run's push onto it would be refused (T0-162).
  */
-export function runStart({ task, checkoutCurrent, priorRecord, worktreeExists, worktreeDir, branch, unfinished = [], remoteBranch = 'absent' }) {
+export function runStart({ task, checkoutCurrent, priorRecord, answers, worktreeExists, worktreeDir, branch, unfinished = [], remoteBranch = 'absent' }) {
   const prior = parseRecord(priorRecord);
   const latest = prior?.steps?.at(-1);
-  const finished = Boolean(prior) && !prior.resume && (latest?.step === 'final' || latest?.stage === 'end');
+  const finished = Boolean(prior) && !prior.resume && (latest?.step === 'final' || latest?.stage === 'end') && !mayGoOn(prior, answers);
   const waiting = Boolean(prior) && !finished;
   const problems = [];
   if (!checkoutCurrent) problems.push("this checkout does not contain origin/main, so the factory's code and rules would be out of date; update it first (git switch main && git pull --ff-only)");
@@ -249,7 +283,7 @@ export function runStart({ task, checkoutCurrent, priorRecord, worktreeExists, w
   if (!waiting && unfinished.length) problems.push(`${task.id} depends on unfinished tasks on origin/main: ${unfinished.join(', ')}; finish them first`);
   if (!waiting && task.kind === 'spike' && remoteBranch === 'present') problems.push(`the branch ${branch} is still on GitHub from an earlier run of ${task.id}, with the draft pull request the founder decides from. To run the spike again, close the draft and delete the branch (git push origin --delete ${branch}) first`);
   if (!waiting && task.kind === 'spike' && remoteBranch === 'unknown') problems.push(`could not check whether the branch ${branch} of ${task.id} is still on GitHub; try again when GitHub can be reached`);
-  if (!waiting && worktreeExists) problems.push(`a worktree from an earlier run of ${task.id} is still at ${worktreeDir}; remove it and its branch first (git worktree remove ${worktreeDir} && git branch -D ${branch}), so the new run starts from origin/main`);
+  if (!waiting && worktreeExists) problems.push(`a worktree from an earlier run of ${task.id} is still at ${worktreeDir}; remove it and its branch first (git worktree remove ${worktreeDir} && git branch -D ${branch}), so the new run starts from origin/main${askedByStop(prior) ? `; or, to go on with that run instead: pnpm factory revise ${task.id} "<your decision>", then pnpm factory run ${task.id}` : ''}`);
   return { problems, resuming: waiting, archivePrior: priorRecord !== undefined && !waiting };
 }
 
@@ -476,13 +510,14 @@ async function runLocked(taskId, loaded, variant) {
   const { task, checkoutCurrent, unfinished } = bench ? { task: bench.task, checkoutCurrent: true, unfinished: [] } : await loadTask(ROOT, taskId);
   const recordDir = recordsFor(factory, task.id, variant);
   const priorRecord = readIf(path.join(recordDir, 'run.json'));
+  const answers = parseRecord(readIf(path.join(recordDir, 'founder-answers.json')));
   const worktreeDir = bench ? path.resolve(mainCheckout(), runner['x-local'].worktreeRoot, bench.dirName) : worktreeFor(mainCheckout(), runner, task);
   const worktreeExists = existsSync(worktreeDir);
   const leftoverBranch = bench ? bench.branch : worktreeExists ? await branchOf(worktreeDir, task.id).catch(() => branchFor(task)) : branchFor(task);
   // a spike's branch stays on GitHub after its run (FD-001 item 11): `git ls-remote --exit-code` exits 2 when it is gone
   const remote = task.kind === 'spike' && !bench ? await run('git', ['ls-remote', '--exit-code', '--heads', 'origin', branchFor(task)], { cwd: mainCheckout() }) : { code: 2 };
   const remoteBranch = remote.code === 0 ? 'present' : remote.code === 2 ? 'absent' : 'unknown';
-  const start = runStart({ task, checkoutCurrent, priorRecord, worktreeExists, worktreeDir, branch: leftoverBranch, unfinished, remoteBranch });
+  const start = runStart({ task, checkoutCurrent, priorRecord, answers, worktreeExists, worktreeDir, branch: leftoverBranch, unfinished, remoteBranch });
   if (start.problems.length) throw new Error(start.problems.join('\n'));
   if (start.archivePrior) {
     const archive = path.join(path.dirname(recordDir), '.archive');
@@ -509,6 +544,8 @@ async function runLocked(taskId, loaded, variant) {
   };
   const scratch = path.join(os.tmpdir(), `factory-${state.runId}`);
   const { register, instructions } = judgeInstructions(cwd);
+  const wentOn = await goOnAfterStop({ state, answers, stages: compileBlueprint(factory).stages, git });
+  if (wentOn) await saved.checkpoint(wentOn);
 
   const launch = async ({ type, stage, model, prompt, withIdentity, name, effort, resume }) => {
     commands[type] ??= await resolveCommand(harnesses[type].command);
@@ -693,7 +730,8 @@ export function unansweredQuestion(state, answers) {
 function commandAnswer(taskId, answer, note, variant) {
   const { factory } = loadFactory(ROOT);
   const dir = recordsFor(factory, taskId, variant);
-  const asked = askedOfFounder(parseRecord(readIf(path.join(dir, 'run.json'))));
+  const state = parseRecord(readIf(path.join(dir, 'run.json')));
+  const asked = askedOfFounder(state) ?? askedByStop(state);
   if (asked) {
     if (answer !== 'revise' || !note?.trim()) throw new Error(`${taskId} waits for an answer, not an approval; answer with: pnpm factory revise ${taskId} "<your decision>" (the reviewers read it too). It asks: ${asked}`);
     const file = path.join(dir, 'founder-answers.json');
@@ -754,9 +792,9 @@ export function pendingSummary(taskId, state, scores = [], lock = undefined) {
     else if (askedOfFounder(state)) next = ` (answer: pnpm factory revise ${taskId} "<your decision>", then pnpm factory run ${taskId})`;
     else if (gate.startsWith('provider outage')) next = ` (when the provider is back: pnpm factory run ${taskId})`;
     else if (state.resume.stage === 'plan') next = ` (answer: pnpm factory approve ${taskId}, or pnpm factory revise ${taskId} "<what to change>")`;
-  } else if (latest?.step === 'final' && latest.outcome === 'stopped') {
+  } else if (!state.resume && askedByStop(state)) {
     status = `stopped at ${latest.stage}: ${latest.reason}`;
-    next = ` (after fixing the cause: pnpm factory run ${taskId})`;
+    next = ` (to go on: pnpm factory revise ${taskId} "<your decision>", then pnpm factory run ${taskId})`;
   } else {
     status = `interrupted after ${latest?.stage ?? 'its start'}`;
     next = ` (to continue: pnpm factory run ${taskId})`;

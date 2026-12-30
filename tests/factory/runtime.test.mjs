@@ -12,7 +12,7 @@ import { readGates, readRules } from '../../tools/catalogue.mjs';
 import { branchPolicyOk, enqueueRequest, enqueueResult, landProblem } from '../../tools/factory/land.mjs';
 import { decide, DEEP_FILES, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
 import { pickGates } from '../../tools/factory/gate.mjs';
-import { askedOfFounder, benchBlueprint, benchFlag, benchRun, isTaskId, setupMarker, titleProblems, claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, loadFactory, MIN_CLAUDE_CODE, pendingSummary, openRecord, prBody, prepareWorktree, progressLine, pullRequestOf, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unansweredQuestion, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
+import { askedOfFounder, benchBlueprint, benchFlag, benchRun, isTaskId, setupMarker, titleProblems, claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, goOnAfterStop, loadFactory, MIN_CLAUDE_CODE, pendingSummary, openRecord, prBody, prepareWorktree, progressLine, pullRequestOf, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unansweredQuestion, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
 import { addUsage, makeAgentStage, noCommitQuestion } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
@@ -1574,7 +1574,9 @@ describe('stage results', () => {
     const paid = pendingSummary('T0-001', { resume: { stage: 'plan', pending: { usage: { costUsd: 1.27 } } }, steps: [{ step: 1, stage: 'plan', usage: { costUsd: 1.5 } }, { step: 'final', stage: 'plan', outcome: 'waiting', reason: 'waiting for the founder at founder_plan' }] });
     assert.match(paid.line, /cost \$2\.77/);
     const stopped = pendingSummary('T0-002', { steps: [{ step: 'final', stage: 'verify', outcome: 'stopped', reason: 'verify failed the same way twice' }] });
-    assert.match(stopped.line, /stopped at verify: verify failed the same way twice/);
+    assert.match(stopped.line, /stopped at verify: verify failed the same way twice \(to go on: pnpm factory revise T0-002 "<your decision>", then pnpm factory run T0-002\)/);
+    const goingOn = pendingSummary('T0-002', { steps: [{ step: 9, stage: 'review', outcome: 'fail' }, { step: 'final', stage: 'review', outcome: 'stopped', reason: 'x' }], resume: { stage: 'verify', gate: INTERRUPTED } });
+    assert.match(goingOn.line, /^T0-002: interrupted after review \(to continue: pnpm factory run T0-002\)/, 'killed after the founder let it go on');
     assert.equal(pendingSummary('T0-003', { steps: [{ step: 11, stage: 'end', outcome: 'pass' }] }).done, true);
     const restarted = pendingSummary('T0-004', { steps: [{ step: 'final', stage: 'verify', outcome: 'stopped', reason: 'old' }, { step: 1, stage: 'plan', outcome: 'pass' }] });
     assert.match(restarted.line, /^T0-004: interrupted after plan \(to continue: pnpm factory run T0-004\)/);
@@ -1645,6 +1647,53 @@ describe('stage results', () => {
     assert.deepEqual(start('T0-001', { priorRecord: interrupted, worktreeExists: true }), { problems: [], resuming: true, archivePrior: false });
     assert.match(start('T0-002', { priorRecord: interrupted, worktreeExists: true }).problems.join(), /nothing to run/, 'but never on a done task');
     assert.match(start('T0-001', { worktreeExists: true }).problems.join(), /earlier run of T0-001/);
+  });
+
+  describe('a run that stopped goes on when the founder says so (FD-001 item 5; run T0-030)', () => {
+    const FIXED = 'c'.repeat(40);
+    const { stages, loopLimit } = blueprint;
+    const review = { step: 15, stage: 'review', outcome: 'fail', verdict: 'CHANGES REQUESTED', log: 'a negative gift card passes' };
+    const stoppedRun = (last = review) => ({ runId: 'r', task: 'T0-001', steps: [{ step: 12, stage: 'verify', outcome: 'pass', sha: SHA }, last, { step: 'final', stage: last.stage, outcome: 'stopped', reason: 'return 4 exceeds loopLimit 3', returns: 4, at: '2026-12-30T10:48:00.000Z' }] });
+    const decided = (at = '2026-12-30T11:00:00.000Z') => [{ question: 'q', note: 'Go on.', at }];
+    const worktree = (head, status = '') => ({ head: async () => head, status: async () => status });
+    const goOn = (head, { last, status, answers = decided() } = {}) => goOnAfterStop({ state: stoppedRun(last), answers, stages, git: worktree(head, status) });
+
+    it('keeps its worktree and record, and only a decision made after the stop counts', () => {
+      const start = (answers) => runStart({ task: { id: 'T0-001', status: 'planned' }, checkoutCurrent: true, priorRecord: JSON.stringify(stoppedRun()), answers, worktreeExists: true, worktreeDir: 'wt', branch: 'feat/t0-001-x', unfinished: ['T0-002 (planned)'] });
+      assert.deepEqual(start(decided()), { problems: [], resuming: true, archivePrior: false });
+      for (const answers of [undefined, [], decided('2026-12-30T10:00:00.000Z')]) assert.match(start(answers).problems.join(), /git branch -D feat\/t0-001-x.*to go on with that run instead: pnpm factory revise T0-001 "<your decision>"/);
+    });
+
+    it('goes back to implement with the failure when the commit is the one that failed', async () => {
+      assert.deepEqual(await goOn(SHA), { stage: 'implement', gate: INTERRUPTED, step: 15, returns: 0, lastFailure: review });
+    });
+
+    it('goes to verify, so every check runs again, when someone else committed the fix', async () => {
+      assert.equal((await goOn(FIXED)).stage, 'verify');
+    });
+
+    it('runs a stage again when its result led nowhere', async () => {
+      assert.equal((await goOn(SHA, { last: { step: 13, stage: 'audit-tests', outcome: 'error', reason: 'a judge changed the worktree' } })).stage, 'audit-tests');
+    });
+
+    it("keeps implement's own commits with implement", async () => {
+      assert.equal((await goOn(FIXED, { last: { step: 13, stage: 'implement', outcome: 'fail', reason: 'uncommitted changes remain' } })).stage, 'implement');
+    });
+
+    it('refuses to judge a worktree with uncommitted changes', async () => {
+      await assert.rejects(goOn(FIXED, { status: ' M a.ts\n' }), /uncommitted changes.*\n M a\.ts/s);
+    });
+
+    it('does nothing without a decision', async () => {
+      assert.equal(await goOn(FIXED, { answers: decided('2026-12-30T10:00:00.000Z') }), undefined);
+    });
+
+    it('may use every return again, then stops again', async () => {
+      const fail = { outcome: 'fail', reason: 'changes requested' };
+      const { ports, calls } = stubPorts({ review: Array(loopLimit + 1).fill(fail) });
+      const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports, resume: await goOn(FIXED) });
+      assert.deepEqual([result.status, result.returns, calls[0], calls.filter((c) => c === 'review').length], ['stopped', loopLimit + 1, 'verify', loopLimit + 1]);
+    });
   });
 
   it('refuses to start a new run while a dependency is unfinished, but lets a waiting run resume', () => {
@@ -3164,6 +3213,14 @@ describe('machine problems, the run lock and stopping', () => {
     const resume = { stage: 'implement', gate: 'founder_answer: which limit?', step: 2, returns: 1 };
     writeFileSync(path.join(records, 'T0-902/run.json'), JSON.stringify({ runId: 'r', task: 'T0-902', steps: [{ step: 'final', stage: 'implement', outcome: 'waiting' }], resume }));
     assert.match(factoryCommand(main, 'run', 'T0-902').stderr, /waits for the founder's answer: pnpm factory revise T0-902 .*which limit\?/);
+
+    mkdirSync(path.join(records, 'T0-903'), { recursive: true });
+    writeFileSync(path.join(records, 'T0-903/plan.md'), 'the plan');
+    writeFileSync(path.join(records, 'T0-903/run.json'), JSON.stringify({ runId: 'r', task: 'T0-903', steps: [{ step: 'final', stage: 'review', outcome: 'stopped', reason: 'return 4 exceeds loopLimit 3', at: '2026-12-30T10:48:00.000Z' }] }));
+    assert.match(factoryCommand(main, 'approve', 'T0-903').stderr, /T0-903 waits for an answer, not an approval.*stopped at review: return 4 exceeds loopLimit 3/);
+    assert.equal(factoryCommand(main, 'revise', 'T0-903', 'Go', 'on.').status, 0);
+    const [decision] = JSON.parse(readFileSync(path.join(records, 'T0-903/founder-answers.json'), 'utf8'));
+    assert.deepEqual([decision.note, existsSync(path.join(records, 'T0-903/founder-plan.json'))], ['Go on.', false], 'the decision is about the stop, not the plan');
   });
 
   it('the run record is on disk from the start and says where a killed run continues', async (t) => {
