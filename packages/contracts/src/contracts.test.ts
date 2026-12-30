@@ -195,13 +195,33 @@ describe('docs/architecture/DATA_SCHEMA.md: money in a request', () => {
 });
 
 describe('docs/architecture/DATA_SCHEMA_STAGE_*.md: money in a request', () => {
-  const isRefused = (name: keyof typeof operations, field: string, amountMinor: number) => {
-    const { body } = operations[name] as Operation;
-    const issues = body?.safeParse({ [field]: { amountMinor, currency: 'ETB' } }).error?.issues ?? [];
-    return issues.some(({ path }) => path.join('.') === `${field}.amountMinor`);
+  const etb = (amountMinor: number) => ({ amountMinor, currency: 'ETB' });
+  const valid = {
+    addInboundCost: { costType: 'FREIGHT', amount: etb(1), allocationBasis: 'VALUE' },
+    importProviderSettlement: {
+      provider: 'CHAPA',
+      settlementRef: 'settlement-1',
+      periodStart: '2026-12-01',
+      periodEnd: '2026-12-02',
+      gross: etb(1),
+      fee: etb(1),
+      net: etb(1),
+    },
+    createPromotion: {
+      name: 'Promotion 1',
+      type: 'FIXED_AMOUNT',
+      scope: { kind: 'ALL', ids: [] },
+      startsAt: '2026-12-01T00:00:00Z',
+      automatic: false,
+    },
+    updatePromotion: {},
+    setPromotionLimits: {},
+    setGiftCardLine: { recipientPhone: 'recipient-1' },
+    applyGiftCardPayment: { giftCardId: '0193f5a5-0000-7a00-8b00-c0d0e0f01021' },
   };
-
-  it.each([
+  const send = (name: keyof typeof valid, field: string, amountMinor: number) =>
+    operations[name].body.safeParse({ ...valid[name], [field]: etb(amountMinor) });
+  const bounds = [
     ['addInboundCost', 'amount', 0],
     ['importProviderSettlement', 'fee', 0],
     ['createPromotion', 'amount', 1],
@@ -211,12 +231,20 @@ describe('docs/architecture/DATA_SCHEMA_STAGE_*.md: money in a request', () => {
     ['setPromotionLimits', 'budget', 1],
     ['setGiftCardLine', 'amount', 1],
     ['applyGiftCardPayment', 'amount', 0],
-  ] as const)('%s: %s is at least %i santim', (name, field, least) => {
-    expect([least - 1, least].map((amount) => isRefused(name, field, amount))).toEqual([true, false]);
+  ] as const;
+
+  it.each(bounds)('%s accepts a request whose %s is %i santim', (name, field, least) => {
+    expect(send(name, field, least).success).toBe(true);
+  });
+
+  it.each(bounds)('%s refuses a request whose %s is one santim below %i', (name, field, least) => {
+    const { error } = send(name, field, least - 1);
+
+    expect(error?.issues.map(({ path }) => path.join('.'))).toEqual([`${field}.amountMinor`]);
   });
 
   it.each(['gross', 'net'])('a settlement of more refunds than sales has a %s below zero', (field) => {
-    expect(isRefused('importProviderSettlement', field, -1)).toBe(false);
+    expect(send('importProviderSettlement', field, -1).success).toBe(true);
   });
 });
 
