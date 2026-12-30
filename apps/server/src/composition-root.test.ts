@@ -63,15 +63,19 @@ it('a job name of 43 characters is the longest the logs keep', async () => {
   expect(lines().map(({ event }) => event)).toEqual([`worker.job.${name}.completed`]);
 });
 
-it.each(['a'.repeat(44), 'Upper', 'two__marks'])('the job name %s closes what was opened', async (name) => {
-  const steps: string[] = [];
-  const { telemetry } = recordedTelemetry();
+it.each(['a'.repeat(44), 'Upper', 'two__marks'])(
+  'the job name %s is reported by its position and closes what was opened',
+  async (name) => {
+    const steps: string[] = [];
+    const { telemetry, lines } = recordedTelemetry();
 
-  await expect(compose(telemetry, { resources: recordingResources(steps), ...withJob(name) })).rejects.toThrow(
-    'the name of job 1 ',
-  );
-  expect(steps.slice(3)).toEqual(['close third', 'close second', 'close first']);
-});
+    await expect(compose(telemetry, { resources: recordingResources(steps), ...withJob(name) })).rejects.toThrow(
+      'the name of job 1 ',
+    );
+    expect(lines()).toMatchObject([{ event: 'job.name.rejected', position: 1 }]);
+    expect(steps.slice(3)).toEqual(['close third', 'close second', 'close first']);
+  },
+);
 
 it('ADR-0054 Decision 3: modules keep the order they are wired in, after those that ship', async () => {
   const { telemetry } = recordedTelemetry();

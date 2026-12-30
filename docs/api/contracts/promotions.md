@@ -137,7 +137,7 @@ Schedule or start a promotion. The margin guard compares discounted prices with 
 | Field | Type | Required | Rules |
 |---|---|---|---|
 | `promotionId` | id | yes |  |
-| `status` | enum(SCHEDULED,ACTIVE) | yes |  |
+| `status` | enum(DRAFT,SCHEDULED,ACTIVE,PAUSED) | yes | The status it had, DRAFT or PAUSED, while it waits for approval |
 | `approvalId` | id\|null | yes |  |
 | `stateCode` | enum(APPROVAL_REQUIRED)\|null | yes |  |
 
@@ -375,7 +375,7 @@ Set segment, budget, tiered discounts, bundle rule and compare-at display rule f
 |---|---|---|---|
 | `segmentId` | id | no |  |
 | `budget` | money | no | Promotion stops applying when exhausted |
-| `tiers` | array<object> | no | `minQuantity`, `percentBps` (1 to 10000) |
+| `tiers` | array<object> | no | `minQuantity` (1 or more), `percentBps` (1 to 10000) |
 | `bundle` | object | no | `offerIds` and `price` |
 | `compareAtMinDays` | int | no | Overrides `PRICE_COMPARE_AT_MIN_DAYS` |
 

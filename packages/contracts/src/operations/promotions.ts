@@ -141,7 +141,7 @@ export const activatePromotion = operation({
   success: 200,
   response: z.object({
     promotionId: id,
-    status: z.enum(['SCHEDULED', 'ACTIVE']),
+    status: z.enum(['DRAFT', 'SCHEDULED', 'ACTIVE', 'PAUSED']),
     approvalId: id.nullable(),
     stateCode: z.enum(['APPROVAL_REQUIRED']).nullable(),
   }),
@@ -388,7 +388,7 @@ export const setPromotionLimits = operation({
   body: z.strictObject({
     segmentId: id.optional(),
     budget: positiveRequestMoney.optional(),
-    tiers: z.array(z.strictObject({ minQuantity: z.int(), percentBps: discountBps })).optional(),
+    tiers: z.array(z.strictObject({ minQuantity: z.int().min(1), percentBps: discountBps })).optional(),
     bundle: record.optional(),
     compareAtMinDays: z.int().optional(),
   }),

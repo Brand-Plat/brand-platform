@@ -233,7 +233,7 @@ describe('docs/architecture/DATA_SCHEMA_STAGE_*.md: other bounds in a request', 
   const { createPurchaseClaim, createPromotionCodes, updatePromotionCode } = operations;
   const { resolveOffers, resolveVariants, createCommissionAdjustment } = operations;
   const ids = (count: number) => Array.from({ length: count }, () => '0193f5a5-0000-7a00-8b00-c0d0e0f01021');
-  const tier = (percentBps: number) => [{ minQuantity: 1, percentBps }];
+  const tier = (percentBps: number, minQuantity = 1) => [{ minQuantity, percentBps }];
   const line = (quantity: number, unitPriceForeignMinor: number) => [{ quantity, unitPriceForeignMinor }];
   const etb = (amountMinor: number) => ({ amountMinor, currency: 'ETB' });
   const cases = [
@@ -241,7 +241,12 @@ describe('docs/architecture/DATA_SCHEMA_STAGE_*.md: other bounds in a request', 
     ['createCommissionAdjustment.amount', createCommissionAdjustment.body.shape.amount, [etb(-1), etb(1)], [etb(0)]],
     ['createPromotion.percentBps', createPromotion.body.shape.percentBps, [1, 10_000], [0, 10_001]],
     ['updatePromotion.percentBps', updatePromotion.body.shape.percentBps, [1, 10_000], [0, 10_001]],
-    ['setPromotionLimits.tiers', setPromotionLimits.body.shape.tiers, [tier(1), tier(10_000)], [tier(0), tier(10_001)]],
+    [
+      'setPromotionLimits.tiers',
+      setPromotionLimits.body.shape.tiers,
+      [tier(1), tier(10_000)],
+      [tier(0), tier(10_001), tier(1, 0)],
+    ],
     ['createPurchase.lines', createPurchase.body.shape.lines, [line(1, 0)], [line(1, -1), line(0, 0)]],
     ['updatePurchase.lines', updatePurchase.body.shape.lines, [line(1, 0)], [line(1, -1), line(0, 0)]],
     ['createPurchase.exchangeRateMicro', createPurchase.body.shape.exchangeRateMicro, [1], [0]],
@@ -285,6 +290,12 @@ describe('docs/api/contracts/README.md, rule 4: an answer that waits for approva
     expect(all.filter(waits).length).toBeGreaterThan(10);
     expect(all.filter((o) => waits(o) !== saysSo(o)).map((o) => o.id)).toEqual([]);
   });
+});
+
+it('docs/api/contracts/promotions.md: a promotion that waits for approval keeps the status it had', () => {
+  const { status } = operations.activatePromotion.response.shape;
+
+  expect(['DRAFT', 'PAUSED'].map((kept) => status.safeParse(kept).success)).toEqual([true, true]);
 });
 
 describe('a whole number in a query', () => {

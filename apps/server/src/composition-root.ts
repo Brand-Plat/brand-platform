@@ -1,4 +1,4 @@
-import { isEventName, startTelemetry, type Telemetry } from '@repo/telemetry';
+import { isEventName, type Logger, startTelemetry, type Telemetry } from '@repo/telemetry';
 import type { Config } from './config/environment.ts';
 import { completedEvent, type Module, type ModuleDeps, type Resource } from './module.ts';
 import { createConfigModule } from './modules/config/index.ts';
@@ -30,10 +30,13 @@ export function openTelemetry(service: 'server' | 'worker', config: Config): Tel
 }
 
 /** Telemetry removes an event name it does not accept, and then nobody could tell which job ended (R-OBS-001). */
-function requireLoggableJobs(modules: readonly Module[]): void {
+function requireLoggableJobs(log: Logger, modules: readonly Module[]): void {
   const jobs = modules.flatMap((module) => module.jobs ?? []);
   const position = jobs.findIndex((job) => !isEventName(completedEvent(job))) + 1;
-  if (position > 0) throw new Error(`the name of job ${position} is too long or not in the form Job asks for`);
+  if (position === 0) return;
+  // the line of the failed start loses the message, and a number survives (R-SEC-010)
+  log.error({ event: 'job.name.rejected', position });
+  throw new Error(`the name of job ${position} is too long or not in the form Job asks for`);
 }
 
 /**
@@ -61,7 +64,7 @@ export async function compose(telemetry: Telemetry, parts: Parts): Promise<Root>
   try {
     for (const open of parts.resources) resources.push(await open());
     const modules = parts.modules({ logger, resources });
-    requireLoggableJobs(modules);
+    requireLoggableJobs(log, modules);
     return {
       modules,
       stop: async () => {

@@ -31,7 +31,7 @@ export function recordedTelemetry() {
     service: 'server',
     env: 'ci',
     releaseId: testEnvironment.RELEASE_ID,
-    // the stores of the health tests, which the server does not have yet (T0-172)
+    // the stores of the health tests, which the server does not have yet (docs/architecture/ARCHITECTURE.md)
     vocabulary: [...telemetryVocabulary, 'cache', 'database'],
     destination: { write: (line) => void written.push(line) },
   });
