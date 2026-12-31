@@ -64,7 +64,7 @@ quick() {
 hygiene_since=
 git rev-parse -q --verify origin/main >/dev/null && hygiene_since=--since=origin/main
 quick "the hygiene check (node tools/check-hygiene.mjs)" node tools/check-hygiene.mjs ${hygiene_since:+"$hygiene_since"}
-# the documentation job's checks, the same commands in the same order (tests/hooks/hooks.test.mjs holds the two lists equal)
+# the documentation job's checks, the same commands in the same order (tests/hooks/pre-push.test.mjs holds the two lists equal)
 for check in check_docs.py check_contracts.py check_events.py check_roles.py check_gates.py check_rules.py check_naming.py "icm_walk_test.py --strict-budget" tasks/check.py; do
   # shellcheck disable=SC2086 # the check's flags split on purpose
   quick "tools/$check" "$python" -I tools/$check

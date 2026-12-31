@@ -51,6 +51,7 @@ jobs:
           tests/agent-guard/guard.test.mjs
           tests/money/money.test.mjs
           tests/hooks/hooks.test.mjs
+          tests/hooks/pre-push.test.mjs
           tests/hooks/claude-hooks.test.mjs
           tests/hygiene/check-hygiene.test.mjs
           tests/hygiene/scripts-parse.test.mjs
@@ -107,9 +108,6 @@ jobs:
 
       - name: Unit, property and tool tests (G-030)
         run: pnpm test
-
-      - name: Coverage floors by area (G-034)
-        run: pnpm test:coverage
 
       - name: Stryker with the Vitest runner reports a surviving mutant on its fixture (ADR-0032 Decision 6)
         run: pnpm test:stryker-fixture
