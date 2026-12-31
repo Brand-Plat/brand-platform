@@ -1,0 +1,6 @@
+{
+  "extends": "../../packages/config-ts/base.json",
+  // Playwright loads these files as TypeScript, with the .ts extension in imports
+  "compilerOptions": { "allowImportingTsExtensions": true },
+  "include": [".", "../../playwright.config.ts"]
+}

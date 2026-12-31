@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import { evaluate, planDependent, planJobs, pullRequestContext, substitute } from '../../tools/ci-local/plan.mjs';
+import { jobArgs } from '../../tools/ci-local/run.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8');
@@ -80,6 +81,54 @@ describe('ci-local plan', () => {
     const script = planDependent(gates, CONTEXT, results, REPO);
     assert.ok(decode(script).some((v) => v.includes('"sql-gate": {\n    "result": "failure"')), 'NEEDS carries each result');
   });
+
+  it('T0-148: only harness-gate gets the Docker socket, whatever a step of another job says', () => {
+    const socketJobs = (toolsGateStep) => {
+      const workflow = YAML.parse(read('.github/workflows/ci.yml'));
+      if (toolsGateStep) workflow.jobs['tools-gate'].steps.push({ run: toolsGateStep });
+      return planJobs(workflow, CONTEXT, REPO)
+        .filter((job) => jobArgs({ name: 'n', gitDir: '/g', dir: '/d', image: 'img', job }, () => '0').join(' ').includes('docker.sock'))
+        .map((job) => job.id);
+    };
+
+    for (const step of [undefined, 'echo pnpm test:int', 'pnpm test # pnpm test:int', 'pnpm test:int']) {
+      assert.deepEqual(socketJobs(step), ['harness-gate'], step);
+    }
+  });
+
+  it('T0-148: harness-gate asks for Docker only with a step that is the test:int command and nothing else', () => {
+    const asks = (run) => planJobs({ jobs: { 'harness-gate': { steps: [{ run }] } } }, CONTEXT, REPO)[0].docker;
+
+    for (const run of ['pnpm test:int', 'pnpm test:int\n', 'pnpm test:int -- inventory']) assert.equal(asks(run), true, run);
+    for (const run of ['pnpm test', 'pnpm test:integrity', 'echo pnpm test:int', 'pnpm test # pnpm test:int', 'pnpm test:int; id', 'pnpm test:int -- $(id)', 'cat <<X\npnpm test:int\nX']) {
+      assert.equal(asks(run), false, run);
+    }
+  });
+
+  for (const needs of [undefined, 'workspace-gate']) {
+    it(`T0-148: refuses a step it cannot run before it gives Docker to a job that needs ${needs ?? 'no other'}`, () => {
+      const plan = (step) => planJobs({ jobs: { 'harness-gate': { needs, steps: [step] } } }, CONTEXT, REPO);
+      const run = 'pnpm test:int';
+
+      assert.equal(plan({ run })[0].docker, true);
+      assert.throws(() => plan({ uses: 'pnpm/action-setup@v6', run }), /either uses: or run:/);
+      assert.throws(() => plan({ name: 'nothing' }), /either uses: or run:/);
+      assert.throws(() => plan({ run, if: 'false' }), /if: or shell:/);
+      assert.throws(() => plan({ run, 'continue-on-error': true }), /step key continue-on-error/);
+    });
+  }
+
+  for (const needs of [undefined, 'workspace-gate']) {
+    it(`TM-037: the step is compared as Bash gets it, in a job that needs ${needs ?? 'no other'}`, () => {
+      const getsSocket = (run) => {
+        const [job] = planJobs({ jobs: { 'harness-gate': { needs, steps: [{ run }] } } }, CONTEXT, REPO);
+        return jobArgs({ name: 'n', gitDir: '/g', dir: '/d', image: 'img', job }, () => '0').join(' ').includes('docker.sock');
+      };
+
+      for (const run of ['pnpm test:int', 'pnpm test:int\n']) assert.equal(getsSocket(run), true, JSON.stringify(run));
+      for (const run of ['\u00a0pnpm test:int', 'pnpm test:int\u00a0', 'pnpm test:int\n\n']) assert.equal(getsSocket(run), false, JSON.stringify(run));
+    });
+  }
 
   it('refuses an action, a step condition or a job key it cannot mirror', () => {
     const job = (steps, extra = {}) => ({ jobs: { a: { 'runs-on': 'ubuntu-latest', steps, ...extra } } });

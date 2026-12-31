@@ -8,12 +8,15 @@ This directory contains platform conformance tests that sit outside the applicat
 - `hygiene/` — tests of `tools/check-hygiene.mjs` (ADR-0033).
 - `tsconfig/` — tests of `tools/check-tsconfig.mjs` (ADR-0033).
 - `hooks/` — tests of the git hooks in `.githooks/`; they need `git`, `python3` and `node` and build throw-away repositories.
-- `test-stack/` — tests of the test stack (ADR-0032): coverage floors, Vitest projects, property settings, the server preset, what `pnpm test` runs, and the StrykerJS fixture proof (`stryker.test.mjs`, run only by `pnpm test:stryker-fixture`).
+- `e2e/` — Playwright browser tests with axe: fixture pages here, journeys through a real app in `e2e/journeys/` (T0-098).
+- `test-stack/` — tests of the test stack (ADR-0032): coverage floors, Vitest projects, property settings, the server preset, what `pnpm test` and `pnpm test:int` run, the message without Docker, the Playwright settings, and the StrykerJS fixture proof (`stryker.test.mjs`, run only by `pnpm test:stryker-fixture`).
 
 ## Run
 
 ```bash
 pnpm test                 # Vitest projects, every node suite here except the Stryker proof, and the Python tool tests
+pnpm test:int             # the *.int.test.ts files of packages/ and apps/ against PostgreSQL in Docker
+pnpm test:e2e             # Playwright; once per machine: pnpm exec playwright install --only-shell chromium
 pnpm test:coverage        # Vitest with the coverage floors of tools/test/coverage-thresholds.mjs
 pnpm test:stryker-fixture # StrykerJS on a fixture function
 node --test tests/money/money.test.mjs

@@ -184,17 +184,35 @@ function checkoutLines(base, depth, ref) {
   ];
 }
 
+// The one job that may use this machine's Docker (founder, 2026-12-31, docs/testing/VERIFICATION_LOG.md), and the only step
+// that asks for it. A step is compared whole and untrimmed, as Bash gets it: text that merely mentions the command gives no access (TM-037).
+const DOCKER_JOB = 'harness-gate';
+const DOCKER_STEP = /^pnpm test:int(?: -- \w[\w./-]*)?\n?$/;
+
+// Refuses a step the mirror would not run as GitHub does (FD-004), before planJobs decides on Docker by what the steps run
+function checkStep(step, where) {
+  for (const key of Object.keys(step)) if (!STEP_KEYS.has(key)) throw new Error(`ci-local does not know the step key ${key} (${where})`);
+  if (step.if !== undefined || step.shell !== undefined) throw new Error(`ci-local does not handle a step's if: or shell: yet (${where})`);
+  if ((step.uses === undefined) === (step.run === undefined)) throw new Error(`a step has either uses: or run: (${where})`);
+  if (step.uses !== undefined && !KNOWN_ACTIONS.includes(String(step.uses).split('@')[0])) {
+    throw new Error(`ci-local does not know the action ${step.uses} (${where}); map it in tools/ci-local/plan.mjs`);
+  }
+}
+
 /**
- * Every job of a workflow as { id, name, needs, if, timeout, services, script }, in workflow order.
+ * Every job of a workflow as { id, name, needs, if, timeout, services, docker, script }, in workflow order. `docker` is
+ * true for harness-gate when it runs `pnpm test:int`, which starts PostgreSQL itself and so needs Docker (T0-148).
  * `repo` is { packageJson, files } for the version checks. A job whose `if:` is false has script null.
  */
 export function planJobs(workflow, context, repo, dependent = false) {
   const jobs = [];
   for (const [id, job] of Object.entries(workflow.jobs ?? {})) {
     for (const key of Object.keys(job)) if (!JOB_KEYS.has(key)) throw new Error(`ci-local does not know the job key ${key} (job ${id})`);
+    (job.steps ?? []).forEach((step, n) => checkStep(step, `job ${id}, step ${n + 1}`));
     const needs = [job.needs ?? []].flat();
+    const docker = id === DOCKER_JOB && (job.steps ?? []).some((step) => DOCKER_STEP.test(step.run ?? ''));
     if (needs.length && !dependent) {
-      jobs.push({ id, name: job.name ?? id, needs, if: job.if, timeout: Number(job['timeout-minutes'] ?? 360), services: [], script: undefined, raw: job });
+      jobs.push({ id, name: job.name ?? id, needs, if: job.if, timeout: Number(job['timeout-minutes'] ?? 360), services: [], docker, script: undefined, raw: job });
       continue;
     }
     const runs = dependent || job.if === undefined ? true : condition(job.if, context);
@@ -208,13 +226,10 @@ export function planJobs(workflow, context, repo, dependent = false) {
     for (const [k, v] of Object.entries(job.env ?? {})) lines.push(exportLine(k, substitute(v, context)));
     let checkedOut = false;
     (job.steps ?? []).forEach((step, n) => {
-      for (const key of Object.keys(step)) if (!STEP_KEYS.has(key)) throw new Error(`ci-local does not know the step key ${key} (job ${id}, step ${n + 1})`);
-      if (step.if !== undefined || step.shell !== undefined) throw new Error(`ci-local does not handle a step's if: or shell: yet (job ${id}, step ${n + 1})`);
       const title = step.name ?? step.uses ?? `step ${n + 1}`;
       lines.push(`echo; echo "::: ${title.replaceAll('"', "'")}"`);
       if (step.uses) {
         const uses = step.uses.split('@')[0];
-        if (!KNOWN_ACTIONS.includes(uses)) throw new Error(`ci-local does not know the action ${step.uses} (job ${id}); map it in tools/ci-local/plan.mjs`);
         if (uses === 'actions/checkout') {
           const depth = Number(step.with?.['fetch-depth'] ?? 1);
           if (!Number.isInteger(depth) || depth < 0) throw new Error(`ci-local cannot read fetch-depth ${step.with['fetch-depth']} (job ${id})`);
@@ -231,7 +246,7 @@ export function planJobs(workflow, context, repo, dependent = false) {
       lines.push(`( ${env.join('; ')}${env.length ? '; ' : ''}bash --noprofile --norc -eo pipefail -c "$(printf %s ${b64(body)} | base64 -d)" ) || { echo "::: failed: ${title.replaceAll('"', "'")}"; exit 1; }`);
     });
     lines.push('echo; echo "::: job passed"');
-    jobs.push({ id, name: job.name ?? id, needs, if: job.if, timeout: Number(job['timeout-minutes'] ?? 360), services, script: runs ? lines.join('\n') + '\n' : null, raw: job });
+    jobs.push({ id, name: job.name ?? id, needs, if: job.if, timeout: Number(job['timeout-minutes'] ?? 360), services, docker, script: runs ? lines.join('\n') + '\n' : null, raw: job });
   }
   return jobs;
 }

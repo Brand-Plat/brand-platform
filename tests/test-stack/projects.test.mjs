@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { globSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, matchesGlob } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 
@@ -15,12 +15,14 @@ const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
 const posix = (p) => p.replaceAll('\\', '/');
 const NOT_SOURCE = ['**/node_modules/**', '.claude/**', '.agents/**', '.codex/**'];
 const FLOOR_READERS = ['vitest.config.mjs', 'stryker.fixture.config.mjs'];
+// they need Docker, so only `pnpm test:int` runs them, which the G-032 test below checks
+const INTEGRATION = '**/*.int.test.*';
 
 test('G-030: every workspace package with tests is a Vitest project and only the root and Stryker fixture configs set coverage', async () => {
   const listed = spawnSync(process.execPath, [join(ROOT, 'node_modules/vitest/vitest.mjs'), 'list', '--json'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, CI: '1' } });
   assert.equal(listed.status, 0, `${listed.stdout}${listed.stderr}`);
   const files = new Set(JSON.parse(listed.stdout.slice(listed.stdout.indexOf('['))).map((t) => posix(t.file).slice(posix(ROOT).length + 1)));
-  const testFiles = globSync('{packages,apps}/*/**/*.test.{ts,tsx}', { cwd: ROOT, exclude: NOT_SOURCE }).map(posix);
+  const testFiles = globSync('{packages,apps}/*/**/*.test.{ts,tsx}', { cwd: ROOT, exclude: [...NOT_SOURCE, INTEGRATION] }).map(posix);
   assert.ok(testFiles.length > 0, 'the workspace has Vitest tests');
   for (const rel of testFiles) assert.ok(files.has(rel), `${rel} is not run by the root Vitest config`);
 
@@ -35,6 +37,27 @@ test('G-030: every workspace package with tests is a Vitest project and only the
     assert.doesNotMatch(text, /coverage|thresholds/, `${rel} sets coverage; only the root config may (Vitest reads it only there)`);
   }
   for (const rel of FLOOR_READERS) assert.ok(configs.includes(rel), `${rel} exists`);
+});
+
+function listedFiles(...args) {
+  const r = spawnSync(process.execPath, [join(ROOT, 'node_modules/vitest/vitest.mjs'), 'list', '--filesOnly', '--json', ...args], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, CI: '1' } });
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+  return JSON.parse(r.stdout.slice(r.stdout.indexOf('['))).map((t) => posix(t.file).slice(posix(ROOT).length + 1)).sort();
+}
+
+test('G-032: test:int looks in apps/ too, which has no integration test yet', async () => {
+  const { default: config } = await import(pathToFileURL(join(ROOT, 'tools/test/vitest.int.config.mjs')).href);
+  for (const rel of ['apps/server/src/modules/inventory/stock.int.test.ts', 'packages/db/src/schema.int.test.ts']) {
+    assert.ok(config.test.include.some((glob) => matchesGlob(rel, glob)), rel);
+  }
+});
+
+test('G-032: integration tests run only under test:int', () => {
+  const onDisk = globSync(`{packages,apps}/${INTEGRATION}`, { cwd: ROOT, exclude: NOT_SOURCE }).map(posix).sort();
+  assert.ok(onDisk.length > 0, 'the workspace has integration tests');
+
+  assert.deepEqual(listedFiles('--config', 'tools/test/vitest.int.config.mjs'), onDisk);
+  assert.deepEqual(listedFiles().filter((rel) => onDisk.includes(rel)), [], 'exclude **/*.int.test.ts in the vitest.config of the package');
 });
 
 test('G-030: the nightly workflow runs pnpm test with the nightly property profile', () => {

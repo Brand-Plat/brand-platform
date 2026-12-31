@@ -1,0 +1,12 @@
+id: G-081
+gate: Browser test harness - Playwright and its axe helper work on the fixture pages of tests/e2e/; journeys through a real app are G-036
+tool: Playwright with axe
+command: pnpm test:e2e
+when: [pr]
+blocking: "yes"
+owner: T0-148
+status: exists
+ci_job: harness-gate
+proof: tests/e2e/fixture-pages.spec.ts (the page with a missing form label fails the axe helper, the labelled page passes)
+fix: "Fix the page, helper or configuration the failing test names. If the browser is missing, run pnpm exec playwright install --only-shell chromium; never remove an axe rule to pass."
+source: docs/testing/TEST_INFRASTRUCTURE.md

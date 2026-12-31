@@ -4,14 +4,11 @@
     ".": {
       // Repository tools and their tests run directly with node; each file is an entry point.
       "entry": ["tools/**/*.mjs", "tests/**/*.mjs"],
-      "project": ["tools/**/*.mjs", "tests/**/*.mjs"],
+      "project": ["tools/**/*.mjs", "tests/**/*.mjs", "tests/e2e/**/*.ts"],
       // tests/hooks/scratch.mjs finds git with the Windows `where` command, which is not an npm package.
       "ignoreBinaries": ["where"],
       // the Stryker fixture proof's config (ADR-0032 Decision 6); its name is not one Knip's Stryker plugin looks for
-      "stryker": { "config": ["stryker.fixture.config.mjs"] },
-      // @typescript/native is TypeScript 7 under an alias and provides `tsc` for every package's typecheck script
-      // (ADR-0045). Knip links `tsc` to the `typescript` package name, so it cannot see the alias being used.
-      "ignoreDependencies": ["@typescript/native"]
+      "stryker": { "config": ["stryker.fixture.config.mjs"] }
     },
     // Tailwind is loaded by its PostCSS plugin and by `@import "tailwindcss"` in the stylesheet, which Knip does not read.
     "apps/storefront": { "ignoreDependencies": ["tailwindcss"] }

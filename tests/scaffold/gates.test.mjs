@@ -5,10 +5,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { REQUIRED } from '../../tools/check-tsconfig.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const BIN = {
@@ -107,10 +108,22 @@ test('the root scripts run the gate tools', () => {
   const general = JSON.parse(readFileSync(join(ROOT, '.jscpd.json'), 'utf8'));
   assert.deepEqual(new Set(expand(general.pattern).map((g) => g.split('/')[0])), new Set(['apps', 'packages', 'tools']));
   assert.deepEqual(fromScript('typecheck', 'turbo'), [['run', 'typecheck']]);
+  // the browser tests and the root Playwright config belong to no package, so turbo does not reach them (T0-148)
+  assert.deepEqual(fromScript('typecheck', 'tsc'), [['-p', 'tests/e2e']]);
   // one root Vitest config runs every package's tests (ADR-0032); tests/test-stack/pnpm-test.test.mjs checks the rest
   assert.deepEqual(fromScript('test', 'node'), [['tools/test/run-tests.mjs']]);
   // the same limit as pnpm test: a busy machine is no failure (FD-018)
   assert.deepEqual(fromScript('test:coverage', 'vitest'), [['run', '--coverage', '--testTimeout=20000']]);
+});
+
+test('T0-148: the browser tests and the Playwright config are type-checked with the strict flags', () => {
+  const { code, out } = run('tsc', ['-p', 'tests/e2e', '--showConfig'], ROOT);
+  assert.equal(code, 0, out);
+  const { files, compilerOptions } = JSON.parse(out);
+
+  const onDisk = globSync('tests/e2e/**/*.ts', { cwd: ROOT }).map((rel) => join(ROOT, rel));
+  assert.deepEqual(files.map((rel) => join(ROOT, 'tests/e2e', rel)).sort(), [...onDisk, join(ROOT, 'playwright.config.ts')].sort());
+  for (const [flag, value] of Object.entries(REQUIRED)) assert.equal(compilerOptions[flag], value, flag);
 });
 
 const BIOME = ['biome.json', 'tools/lint/biome.naming.json'];

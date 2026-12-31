@@ -31,9 +31,10 @@ flowchart LR
   API -->|B6 outbound calls| PRV
   STAFF[Back-office, warehouse] -->|B7 allowed CIDRs, TOTP| EDGE
   CI[Repository, CI, registry] -->|B8 signed images| DEP[Deploy agent]
+  CI -->|B10 Docker socket, harness-gate only| DK[Docker on the build machine]
   PRE[Previews, offshore] -.->|B9 no data, no secrets| CI
 ```
-B1 public internet to edge; B2 edge to application; B3 application to data stores; B4 application to key custody; B5 provider to us (untrusted input); B6 us to provider (untrusted output); B7 staff network boundary; B8 build to run; B9 offshore previews to everything onshore (must not connect).
+B1 public internet to edge; B2 edge to application; B3 application to data stores; B4 application to key custody; B5 provider to us (untrusted input); B6 us to provider (untrusted output); B7 staff network boundary; B8 build to run; B9 offshore previews to everything onshore (must not connect); B10 a job of the local CI mirror (`pnpm ci:local`) to the build machine's Docker.
 
 ## 4. Threats and controls
 Status: **designed** = a control is specified in a named document and a task builds and tests it; **gap** = no sufficient control yet; **accepted** = residual risk accepted by the founder (none yet). The "Test" column names where the control is proven; SECURITY_TESTING.md section 3 turns each row into a check.
@@ -76,6 +77,7 @@ Status: **designed** = a control is specified in a named document and a task bui
 | TM-034 | B3 | Denial | Worker or Redis loss drops jobs or locks | Database is the source of truth; jobs and outbox in PostgreSQL (ADR-0038); DB-backed sweeper | designed | T0-033 | worker-kill failure-injection test; INV-003 sweeper test with Redis stopped |
 | TM-035 | B1 | Info disclosure | A third-party script or tag on the storefront exfiltrates personal data | No third-party tag manager; Umami self-hosted; CSP `script-src` allow-list; Google Maps client-side only on address screens (ADR-0019) | designed | T0-025, S-004 | CSP test; script inventory check |
 | TM-036 | B1 | Info disclosure | The health routes answer the public internet and tell an attacker which stores are down, because Caddy sends all of `/api/*` to the server | The edge refuses `/api/health/*` from outside; the routes are marked internal (docs/api/contracts/core-ops.md) and name no address or version | designed | S-007 | a request for `/api/health/ready` through the edge is refused |
+| TM-037 | B10 | Elevation | A local CI job that holds the build machine's Docker socket controls that machine, so a change to a workflow step could reach the source code and the build tools (A7) | `tools/ci-local/plan.mjs` gives the socket to `harness-gate` alone, and only for a step that is exactly `pnpm test:int` with at most a file filter; text that mentions the command gives nothing. The limit protects against a mistake that gives Docker to another job or to a step that only mentions the command. It does not have to stop someone who edits `harness-gate` itself, because they could change the tests it runs, and those can use the socket (founder, 2026-12-31) | designed | T0-148 | `tests/ci-local/plan.test.mjs` and `tests/ci-local/run.test.mjs` (G-076) |
 
 ## 5. Not modelled yet
 Stage C to E features (reviews, social, recommendations, analytics warehouse) and the creator dashboard get their own rows when those stages begin. The legal and counsel questions on stored value and data transfer (X-007) are not security controls and stay in the compliance register.

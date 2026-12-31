@@ -62,6 +62,7 @@
 /.jscpd.strict.json                     @Inactionisaslowdeath
 /turbo.json                             @Inactionisaslowdeath
 /vitest.config.mjs                      @Inactionisaslowdeath
+/playwright.config.ts                   @Inactionisaslowdeath
 /stryker.fixture.config.mjs             @Inactionisaslowdeath
 /packages/config-ts/                    @Inactionisaslowdeath
 /docs/testing/gates/                    @Inactionisaslowdeath
