@@ -7,6 +7,8 @@ export default defineConfig({
   root: fileURLToPath(new URL('../..', import.meta.url)),
   test: {
     include: ['{packages,apps}/**/*.int.test.ts'],
+    // the property run settings every unit project has too (FC_PROFILE and FC_SEED, docs/testing/TEST_INFRASTRUCTURE.md section 2)
+    setupFiles: [fileURLToPath(new URL('../../packages/test-support/src/setup.ts', import.meta.url))],
     globalSetup: [fileURLToPath(new URL('int-global-setup.mjs', import.meta.url))],
     testTimeout: 20_000,
   },

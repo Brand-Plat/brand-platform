@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { RYUK_IMAGE, vitestArgs } from '../../tools/test/run-int.mjs';
+import intConfig from '../../tools/test/vitest.int.config.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const RUN = ['run', '--config', 'tools/test/vitest.int.config.mjs'];
@@ -17,6 +18,10 @@ test('G-032: a filter is passed on without its --', () => {
   assert.deepEqual(vitestArgs(['--', 'inventory']), [...RUN, 'inventory']);
   assert.deepEqual(vitestArgs(['inventory']), [...RUN, 'inventory']);
   assert.deepEqual(vitestArgs([]), RUN);
+});
+
+test('G-032: a property in an integration test gets the run settings of FC_PROFILE and FC_SEED', () => {
+  assert.deepEqual(intConfig.test.setupFiles, [join(ROOT, 'packages/test-support/src/setup.ts')]);
 });
 
 function runInt(...args) {

@@ -45,15 +45,17 @@ export function buildArgs(pkg) {
   return Object.entries(versions).flatMap(([name, version]) => ['--build-arg', `${name}=${version}`]);
 }
 
+/** The image's name, which changes with everything the image is built from, so an old image is never reused (T0-148). */
+export function imageTag(dockerfile, args) {
+  return `brand-platform-ci-local:${createHash('sha256').update(JSON.stringify([dockerfile, ...args])).digest('hex').slice(0, 12)}`;
+}
+
 function ensureImage(pkg) {
-  const node = pkg.devEngines.runtime.version;
-  const pnpm = pkg.devEngines.packageManager.version;
-  const playwright = pkg.devDependencies['@playwright/test'];
-  const dockerfile = readFileSync(path.join(ROOT, 'tools/ci-local/Dockerfile'), 'utf8');
-  const tag = `brand-platform-ci-local:${createHash('sha256').update(`${dockerfile}\n${node}\n${pnpm}\n${playwright}`).digest('hex').slice(0, 12)}`;
+  const args = buildArgs(pkg);
+  const tag = imageTag(readFileSync(path.join(ROOT, 'tools/ci-local/Dockerfile'), 'utf8'), args);
   if (docker(['image', 'inspect', tag]).status === 0) return tag;
-  console.log(`ci-local: building ${tag} (node ${node}, pnpm ${pnpm}, Playwright ${playwright}); the first build takes a few minutes`);
-  const r = spawnSync('docker', ['build', '-t', tag, ...buildArgs(pkg), '-f', 'tools/ci-local/Dockerfile', 'tools/ci-local'], { cwd: ROOT, stdio: 'inherit' });
+  console.log(`ci-local: building ${tag} (${args.filter((arg) => arg !== '--build-arg').join(', ')}); the first build takes a few minutes`);
+  const r = spawnSync('docker', ['build', '-t', tag, ...args, '-f', 'tools/ci-local/Dockerfile', 'tools/ci-local'], { cwd: ROOT, stdio: 'inherit' });
   if (r.status !== 0) throw new Error('ci-local: the image did not build');
   return tag;
 }
