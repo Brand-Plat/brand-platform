@@ -247,11 +247,14 @@ export async function pullRequestChecks(sys, { cwd, recordDir, python, pullReque
   return results;
 }
 
-/** The commit `gateId` last passed on in this run, from the last verify.json, or undefined (FD-020). */
+/**
+ * The commit `gateId` last passed on in this run, from the last verify.json, or undefined (FD-020). A round during which
+ * the head moved is no proof: its gates may have run on another commit than the one it names.
+ */
 function lastPassedOn(recordDir, gateId) {
   try {
-    const { sha, results } = JSON.parse(readFileSync(path.join(recordDir, 'verify.json'), 'utf8'));
-    return isSha(sha) && results.find((r) => r.id === gateId)?.code === 0 ? sha : undefined;
+    const { sha, results, movedTo } = JSON.parse(readFileSync(path.join(recordDir, 'verify.json'), 'utf8'));
+    return isSha(sha) && movedTo === undefined && results.find((r) => r.id === gateId)?.code === 0 ? sha : undefined;
   } catch {
     return undefined;
   }
@@ -298,9 +301,10 @@ export async function verify(sys, { cwd, recordDir, python, pullRequest, main })
   const tests = results.find((r) => r.id === all?.id);
   if (tests) results.push(...gates.filter((g) => inAllTests(g.command)).map((g) => ({ id: g.id, command: g.command, code: tests.code, ranIn: tests.id })));
   if (pullRequest) results.push(...(await pullRequestChecks(sys, { cwd, recordDir, python, pullRequest: await pullRequest(gates.length + PULL_REQUEST_CHECKS.length) })));
-  writeFileSync(path.join(recordDir, 'verify.json'), `${JSON.stringify({ sha, results }, null, 2)}\n`);
   const after = await head(sys, cwd);
-  if (after !== sha) return machineProblem(`the worktree changed while verify ran: its head was ${sha} and is now ${after || 'unreadable'}`);
+  const moved = after !== sha;
+  writeFileSync(path.join(recordDir, 'verify.json'), `${JSON.stringify({ sha, ...(moved ? { movedTo: after || 'unreadable' } : {}), results }, null, 2)}\n`);
+  if (moved) return machineProblem(`the worktree changed while verify ran: its head was ${sha} and is now ${after || 'unreadable'}`);
   const failed = results.filter((r) => r.code !== 0 && !r.ranIn);
   if (failed.length) {
     const status = await mustRead(sys, cwd, 'the uncommitted changes', ['status', '--porcelain', '--untracked-files=no']);

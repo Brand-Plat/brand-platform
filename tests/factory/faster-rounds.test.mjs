@@ -80,15 +80,16 @@ describe('verify runs no test twice (FD-018)', () => {
 describe('a check that passed is not repeated while nothing it reads changes (FD-020)', () => {
   const MUTATE = 'pnpm factory:mutate --since origin/main';
   /** The commands of a round, given the text of the last round's verify.json; the head is OTHER (FD-020) */
-  const roundAfter = async (t, before, code = 0) => {
+  const roundAfter = async (t, before, { code = 0, heads = [OTHER] } = {}) => {
     const dir = temp(t);
     mkdirSync(path.join(dir, 'docs/testing/gates'), { recursive: true });
     const gates = [['G-904', 'pnpm factory:mutate'], ['G-905', 'pnpm lint']];
     for (const [id, command] of gates) writeFileSync(path.join(dir, `docs/testing/gates/${id}.yaml`), stringify({ id, when: ['pr'], status: 'exists', ci_job: 'docs-gate', command }));
     if (before !== undefined) writeFileSync(path.join(dir, 'verify.json'), before);
     const ran = [];
+    let asked = 0;
     const sys = {
-      run: async (_cmd, args) => ({ code: 0, stdout: args[0] === 'rev-parse' ? `${OTHER}\n` : '', stderr: '' }),
+      run: async (_cmd, args) => ({ code: 0, stdout: args[0] === 'rev-parse' ? `${heads[Math.min(asked++, heads.length - 1)]}\n` : '', stderr: '' }),
       shell: async (line) => (ran.push(line), { code: line.startsWith(MUTATE) ? code : 0, stdout: '', stderr: '' }),
     };
     await verify(sys, { cwd: dir, recordDir: dir, python: 'py' });
@@ -109,8 +110,16 @@ describe('a check that passed is not repeated while nothing it reads changes (FD
   it('hands the commit of this round to the next one, and nothing when it failed', async (t) => {
     const passed = await roundAfter(t, passedOn(SHA));
     assert.equal((await roundAfter(t, passed.record)).ran[0], `${MUTATE} --since ${OTHER}`);
-    const failed = await roundAfter(t, passedOn(SHA), 1);
+    const failed = await roundAfter(t, passedOn(SHA), { code: 1 });
     assert.equal((await roundAfter(t, failed.record)).ran[0], MUTATE);
+  });
+
+  it('is compared with main alone after a round during which the head moved or could not be read', async (t) => {
+    for (const after of [SHA, '']) {
+      const moved = await roundAfter(t, undefined, { heads: [OTHER, after] });
+      assert.equal(JSON.parse(moved.record).movedTo, after || 'unreadable');
+      assert.equal((await roundAfter(t, moved.record)).ran[0], MUTATE);
+    }
   });
 });
 

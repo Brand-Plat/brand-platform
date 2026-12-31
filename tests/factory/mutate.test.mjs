@@ -95,7 +95,8 @@ describe('the factory mutation check skips only a change it cannot be affected b
       assert.match(out.stdout, /^factory mutation skipped: /m);
     }
     const neither = spawnSync(process.execPath, ['tools/factory/mutate.mjs', '--since', unknown, '--since', unknown, '--jobs', '0'], { cwd: ROOT, encoding: 'utf8' });
-    assert.equal(neither.status, 2, 'it goes on to run, and stops at the job count that is no number of jobs');
+    assert.equal(neither.status, 2);
+    assert.match(neither.stderr, /--jobs must be a positive integer/, 'it is not skipped, so it reaches the job count');
   });
 });
 
