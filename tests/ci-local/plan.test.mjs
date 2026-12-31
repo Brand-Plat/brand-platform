@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import { evaluate, planDependent, planJobs, pullRequestContext, substitute } from '../../tools/ci-local/plan.mjs';
+import { jobArgs } from '../../tools/ci-local/run.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8');
@@ -81,14 +82,27 @@ describe('ci-local plan', () => {
     assert.ok(decode(script).some((v) => v.includes('"sql-gate": {\n    "result": "failure"')), 'NEEDS carries each result');
   });
 
-  it('only a job that runs test:int asks for Docker', () => {
-    const jobs = planJobs(YAML.parse(read('.github/workflows/ci.yml')), CONTEXT, REPO);
-    assert.deepEqual(jobs.filter((j) => j.docker).map((j) => j.id), ['harness-gate']);
+  it('T0-148: only harness-gate gets the Docker socket, whatever a step of another job says', () => {
+    const socketJobs = (toolsGateStep) => {
+      const workflow = YAML.parse(read('.github/workflows/ci.yml'));
+      if (toolsGateStep) workflow.jobs['tools-gate'].steps.push({ run: toolsGateStep });
+      return planJobs(workflow, CONTEXT, REPO)
+        .filter((job) => jobArgs({ name: 'n', gitDir: '/g', dir: '/d', image: 'img', job }, () => '0').join(' ').includes('docker.sock'))
+        .map((job) => job.id);
+    };
 
-    const asks = (run) => planJobs({ jobs: { a: { steps: [{ run }] } } }, CONTEXT, REPO)[0].docker;
-    assert.equal(asks('pnpm install\npnpm test:int -- inventory'), true);
-    assert.equal(asks('pnpm test'), false);
-    assert.equal(asks('pnpm test:integrity'), false);
+    for (const step of [undefined, 'echo pnpm test:int', 'pnpm test # pnpm test:int', 'pnpm test:int']) {
+      assert.deepEqual(socketJobs(step), ['harness-gate'], step);
+    }
+  });
+
+  it('T0-148: harness-gate asks for Docker only with a step that is the test:int command and nothing else', () => {
+    const asks = (run) => planJobs({ jobs: { 'harness-gate': { steps: [{ run }] } } }, CONTEXT, REPO)[0].docker;
+
+    for (const run of ['pnpm test:int', 'pnpm test:int\n', 'pnpm test:int -- inventory']) assert.equal(asks(run), true, run);
+    for (const run of ['pnpm test', 'pnpm test:integrity', 'echo pnpm test:int', 'pnpm test # pnpm test:int', 'pnpm test:int; id', 'pnpm test:int -- $(id)', 'cat <<X\npnpm test:int\nX']) {
+      assert.equal(asks(run), false, run);
+    }
   });
 
   it('refuses an action, a step condition or a job key it cannot mirror', () => {

@@ -184,9 +184,14 @@ function checkoutLines(base, depth, ref) {
   ];
 }
 
+// The one job that may use this machine's Docker (founder, 2026-12-31, docs/testing/VERIFICATION_LOG.md), and the only step
+// that asks for it. A step is compared whole: text that merely mentions the command gives no access (TM-037).
+const DOCKER_JOB = 'harness-gate';
+const DOCKER_STEP = /^pnpm test:int(?: -- \w[\w./-]*)?$/;
+
 /**
  * Every job of a workflow as { id, name, needs, if, timeout, services, docker, script }, in workflow order. `docker` is
- * true for a job that runs `pnpm test:int`, which starts PostgreSQL itself and so needs this machine's Docker (T0-148).
+ * true for harness-gate when it runs `pnpm test:int`, which starts PostgreSQL itself and so needs Docker (T0-148).
  * `repo` is { packageJson, files } for the version checks. A job whose `if:` is false has script null.
  */
 export function planJobs(workflow, context, repo, dependent = false) {
@@ -194,7 +199,7 @@ export function planJobs(workflow, context, repo, dependent = false) {
   for (const [id, job] of Object.entries(workflow.jobs ?? {})) {
     for (const key of Object.keys(job)) if (!JOB_KEYS.has(key)) throw new Error(`ci-local does not know the job key ${key} (job ${id})`);
     const needs = [job.needs ?? []].flat();
-    const docker = (job.steps ?? []).some((step) => /(^|\s)pnpm test:int(\s|$)/.test(step.run ?? ''));
+    const docker = id === DOCKER_JOB && (job.steps ?? []).some((step) => DOCKER_STEP.test((step.run ?? '').trim()));
     if (needs.length && !dependent) {
       jobs.push({ id, name: job.name ?? id, needs, if: job.if, timeout: Number(job['timeout-minutes'] ?? 360), services: [], docker, script: undefined, raw: job });
       continue;

@@ -24,14 +24,14 @@ describe('a local CI job', () => {
     assert.deepEqual(args.slice(-3), ['img', 'bash', '/ci/workspace-gate.sh']);
   });
 
-  it('the browser is kept in the cache volume', () => {
+  it('T0-148: the browser is kept in the cache volume', () => {
     const args = containerArgs({ name: 'n', gitDir: '/g', dir: '/d', image: 'img', jobId: 'harness-gate' });
     const browsers = args.find((a) => a.startsWith('PLAYWRIGHT_BROWSERS_PATH='));
     assert.ok(browsers?.startsWith('PLAYWRIGHT_BROWSERS_PATH=/home/runner/.local/share/pnpm/'), `the browser is inside the volume: ${browsers}`);
     assert.equal(args[args.indexOf(browsers) - 1], '-e');
   });
 
-  it('the Docker socket is mounted only when asked for', () => {
+  it('T0-148: the Docker socket is mounted only when asked for', () => {
     const args = (docker, readGroup) => jobArgs({ name: 'n', gitDir: '/g', dir: '/d', image: 'img', job: { id: 'harness-gate', docker } }, readGroup);
     const without = args(false, () => assert.fail('a job that did not ask needs no group'));
     assert.ok(!without.join(' ').includes('docker.sock'), 'a job that did not ask cannot reach Docker');
@@ -41,7 +41,7 @@ describe('a local CI job', () => {
       '--add-host', 'host.docker.internal:host-gateway', '-e', 'TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal'));
   });
 
-  it('the image gets the libraries of Chromium that the pinned Playwright lists (T0-148)', () => {
+  it('T0-148: the image gets the libraries of Chromium that the pinned Playwright lists', () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
     const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
     const args = buildArgs(pkg);

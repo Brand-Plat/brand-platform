@@ -6,6 +6,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { POSTGRES_IMAGE, startPostgres } from '../../packages/test-support/src/postgres/server.ts';
@@ -59,6 +61,28 @@ test('G-032: a failure after PostgreSQL started keeps its own error and stops th
     return true;
   });
   assert.equal(stops, 1);
+});
+
+test('G-032: a container that cannot be stopped does not hide why PostgreSQL did not start', async () => {
+  const noPort = new Error('mapped port missing');
+  const noStop = new Error('stop failed');
+  const container = { getHost: () => '127.0.0.1', getMappedPort: () => { throw noPort; }, stop: () => Promise.reject(noStop) };
+
+  await assert.rejects(startPostgres([], async () => container), (failure) => {
+    assert.equal(failure.cause, noPort);
+    assert.deepEqual(failure.errors, [noPort, noStop]);
+    return true;
+  });
+});
+
+test('G-032: a server that accepts a connection and never answers is given up on', { timeout: 30_000 }, async (t) => {
+  const sockets = [];
+  const silent = createServer((socket) => sockets.push(socket)).listen(0, '127.0.0.1');
+  t.after(() => { for (const socket of sockets) socket.destroy(); silent.close(); });
+  await once(silent, 'listening');
+  const container = { getHost: () => '127.0.0.1', getMappedPort: () => silent.address().port, stop: async () => {} };
+
+  await assert.rejects(startPostgres([], async () => container), /timeout/);
 });
 
 test('G-032: the image is pinned by digest', () => {

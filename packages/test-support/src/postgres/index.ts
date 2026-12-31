@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, inject } from 'vitest';
-import { connectionString, type PostgresServer, withClient } from './server.ts';
+import { CONNECT_TIMEOUT, connectionString, type PostgresServer, withClient } from './server.ts';
 
 declare module 'vitest' {
   interface ProvidedContext {
@@ -26,7 +26,7 @@ export async function testDatabase(): Promise<TestDatabase> {
   const name = `test_${randomBytes(8).toString('hex')}`;
   await withClient(server, 'postgres', (client) => client.query(`CREATE DATABASE ${name} TEMPLATE ${server.template}`));
   const url = connectionString(server, name);
-  const pool = new pg.Pool({ connectionString: url });
+  const pool = new pg.Pool({ connectionString: url, connectionTimeoutMillis: CONNECT_TIMEOUT });
   afterAll(() => pool.end());
   return {
     connectionString: url,

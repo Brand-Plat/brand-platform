@@ -9,6 +9,12 @@ const PORT = 5432;
 const USER = 'postgres';
 const TEMPLATE = 'harness_template';
 const MILLISECONDS = 1_000;
+/** A connection attempt is given up after this long (docs/architecture/CONSISTENCY_AND_SAGAS.md section 8). */
+export const CONNECT_TIMEOUT = 10 * MILLISECONDS;
+/** The server's own limits, so every connection to a clone has the product's (docs/product/CONFIG_CATALOGUE.md, DB_*). */
+const RUNTIME_LIMITS = ['statement_timeout=5s', 'lock_timeout=2s', 'idle_in_transaction_session_timeout=15s'];
+/** Creating databases and tables has a migration's limits instead (docs/architecture/MIGRATIONS.md). */
+const SETUP_LIMITS = '-c statement_timeout=60s -c lock_timeout=5s';
 /** What Testcontainers throws when it finds no Docker (T0-148); tests/test-stack/docker-missing.test.mjs fails if it changes. */
 const NO_DOCKER = 'Could not find a working container runtime strategy';
 
@@ -33,13 +39,19 @@ export function connectionString(server: PostgresServer, database: string): stri
   return `postgres://${USER}:${server.password}@${server.host}:${server.port}/${database}`;
 }
 
-/** Runs `work` on one connection to `database` and closes it, because PostgreSQL copies no database that is in use. */
+/**
+ * Runs setup `work` on one connection to `database` and closes it, because PostgreSQL copies no database that is in use.
+ */
 export async function withClient<T>(
   server: PostgresServer,
   database: string,
   work: (client: pg.Client) => Promise<T>,
 ): Promise<T> {
-  const client = new pg.Client({ connectionString: connectionString(server, database) });
+  const client = new pg.Client({
+    connectionString: connectionString(server, database),
+    connectionTimeoutMillis: CONNECT_TIMEOUT,
+    options: SETUP_LIMITS,
+  });
   await client.connect();
   try {
     return await work(client);
@@ -53,6 +65,7 @@ export async function withClient<T>(
 function runContainer(password: string): Promise<RunningContainer> {
   return new GenericContainer(POSTGRES_IMAGE)
     .withEnvironment({ POSTGRES_PASSWORD: password })
+    .withCommand(['postgres', ...RUNTIME_LIMITS.flatMap((limit) => ['-c', limit])])
     .withExposedPorts(PORT)
     .withHealthCheck({
       test: ['CMD-SHELL', `pg_isready -h 127.0.0.1 -U ${USER}`],
@@ -105,7 +118,10 @@ export async function startPostgres(
     const systemIdentifier = await createTemplate({ ...address, systemIdentifier: '' }, setupSql);
     return { server: { ...address, systemIdentifier }, stop };
   } catch (error) {
-    await stop();
+    await stop().catch((stopError: unknown) => {
+      const message = 'the test PostgreSQL did not start, and its container could not be stopped';
+      throw new AggregateError([error, stopError], message, { cause: error });
+    });
     throw error;
   }
 }

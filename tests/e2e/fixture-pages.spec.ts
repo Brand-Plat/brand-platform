@@ -16,10 +16,16 @@ test('G-081: the helper checks more than labels', async ({ page }) => {
   await expect(expectAccessible(page)).rejects.toThrow(/image-alt/);
 });
 
-test('G-081: a missing label fails axe', async ({ page }) => {
+test('G-081: the page with a missing label breaks only the label rule', async ({ page }) => {
   await page.goto(fixture('missing-label'));
   await expect(page.getByRole('textbox')).toBeVisible();
 
   expect(await violatedRules(page)).toEqual(['label']);
+});
+
+test('G-081: a missing label fails axe', async ({ page }) => {
+  await page.goto(fixture('missing-label'));
+  await expect(page.getByRole('textbox')).toBeVisible();
+
   await expect(expectAccessible(page)).rejects.toThrow(/label/);
 });

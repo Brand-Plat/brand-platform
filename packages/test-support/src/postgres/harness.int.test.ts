@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { getContainerRuntimeClient } from 'testcontainers';
-import { expect, inject, test } from 'vitest';
+import { expect, inject, onTestFinished, test } from 'vitest';
 import { testDatabase } from './index.ts';
 import { POSTGRES_IMAGE, withClient } from './server.ts';
 
@@ -15,7 +15,32 @@ test('G-032: the server is PostgreSQL 17', async () => {
   expect(rows).toEqual([{ major: 17 }]);
 });
 
-test('G-032: the server runs the pinned image, and the cleanup container is pinned too', async () => {
+const LIMITS = `SELECT current_setting('statement_timeout') AS statement, current_setting('lock_timeout') AS lock,
+  current_setting('idle_in_transaction_session_timeout') AS idle`;
+
+test('G-032: a statement, a lock wait and an idle transaction in a clone have a time limit', async () => {
+  const rows = await database.query(LIMITS);
+
+  expect(rows).toEqual([{ statement: '5s', lock: '2s', idle: '15s' }]);
+});
+
+test('G-032: the setup has the time limits of a migration', async () => {
+  const { rows } = await withClient(inject('postgres'), 'postgres', (client) => client.query(LIMITS));
+
+  expect(rows).toEqual([{ statement: '1min', lock: '5s', idle: '15s' }]);
+});
+
+test('G-032: a statement that waits for a lock another connection holds is ended', async () => {
+  const holder = new pg.Client({ connectionString: database.connectionString });
+  onTestFinished(() => holder.end());
+  await holder.connect();
+  await holder.query('BEGIN');
+  await holder.query('LOCK TABLE harness_item');
+
+  await expect(database.query('SELECT id FROM harness_item')).rejects.toThrow('due to lock timeout');
+});
+
+test('G-032: the server runs the pinned image', async () => {
   const { container } = await getContainerRuntimeClient();
   const { port } = inject('postgres');
 
@@ -24,6 +49,9 @@ test('G-032: the server runs the pinned image, and the cleanup container is pinn
   const inspected = await container.inspect(container.getById(server?.Id ?? 'none'));
 
   expect(inspected.Config.Image).toBe(POSTGRES_IMAGE);
+});
+
+test('G-032: the cleanup container is pinned by digest', () => {
   expect(process.env.RYUK_CONTAINER_IMAGE).toMatch(/^testcontainers\/ryuk@sha256:[0-9a-f]{64}$/);
 });
 
