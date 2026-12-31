@@ -81,6 +81,16 @@ describe('ci-local plan', () => {
     assert.ok(decode(script).some((v) => v.includes('"sql-gate": {\n    "result": "failure"')), 'NEEDS carries each result');
   });
 
+  it('only a job that runs test:int asks for Docker', () => {
+    const jobs = planJobs(YAML.parse(read('.github/workflows/ci.yml')), CONTEXT, REPO);
+    assert.deepEqual(jobs.filter((j) => j.docker).map((j) => j.id), ['harness-gate']);
+
+    const asks = (run) => planJobs({ jobs: { a: { steps: [{ run }] } } }, CONTEXT, REPO)[0].docker;
+    assert.equal(asks('pnpm install\npnpm test:int -- inventory'), true);
+    assert.equal(asks('pnpm test'), false);
+    assert.equal(asks('pnpm test:integrity'), false);
+  });
+
   it('refuses an action, a step condition or a job key it cannot mirror', () => {
     const job = (steps, extra = {}) => ({ jobs: { a: { 'runs-on': 'ubuntu-latest', steps, ...extra } } });
     assert.throws(() => planJobs(job([{ uses: 'actions/cache@v4' }]), CONTEXT, REPO), /does not know the action actions\/cache@v4/);

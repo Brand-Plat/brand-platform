@@ -107,6 +107,8 @@ test('the root scripts run the gate tools', () => {
   const general = JSON.parse(readFileSync(join(ROOT, '.jscpd.json'), 'utf8'));
   assert.deepEqual(new Set(expand(general.pattern).map((g) => g.split('/')[0])), new Set(['apps', 'packages', 'tools']));
   assert.deepEqual(fromScript('typecheck', 'turbo'), [['run', 'typecheck']]);
+  // the browser tests and the root Playwright config belong to no package, so turbo does not reach them (T0-148)
+  assert.deepEqual(fromScript('typecheck', 'tsc'), [['-p', 'tests/e2e']]);
   // one root Vitest config runs every package's tests (ADR-0032); tests/test-stack/pnpm-test.test.mjs checks the rest
   assert.deepEqual(fromScript('test', 'node'), [['tools/test/run-tests.mjs']]);
   // the same limit as pnpm test: a busy machine is no failure (FD-018)

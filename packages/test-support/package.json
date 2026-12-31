@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./setup": "./src/setup.ts",
-    "./server-preset": "./src/server-preset.ts"
+    "./server-preset": "./src/server-preset.ts",
+    "./postgres": "./src/postgres/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."
@@ -14,9 +15,12 @@
   "dependencies": {
     "@swc/core": "1.16.31",
     "fast-check": "4.11.0",
-    "unplugin-swc": "2.0.0"
+    "pg": "8.23.1",
+    "testcontainers": "12.2.4",
+    "unplugin-swc": "2.0.0",
+    "vitest": "5.1.2"
   },
   "devDependencies": {
-    "vitest": "5.1.2"
+    "@types/pg": "8.23.1"
   }
 }

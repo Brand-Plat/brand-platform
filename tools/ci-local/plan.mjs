@@ -185,7 +185,8 @@ function checkoutLines(base, depth, ref) {
 }
 
 /**
- * Every job of a workflow as { id, name, needs, if, timeout, services, script }, in workflow order.
+ * Every job of a workflow as { id, name, needs, if, timeout, services, docker, script }, in workflow order. `docker` is
+ * true for a job that runs `pnpm test:int`, which starts PostgreSQL itself and so needs this machine's Docker (T0-148).
  * `repo` is { packageJson, files } for the version checks. A job whose `if:` is false has script null.
  */
 export function planJobs(workflow, context, repo, dependent = false) {
@@ -193,8 +194,9 @@ export function planJobs(workflow, context, repo, dependent = false) {
   for (const [id, job] of Object.entries(workflow.jobs ?? {})) {
     for (const key of Object.keys(job)) if (!JOB_KEYS.has(key)) throw new Error(`ci-local does not know the job key ${key} (job ${id})`);
     const needs = [job.needs ?? []].flat();
+    const docker = (job.steps ?? []).some((step) => /(^|\s)pnpm test:int(\s|$)/.test(step.run ?? ''));
     if (needs.length && !dependent) {
-      jobs.push({ id, name: job.name ?? id, needs, if: job.if, timeout: Number(job['timeout-minutes'] ?? 360), services: [], script: undefined, raw: job });
+      jobs.push({ id, name: job.name ?? id, needs, if: job.if, timeout: Number(job['timeout-minutes'] ?? 360), services: [], docker, script: undefined, raw: job });
       continue;
     }
     const runs = dependent || job.if === undefined ? true : condition(job.if, context);
@@ -231,7 +233,7 @@ export function planJobs(workflow, context, repo, dependent = false) {
       lines.push(`( ${env.join('; ')}${env.length ? '; ' : ''}bash --noprofile --norc -eo pipefail -c "$(printf %s ${b64(body)} | base64 -d)" ) || { echo "::: failed: ${title.replaceAll('"', "'")}"; exit 1; }`);
     });
     lines.push('echo; echo "::: job passed"');
-    jobs.push({ id, name: job.name ?? id, needs, if: job.if, timeout: Number(job['timeout-minutes'] ?? 360), services, script: runs ? lines.join('\n') + '\n' : null, raw: job });
+    jobs.push({ id, name: job.name ?? id, needs, if: job.if, timeout: Number(job['timeout-minutes'] ?? 360), services, docker, script: runs ? lines.join('\n') + '\n' : null, raw: job });
   }
   return jobs;
 }

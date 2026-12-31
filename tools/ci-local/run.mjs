@@ -38,11 +38,12 @@ const docker = (args, opts = {}) => spawnSync('docker', args, { encoding: 'utf8'
 function ensureImage(pkg) {
   const node = pkg.devEngines.runtime.version;
   const pnpm = pkg.devEngines.packageManager.version;
+  const playwright = pkg.devDependencies['@playwright/test'];
   const dockerfile = readFileSync(path.join(ROOT, 'tools/ci-local/Dockerfile'), 'utf8');
-  const tag = `brand-platform-ci-local:${createHash('sha256').update(`${dockerfile}\n${node}\n${pnpm}`).digest('hex').slice(0, 12)}`;
+  const tag = `brand-platform-ci-local:${createHash('sha256').update(`${dockerfile}\n${node}\n${pnpm}\n${playwright}`).digest('hex').slice(0, 12)}`;
   if (docker(['image', 'inspect', tag]).status === 0) return tag;
-  console.log(`ci-local: building ${tag} (node ${node}, pnpm ${pnpm}); the first build takes a few minutes`);
-  const r = spawnSync('docker', ['build', '-t', tag, '--build-arg', `NODE_VERSION=${node}`, '--build-arg', `PNPM_VERSION=${pnpm}`, '-f', 'tools/ci-local/Dockerfile', 'tools/ci-local'], { cwd: ROOT, stdio: 'inherit' });
+  console.log(`ci-local: building ${tag} (node ${node}, pnpm ${pnpm}, Playwright ${playwright}); the first build takes a few minutes`);
+  const r = spawnSync('docker', ['build', '-t', tag, '--build-arg', `NODE_VERSION=${node}`, '--build-arg', `PNPM_VERSION=${pnpm}`, '--build-arg', `PLAYWRIGHT_VERSION=${playwright}`, '-f', 'tools/ci-local/Dockerfile', 'tools/ci-local'], { cwd: ROOT, stdio: 'inherit' });
   if (r.status !== 0) throw new Error('ci-local: the image did not build');
   return tag;
 }
@@ -68,6 +69,8 @@ export function pullRequestText(branch, prepared = process.env.CI_LOCAL_PR_TEXT)
 const STORE = '/home/runner/.local/share/pnpm';
 const CACHE = `brand-platform-ci-local-pnpm-store:${STORE}`;
 const WHEELS = `${STORE}/pip-wheels`;
+const BROWSERS = `${STORE}/playwright`;
+const SOCKET = '/var/run/docker.sock';
 export const REQUIREMENTS = 'tools/requirements.txt';
 
 /** The `docker run` arguments that put every package of <dir>/requirements.txt in the cache volume. It asks PyPI only
@@ -94,11 +97,22 @@ export function keepWheels({ name, dir, image, requirements }, { run = docker, w
 
 /** The `docker run` arguments for one job. pnpm keeps its store on the checkout's filesystem unless told, which would
  * leave the cache volume empty and make every job download every package again. With `wheels`, pip installs the kept
- * packages and never asks PyPI: it would prefer PyPI's file, and fail when that download does (FD-015). */
-export function containerArgs({ name, net = [], gitDir, dir, image, jobId, wheels = false }) {
+ * packages and never asks PyPI: it would prefer PyPI's file, and fail when that download does (FD-015). `dockerGroup`,
+ * the group that owns Docker's socket, gives the job this machine's Docker; the containers it starts are its neighbours,
+ * which it reaches through the host (T0-148). */
+export function containerArgs({ name, net = [], gitDir, dir, image, jobId, wheels = false, dockerGroup }) {
   const pip = wheels ? ['-e', 'PIP_NO_INDEX=1', '-e', `PIP_FIND_LINKS=${WHEELS}`] : [];
+  const socket = dockerGroup === undefined ? [] : ['-v', `${SOCKET}:${SOCKET}`, '--group-add', dockerGroup,
+    '--add-host', 'host.docker.internal:host-gateway', '-e', 'TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal'];
   return ['run', '--rm', '--name', name, ...net, '-v', `${gitDir}:/src.git:ro`, '-v', `${dir}:/ci:ro`,
-    '-v', CACHE, '-e', `pnpm_config_store_dir=${STORE}/store`, ...pip, image, 'bash', `/ci/${jobId}.sh`];
+    '-v', CACHE, '-e', `pnpm_config_store_dir=${STORE}/store`, '-e', `PLAYWRIGHT_BROWSERS_PATH=${BROWSERS}`, ...pip, ...socket, image, 'bash', `/ci/${jobId}.sh`];
+}
+
+/** The group that owns Docker's socket, as a container sees it (T0-148). */
+function socketGroup(image) {
+  const r = docker(['run', '--rm', '-v', `${SOCKET}:${SOCKET}`, image, 'stat', '-c', '%g', SOCKET]);
+  if (r.status !== 0) throw new Error(`ci-local: cannot read the group of ${SOCKET}: ${r.stderr.trim()}`);
+  return r.stdout.trim();
 }
 
 function runJob({ image, job, script, dir, gitDir, timeout, wheels }) {
@@ -125,7 +139,7 @@ function runJob({ image, job, script, dir, gitDir, timeout, wheels }) {
     }
   }
   const log = createWriteStream(path.join(dir, `${job.id}.log`));
-  const args = containerArgs({ name, net, gitDir, dir, image, jobId: job.id, wheels });
+  const args = containerArgs({ name, net, gitDir, dir, image, jobId: job.id, wheels, dockerGroup: job.docker ? socketGroup(image) : undefined });
   return new Promise((resolve) => {
     const child = spawn('docker', args, { stdio: ['ignore', 'pipe', 'pipe'] });
     const timer = setTimeout(() => docker(['kill', name]), timeout * 60_000);

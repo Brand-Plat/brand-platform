@@ -24,6 +24,22 @@ describe('a local CI job', () => {
     assert.deepEqual(args.slice(-3), ['img', 'bash', '/ci/workspace-gate.sh']);
   });
 
+  it('the browser is kept in the cache volume', () => {
+    const args = containerArgs({ name: 'n', gitDir: '/g', dir: '/d', image: 'img', jobId: 'harness-gate' });
+    const browsers = args.find((a) => a.startsWith('PLAYWRIGHT_BROWSERS_PATH='));
+    assert.ok(browsers?.startsWith('PLAYWRIGHT_BROWSERS_PATH=/home/runner/.local/share/pnpm/'), `the browser is inside the volume: ${browsers}`);
+    assert.equal(args[args.indexOf(browsers) - 1], '-e');
+  });
+
+  it('the Docker socket is mounted only when asked for', () => {
+    const job = { name: 'n', gitDir: '/g', dir: '/d', image: 'img', jobId: 'harness-gate' };
+    const added = containerArgs({ ...job, dockerGroup: '1001' }).filter((a) => !containerArgs(job).includes(a));
+    assert.deepEqual(added, [
+      '/var/run/docker.sock:/var/run/docker.sock', '--group-add', '1001',
+      '--add-host', 'host.docker.internal:host-gateway', 'TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal']);
+    assert.ok(!containerArgs(job).join(' ').includes('docker.sock'), 'a job that did not ask cannot reach Docker');
+  });
+
   it('judges the pull request text its caller names, which no pull request has before the first push (FD-018)', (t) => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'ci-local-text-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));

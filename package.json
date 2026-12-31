@@ -15,8 +15,10 @@
     }
   },
   "scripts": {
-    "typecheck": "turbo run typecheck",
+    "typecheck": "turbo run typecheck && tsc -p tests/e2e",
     "test": "node tools/test/run-tests.mjs",
+    "test:int": "node tools/test/run-int.mjs",
+    "test:e2e": "playwright test",
     "test:coverage": "vitest run --coverage --testTimeout=20000",
     "test:stryker-fixture": "node --test tests/test-stack/stryker.test.mjs",
     "test:arch": "node tools/test-arch.mjs",
@@ -41,7 +43,9 @@
     "factory:watch": "node tools/factory/watch.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@biomejs/biome": "2.6.10",
+    "@playwright/test": "1.64.1",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "26.6.12",

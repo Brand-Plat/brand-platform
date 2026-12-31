@@ -17,3 +17,9 @@ allowBuilds:
   # @swc/wasm` outside the lockfile. The binary comes from @swc/core's optionalDependencies, which pnpm installs
   # without a script, and tests/test-stack/server-preset.test.mjs fails if it does not load. So the script never runs.
   '@swc/core': false
+  # T0-148: testcontainers brings these three. ssh2 and cpu-features compile native code that ssh2 uses when it is there
+  # and does without when it is not; only Docker over SSH needs ssh2, and the harness never uses that.
+  ssh2: false
+  cpu-features: false
+  # T0-148: the script only prints a warning about how the depending package writes its version range (7.6.6, read).
+  protobufjs: false
