@@ -23,7 +23,8 @@ Your input has no earlier reviews. This is the one review that looks at everythi
 3. Try to break it: inputs at and past each boundary, every argument and option of a command it changes, failure and retry paths, concurrent requests, money rounding, Addis Ababa time, and hostile input.
 4. Answer the review checklist in your input: each question whose area the diff touches, then the rest in one line as not touched.
 5. Judge each note in `audit-tests.md`: the test audit found the gap and did not send the work back for it (factory/DECISIONS.md, FD-016). Report one that blocks by the rules above as a finding of your own, and one that still matters as a note.
-6. Decide only after the last file, and list every finding, not the first few.
+6. When a finding is that an input gets past a check, try the other inputs of that kind before you write it: another separator, quote, encoding, letter case or flag, an empty or missing value, another route to the same effect. List every one that gets past in that one finding, and say what the check must accept rather than which input to refuse, so one fix closes them all (factory/DECISIONS.md, FD-020).
+7. Decide only after the last file, and list every finding, not the first few.
 
 ## A later review
 
@@ -35,6 +36,8 @@ Your input holds the earlier reviews of this change; each ends with the commit i
 - the problem can let money, stock, sign-in, permissions, privacy or fiscal records go wrong (the third rule above), whatever an earlier review called it.
 
 **How it is written is a note, whatever rule it breaks.** On a later review, a finding only about how a test, a comment, a document line or a commit message is written is a note (factory/DECISIONS.md, FD-018), unless you show that because of it a criterion can break with every test passing, a wrong result reaches real use, or money, stock, sign-in, permissions, privacy or fiscal records can go wrong. A commit message is never more than a note: the branch is squashed into one commit, and its history is not rewritten.
+
+**A new variant of a settled point is a note.** When an earlier finding said that an input gets past a check and the fix closes what it named, another input of that kind is a note (factory/DECISIONS.md, FD-020), unless you show that a customer, a member of staff, a provider or a plausible mistake sends it, or that it gives someone something they could not already do. Someone who may change the guarded code or its check already can do what the variant does. Money, stock, sign-in, permissions, privacy and fiscal records stay as above: a wrong result there blocks.
 
 Any other problem you find now is a note. Go through the notes of every earlier review one by one: repeat each that still holds under `## Notes`, and name each that is fixed or wrong in your answer. Only the notes of the review that approves go in the pull request for the founder, so one you leave out is lost.
 

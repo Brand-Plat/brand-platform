@@ -79,9 +79,23 @@ describe('the factory mutation check skips only a change it cannot be affected b
     const skipped = run('--since', head);
     assert.equal(skipped.status, 0, skipped.stderr);
     assert.match(skipped.stdout, /^factory mutation skipped: none of the 0 files changed since [0-9a-f]{40} is read by this check$/m);
-    const missing = run('--since');
-    assert.equal(missing.status, 2);
-    assert.match(missing.stderr, /--since needs a git ref/);
+    for (const bad of [['--since'], ['--since', head, '--since'], ['--since', '--since', head]]) {
+      const missing = run(...bad);
+      assert.equal(missing.status, 2, bad.join(' '));
+      assert.match(missing.stderr, /--since needs a git ref/);
+    }
+  });
+
+  it('with two --since, no change since either one is enough to skip it (FD-020)', () => {
+    const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
+    const unknown = '0'.repeat(40);
+    for (const refs of [[head, unknown], [unknown, head]]) {
+      const out = spawnSync(process.execPath, ['tools/factory/mutate.mjs', ...refs.flatMap((ref) => ['--since', ref]), '--jobs', '0'], { cwd: ROOT, encoding: 'utf8' });
+      assert.equal(out.status, 0, out.stderr);
+      assert.match(out.stdout, /^factory mutation skipped: /m);
+    }
+    const neither = spawnSync(process.execPath, ['tools/factory/mutate.mjs', '--since', unknown, '--since', unknown, '--jobs', '0'], { cwd: ROOT, encoding: 'utf8' });
+    assert.equal(neither.status, 2, 'it goes on to run, and stops at the job count that is no number of jobs');
   });
 });
 

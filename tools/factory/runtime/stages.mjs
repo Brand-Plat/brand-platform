@@ -3,7 +3,7 @@
 // `sys` runs commands: sys.run(command, args, {cwd, env}) -> {code, stdout, stderr}; sys.shell(line, {cwd}) for
 // gate commands; tests pass a stub.
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
 import { decidePath } from '../../agent-guard/policy.mjs';
@@ -247,6 +247,24 @@ export async function pullRequestChecks(sys, { cwd, recordDir, python, pullReque
   return results;
 }
 
+/** The commit `gateId` last passed on in this run, from the last verify.json, or undefined (FD-020). */
+function lastPassedOn(recordDir, gateId) {
+  try {
+    const { sha, results } = JSON.parse(readFileSync(path.join(recordDir, 'verify.json'), 'utf8'));
+    return isSha(sha) && results.find((r) => r.id === gateId)?.code === 0 ? sha : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The command verify runs for a gate: one that can skip a change it does not read is told what to compare with (FD-020). */
+function commandOf(gate, recordDir) {
+  const command = ON_A_CHANGE[gate.command];
+  if (!command) return gate.command;
+  const passedOn = lastPassedOn(recordDir, gate.id);
+  return passedOn ? `${command} --since ${passedOn}` : command;
+}
+
 /**
  * verify: runs every verify gate on the head commit and records each exit code. A failure counts against the change only
  * if every gate could start and the worktree was still whole afterwards; otherwise the run pauses. With `pullRequest`
@@ -270,7 +288,7 @@ export async function verify(sys, { cwd, recordDir, python, pullRequest, main })
   const results = [];
   for (const g of gates) {
     if (all && inAllTests(g.command)) continue;
-    const command = withPython(ON_A_CHANGE[g.command] ?? g.command, python);
+    const command = withPython(commandOf(g, recordDir), python);
     const started = Date.now();
     const out = await sys.shell(command, { cwd });
     const why = await notTheChange(sys, command, out);
@@ -659,6 +677,23 @@ export function founderPlanGate({ plan, planHash, needFounder, byHand = [], answ
   return { opened: true, answer: 'waiting', ...(byHand.length ? { note: `commit these to the branch yourself before you approve, because no agent may: ${byHand.join('; ')}` } : {}) };
 }
 
+const holdsFile = (dir) => readdirSync(dir, { withFileTypes: true }).some((e) => (e.isDirectory() ? holdsFile(path.join(dir, e.name)) : !e.isSymbolicLink()));
+
+/**
+ * Removes the folders and links git leaves on Windows after it removed a worktree, because it does not follow pnpm's
+ * links there (FD-020). A folder that still holds a file is kept. Returns why it was kept, or undefined.
+ */
+function clearLeftovers(dir) {
+  try {
+    if (!existsSync(dir)) return undefined;
+    if (holdsFile(dir)) return `git removed the worktree, but ${dir} still holds files; look at them, then delete the folder`;
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    return undefined;
+  } catch (error) {
+    return `git removed the worktree, but the empty folder ${dir} could not be deleted: ${error.message}; delete it by hand`;
+  }
+}
+
 /**
  * After a run whose handoff passed, removes what the run left (T0-145): the task's worktree, its local branch and the
  * branch on GitHub, which the runtime pushed. The merge is done, so each step that fails is reported and the others go
@@ -677,8 +712,10 @@ export async function cleanUp(sys, { root, dir, branch, repo, ghEnv, keepRemote 
   const held = await notLanded(sys, { root, dir, branch, landed });
   if (held) return { removed, problems: [`nothing was removed: ${held}; keep what you need on another branch, then run git worktree remove ${dir}, git branch -D ${branch}${keepRemote ? '' : ` and git push origin --delete ${branch}`}`] };
   const worktree = await sys.run('git', ['worktree', 'remove', dir], { cwd: root });
+  const left = worktree.code === 0 ? clearLeftovers(dir) : undefined;
   if (worktree.code === 0) removed.push(`worktree ${dir}`);
-  else problems.push(`the worktree ${dir} was kept: ${why(worktree)}; look at what is left in it, then run git worktree remove --force ${dir}`);
+  if (left) problems.push(left);
+  if (worktree.code !== 0) problems.push(`the worktree ${dir} was kept: ${why(worktree)}; look at what is left in it, then run git worktree remove --force ${dir}`);
   const local = await sys.run('git', ['branch', '-D', branch], { cwd: root });
   if (local.code === 0) removed.push(`local branch ${branch}`);
   else problems.push(`the local branch ${branch} was kept: ${why(local)}; delete it with git branch -D ${branch}`);

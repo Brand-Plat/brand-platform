@@ -3,9 +3,10 @@
 // by turning one `problems.push(` into a call that records nothing, and requires tests/factory/validate.test.mjs to
 // fail for every one, with an assertion failure (a crash does not count). A rule no test notices is reported,
 // and the exit code is 1. The only mutation is deleting a rule's report; a weakened condition is not tried.
-//   node tools/factory/mutate.mjs [--jobs N] [--since REF]
+//   node tools/factory/mutate.mjs [--jobs N] [--since REF]...
 // With --since, it runs only if a file it reads changed between REF and HEAD (tools/factory/mutate-inputs.mjs). If git
-// cannot answer, it runs. CI passes the base of a pull request into main; anything else runs it all.
+// cannot answer, it runs. CI passes the base of a pull request into main; the factory's verify also passes the commit
+// this check last passed on, and no change since one of them is enough to skip it (FD-020). Anything else runs it all.
 // Each mutant runs in its own copy of the files the tests read, so the working tree is never changed. Its run stops at
 // the first failed assertion, which already settles that the rule is caught (FD-014).
 import { spawn } from 'node:child_process';
@@ -89,18 +90,15 @@ function lineOf(source, at) {
 }
 
 async function main() {
-  const since = process.argv.indexOf('--since');
-  if (since > -1) {
-    const ref = process.argv[since + 1];
-    if (!ref || ref.startsWith('--')) {
-      console.error('--since needs a git ref');
-      process.exit(2);
-    }
-    const skip = skipReason(ref);
-    if (skip) {
-      console.log(`factory mutation skipped: ${skip}`);
-      return;
-    }
+  const refs = process.argv.flatMap((arg, i) => (arg === '--since' ? [process.argv[i + 1]] : []));
+  if (refs.some((ref) => !ref || ref.startsWith('--'))) {
+    console.error('--since needs a git ref');
+    process.exit(2);
+  }
+  const skip = refs.map((ref) => skipReason(ref)).find(Boolean);
+  if (skip) {
+    console.log(`factory mutation skipped: ${skip}`);
+    return;
   }
   const flag = process.argv.indexOf('--jobs');
   const jobs = flag > -1 ? Number(process.argv[flag + 1]) : defaultJobs(availableParallelism());

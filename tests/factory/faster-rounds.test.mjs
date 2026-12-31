@@ -77,6 +77,43 @@ describe('verify runs no test twice (FD-018)', () => {
   });
 });
 
+describe('a check that passed is not repeated while nothing it reads changes (FD-020)', () => {
+  const MUTATE = 'pnpm factory:mutate --since origin/main';
+  /** The commands of a round, given the text of the last round's verify.json; the head is OTHER (FD-020) */
+  const roundAfter = async (t, before, code = 0) => {
+    const dir = temp(t);
+    mkdirSync(path.join(dir, 'docs/testing/gates'), { recursive: true });
+    const gates = [['G-904', 'pnpm factory:mutate'], ['G-905', 'pnpm lint']];
+    for (const [id, command] of gates) writeFileSync(path.join(dir, `docs/testing/gates/${id}.yaml`), stringify({ id, when: ['pr'], status: 'exists', ci_job: 'docs-gate', command }));
+    if (before !== undefined) writeFileSync(path.join(dir, 'verify.json'), before);
+    const ran = [];
+    const sys = {
+      run: async (_cmd, args) => ({ code: 0, stdout: args[0] === 'rev-parse' ? `${OTHER}\n` : '', stderr: '' }),
+      shell: async (line) => (ran.push(line), { code: line.startsWith(MUTATE) ? code : 0, stdout: '', stderr: '' }),
+    };
+    await verify(sys, { cwd: dir, recordDir: dir, python: 'py' });
+    return { ran, record: readFileSync(path.join(dir, 'verify.json'), 'utf8') };
+  };
+  const passedOn = (sha, code = 0, lint = 0) => JSON.stringify({ sha, results: [{ id: 'G-905', code: lint }, { id: 'G-904', code }] });
+
+  it('is told the commit it last passed on, also when another gate failed there', async (t) => {
+    assert.deepEqual((await roundAfter(t, passedOn(SHA))).ran, [`${MUTATE} --since ${SHA}`, 'pnpm lint']);
+    assert.equal((await roundAfter(t, passedOn(SHA, 0, 1))).ran[0], `${MUTATE} --since ${SHA}`);
+  });
+
+  it('is compared with main alone after a failure, in a first round and when the record cannot be trusted', async (t) => {
+    const others = [undefined, passedOn(SHA, 1), passedOn(SHA, null), passedOn('main; id'), passedOn(undefined), JSON.stringify({ sha: SHA, results: [] }), JSON.stringify({ sha: SHA }), '{"sha"', 'null'];
+    for (const before of others) assert.deepEqual((await roundAfter(t, before)).ran, [MUTATE, 'pnpm lint'], before);
+  });
+
+  it('hands the commit of this round to the next one, and nothing when it failed', async (t) => {
+    const passed = await roundAfter(t, passedOn(SHA));
+    assert.equal((await roundAfter(t, passed.record)).ran[0], `${MUTATE} --since ${OTHER}`);
+    const failed = await roundAfter(t, passedOn(SHA), 1);
+    assert.equal((await roundAfter(t, failed.record)).ran[0], MUTATE);
+  });
+});
+
 describe('a branch behind main (FD-018)', () => {
   const agent = { name: 'agent', email: 'agent@example.invalid' };
   /** Main and a branch that each change the files of a shared commit; real git, but a fetch that has nothing to do (FD-018 item 7). */
