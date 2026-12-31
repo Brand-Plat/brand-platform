@@ -11,6 +11,9 @@ setupCommands:
   # the views are built, never committed, and a Codex or Antigravity stage has no session-start hook to build them
   # (factory/decisions/FD-010.md item 2)
   - node tools/hooks/session-start.mjs --build
+  # the browser `pnpm test:e2e` opens, in the version the storefront pins; seconds when it is already on the machine, and
+  # nothing on a commit older than the storefront (factory/decisions/FD-019.md)
+  - pnpm --filter storefront exec playwright install --only-shell chromium
 x-local:
   worktreeRoot: ../brand-platform-worktrees
   python: .python-version

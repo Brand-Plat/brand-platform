@@ -12,7 +12,7 @@ import { latestRuns } from '../merge-gate.mjs';
 import { founderFiles, taskFile } from './codeowners.mjs';
 import { MachineProblem } from './processes.mjs';
 
-const VERIFY_JOBS = ['tools-gate', 'docs-gate', 'workspace-gate'];
+export const VERIFY_JOBS = ['tools-gate', 'docs-gate', 'workspace-gate', 'harness-gate'];
 
 /** The gates verify runs: `when` includes pr, status exists, and a CI job that needs no pull request. `catalogue` is { gates }. */
 export function verifyGates(catalogue) {
@@ -57,6 +57,18 @@ export function cannotStart({ code, stdout = '', stderr = '', notStarted }) {
   const first = stderr.trim().split(/\r?\n/)[0] ?? '';
   const cmd = /^('.*' is not recognized as an internal or external command|The system cannot find the (path|file) specified\.)/;
   return cmd.test(first) || (code === 127 && /^(\/bin\/)?sh: /.test(first)) ? first : null;
+}
+
+// the gate whose tests start containers: while Docker is off it fails whatever the change does (FD-019)
+const NEEDS_DOCKER = /^pnpm test:int\b/;
+
+/** Why a gate that failed in verify says nothing about the change, or null: cannotStart, or Docker is off (FD-019). */
+async function notTheChange(sys, command, out) {
+  if (out.code === 0) return null;
+  const why = cannotStart(out);
+  if (why || !NEEDS_DOCKER.test(command)) return why;
+  const docker = await sys.run('docker', ['info', '--format', '{{.ServerVersion}}']);
+  return docker.code === 0 ? null : 'Docker is not running (start Docker Desktop)';
 }
 
 /** The outcome of a stage this machine, not the change, kept from finishing: the run pauses (runtime/engine.mjs). */
@@ -253,7 +265,7 @@ export async function verify(sys, { cwd, recordDir, python, pullRequest, main })
     const command = withPython(ON_A_CHANGE[g.command] ?? g.command, python);
     const started = Date.now();
     const out = await sys.shell(command, { cwd });
-    const why = out.code === 0 ? null : cannotStart(out);
+    const why = await notTheChange(sys, command, out);
     results.push({ id: g.id, command, code: out.code, seconds: Math.round((Date.now() - started) / 1000), log: `${out.stdout}${out.stderr}`.slice(-4000), ...(g.fix ? { fix: g.fix } : {}), ...(why ? { cannotStart: why } : {}) });
   }
   // recorded beside the gate that ran their tests, so the judges see every gate; a failure is that gate's alone (FD-018)

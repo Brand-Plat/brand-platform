@@ -77,7 +77,7 @@
           "properties": {
             "when": { "const": "pr" },
             "status": { "const": "exists" },
-            "ciJobs": { "type": "array", "minItems": 3, "uniqueItems": true, "items": { "enum": ["tools-gate", "docs-gate", "workspace-gate"] }, "description": "All three CI jobs whose gates run before a pull request exists." }
+            "ciJobs": { "type": "array", "minItems": 4, "uniqueItems": true, "items": { "enum": ["tools-gate", "docs-gate", "workspace-gate", "harness-gate"] }, "description": "All four CI jobs whose gates run before a pull request exists." }
           }
         },
         "model": { "enum": ["quick", "final"], "description": "The stage's review tier: quick (Sonnet) or final (Opus)." },

@@ -99,14 +99,14 @@ blueprint:
           x-local: { outcome: fail }
     verify:
       worker: foreman
-      description: The runtime runs the local gates of three CI jobs on the head commit and reads exit codes. No agent judgement.
+      description: The runtime runs the local gates of four CI jobs on the head commit and reads exit codes. No agent judgement.
       inputs: The head commit of the task branch.
       outputs: Each gate's command, exit code and log for that commit.
       prompt:
         file: stages/verify.md
       x-local:
         deterministic: true
-        gates: { when: pr, status: exists, ciJobs: [tools-gate, docs-gate, workspace-gate] }
+        gates: { when: pr, status: exists, ciJobs: [tools-gate, docs-gate, workspace-gate, harness-gate] }
       to:
         - stage: implement
           when: Any gate failed.
