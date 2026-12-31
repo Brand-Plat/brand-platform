@@ -17,7 +17,7 @@
   "scripts": {
     "typecheck": "turbo run typecheck",
     "test": "node tools/test/run-tests.mjs",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "vitest run --coverage --testTimeout=20000",
     "test:stryker-fixture": "node --test tests/test-stack/stryker.test.mjs",
     "test:arch": "node tools/test-arch.mjs",
     "check:log-fields": "node tools/check-log-fields.mjs",

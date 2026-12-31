@@ -7,6 +7,6 @@ blocking: "yes"
 owner: T0-027
 status: exists
 ci_job: tools-gate
-proof: tests/agent-guard/guard.test.mjs (one trigger and one near-miss per rule; each harness's event shape and output through the real command line, including Claude Code's skill commands; unreadable and incomplete events are denied; the pull request text check and the person-only CI_LOCAL_SKIP); tests/hooks/pre-push.test.mjs (a branch push that cannot run local CI is refused, FD-012)
+proof: tests/agent-guard/guard.test.mjs (one trigger and one near-miss per rule; each harness's event shape and output through the real command line, including Claude Code's skill commands; unreadable and incomplete events are denied; the pull request text check and the person-only CI_LOCAL_SKIP); tests/hooks/pre-push.test.mjs, which `pnpm test` runs in workspace-gate (a branch push that cannot run local CI is refused, FD-012)
 fix: "Fix the guard so the command or edit the failing test names is refused again."
 source: docs/process/AGENT_OPERATING_MANUAL.md

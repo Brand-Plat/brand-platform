@@ -109,7 +109,8 @@ test('the root scripts run the gate tools', () => {
   assert.deepEqual(fromScript('typecheck', 'turbo'), [['run', 'typecheck']]);
   // one root Vitest config runs every package's tests (ADR-0032); tests/test-stack/pnpm-test.test.mjs checks the rest
   assert.deepEqual(fromScript('test', 'node'), [['tools/test/run-tests.mjs']]);
-  assert.deepEqual(fromScript('test:coverage', 'vitest'), [['run', '--coverage']]);
+  // the same limit as pnpm test: a busy machine is no failure (FD-018)
+  assert.deepEqual(fromScript('test:coverage', 'vitest'), [['run', '--coverage', '--testTimeout=20000']]);
 });
 
 const BIOME = ['biome.json', 'tools/lint/biome.naming.json'];

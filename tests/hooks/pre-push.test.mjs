@@ -8,9 +8,9 @@ import { REPO, WINDOWS, GIT, hookEnv, toolBin, DOC_CHECKS, scratch } from './scr
 
 const SHA = 'a'.repeat(40);
 const ZERO = '0'.repeat(40);
+const SH = WINDOWS ? path.join(path.dirname(GIT), '..', 'bin', 'sh.exe') : '/bin/sh';
 function prePush(ctx, bin, input) {
-  const sh = WINDOWS ? path.join(path.dirname(GIT), '..', 'bin', 'sh.exe') : '/bin/sh';
-  return spawnSync(sh, ['.githooks/pre-push', 'origin', 'https://example.test/repo.git'], { cwd: ctx.dir, encoding: 'utf8', env: hookEnv(bin, ctx.dir), input });
+  return spawnSync(SH, ['.githooks/pre-push', 'origin', 'https://example.test/repo.git'], { cwd: ctx.dir, encoding: 'utf8', env: hookEnv(bin, ctx.dir), input });
 }
 
 function commitObject(ctx, { signed, parent }) {
@@ -139,7 +139,7 @@ function localCiRepo(extraBin = {}) {
   const bin = toolBin({ pnpm: '#!/bin/sh\necho "pnpm $1 ran" >&2\n', ...extraBin });
   const head = commitObject(ctx, { signed: true, parent: commitObject(ctx, { signed: true }) });
   const line = (sha, branch = 'feat/t0-041-reserve') => `refs/heads/${branch} ${sha} refs/heads/${branch} ${ZERO}\n`;
-  const push = (sha, env = {}, input = line(sha)) => spawnSync(WINDOWS ? path.join(path.dirname(GIT), '..', 'bin', 'sh.exe') : '/bin/sh', ['.githooks/pre-push', 'origin', 'https://example.test/repo.git'], { cwd: ctx.dir, encoding: 'utf8', env: { ...hookEnv(bin, ctx.dir), ...env }, input });
+  const push = (sha, env = {}, input = line(sha)) => spawnSync(SH, ['.githooks/pre-push', 'origin', 'https://example.test/repo.git'], { cwd: ctx.dir, encoding: 'utf8', env: { ...hookEnv(bin, ctx.dir), ...env }, input });
   return { ctx, bin, head, push, line };
 }
 
@@ -189,7 +189,7 @@ test('pre-push takes a commit that already passed local CI without Docker, and t
 test('pre-push reports, and passes, before the workspace exists', () => {
   const ctx = scratch(); const bin = toolBin();
   try {
-    const result = spawnSync(WINDOWS ? path.join(path.dirname(GIT), '..', 'bin', 'sh.exe') : '/bin/sh', ['.githooks/pre-push'], { cwd: ctx.dir, encoding: 'utf8', env: hookEnv(bin, ctx.dir) });
+    const result = spawnSync(SH, ['.githooks/pre-push'], { cwd: ctx.dir, encoding: 'utf8', env: hookEnv(bin, ctx.dir) });
     assert.equal(result.status, 0);
     assert.match(result.stderr, /no pnpm workspace yet/);
   } finally { rmSync(ctx.dir, { recursive: true }); rmSync(bin, { recursive: true }); }
