@@ -213,7 +213,7 @@ test('a deterministic stage is one leaf stage of the foreman, so no agent decide
 test('the founder gates and the verify selection read the real files', () => {
   expect(withFactory((d) => edit(d, FACTORY, 'sensitivePaths: .github/CODEOWNERS', 'sensitivePaths: docs/empty-owners')), /\/ x-local: \/sensitivePaths must be equal to constant/);
   expect(withFactory((d) => edit(d, FACTORY, 'gates: docs/testing/gates', 'gates: docs/g')), /\/ x-local: \/gates must be equal to constant/);
-  expect(withFactory((d) => edit(d, FACTORY, 'ciJobs: [tools-gate, docs-gate, workspace-gate]', 'ciJobs: [docs-gate]')), /\/stages\/verify x-local: \/gates\/ciJobs must NOT have fewer than 3 items/);
+  expect(withFactory((d) => edit(d, FACTORY, 'ciJobs: [tools-gate, docs-gate, workspace-gate, harness-gate]', 'ciJobs: [tools-gate, docs-gate, workspace-gate]')), /\/stages\/verify x-local: \/gates\/ciJobs must NOT have fewer than 4 items/);
   expect(withFactory((d) => edit(d, FACTORY, 'backlog: docs/product/tasks', 'backlog: ../../../tasks')), /\/ x-local: \/backlog must match pattern/);
   expect(withFactory((d) => edit(d, FACTORY, 'skills: .claude/skills', 'skills: C:/skills')), /\/ x-local: \/skills must match pattern/);
   expect(withFactory((d) => edit(d, 'factory/runners/local-windows.yaml', 'worktreeRoot: ../brand-platform-worktrees', 'worktreeRoot: C:/')), /local-windows\.yaml \/ x-local: \/worktreeRoot must match pattern/);
@@ -231,7 +231,7 @@ test('every failure returns to the coding agent, and the founder gates stay', ()
     }),
     /\/stages\/review: only a stage with a founder gate may have a revise edge/,
   );
-  expect(withFactory((d) => edit(d, FACTORY, '        gates: { when: pr, status: exists, ciJobs: [tools-gate, docs-gate, workspace-gate] }\n', '')), /\/stages\/verify: x-local\.gates must select the gates it runs/);
+  expect(withFactory((d) => edit(d, FACTORY, '        gates: { when: pr, status: exists, ciJobs: [tools-gate, docs-gate, workspace-gate, harness-gate] }\n', '')), /\/stages\/verify: x-local\.gates must select the gates it runs/);
   expect(withFactory((d) => edit(d, FACTORY, '        model: final\n', '        model: quick\n')), /\/stages\/review: x-local\.model must be final/);
   expect(withFactory((d) => edit(d, FACTORY, '        onlyWhenDeep: true\n', '')), /\/stages\/review: x-local\.onlyWhenDeep must be true/);
   expect(withFactory((d) => edit(d, FACTORY, '      x-local:\n        model: quick\n', '')), /\/stages\/audit-tests: x-local\.model must be quick/);

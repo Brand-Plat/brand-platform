@@ -9,7 +9,7 @@ A factory run grinds toward whatever its done condition says. If the condition i
 
 ## A done condition a machine can decide
 
-Each stage ends on something a command can settle: an exit status, a `VERDICT:` line at a commit, a reconciliation. "Review it well" cannot end a loop; "every gate in tools-gate, docs-gate and workspace-gate exits 0 at this SHA" can. State with it what the run must not do to get there: change the plan's criteria, tests, fixtures, gates or thresholds that judge it (R-LOOP-001). Prefer a condition anchored outside the builder's work, such as a recorded baseline or a test written before the change, over "all tests pass", which a builder can satisfy by weakening tests.
+Each stage ends on something a command can settle: an exit status, a `VERDICT:` line at a commit, a reconciliation. "Review it well" cannot end a loop; "every gate in tools-gate, docs-gate, workspace-gate and harness-gate exits 0 at this SHA" can. State with it what the run must not do to get there: change the plan's criteria, tests, fixtures, gates or thresholds that judge it (R-LOOP-001). Prefer a condition anchored outside the builder's work, such as a recorded baseline or a test written before the change, over "all tests pass", which a builder can satisfy by weakening tests.
 
 ## An independent judge and a brake
 
