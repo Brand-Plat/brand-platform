@@ -62,13 +62,21 @@ export function cannotStart({ code, stdout = '', stderr = '', notStarted }) {
 // the gate whose tests start containers: while Docker is off it fails whatever the change does (FD-019)
 const NEEDS_DOCKER = /^pnpm test:int\b/;
 
+/**
+ * Whether Docker answers. Some versions of its command exit 0 without an answer when Docker is off, and one that hangs
+ * would hold the run, so it takes a version number within 30 seconds (FD-019).
+ */
+export async function dockerRuns(sys) {
+  const out = await sys.run('docker', ['info', '--format', '{{.ServerVersion}}'], { timeoutMs: 30_000 });
+  return out.code === 0 && out.stdout.trim() !== '';
+}
+
 /** Why a gate that failed in verify says nothing about the change, or null: cannotStart, or Docker is off (FD-019). */
 async function notTheChange(sys, command, out) {
   if (out.code === 0) return null;
   const why = cannotStart(out);
   if (why || !NEEDS_DOCKER.test(command)) return why;
-  const docker = await sys.run('docker', ['info', '--format', '{{.ServerVersion}}']);
-  return docker.code === 0 ? null : 'Docker is not running (start Docker Desktop)';
+  return (await dockerRuns(sys)) ? null : 'Docker is not running (start Docker Desktop)';
 }
 
 /** The outcome of a stage this machine, not the change, kept from finishing: the run pauses (runtime/engine.mjs). */
