@@ -82,7 +82,7 @@ describe('ci-local plan', () => {
     assert.ok(decode(script).some((v) => v.includes('"sql-gate": {\n    "result": "failure"')), 'NEEDS carries each result');
   });
 
-  it('T0-148: only harness-gate gets the Docker socket, whatever a step of another job says', () => {
+  it('TM-037: only harness-gate gets the Docker socket, whatever a step of another job says', () => {
     const socketJobs = (toolsGateStep) => {
       const workflow = YAML.parse(read('.github/workflows/ci.yml'));
       if (toolsGateStep) workflow.jobs['tools-gate'].steps.push({ run: toolsGateStep });
@@ -96,7 +96,7 @@ describe('ci-local plan', () => {
     }
   });
 
-  it('T0-148: harness-gate asks for Docker only with a step that is the test:int command and nothing else', () => {
+  it('TM-037: harness-gate asks for Docker only with a step that is the test:int command and nothing else', () => {
     const asks = (run) => planJobs({ jobs: { 'harness-gate': { steps: [{ run }] } } }, CONTEXT, REPO)[0].docker;
 
     for (const run of ['pnpm test:int', 'pnpm test:int\n', 'pnpm test:int -- inventory']) assert.equal(asks(run), true, run);
@@ -106,7 +106,7 @@ describe('ci-local plan', () => {
   });
 
   for (const needs of [undefined, 'workspace-gate']) {
-    it(`T0-148: refuses a step it cannot run before it gives Docker to a job that needs ${needs ?? 'no other'}`, () => {
+    it(`TM-037: refuses a step it cannot run before it gives Docker to a job that needs ${needs ?? 'no other'}`, () => {
       const plan = (step) => planJobs({ jobs: { 'harness-gate': { needs, steps: [step] } } }, CONTEXT, REPO);
       const run = 'pnpm test:int';
 
@@ -114,6 +114,7 @@ describe('ci-local plan', () => {
       assert.throws(() => plan({ uses: 'pnpm/action-setup@v6', run }), /either uses: or run:/);
       assert.throws(() => plan({ name: 'nothing' }), /either uses: or run:/);
       assert.throws(() => plan({ run, if: 'false' }), /if: or shell:/);
+      assert.throws(() => plan({ run, shell: 'sh' }), /if: or shell:/);
       assert.throws(() => plan({ run, 'continue-on-error': true }), /step key continue-on-error/);
     });
   }

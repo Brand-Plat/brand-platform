@@ -5,11 +5,11 @@ description: Use when planning a feature that pays, credits or rewards people (c
 
 # Threat modeling
 
-Threat modeling asks four questions about a change. What are we building? What can go wrong? What will we do about it? Did we do a good job? Our model is docs/security/THREAT_MODEL.md: assets A1 to A8, actors, trust boundaries B1 to B9, and threat rows TM-001 onward. A change that moves a boundary keeps it current. Source: Shostack, Threat Modeling: Designing for Security, chapters 1 to 10 and 17.
+Threat modeling asks four questions about a change. What are we building? What can go wrong? What will we do about it? Did we do a good job? Our model is docs/security/THREAT_MODEL.md: assets A1 to A8, actors, trust boundaries B1 to B10, and threat rows TM-001 onward. A change that moves a boundary keeps it current. Source: Shostack, Threat Modeling: Designing for Security, chapters 1 to 10 and 17.
 
 ## 1. What are we building?
 
-Draw the data flow of the change: who sends what, through which boundary (B1 to B9), into which store. Add the new provider, entrypoint, store or job to the diagram if it is not there.
+Draw the data flow of the change: who sends what, through which boundary (B1 to B10), into which store. Add the new provider, entrypoint, store or job to the diagram if it is not there.
 
 The model needs updating in the same task when the change adds or alters any of these: (R-THREAT-001)
 - a trust boundary, entrypoint, webhook or outbound provider;

@@ -71,6 +71,7 @@ test('G-032: a container that cannot be stopped does not hide why PostgreSQL did
   await assert.rejects(startPostgres([], async () => container), (failure) => {
     assert.equal(failure.cause, noPort);
     assert.deepEqual(failure.errors, [noPort, noStop]);
+    assert.doesNotMatch(failure.message, /Docker/);
     return true;
   });
 });

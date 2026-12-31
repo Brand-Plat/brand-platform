@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildArgs, containerArgs, jobArgs, keepWheels, localLimit, pastCiLimit, pullRequestText, REQUIREMENTS, wheelArgs } from '../../tools/ci-local/run.mjs';
+import { buildArgs, containerArgs, imageTag, jobArgs, keepWheels, localLimit, pastCiLimit, pullRequestText, REQUIREMENTS, wheelArgs } from '../../tools/ci-local/run.mjs';
 
 describe('a local CI job', () => {
   it("may run three times CI's limit here, and is still warned about when it ran past CI's own limit", () => {
@@ -31,7 +31,7 @@ describe('a local CI job', () => {
     assert.equal(args[args.indexOf(browsers) - 1], '-e');
   });
 
-  it('T0-148: the Docker socket is mounted only when asked for', () => {
+  it('TM-037: the Docker socket is mounted only when asked for', () => {
     const args = (docker, readGroup) => jobArgs({ name: 'n', gitDir: '/g', dir: '/d', image: 'img', job: { id: 'harness-gate', docker } }, readGroup);
     const without = args(false, () => assert.fail('a job that did not ask needs no group'));
     assert.ok(!without.join(' ').includes('docker.sock'), 'a job that did not ask cannot reach Docker');
@@ -39,6 +39,19 @@ describe('a local CI job', () => {
     assert.deepEqual(args(true, (image) => `group of ${image}`), without.toSpliced(without.indexOf('img'), 0,
       '-v', '/var/run/docker.sock:/var/run/docker.sock', '--group-add', 'group of img',
       '--add-host', 'host.docker.internal:host-gateway', '-e', 'TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal'));
+  });
+
+  it('T0-148: a change of the Dockerfile or of any pinned version gives the image another name', () => {
+    const pins = (node, pnpm, playwright) => buildArgs({
+      devEngines: { runtime: { version: node }, packageManager: { version: pnpm } }, devDependencies: { '@playwright/test': playwright } });
+    const tags = [
+      imageTag('FROM a', pins('1', '2', '3')), imageTag('FROM b', pins('1', '2', '3')),
+      imageTag('FROM a', pins('9', '2', '3')), imageTag('FROM a', pins('1', '9', '3')), imageTag('FROM a', pins('1', '2', '9')),
+    ];
+
+    assert.equal(new Set(tags).size, tags.length, tags.join());
+    for (const tag of tags) assert.match(tag, /^brand-platform-ci-local:[0-9a-f]{12}$/);
+    assert.equal(imageTag('FROM a', pins('1', '2', '3')), tags[0], 'the same image keeps its name');
   });
 
   it('T0-148: the image gets the libraries of Chromium that the pinned Playwright lists', () => {

@@ -7,6 +7,8 @@ export const POSTGRES_IMAGE = 'postgres@sha256:00bac32e99d4924150fa2a55aa5ae7ef0
 
 const PORT = 5432;
 const USER = 'postgres';
+/** The database that is always there: a connection needs one, also to create or change another. */
+export const MAINTENANCE_DATABASE = 'postgres';
 const TEMPLATE = 'harness_template';
 const MILLISECONDS = 1_000;
 /** A connection attempt is given up after this long (docs/architecture/CONSISTENCY_AND_SAGAS.md section 8). */
@@ -85,11 +87,11 @@ function startError(cause: unknown): Error {
 }
 
 async function createTemplate(server: PostgresServer, setupSql: readonly string[]): Promise<string> {
-  await withClient(server, USER, (client) => client.query(`CREATE DATABASE ${TEMPLATE}`));
+  await withClient(server, MAINTENANCE_DATABASE, (client) => client.query(`CREATE DATABASE ${TEMPLATE}`));
   await withClient(server, TEMPLATE, async (client) => {
     for (const sql of setupSql) await client.query(sql);
   });
-  return withClient(server, USER, async (client) => {
+  return withClient(server, MAINTENANCE_DATABASE, async (client) => {
     await client.query(`ALTER DATABASE ${TEMPLATE} WITH ALLOW_CONNECTIONS false`);
     const { rows } = await client.query<{ id: string }>(
       'SELECT system_identifier::text AS id FROM pg_control_system()',
