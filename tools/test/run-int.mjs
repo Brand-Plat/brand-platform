@@ -12,14 +12,13 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 /** testcontainers/ryuk 0.14.0, which removes the PostgreSQL container when a run is killed; pinned like PostgreSQL. */
 export const RYUK_IMAGE = 'testcontainers/ryuk@sha256:7c1a8a9a47c780ed0f983770a662f80deb115d95cce3e2daa3d12115b8cd28f0';
 
-const CONFIG = 'tools/test/vitest.int.config.mjs';
 const filtersOf = (args) => (args[0] === '--' ? args.slice(1) : args);
-export const vitestArgs = (args) => ['run', '--config', CONFIG, ...filtersOf(args)];
+export const vitestArgs = (args) => ['run', '--config', 'tools/test/vitest.int.config.mjs', ...filtersOf(args)];
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const option = filtersOf(process.argv.slice(2)).find((arg) => arg.startsWith('-'));
   if (option) {
-    console.error(`pnpm test:int takes file filters only, not ${option}; for a Vitest option run: pnpm exec vitest run --config ${CONFIG} ${option}`);
+    console.error(`pnpm test:int takes file filters only (pnpm test:int -- <name>), not the option ${option}`);
     process.exit(1);
   }
   const vitest = path.join(ROOT, 'node_modules/vitest/vitest.mjs');

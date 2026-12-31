@@ -33,13 +33,18 @@ test('G-032: pnpm test:int fails when its filter matches no file', () => {
   assert.match(output, /No test files found/);
 });
 
-for (const args of [['no-such-module', '--passWithNoTests'], ['--help'], ['harness', '-t', 'no such test']]) {
-  test(`G-032: pnpm test:int -- ${args.join(' ')} never says that the tests passed`, () => {
+// the whole output, so it neither says that the tests passed nor advises a command that loses the filter or the image pin (G-032)
+for (const [args, option] of [
+  [['no-such-module', '--passWithNoTests'], '--passWithNoTests'],
+  [['--help'], '--help'],
+  [['harness', '-t', 'no such test'], '-t'],
+  [['clone-a', '--reporter=verbose'], '--reporter=verbose'],
+]) {
+  test(`G-032: pnpm test:int -- ${args.join(' ')} is refused, and only a file filter is advised`, () => {
     const { status, output } = runInt(...args);
 
     assert.equal(status, 1, output);
-    assert.match(output, /takes file filters only/);
-    assert.doesNotMatch(output, /passed/);
+    assert.equal(output, `pnpm test:int takes file filters only (pnpm test:int -- <name>), not the option ${option}\n`);
   });
 }
 

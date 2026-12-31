@@ -105,6 +105,19 @@ describe('ci-local plan', () => {
     }
   });
 
+  for (const needs of [undefined, 'workspace-gate']) {
+    it(`T0-148: refuses a step it cannot run before it gives Docker to a job that needs ${needs ?? 'no other'}`, () => {
+      const plan = (step) => planJobs({ jobs: { 'harness-gate': { needs, steps: [step] } } }, CONTEXT, REPO);
+      const run = 'pnpm test:int';
+
+      assert.equal(plan({ run })[0].docker, true);
+      assert.throws(() => plan({ uses: 'pnpm/action-setup@v6', run }), /either uses: or run:/);
+      assert.throws(() => plan({ name: 'nothing' }), /either uses: or run:/);
+      assert.throws(() => plan({ run, if: 'false' }), /if: or shell:/);
+      assert.throws(() => plan({ run, 'continue-on-error': true }), /step key continue-on-error/);
+    });
+  }
+
   it('refuses an action, a step condition or a job key it cannot mirror', () => {
     const job = (steps, extra = {}) => ({ jobs: { a: { 'runs-on': 'ubuntu-latest', steps, ...extra } } });
     assert.throws(() => planJobs(job([{ uses: 'actions/cache@v4' }]), CONTEXT, REPO), /does not know the action actions\/cache@v4/);
