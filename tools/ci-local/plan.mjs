@@ -185,9 +185,9 @@ function checkoutLines(base, depth, ref) {
 }
 
 // The one job that may use this machine's Docker (founder, 2026-12-31, docs/testing/VERIFICATION_LOG.md), and the only step
-// that asks for it. A step is compared whole: text that merely mentions the command gives no access (TM-037).
+// that asks for it. A step is compared whole and untrimmed, as Bash gets it: text that merely mentions the command gives no access (TM-037).
 const DOCKER_JOB = 'harness-gate';
-const DOCKER_STEP = /^pnpm test:int(?: -- \w[\w./-]*)?$/;
+const DOCKER_STEP = /^pnpm test:int(?: -- \w[\w./-]*)?\n?$/;
 
 // Refuses a step the mirror would not run as GitHub does (FD-004), before planJobs decides on Docker by what the steps run
 function checkStep(step, where) {
@@ -210,7 +210,7 @@ export function planJobs(workflow, context, repo, dependent = false) {
     for (const key of Object.keys(job)) if (!JOB_KEYS.has(key)) throw new Error(`ci-local does not know the job key ${key} (job ${id})`);
     (job.steps ?? []).forEach((step, n) => checkStep(step, `job ${id}, step ${n + 1}`));
     const needs = [job.needs ?? []].flat();
-    const docker = id === DOCKER_JOB && (job.steps ?? []).some((step) => DOCKER_STEP.test((step.run ?? '').trim()));
+    const docker = id === DOCKER_JOB && (job.steps ?? []).some((step) => DOCKER_STEP.test(step.run ?? ''));
     if (needs.length && !dependent) {
       jobs.push({ id, name: job.name ?? id, needs, if: job.if, timeout: Number(job['timeout-minutes'] ?? 360), services: [], docker, script: undefined, raw: job });
       continue;

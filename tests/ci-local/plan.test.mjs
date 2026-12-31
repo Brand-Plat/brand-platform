@@ -118,6 +118,18 @@ describe('ci-local plan', () => {
     });
   }
 
+  for (const needs of [undefined, 'workspace-gate']) {
+    it(`TM-037: the step is compared as Bash gets it, in a job that needs ${needs ?? 'no other'}`, () => {
+      const getsSocket = (run) => {
+        const [job] = planJobs({ jobs: { 'harness-gate': { needs, steps: [{ run }] } } }, CONTEXT, REPO);
+        return jobArgs({ name: 'n', gitDir: '/g', dir: '/d', image: 'img', job }, () => '0').join(' ').includes('docker.sock');
+      };
+
+      for (const run of ['pnpm test:int', 'pnpm test:int\n']) assert.equal(getsSocket(run), true, JSON.stringify(run));
+      for (const run of ['\u00a0pnpm test:int', 'pnpm test:int\u00a0', 'pnpm test:int\n\n']) assert.equal(getsSocket(run), false, JSON.stringify(run));
+    });
+  }
+
   it('refuses an action, a step condition or a job key it cannot mirror', () => {
     const job = (steps, extra = {}) => ({ jobs: { a: { 'runs-on': 'ubuntu-latest', steps, ...extra } } });
     assert.throws(() => planJobs(job([{ uses: 'actions/cache@v4' }]), CONTEXT, REPO), /does not know the action actions\/cache@v4/);
