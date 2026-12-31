@@ -7,7 +7,8 @@
 // Each job runs in a fresh container of tools/ci-local/Dockerfile (Ubuntu 24.04, the pinned node, pnpm and Python),
 // from a clone of this repository at the merge of HEAD into origin/<base>. It tests HEAD's commit, never uncommitted
 // work: what is pushed is what CI sees. A pass is recorded in <git dir>/ci-local/<sha>.pass, which the pre-push hook
-// accepts instead of running again. Needs Docker. Logs: <git dir>/ci-local/<sha>/<job>.log.
+// accepts instead of running again. CI_LOCAL_PR_TEXT names a JSON file with the pull request's { title, body } when it
+// is not open yet; otherwise the open pull request's are read, or the last commit's message. Needs Docker. Logs: <git dir>/ci-local/<sha>/<job>.log.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -46,7 +47,16 @@ function ensureImage(pkg) {
   return tag;
 }
 
-function pullRequestText(branch) {
+/**
+ * The title and body CI's pull-request job is given. The factory's publish stage names a file with the text it is about
+ * to send (CI_LOCAL_PR_TEXT): until the first push there is no pull request to read it from, and the last commit's
+ * message is not it (FD-018).
+ */
+export function pullRequestText(branch, prepared = process.env.CI_LOCAL_PR_TEXT) {
+  if (prepared) {
+    const { title, body } = JSON.parse(readFileSync(prepared, 'utf8'));
+    return { title, body };
+  }
   const gh = spawnSync('gh', ['pr', 'view', branch, '--json', 'title,body,state'], { cwd: ROOT, encoding: 'utf8' });
   if (gh.status === 0) {
     const pr = JSON.parse(gh.stdout);

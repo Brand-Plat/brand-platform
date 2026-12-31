@@ -2,9 +2,12 @@
 // `<python> -I <file>` from the repository root, as CI's documentation job does. The Python is found as the factory
 // finds it (tools/factory/runtime/python.mjs): this checkout's .venv, then the main checkout's .venv (a task worktree
 // has none), then a python3 or python on the PATH that has PyYAML. With none it fails with the setup command.
+// Several files run at once (FD-018): each only reads the repository and writes in a temporary folder of its own. A
+// file's output is printed whole when it ends, with its time, so two files never mix.
 // Usage: node tools/test/run-python-tests.mjs
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { globSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolvePython } from '../factory/runtime/python.mjs';
@@ -31,12 +34,29 @@ if (tests.length === 0) {
   console.error('python tool tests: no tools/**/test_*.py found');
   process.exit(1);
 }
+const runFile = (rel) =>
+  new Promise((resolve) => {
+    const started = Date.now();
+    const child = spawn(python, ['-I', rel], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = '';
+    for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', (text) => (output += text));
+    child.on('error', (error) => (output += `${error.message}\n`));
+    child.on('close', (status) => {
+      console.log(`python tool tests: ${rel} (${((Date.now() - started) / 1000).toFixed(1)}s)\n${output.trimEnd()}`);
+      resolve(status === 0);
+    });
+  });
+
+// one core stays free, and more than six gains little speed for the memory, as for the mutation check (FD-014 item 5)
+const AT_ONCE = Math.min(6, Math.max(1, availableParallelism() - 1));
 const failed = [];
-for (const rel of tests) {
-  console.log(`python tool tests: ${rel}`);
-  const r = spawnSync(python, ['-I', rel], { cwd: ROOT, stdio: 'inherit' });
-  if (r.status !== 0) failed.push(rel);
-}
+const waiting = [...tests];
+await Promise.all(
+  Array.from({ length: AT_ONCE }, async () => {
+    for (let rel = waiting.shift(); rel; rel = waiting.shift()) if (!(await runFile(rel))) failed.push(rel);
+  }),
+);
+failed.sort();
 if (failed.length > 0) {
   console.error(`python tool tests: ${failed.length} of ${tests.length} failed: ${failed.join(', ')}`);
   process.exit(1);

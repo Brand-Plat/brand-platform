@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { buildReport } from './metrics.mjs';
-import { loadFactory, pendingSummary, REPO } from './run.mjs';
+import { loadFactory, pendingSummary, REPO, savedAnswers } from './run.mjs';
 import { readLock } from './runtime/lock.mjs';
 import { feedEntries, flowOf, founderAlerts, gateResults, hostAllowed, mergeFeeds, prState, projectDirFor, runView, sessionOrigin, sessionStages } from './watch/model.mjs';
 
@@ -136,7 +136,7 @@ export function createWatch({ home = mainCheckout(), configDir = process.env.CLA
     const scores = readJson(path.join(dir, 'scores.json'), []);
     const id = task ?? record.task;
     const lock = archived ? undefined : readLock(runsDir, id);
-    const summary = pendingSummary(id, record, scores, lock);
+    const summary = pendingSummary(id, record, scores, lock, savedAnswers(dir));
     const publish = readJson(path.join(dir, 'publish.json'));
     const number = publish?.pr;
     const startedAt = new Date(statSync(file).birthtimeMs || statSync(file).ctimeMs).toISOString();

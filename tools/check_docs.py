@@ -1,7 +1,7 @@
 """Doc checks: document authority coverage, links and anchors, forbidden terms, error catalogue,
 requirement ids, config keys, ADR index and stated counts. Run: python3 -I tools/check_docs.py"""
 
-import re, sys, pathlib, yaml
+import fnmatch, functools, os, re, sys, pathlib, yaml
 
 root = pathlib.Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
@@ -10,6 +10,12 @@ import subprocess
 from build_views import VIEWS  # noqa: E402  built, never committed (FD-010)
 
 VIEW_PATHS = {(root / v).resolve() for v in VIEWS}
+
+
+@functools.cache
+def read(path):
+    """A file's text. Every check below reads the same tree, so each file is read once (FD-018)."""
+    return path.read_text(encoding="utf-8")
 
 
 def present(path):
@@ -31,15 +37,20 @@ errs = []
 total_ids = [0]
 
 
-def tracked(*patterns):
-    out = subprocess.run(
-        ["git", "ls-files", "--", *patterns], cwd=root, capture_output=True, text=True, check=True
-    ).stdout
+@functools.cache
+def index():
+    out = subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True, check=True).stdout
     return [line for line in out.splitlines() if line]
 
 
+def tracked(*patterns):
+    """The tracked files that match, as `git ls-files -- <patterns>` lists them: * crosses folders, and a plain path is
+    that file or everything under that folder. Git is asked once (FD-018)."""
+    return [f for f in index() if any(fnmatch.fnmatchcase(f, p) or f.startswith(f"{p}/") for p in patterns)]
+
+
 # 0a. authority: every tracked document matches a row in the path table (docs/process/authority.md)
-authority = (root / "docs/process/authority.md").read_text(encoding="utf-8")
+authority = read(root / "docs/process/authority.md")
 path_rows = re.findall(
     r"^\| `([^`]+)` \| (canonical|navigation|generated|historical|template) \|$", authority, re.M
 )
@@ -92,7 +103,7 @@ anchor_cache = {}
 def anchors(path):
     if path not in anchor_cache:
         seen, found, fence = {}, set(), False
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line in read(path).splitlines():
             if FENCE.match(line):
                 fence = not fence
                 continue
@@ -115,7 +126,7 @@ for f in tracked("*.md"):
     if not md.exists():
         continue
     fence = False
-    for lineno, line in enumerate(md.read_text(encoding="utf-8").splitlines(), 1):
+    for lineno, line in enumerate(read(md).splitlines(), 1):
         if FENCE.match(line):
             fence = not fence
             continue
@@ -125,7 +136,7 @@ for f in tracked("*.md"):
             if re.match(r"[a-z][a-z0-9+.-]*:", target, re.I):
                 continue
             ref, _, frag = target.partition("#")
-            dest = md if not ref else (md.parent / ref).resolve()
+            dest = md if not ref else pathlib.Path(os.path.normpath(md.parent / ref))
             if not present(dest):
                 if "planned" not in line.lower():
                     errs.append(f"{f}:{lineno}: broken link {target}")
@@ -148,14 +159,14 @@ for f in ["AGENTS.md"] + tracked("docs/*.md"):
         "docs/testing/VERIFICATION_LOG.md",
     ):
         continue
-    for lineno, line in enumerate((root / f).read_text(encoding="utf-8").splitlines(), 1):
+    for lineno, line in enumerate(read(root / f).splitlines(), 1):
         if any(n in line.lower() for n in NEGATIONS):
             continue
         for label, rx in FORBIDDEN.items():
             if re.search(rx, line, re.I):
                 errs.append(f"{f}:{lineno}: forbidden term '{label}' in active documentation")
 cat = yaml.safe_load(
-    (root / "docs/api/error-catalogue.yaml").read_text(encoding="utf-8")
+    read(root / "docs/api/error-catalogue.yaml")
 )
 items = cat["codes"]
 codes = [e["code"] for e in items] if isinstance(items, list) else list(items)
@@ -185,7 +196,7 @@ for md in doc_files:
     rel = md.relative_to(root).as_posix()
     if doc_class(rel) == "historical":
         continue
-    for line in md.read_text(encoding="utf-8").splitlines():
+    for line in read(md).splitlines():
         for m in re.finditer(r"`(docs/[A-Za-z0-9_./-]+\.(?:md|yaml|sql))`", line):
             if (
                 not present(root / m.group(1))
@@ -199,15 +210,15 @@ for d in (root / "docs/modules").iterdir():
     if not spec.exists() or not tests.exists():
         errs.append(f"{d.name}: missing SPEC/TESTS")
         continue
-    sid = set(re.findall(r"\b([A-Z]{2,5}-\d{3})\b", spec.read_text(encoding="utf-8")))
-    tid = set(re.findall(r"\b([A-Z]{2,5}-\d{3})\b", tests.read_text(encoding="utf-8")))
+    sid = set(re.findall(r"\b([A-Z]{2,5}-\d{3})\b", read(spec)))
+    tid = set(re.findall(r"\b([A-Z]{2,5}-\d{3})\b", read(tests)))
     for i in sorted(tid - sid):
         errs.append(f"{d.name}: TESTS references undefined {i}")
     total_ids[0] += len(sid)
 # 5. business rules and config catalogue: one owner module per rule, a status word, and every threshold key
 #    a rule names is a catalogue key (docs/product/BUSINESS_RULES.md, header)
 STATUS_WORD = re.compile(r"^(PROPOSED|TO CONFIRM|DECIDED \(founder, \d{4}-\d{2}-\d{2}\)|LEGAL-FIXED \(.+\))$")
-cfg = (root / "docs/product/CONFIG_CATALOGUE.md").read_text(encoding="utf-8")
+cfg = read(root / "docs/product/CONFIG_CATALOGUE.md")
 known = set(re.findall(r"^\| ([A-Z][A-Z0-9_]+) \|", cfg, re.M))
 for line in cfg.splitlines():
     cells = [c.strip() for c in line.strip().strip("|").split("|")]
@@ -215,7 +226,7 @@ for line in cfg.splitlines():
         errs.append(f"docs/product/CONFIG_CATALOGUE.md: {cells[0]}: status {cells[5]!r} is not a status word")
 modules = {d.name for d in (root / "docs/modules").iterdir() if (d / "SPEC.md").exists()}
 rules_seen = set()
-for line in (root / "docs/product/BUSINESS_RULES.md").read_text(encoding="utf-8").splitlines():
+for line in read(root / "docs/product/BUSINESS_RULES.md").splitlines():
     if not line.startswith("| BR-"):
         continue
     cells = [c.strip() for c in line.strip().strip("|").split("|")]
@@ -240,7 +251,7 @@ for d in (root / "docs/modules").iterdir():
     a = d / "AGENTS.md"
     if not a.exists():
         continue
-    txt = a.read_text(encoding="utf-8")
+    txt = read(a)
     for line in txt.splitlines():
         if line.startswith("- Config keys:"):
             for k in re.findall(r"\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b", line):
@@ -255,13 +266,13 @@ for d in (root / "docs/modules").iterdir():
 defined = set()
 for sp in (root / "docs/modules").glob("*/SPEC.md"):
     defined |= set(
-        re.findall(r"^\| ([A-Z]{2,5}-\d{3}) \|", sp.read_text(encoding="utf-8"), re.M)
+        re.findall(r"^\| ([A-Z]{2,5}-\d{3}) \|", read(sp), re.M)
     )
 skip_prefix = ("BR", "T0", "X", "S", "Q", "BO", "WA", "P", "C", "ADR", "DA")
 for f in list((root / "docs/ux").glob("*.md")):
     for m in re.finditer(
         r"(?<![A-Z-])\b([A-Z]{2,5})-(\d{3})(?:\.\.(\d{3}))?\b",
-        f.read_text(encoding="utf-8"),
+        read(f),
     ):
         if m.group(1) in skip_prefix:
             continue
@@ -274,7 +285,7 @@ for f in list((root / "docs/ux").glob("*.md")):
 seen = {}
 for sp in sorted((root / "docs/modules").glob("*/SPEC.md")):
     sec = None
-    for n, line in enumerate(sp.read_text(encoding="utf-8").splitlines(), 1):
+    for n, line in enumerate(read(sp).splitlines(), 1):
         if line.startswith("## "):
             sec = line[3:].strip()
         m = re.match(r"\| ([A-Z]{2,5}-\d{3}) \| \[[0-9A-E]\] ", line)
@@ -288,12 +299,12 @@ for sp in sorted((root / "docs/modules").glob("*/SPEC.md")):
                     f"{m.group(1)} defined twice ({seen[m.group(1)]} and {sp.parent.name})"
                 )
             seen[m.group(1)] = sp.parent.name
-idx = (root / "docs/adr/README.md").read_text(encoding="utf-8")
+idx = read(root / "docs/adr/README.md")
 for f in sorted((root / "docs/adr").glob("0*.md")):
-    h = f.read_text(encoding="utf-8").splitlines()
+    h = read(f).splitlines()
     title = re.sub(r"^# ADR-\d+: ", "", h[0])
-    status = re.search(r"^Status: (.+)$", f.read_text(encoding="utf-8"), re.M)
-    stage = re.search(r"^Stage: (\S+)", f.read_text(encoding="utf-8"), re.M)
+    status = re.search(r"^Status: (.+)$", read(f), re.M)
+    stage = re.search(r"^Stage: (\S+)", read(f), re.M)
     row = [l for l in idx.splitlines() if f"({f.name})" in l]
     if not row:
         errs.append(f"ADR index missing {f.name}")
@@ -309,12 +320,12 @@ live = [root / "README.md", root / "AGENTS.md", root / "docs/README.md"]
 for f in live:
     if not f.exists():
         continue
-    for m in re.finditer(r"(\d+) requirement ids", f.read_text(encoding="utf-8")):
+    for m in re.finditer(r"(\d+) requirement ids", read(f)):
         if int(m.group(1)) != len(defined):
             errs.append(
                 f"{f.relative_to(root).as_posix()}: says {m.group(1)} requirement ids, actual {len(defined)}"
             )
-    for m in re.finditer(r"(\d+) codes", f.read_text(encoding="utf-8")):
+    for m in re.finditer(r"(\d+) codes", read(f)):
         if int(m.group(1)) != len(codes):
             errs.append(f"{f.relative_to(root).as_posix()}: says {m.group(1)} codes, actual {len(codes)}")
 bad = {
@@ -324,7 +335,7 @@ bad = {
 for md in root.glob("docs/**/*.md"):
     if "context" in md.parts:
         continue
-    s = md.read_text(encoding="utf-8")
+    s = read(md)
     for k, why in bad.items():
         if k in s:
             errs.append(f'{md.relative_to(root)}: contains retired text "{k}" - {why}')
@@ -349,7 +360,7 @@ for md in list(root.glob("docs/**/*.md")) + [root / "AGENTS.md"]:
         continue
     for m in re.finditer(
         r"(?<![A-Z-])\b([A-Z]{2,5})-(\d{3})(?:\.\.(\d{3}))?\b",
-        md.read_text(encoding="utf-8"),
+        read(md),
     ):
         if m.group(1) not in prefixes or m.group(1) in skip_prefix:
             continue
@@ -364,7 +375,7 @@ cat_prefixes = {c.split("_")[0] for c in codes}
 for md in root.glob("docs/modules/*/SPEC.md"):
     for k in set(
         re.findall(
-            r"\b([A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+)\b", md.read_text(encoding="utf-8")
+            r"\b([A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+)\b", read(md)
         )
     ):
         if (
@@ -385,10 +396,10 @@ def current_text_files():
         if f.endswith(".md") and doc_class(f) == "historical":
             continue
         if (root / f).exists():
-            yield f, (root / f).read_text(encoding="utf-8").splitlines()
+            yield f, read(root / f).splitlines()
 
 
-stage_def = re.search(r"CURRENT_STAGE: (\w+)", (root / "docs/STAGES.md").read_text(encoding="utf-8"))
+stage_def = re.search(r"CURRENT_STAGE: (\w+)", read(root / "docs/STAGES.md"))
 import catalogue  # noqa: E402  one file per gate, rule and decision (FD-010)
 gates_n = len(catalogue.gates(root))
 # 15. the catalogues stay one file per entry and the views stay unbuilt in git (factory/decisions/FD-010.md item 4)

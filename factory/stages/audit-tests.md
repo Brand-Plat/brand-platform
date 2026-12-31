@@ -27,6 +27,8 @@ Your input holds the earlier test audits of this change; each ends with the comm
 - a line changed since the last audited commit (`git diff <that commit> HEAD`) brings in a blocking finding; or
 - the gap is blocking by the rules above and lets money, stock, sign-in, permissions, privacy or fiscal records go wrong, whatever an earlier audit called it.
 
+**How it is written is a note, whatever rule it breaks.** On a later audit, a finding only about how a test, a comment, a document line or a commit message is written is a note (factory/DECISIONS.md, FD-018), unless you show that because of it a criterion can break with every test passing, a wrong result reaches real use, or money, stock, sign-in, permissions, privacy or fiscal records can go wrong. A commit message is never more than a note: the branch is squashed into one commit, and its history is not rewritten.
+
 Any other gap you find now is a note. Repeat each note of an earlier audit that still holds.
 
 ## Your answer

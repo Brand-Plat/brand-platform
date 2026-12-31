@@ -8,7 +8,7 @@
 //                that resumed a session costs what the session's total rose by (ownCosts)
 //   agent steps  agent launches that reported usage; a resumed run records a launch again with the same usage,
 //                which counts once. A launch that reported none (a Codex run that crashed) is not counted
-//   returns      launches and checks whose outcome is revise or fail
+//   returns      launches and checks whose outcome is revise or fail, but not what the founder sent back (FD-018)
 //   founder      stops that waited for the founder (founder_plan, founder_answer, founder_merge)
 //   machine      stops that waited for a machine problem
 //   revert rate  commits on main in the window whose subject starts with revert or whose body says
@@ -68,7 +68,7 @@ export function runMetrics(record, scores = []) {
     if (step.step === 'final') {
       if (step.outcome === 'waiting' && /founder/.test(step.reason ?? '')) founderStops += 1;
       else if (step.outcome === 'waiting' && /machine problem/.test(step.reason ?? '')) machineStops += 1;
-    } else if (step.outcome === 'revise' || step.outcome === 'fail') {
+    } else if ((step.outcome === 'revise' || step.outcome === 'fail') && !step.byFounder) {
       returns += 1;
     }
   }

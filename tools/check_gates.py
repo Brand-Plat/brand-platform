@@ -255,6 +255,9 @@ def check_ci(gates: list[dict], root: Path) -> list[str]:
             if PATH_TOKEN.match(token) and token != WORKFLOW.as_posix() and token not in runs:
                 errors.append(f"{label}: ci_job {job} does not run {token}")
         for head in pnpm_heads(str(gate.get("command", ""))):
+            # pnpm test's Vitest run holds the coverage floors too (STEPS in tools/test/run-tests.mjs, FD-018)
+            if all_tests and head == "pnpm test:coverage":
+                continue
             if not runs_head(runs, head):
                 errors.append(f"{label}: ci_job {job} does not run {head}")
     return errors

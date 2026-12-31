@@ -1,10 +1,11 @@
 // pnpm ci:local's job limits and container (tools/ci-local/run.mjs, FD-004, G-076).
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { containerArgs, keepWheels, localLimit, pastCiLimit, REQUIREMENTS, wheelArgs } from '../../tools/ci-local/run.mjs';
+import { containerArgs, keepWheels, localLimit, pastCiLimit, pullRequestText, REQUIREMENTS, wheelArgs } from '../../tools/ci-local/run.mjs';
 
 describe('a local CI job', () => {
   it("may run three times CI's limit here, and is still warned about when it ran past CI's own limit", () => {
@@ -21,6 +22,15 @@ describe('a local CI job', () => {
     const store = args.find((a) => a.startsWith('pnpm_config_store_dir='));
     assert.ok(store?.startsWith('pnpm_config_store_dir=/home/runner/.local/share/pnpm/'), `the store is inside the volume: ${store}`);
     assert.deepEqual(args.slice(-3), ['img', 'bash', '/ci/workspace-gate.sh']);
+  });
+
+  it('judges the pull request text its caller names, which no pull request has before the first push (FD-018)', (t) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'ci-local-text-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, 'pr-text.json');
+    writeFileSync(file, JSON.stringify({ title: 'feat(x): y', body: 'Task: T0-001', other: 1 }));
+
+    assert.deepEqual(pullRequestText('feat/t0-001-x', file), { title: 'feat(x): y', body: 'Task: T0-001' });
   });
 
   const VOLUME = 'brand-platform-ci-local-pnpm-store:/home/runner/.local/share/pnpm';

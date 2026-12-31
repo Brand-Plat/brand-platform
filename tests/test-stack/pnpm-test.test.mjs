@@ -23,7 +23,8 @@ test('G-030: pnpm test runs Vitest, node --test and the Python tool tests', asyn
   const { STEPS } = await import(pathToFileURL(join(ROOT, WRAPPER)).href);
   const steps = STEPS.map((step) => [step.command, ...step.args]);
   assert.deepEqual(steps.map((words) => words[0]), ['vitest', 'node', 'node']);
-  assert.deepEqual(steps[0], ['vitest', 'run']);
+  // one Vitest run holds the coverage floors too, and a slow machine is no failure (FD-018)
+  assert.deepEqual(steps[0], ['vitest', 'run', '--coverage', '--testTimeout=20000']);
   assert.equal(steps[1][1], '--test');
   assert.deepEqual(steps[2], ['node', RUNNER]);
   const all = globSync('tests/**/*.test.mjs', { cwd: ROOT }).map(posix).sort();
@@ -220,17 +221,21 @@ test('G-030: pnpm test with a filter runs only the matching Vitest tests, and a 
   assert.match(none.out, /No test files found/);
 });
 
+// Vitest lists every test of the files a filter selects and runs none, because none has this name: running the whole
+// server suite twice, only to see that it was selected, took over a minute (FD-018)
+const LISTED = ['--reporter=verbose', '-t', 'no test has this name'];
+
 for (const [folder, name] of [['packages', 'errors'], ['apps', 'server']]) {
-  test(`G-030: the filter ${name}, a folder name in ${folder}/, runs that workspace's tests and no other's`, () => {
-    const { code, out } = filtered(name, '--reporter=verbose');
+  test(`G-030: the filter ${name}, a folder name in ${folder}/, selects that workspace's tests and no other's`, () => {
+    const { code, out } = filtered(name, ...LISTED);
 
     assert.equal(code, 0, out);
     assert.deepEqual([...new Set(out.match(/\|[@/a-z-]+\|/g))], [`|@repo/${name}|`]);
   });
 }
 
-test('G-030: several folder names run the tests of each of those workspaces', () => {
-  const { code, out } = filtered('errors', 'server', '--reporter=verbose');
+test('G-030: several folder names select the tests of each of those workspaces', () => {
+  const { code, out } = filtered('errors', 'server', ...LISTED);
 
   assert.equal(code, 0, out);
   assert.deepEqual([...new Set(out.match(/\|[@/a-z-]+\|/g))].sort(), ['|@repo/errors|', '|@repo/server|']);
