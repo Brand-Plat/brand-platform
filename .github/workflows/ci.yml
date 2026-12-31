@@ -234,6 +234,37 @@ jobs:
           PGPASSWORD: ci-only-password
         run: bash tests/sql/run.sh -h 127.0.0.1 -p 5432 -U postgres
 
+  harness-gate:
+    name: Integration and browser tests
+    # the image tools/ci-local/Dockerfile mirrors; it has Docker and the libraries Chromium needs (T0-148)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: pnpm
+
+      - name: Install the workspace
+        run: pnpm install --frozen-lockfile
+
+      - name: Integration tests against PostgreSQL in Docker (G-032)
+        run: pnpm test:int
+
+      - name: Install the browser
+        run: pnpm exec playwright install --only-shell chromium
+
+      - name: Browser tests on the fixture pages, with axe
+        run: pnpm test:e2e
+
   pr-checks:
     name: Pull request format and scope
     if: github.event_name == 'pull_request'
@@ -294,7 +325,7 @@ jobs:
 
   gates:
     name: gates
-    needs: [tools-gate, workspace-gate, docs-gate, sql-gate, pr-checks]
+    needs: [tools-gate, workspace-gate, docs-gate, sql-gate, harness-gate, pr-checks]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
