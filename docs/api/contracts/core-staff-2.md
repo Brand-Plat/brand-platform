@@ -70,7 +70,7 @@ Record a manual purchase: seller (free text), order reference, date, lines and t
 | `exchangeRateMicro` | int | yes | Greater than 0 |
 | `paymentMethodNote` | string | no |  |
 | `orderedOn` | string | no | YYYY-MM-DD |
-| `lines` | array<object> | yes | `variantId` or `freeDescription`, `offerId` or `sizeRun`, `quantity`, `unitPriceForeignMinor` |
+| `lines` | array<object> | yes | `variantId` or `freeDescription`, `offerId` or `sizeRun`, `quantity` (1 or more), `unitPriceForeignMinor` (0 or more) |
 
 **Response body**
 
@@ -169,9 +169,9 @@ Edit header fields and lines while the purchase is PLANNED or ORDERED.
 |---|---|---|---|
 | `seller` | string | no |  |
 | `sellerOrderRef` | string | no |  |
-| `exchangeRateMicro` | int | no |  |
+| `exchangeRateMicro` | int | no | Greater than 0 |
 | `paymentMethodNote` | string | no |  |
-| `lines` | array<object> | no |  |
+| `lines` | array<object> | no | `variantId` or `freeDescription`, `offerId` or `sizeRun`, `quantity` (1 or more), `unitPriceForeignMinor` (0 or more) |
 
 **Response body**
 
@@ -258,9 +258,9 @@ Record a parcel from a carrier or forwarder. One purchase can have many parcels 
 |---|---|---|---|
 | `carrier` | string | yes |  |
 | `trackingRef` | string | no |  |
-| `weightGrams` | int | no |  |
-| `volumeCm3` | int | no |  |
-| `declaredValueMinor` | int | no |  |
+| `weightGrams` | int | no | 1 or more |
+| `volumeCm3` | int | no | 1 or more |
+| `declaredValueMinor` | int | no | 0 or more |
 | `expectedOn` | string | no | YYYY-MM-DD |
 | `purchaseIds` | array<id> | yes |  |
 
@@ -323,8 +323,8 @@ Update tracking, weights, status (EXPECTED, ARRIVED, CLEARED).
 | Field | Type | Required | Rules |
 |---|---|---|---|
 | `trackingRef` | string | no |  |
-| `weightGrams` | int | no |  |
-| `volumeCm3` | int | no |  |
+| `weightGrams` | int | no | 1 or more |
+| `volumeCm3` | int | no | 1 or more |
 | `status` | enum(ARRIVED,CLEARED) | no |  |
 
 **Response body**
@@ -387,7 +387,7 @@ Open a claim against a purchase line (wrong item, short shipment, damage) with e
 |---|---|---|---|
 | `purchaseLineId` | id | yes |  |
 | `claimType` | enum(WRONG_ITEM,SHORT_SHIPMENT,DAMAGED) | yes |  |
-| `quantity` | int | yes |  |
+| `quantity` | int | yes | 1 or more |
 | `expectedRemedy` | enum(REFUND,REPLACEMENT,CREDIT) | yes |  |
 | `evidenceAttachmentIds` | array<id> | no |  |
 

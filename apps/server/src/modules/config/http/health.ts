@@ -9,7 +9,7 @@ export function healthRoutes(resources: readonly Resource[], log: Logger): Route
       await resource.check();
       return true;
     } catch (error) {
-      log.warn({ event: 'health.check.failed', required: resource.required, error });
+      log.warn({ event: 'health.check.failed', resource: resource.name, required: resource.required, error });
       return false;
     }
   };

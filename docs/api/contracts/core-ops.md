@@ -903,7 +903,7 @@ The signed-in warehouse user needs `warehouse.count` on the device session. Subm
 | `variances` | array<object> | yes | `offerId`, `delta` |
 | `stateCode` | enum(APPROVAL_REQUIRED)\|null | yes |  |
 
-**Errors:** `VALIDATION_FAILED`
+**Errors:** `APPROVAL_REQUIRED`, `VALIDATION_FAILED`
 
 ### `GET /deliveries`: listDeliveries
 

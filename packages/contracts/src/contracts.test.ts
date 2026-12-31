@@ -227,6 +227,77 @@ describe('docs/architecture/DATA_SCHEMA_STAGE_*.md: money in a request', () => {
   });
 });
 
+describe('docs/architecture/DATA_SCHEMA_STAGE_*.md: other bounds in a request', () => {
+  const { adjustGiftCard, createPromotion, updatePromotion, setPromotionLimits } = operations;
+  const { createPurchase, updatePurchase, createInboundParcel, updateInboundParcel } = operations;
+  const { createPurchaseClaim, createPromotionCodes, updatePromotionCode } = operations;
+  const { resolveOffers, resolveVariants, createCommissionAdjustment } = operations;
+  const ids = (count: number) => Array.from({ length: count }, () => '0193f5a5-0000-7a00-8b00-c0d0e0f01021');
+  const tier = (percentBps: number, minQuantity = 1) => [{ minQuantity, percentBps }];
+  const line = (quantity: number, unitPriceForeignMinor: number) => [{ quantity, unitPriceForeignMinor }];
+  const etb = (amountMinor: number) => ({ amountMinor, currency: 'ETB' });
+  const cases = [
+    ['adjustGiftCard.amount', adjustGiftCard.body.shape.amount, [etb(-1), etb(1)], [etb(0), etb(-0)]],
+    ['createCommissionAdjustment.amount', createCommissionAdjustment.body.shape.amount, [etb(-1), etb(1)], [etb(0)]],
+    ['createPromotion.percentBps', createPromotion.body.shape.percentBps, [1, 10_000], [0, 10_001]],
+    ['updatePromotion.percentBps', updatePromotion.body.shape.percentBps, [1, 10_000], [0, 10_001]],
+    [
+      'setPromotionLimits.tiers',
+      setPromotionLimits.body.shape.tiers,
+      [tier(1), tier(10_000)],
+      [tier(0), tier(10_001), tier(1, 0)],
+    ],
+    ['createPurchase.lines', createPurchase.body.shape.lines, [line(1, 0)], [line(1, -1), line(0, 0)]],
+    ['updatePurchase.lines', updatePurchase.body.shape.lines, [line(1, 0)], [line(1, -1), line(0, 0)]],
+    ['createPurchase.exchangeRateMicro', createPurchase.body.shape.exchangeRateMicro, [1], [0]],
+    ['updatePurchase.exchangeRateMicro', updatePurchase.body.shape.exchangeRateMicro, [1], [0]],
+    ['createPurchaseClaim.quantity', createPurchaseClaim.body.shape.quantity, [1], [0]],
+    ['createPromotionCodes.count', createPromotionCodes.body.shape.count, [1, 1000], [0, 1001]],
+    ['createPromotionCodes.maxUses', createPromotionCodes.body.shape.maxUses, [1], [0]],
+    ['createPromotionCodes.maxUsesPerCustomer', createPromotionCodes.body.shape.maxUsesPerCustomer, [1], [0]],
+    ['updatePromotionCode.maxUses', updatePromotionCode.body.shape.maxUses, [1], [0]],
+    ['updatePromotionCode.maxUsesPerCustomer', updatePromotionCode.body.shape.maxUsesPerCustomer, [1], [0]],
+    ['createInboundParcel.declaredValueMinor', createInboundParcel.body.shape.declaredValueMinor, [0], [-1]],
+    ['createInboundParcel.weightGrams', createInboundParcel.body.shape.weightGrams, [1], [0]],
+    ['createInboundParcel.volumeCm3', createInboundParcel.body.shape.volumeCm3, [1], [0]],
+    ['updateInboundParcel.weightGrams', updateInboundParcel.body.shape.weightGrams, [1], [0]],
+    ['updateInboundParcel.volumeCm3', updateInboundParcel.body.shape.volumeCm3, [1], [0]],
+    ['resolveOffers.offerIds', resolveOffers.body.shape.offerIds, [ids(1), ids(100)], [ids(0), ids(101)]],
+    ['resolveVariants.variantIds', resolveVariants.body.shape.variantIds, [ids(1), ids(100)], [ids(0), ids(101)]],
+  ] as const;
+
+  it.each(cases.flatMap(([name, field, taken]) => taken.map((sent) => [name, sent, field] as const)))(
+    '%s takes %j',
+    (_, sent, field) => {
+      expect(field.safeParse(sent).success).toBe(true);
+    },
+  );
+
+  it.each(cases.flatMap(([name, field, , refused]) => refused.map((sent) => [name, sent, field] as const)))(
+    '%s refuses %j',
+    (_, sent, field) => {
+      expect(field.safeParse(sent).success).toBe(false);
+    },
+  );
+});
+
+describe('docs/api/contracts/README.md, rule 4: an answer that waits for approval', () => {
+  it('has a stateCode in every operation that lists APPROVAL_REQUIRED, and only there', () => {
+    const waits = (o: Operation) => o.errors.includes('APPROVAL_REQUIRED');
+    const saysSo = ({ response }: Operation) =>
+      response instanceof z.ZodObject && response.shape.stateCode?.safeParse('APPROVAL_REQUIRED').success === true;
+
+    expect(all.filter(waits).length).toBeGreaterThan(10);
+    expect(all.filter((o) => waits(o) !== saysSo(o)).map((o) => o.id)).toEqual([]);
+  });
+});
+
+it('docs/api/contracts/promotions.md: a promotion that waits for approval keeps the status it had', () => {
+  const { status } = operations.activatePromotion.response.shape;
+
+  expect(['DRAFT', 'PAUSED'].map((kept) => status.safeParse(kept).success)).toEqual([true, true]);
+});
+
 describe('a whole number in a query', () => {
   it.each(['1', '100'])('%s is a limit', (limit) => {
     expect(operations.listRefunds.query.parse({ limit })).toEqual({ limit: Number(limit) });

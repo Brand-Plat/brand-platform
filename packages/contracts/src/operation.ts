@@ -9,7 +9,7 @@ export type Auth =
   | { kind: 'staff'; permission?: string }
   | { kind: 'warehouse' }
   | { kind: 'webhook' }
-  /** No signature and never public: the edge refuses the route (docs/security/THREAT_MODEL.md TM-036). */
+  /** No signature and never public: the edge must refuse the route, which S-007 builds (docs/security/THREAT_MODEL.md TM-036). */
   | { kind: 'internal' };
 
 export type Operation = {

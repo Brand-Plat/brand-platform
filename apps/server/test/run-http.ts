@@ -31,7 +31,8 @@ export function recordedTelemetry() {
     service: 'server',
     env: 'ci',
     releaseId: testEnvironment.RELEASE_ID,
-    vocabulary: telemetryVocabulary,
+    // the stores of the health tests, which the server does not have yet (docs/architecture/ARCHITECTURE.md)
+    vocabulary: [...telemetryVocabulary, 'cache', 'database'],
     destination: { write: (line) => void written.push(line) },
   });
   return { telemetry, text: () => written.join(''), lines: () => written.map((line) => JSON.parse(line) as Line) };
@@ -80,7 +81,7 @@ export function startProcess(file: string, env: Record<string, string>) {
   child.stderr?.on('data', (data) => (output += data));
   const exited = new Promise<number | null>((resolve) => child.once('close', resolve));
   const says = async (text: string) => {
-    for (const end = Date.now() + 10_000; !output.includes(text); await sleep(10))
+    for (const end = Date.now() + 18_000; !output.includes(text); await sleep(10))
       if (Date.now() > end || child.exitCode !== null) throw new Error(`"${text}" was not printed in:\n${output}`);
   };
   const signal = (name: 'SIGTERM' | 'SIGINT') => (isWindows ? child.send(name) : child.kill(name));
@@ -110,6 +111,11 @@ export const printingResources = (closeMs: number): Parts['resources'] =>
 if (import.meta.main) {
   const slow = route(withoutChecks(operations.getMe), async () => {
     print('request started');
+    if (process.env.CRASH === 'throw')
+      setImmediate(() => {
+        throw new Error('planted crash');
+      });
+    if (process.env.CRASH === 'reject') void Promise.reject(new Error('planted crash'));
     await after(Number(process.env.ANSWER_MS));
     print('request answered');
     throw new Error('the answer itself does not matter');

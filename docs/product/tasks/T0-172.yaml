@@ -1,0 +1,15 @@
+id: T0-172
+kind: task
+stage: '0'
+title: 'Server hardening: crashes, slow clients, clearer logs and the bounds the documents already set'
+status: done
+depends:
+- T0-030
+description: 'The founder asked on 2026-12-30 for the points the reviews of T0-030 left open. In `apps/server`: an error nothing caught ends the process with a scrubbed line; a request has 120 seconds to arrive; a stop does not wait for a request that has not fully arrived, and waits for every handler, also when its client has left; the health warning names the resource; a job whose name the logs would lose stops the start; a wrong `RELEASE_ID` is reported once; `/api` is written once. In `packages/contracts`: the bounds on numbers and lists that the data schemas and docs/api/contracts/ already set for purchasing, promotions, gift-card adjustments and the bulk lookups, the bounds of a tier (a percentage of 1 to 10000, a quantity of 1 or more), which no document had set, and `APPROVAL_REQUIRED` in each operation that can answer it. S-007 takes over the edge half: refusing the health routes from outside (TM-036) and cutting off slow clients (TM-024). The bounds on text and dates, and those of the other modules, come with the task that builds each route. The founder decided Q-037, which is applied here, and Q-038, which TB-001 applies. The end-to-end tests stay with T0-148 and T0-098.'
+acceptance: 'A thrown error and an unhandled rejection each end the process with 1 and a line without the error''s message; half a header, half a body and half of a second request do not hold a stop, which still closes every resource; two requests in progress on one connection are both answered before the stop ends, in every order; a handler whose client has left ends before the resources close; a request body nested 100,000 deep is refused with 422; the name of a failed resource is in the warning; a job name of 43 characters runs and one of 44 stops the start with every resource closed and a line that says which job; each of these bounds has a value that is taken and one that is refused; every operation lists `APPROVAL_REQUIRED` exactly when its answer can hold it'
+verification: '`pnpm test -- server` and `pnpm test -- contracts` exit 0'
+requirements:
+- docs/security/THREAT_MODEL.md
+- docs/architecture/DATA_SCHEMA_STAGE_A.md
+- docs/architecture/DATA_SCHEMA_STAGE_B_TO_E.md
+- docs/api/contracts/README.md

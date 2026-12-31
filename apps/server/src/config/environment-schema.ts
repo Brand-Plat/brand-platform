@@ -20,6 +20,7 @@ export const environmentSchema = z.object({
     .pipe(z.int().max(65_535)),
   RELEASE_ID: z
     .string()
-    .regex(/^\d{4}\.\d{2}\.\d{2}\.\d{1,4}\+[0-9a-f]{7,40}$/)
+    // without `abort`, a malformed id is also checked as a day and reported twice (https://zod.dev/api#abort)
+    .regex(/^\d{4}\.\d{2}\.\d{2}\.\d{1,4}\+[0-9a-f]{7,40}$/, { abort: true })
     .refine((id) => isCalendarDay(id.slice(0, 10).replaceAll('.', '-'))),
 });

@@ -33,5 +33,5 @@ await main(
     resources: printingResources(0),
     modules: (deps) => [...shippedParts.modules(deps), { facade: {}, jobs: jobs(deps) }],
   },
-  Number(process.env.TIMEOUT_MS),
+  Number(process.env.TIMEOUT_MS) || undefined,
 );

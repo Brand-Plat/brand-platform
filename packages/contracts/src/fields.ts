@@ -15,11 +15,16 @@ const moneyFields = { amountMinor: z.int(), currency: z.literal('ETB') };
 /** Integer santim, never a float. For responses, which drop an unknown field; a request takes `requestMoney`. */
 export const money = named('Money', z.object(moneyFields));
 /**
- * Money in a request, which refuses an unknown field. It may be negative, as an adjustment is; an amount with a lower
- * bound takes one of the two below. It gets its component name with the first Stage 0 route that uses it
+ * Money in a request, which refuses an unknown field. It may be negative, as an adjustment is; an amount with a bound
+ * takes one of the three below. It gets its component name with the first Stage 0 route that uses it
  * (docs/api/contracts/README.md, rule 8).
  */
 export const requestMoney = z.strictObject(moneyFields);
+/** Money that takes from or adds to a balance: the ledger refuses an entry of nothing (docs/architecture/DATA_SCHEMA_STAGE_B_TO_E.md). */
+export const nonZeroRequestMoney = z.strictObject({
+  ...moneyFields,
+  amountMinor: z.int().refine((amount) => amount !== 0),
+});
 /**
  * Zero or more, such as a price or a delivery fee (docs/architecture/DATA_SCHEMA.md). No name here is `MoneyInput`: the
  * OpenAPI bridge gives that one to the request side of `Money`, and a name used twice is an error (ADR-0055 Decision 2).

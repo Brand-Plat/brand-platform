@@ -1,10 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import { inspect } from 'node:util';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ConfigError, loadConfig } from './environment.ts';
 import { environmentSchema } from './environment-schema.ts';
 
 type Environment = Record<string, string | undefined>;
+
+// these tests start processes, which takes more than the default 5 seconds on a busy machine (T0-172)
+vi.setConfig({ testTimeout: 20_000 });
 
 const VARIABLES = [
   'APP_ENV',
@@ -195,6 +198,12 @@ it.each([
   const { message } = bootError(localEnvironment({ RELEASE_ID: value }));
 
   expect(message).toContain('RELEASE_ID is invalid');
+});
+
+it.each(['dev', '', '2026.02.29.1+3461430'])('RELEASE_ID=%s is reported once', (value) => {
+  const { message } = bootError(localEnvironment({ RELEASE_ID: value }));
+
+  expect(message.match(/RELEASE_ID/g)).toHaveLength(1);
 });
 
 describe.each(VARIABLES)('%s with unusual text', (name) => {

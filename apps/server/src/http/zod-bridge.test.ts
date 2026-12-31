@@ -84,6 +84,21 @@ it.each([
   expect([answer.statusCode, answer.json().errors[0].field, seen]).toEqual([422, field, []]);
 });
 
+it.each([
+  ['arrays', '[', ']'],
+  ['objects', '{"a":', '}'],
+])(
+  'TM-024: %s nested deeper than the parser can follow are refused, and the server still answers',
+  async (_, open, close) => {
+    const depth = 100_000;
+    const { seen, send } = moneyApp();
+    const answer = await send.setPrice(`${open.repeat(depth)}${open === '[' ? '' : '1'}${close.repeat(depth)}`);
+
+    expect([answer.statusCode, answer.json().code]).toEqual([422, 'VALIDATION_FAILED']);
+    expect(seen).toEqual([]);
+  },
+);
+
 it('money with an unknown field is sent without it in a response', async () => {
   const unitCost = { ...amount, note: 'only we may see this' };
   const { app } = appWith(route(withoutChecks(operations.listPrices), async () => ({ items: [], unitCost })));

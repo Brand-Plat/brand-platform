@@ -3,6 +3,9 @@ import { id, limit, money, notNegativeRequestMoney, positiveRequestMoney, record
 import { operation } from '../operation.ts';
 import * as shapes from '../shapes.ts';
 
+/** A percentage off in basis points, up to all of the price (docs/architecture/DATA_SCHEMA_STAGE_A.md). */
+const discountBps = z.int().min(1).max(10_000);
+
 /** List promotions with their state. */
 export const listPromotions = operation({
   id: 'listPromotions',
@@ -54,7 +57,7 @@ export const createPromotion = operation({
   body: z.strictObject({
     name: text,
     type: z.enum(['PERCENTAGE', 'FIXED_AMOUNT', 'FREE_DELIVERY']),
-    percentBps: z.int().optional(),
+    percentBps: discountBps.optional(),
     amount: positiveRequestMoney.optional(),
     scope: z.strictObject({ kind: z.enum(['ALL', 'CATEGORY', 'BRAND', 'COLOUR']), ids: z.array(id) }),
     startsAt: timestamp,
@@ -112,7 +115,7 @@ export const updatePromotion = operation({
   success: 200,
   body: z.strictObject({
     name: text.optional(),
-    percentBps: z.int().optional(),
+    percentBps: discountBps.optional(),
     amount: positiveRequestMoney.optional(),
     scope: z.strictObject({ kind: z.enum(['ALL', 'CATEGORY', 'BRAND', 'COLOUR']), ids: z.array(id) }).optional(),
     startsAt: timestamp.optional(),
@@ -138,8 +141,9 @@ export const activatePromotion = operation({
   success: 200,
   response: z.object({
     promotionId: id,
-    status: z.enum(['SCHEDULED', 'ACTIVE']),
+    status: z.enum(['DRAFT', 'SCHEDULED', 'ACTIVE', 'PAUSED']),
     approvalId: id.nullable(),
+    stateCode: z.enum(['APPROVAL_REQUIRED']).nullable(),
   }),
   errors: ['APPROVAL_REQUIRED', 'STATE_INVALID_TRANSITION', 'RESOURCE_NOT_FOUND'],
 });
@@ -208,9 +212,9 @@ export const createPromotionCodes = operation({
   success: 201,
   body: z.strictObject({
     code: text.optional(),
-    count: z.int().optional(),
-    maxUses: z.int().optional(),
-    maxUsesPerCustomer: z.int().optional(),
+    count: z.int().min(1).max(1000).optional(),
+    maxUses: z.int().min(1).optional(),
+    maxUsesPerCustomer: z.int().min(1).optional(),
     expiresAt: timestamp.optional(),
   }),
   response: z.object({
@@ -231,8 +235,8 @@ export const updatePromotionCode = operation({
   success: 200,
   body: z.strictObject({
     status: z.enum(['ACTIVE', 'DISABLED']).optional(),
-    maxUses: z.int().optional(),
-    maxUsesPerCustomer: z.int().optional(),
+    maxUses: z.int().min(1).optional(),
+    maxUsesPerCustomer: z.int().min(1).optional(),
     expiresAt: timestamp.optional(),
   }),
   response: z.object({
@@ -384,7 +388,7 @@ export const setPromotionLimits = operation({
   body: z.strictObject({
     segmentId: id.optional(),
     budget: positiveRequestMoney.optional(),
-    tiers: z.array(z.strictObject({ minQuantity: z.int(), percentBps: z.int() })).optional(),
+    tiers: z.array(z.strictObject({ minQuantity: z.int().min(1), percentBps: discountBps })).optional(),
     bundle: record.optional(),
     compareAtMinDays: z.int().optional(),
   }),
