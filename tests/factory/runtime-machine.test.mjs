@@ -622,6 +622,37 @@ describe('after a merged run the runtime removes its worktree and branches (T0-1
     }
   });
 
+  it('clears the empty folders and links git leaves on Windows, and keeps a folder that still holds a file (FD-020)', async () => {
+    for (const file of [undefined, 'late.log']) {
+      const t = setup();
+      const outside = mkdtempSync(path.join(os.tmpdir(), 'factory-clean-target-'));
+      try {
+        writeFileSync(path.join(outside, 'kept.md'), 'not the worktree\n');
+        const real = t.sys();
+        const leaving = { run: async (cmd, args, opts) => {
+          const out = await real.run(cmd, args, opts);
+          if (args[0] !== 'worktree' || args[1] !== 'remove') return out;
+          const modules = path.join(t.dir, 'apps', 'x', 'node_modules');
+          mkdirSync(modules, { recursive: true });
+          symlinkSync(outside, path.join(modules, 'linked'), 'junction');
+          symlinkSync(path.join(outside, 'gone'), path.join(modules, 'dangling'), 'junction');
+          if (file) writeFileSync(path.join(modules, file), 'x\n');
+          return out;
+        } };
+
+        const result = await cleanUpAfterRun(leaving, 'end', t.where);
+
+        assert.deepEqual([existsSync(t.dir), result.problems.length], file ? [true, 1] : [false, 0]);
+        if (file) assert.match(result.problems[0], /^git removed the worktree, but .* still holds files; look at them/);
+        assert.equal(result.removed.length, 3, 'the branches are removed all the same');
+        assert.equal(readFileSync(path.join(outside, 'kept.md'), 'utf8'), 'not the worktree\n', 'what a link points at is left alone');
+      } finally {
+        t.done();
+        rmSync(outside, { recursive: true, force: true });
+      }
+    }
+  });
+
   it('counts a branch GitHub already deleted as removed, and reports a step that fails without undoing the others', async () => {
     const gone = setup();
     try {

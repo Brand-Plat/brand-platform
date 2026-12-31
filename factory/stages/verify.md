@@ -4,7 +4,7 @@ Deterministic: the runtime's own code runs this stage (T0-095). No agent decides
 
 On the head commit, run the command of every gate in `docs/testing/gates/` whose `when` includes `pr`, whose `status` is `exists` and whose `ci_job` is `tools-gate`, `docs-gate`, `workspace-gate` or `harness-gate`. These are the gates that need no pull request to exist; the rest run in CI, and `publish` waits for them. Record each gate's ID, command, exit code, time and log in `verify.json` in the run record directory, with the commit SHA.
 
-What is not run twice (factory/DECISIONS.md, FD-018): a gate whose tests `pnpm test` runs is recorded with `ranIn`, the ID of the gate that ran them, and G-068 runs only when the change touches a file it reads, as in CI.
+What is not run twice (factory/DECISIONS.md, FD-018): a gate whose tests `pnpm test` runs is recorded with `ranIn`, the ID of the gate that ran them, and G-068 runs only when the change touches a file it reads, as in CI. In a later round of the same run it also needs no second run when nothing it reads changed since the commit it last passed on (factory/DECISIONS.md, FD-020).
 
 Before the gates, the newest `main` is fetched. A branch that conflicts with it is merged first: the runtime settles a conflict in `docs/testing/VERIFICATION_LOG.md` alone, keeping `main`'s text and then the branch's entries, and starts any other for `implement` to finish. A benchmark replay skips this.
 
