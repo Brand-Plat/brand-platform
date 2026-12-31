@@ -1,15 +1,18 @@
-// G-032: `pnpm test:int` fails with a message that names Docker when Testcontainers itself finds none, so an update that
-// changes the error Testcontainers throws fails here. The unknown platform stops it from trying this machine's own
-// Docker, and must be set before testcontainers is imported.
+// G-032: how the PostgreSQL harness starts and what it says when it cannot (packages/test-support/src/postgres/server.ts).
+// `pnpm test:int` fails with a message that names Docker when Testcontainers itself finds none, so an update that changes
+// the error Testcontainers throws fails here. These are not in a server.test.ts beside the code, because
+// `pnpm test -- server`, which means apps/server, would run that file too (tests/test-stack/pnpm-test.test.mjs).
 // Run: node --test tests/test-stack/docker-missing.test.mjs (after pnpm install; needs no Docker).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { POSTGRES_IMAGE, startPostgres } from '../../packages/test-support/src/postgres/server.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = pathToFileURL(join(ROOT, 'packages/test-support/src/postgres/server.ts')).href;
+// the unknown platform keeps Testcontainers from trying this machine's own Docker, and is read when it is imported (T0-148)
 const CHILD = `Object.defineProperty(process, 'platform', { value: 'unknown' });
 const { startPostgres } = await import(${JSON.stringify(SERVER)});
 await startPostgres([]);
@@ -24,4 +27,28 @@ test('G-032: without Docker the harness says that it needs Docker', () => {
   assert.equal(r.error, undefined, 'it fails at once and does not wait for Docker');
   assert.notEqual(r.status, 0, r.stdout);
   assert.match(r.stderr, /pnpm test:int needs Docker running/);
+});
+
+const failureOf = (error) => startPostgres([], () => Promise.reject(error)).then(() => assert.fail('it started'), (failure) => failure);
+
+test('G-032: a missing Docker is named', async () => {
+  const missing = new Error('Could not find a working container runtime strategy');
+
+  const failure = await failureOf(missing);
+
+  assert.match(failure.message, /pnpm test:int needs Docker running/);
+  assert.equal(failure.cause, missing);
+});
+
+test('G-032: another start error keeps its cause', async () => {
+  const other = new Error('manifest unknown');
+
+  const failure = await failureOf(other);
+
+  assert.equal(failure.cause, other);
+  assert.doesNotMatch(failure.message, /Docker/);
+});
+
+test('G-032: the image is pinned by digest', () => {
+  assert.match(POSTGRES_IMAGE, /^postgres@sha256:[0-9a-f]{64}$/);
 });
