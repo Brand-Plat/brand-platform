@@ -19,7 +19,7 @@ import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES
 import { MachineProblem, StopRequested } from '../../tools/factory/runtime/processes.mjs';
 import { changedFiles, changeDiff, requirementIds, worktreeDigest, worktreeStatus } from '../../tools/factory/runtime/stages.mjs';
 import { resolvePython } from '../../tools/factory/runtime/python.mjs';
-import { checkedBefore, cleanUpAfterRun, editsByHand, founderMergeGate, founderPlanGate, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
+import { checkedBefore, cleanUpAfterRun, editsByHand, founderMergeGate, founderPlanGate, handoff, merge, mergeResult, publish, reviewProviders, verdictComment, VERIFY_JOBS, verifyGates, waitForChecks, withPython, withReviewers } from '../../tools/factory/runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHA = 'a'.repeat(40);
@@ -1645,9 +1645,10 @@ describe('stage results', () => {
     assert.match(pythonVersionProblem('Python 3.13.1', '3.12'), /Python 3\.13, but \.python-version pins 3\.12/);
   });
 
-  it('verify runs exactly the local gates of the three CI jobs, with the tools Python', () => {
-    const ids = verifyGates(parse('gates:\n  - {id: G-1, when: [pr], status: exists, ci_job: docs-gate, command: a}\n  - {id: G-2, when: [pr], status: planned, ci_job: docs-gate, command: b}\n  - {id: G-3, when: [pr], status: exists, ci_job: pr-checks, command: c}\n  - {id: G-4, when: [hook], status: exists, ci_job: tools-gate, command: d}\n')).map((g) => g.id);
-    assert.deepEqual(ids, ['G-1']);
+  it('verify runs exactly the local gates of the four CI jobs, with the tools Python', () => {
+    const ids = verifyGates(parse('gates:\n  - {id: G-1, when: [pr], status: exists, ci_job: docs-gate, command: a}\n  - {id: G-2, when: [pr], status: planned, ci_job: docs-gate, command: b}\n  - {id: G-3, when: [pr], status: exists, ci_job: pr-checks, command: c}\n  - {id: G-4, when: [hook], status: exists, ci_job: tools-gate, command: d}\n  - {id: G-5, when: [pr], status: exists, ci_job: harness-gate, command: e}\n  - {id: G-6, when: [pr], status: exists, ci_job: sql-gate, command: f}\n')).map((g) => g.id);
+    assert.deepEqual(ids, ['G-1', 'G-5']);
+    assert.deepEqual(VERIFY_JOBS, factory.blueprint.stages.verify['x-local'].gates.ciJobs, 'the runtime runs the jobs factory.yaml names');
     assert.equal(withPython('python3 -I tools/x.py', 'C:/v/python.exe'), '"C:/v/python.exe" -I tools/x.py');
     assert.equal(withPython('node x.mjs', 'p'), 'node x.mjs');
   });

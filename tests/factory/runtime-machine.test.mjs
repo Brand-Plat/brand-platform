@@ -79,6 +79,35 @@ describe('machine problems, the run lock and stopping', () => {
     await paused({ gates: { ...red, two: { code: 1, stderr: `'"python"' is not recognized as an internal or external command,\r\noperable program or batch file.` } } }, /gate G-902 could not start \(two\): '"python"' is not recognized/);
   });
 
+  it('integration tests that fail while Docker is off pause the run, and count against the change while it runs (FD-019)', async (t) => {
+    const dir = temp(t);
+    mkdirSync(path.join(dir, 'record'));
+    putGates(dir, 'gates:\n  - {id: G-901, when: [pr], status: exists, ci_job: harness-gate, command: pnpm test:int}\n  - {id: G-902, when: [pr], status: exists, ci_job: harness-gate, command: pnpm test:e2e}\n');
+    const on = { code: 0, stdout: '29.10.2\n', stderr: '' };
+    const attempt = async ({ docker, failing }) => {
+      const asked = [];
+      const sys = {
+        run: async (cmd, args, options) => {
+          asked.push({ cmd, options });
+          if (cmd === 'docker') return docker;
+          return { code: 0, stdout: `${SHA}\n`, stderr: '' };
+        },
+        shell: async (line) => ({ code: line === failing ? 1 : 0, stdout: 'a test failed', stderr: '' }),
+      };
+      return { ...(await verify(sys, { cwd: dir, recordDir: path.join(dir, 'record'), python: 'python' })), askedDocker: asked.find((a) => a.cmd === 'docker') };
+    };
+    const off = { code: 1, stdout: '\n', stderr: 'error during connect' };
+    for (const docker of [off, { ...off, code: 0 }]) {
+      const paused = await attempt({ docker, failing: 'pnpm test:int' });
+      assert.equal(paused.outcome, 'waiting', `docker info exits ${docker.code}`);
+      assert.match(paused.reason, /^machine problem: gate G-901 could not start \(pnpm test:int\): Docker is not running/);
+      assert.ok(paused.askedDocker.options.timeoutMs > 0, 'a Docker that hangs does not hold the run');
+    }
+    assert.equal((await attempt({ docker: on, failing: 'pnpm test:int' })).outcome, 'fail', 'Docker runs, so the failure is the change\'s');
+    assert.equal((await attempt({ docker: off, failing: 'pnpm test:e2e' })).outcome, 'fail', 'the browser tests need no Docker');
+    assert.deepEqual([(await attempt({ docker: off })).outcome, (await attempt({ docker: off })).askedDocker], ['pass', undefined], 'Docker is asked only after a failure');
+  });
+
   it('a failed gate tells the implementer how to fix its cause (FD-007)', async (t) => {
     const dir = temp(t);
     mkdirSync(path.join(dir, 'record'));
