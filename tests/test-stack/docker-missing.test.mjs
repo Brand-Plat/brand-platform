@@ -49,6 +49,18 @@ test('G-032: another start error keeps its cause', async () => {
   assert.doesNotMatch(failure.message, /Docker/);
 });
 
+test('G-032: a failure after PostgreSQL started keeps its own error and stops the container', async () => {
+  let stops = 0;
+  const container = { getHost: () => '127.0.0.1', getMappedPort: () => 1, stop: async () => { stops += 1; } };
+
+  await assert.rejects(startPostgres([], async () => container), (failure) => {
+    assert.equal(failure.code, 'ECONNREFUSED');
+    assert.doesNotMatch(failure.message, /Docker/);
+    return true;
+  });
+  assert.equal(stops, 1);
+});
+
 test('G-032: the image is pinned by digest', () => {
   assert.match(POSTGRES_IMAGE, /^postgres@sha256:[0-9a-f]{64}$/);
 });

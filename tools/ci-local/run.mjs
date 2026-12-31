@@ -35,6 +35,16 @@ export const pastCiLimit = (job, seconds) =>
   seconds > job.timeout * 60 ? `; it ran past CI's ${job.timeout}-minute limit, which GitHub's faster runner may still meet` : '';
 const docker = (args, opts = {}) => spawnSync('docker', args, { encoding: 'utf8', ...opts });
 
+/** The build arguments of tools/ci-local/Dockerfile: the versions package.json pins (T0-148). */
+export function buildArgs(pkg) {
+  const versions = {
+    NODE_VERSION: pkg.devEngines.runtime.version,
+    PNPM_VERSION: pkg.devEngines.packageManager.version,
+    PLAYWRIGHT_VERSION: pkg.devDependencies['@playwright/test'],
+  };
+  return Object.entries(versions).flatMap(([name, version]) => ['--build-arg', `${name}=${version}`]);
+}
+
 function ensureImage(pkg) {
   const node = pkg.devEngines.runtime.version;
   const pnpm = pkg.devEngines.packageManager.version;
@@ -43,7 +53,7 @@ function ensureImage(pkg) {
   const tag = `brand-platform-ci-local:${createHash('sha256').update(`${dockerfile}\n${node}\n${pnpm}\n${playwright}`).digest('hex').slice(0, 12)}`;
   if (docker(['image', 'inspect', tag]).status === 0) return tag;
   console.log(`ci-local: building ${tag} (node ${node}, pnpm ${pnpm}, Playwright ${playwright}); the first build takes a few minutes`);
-  const r = spawnSync('docker', ['build', '-t', tag, '--build-arg', `NODE_VERSION=${node}`, '--build-arg', `PNPM_VERSION=${pnpm}`, '--build-arg', `PLAYWRIGHT_VERSION=${playwright}`, '-f', 'tools/ci-local/Dockerfile', 'tools/ci-local'], { cwd: ROOT, stdio: 'inherit' });
+  const r = spawnSync('docker', ['build', '-t', tag, ...buildArgs(pkg), '-f', 'tools/ci-local/Dockerfile', 'tools/ci-local'], { cwd: ROOT, stdio: 'inherit' });
   if (r.status !== 0) throw new Error('ci-local: the image did not build');
   return tag;
 }
@@ -115,6 +125,11 @@ function socketGroup(image) {
   return r.stdout.trim();
 }
 
+/** The `docker run` arguments of a planned job: only one that asks for Docker gets this machine's socket (T0-148). */
+export function jobArgs({ job, image, ...rest }, readGroup = socketGroup) {
+  return containerArgs({ ...rest, image, jobId: job.id, dockerGroup: job.docker ? readGroup(image) : undefined });
+}
+
 function runJob({ image, job, script, dir, gitDir, timeout, wheels }) {
   const name = `ci-local-${path.basename(dir)}-${job.id}`.slice(0, 60);
   const scriptFile = path.join(dir, `${job.id}.sh`);
@@ -139,7 +154,7 @@ function runJob({ image, job, script, dir, gitDir, timeout, wheels }) {
     }
   }
   const log = createWriteStream(path.join(dir, `${job.id}.log`));
-  const args = containerArgs({ name, net, gitDir, dir, image, jobId: job.id, wheels, dockerGroup: job.docker ? socketGroup(image) : undefined });
+  const args = jobArgs({ job, name, net, gitDir, dir, image, wheels });
   return new Promise((resolve) => {
     const child = spawn('docker', args, { stdio: ['ignore', 'pipe', 'pipe'] });
     const timer = setTimeout(() => docker(['kill', name]), timeout * 60_000);

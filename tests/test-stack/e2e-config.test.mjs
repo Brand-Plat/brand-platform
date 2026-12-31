@@ -11,9 +11,11 @@ import { parse } from 'yaml';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
+// every extension Playwright takes a test from: https://playwright.dev/docs/api/class-testconfig#test-config-test-match
+const BROWSER_TESTS = 'tests/e2e/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}';
 const CONFIG = pathToFileURL(join(ROOT, 'playwright.config.ts')).href;
 const PRINT = `const { default: c } = await import(${JSON.stringify(CONFIG)});
-console.log(JSON.stringify({ testDir: c.testDir, retries: c.retries, forbidOnly: c.forbidOnly, reporter: c.reporter }));`;
+console.log(JSON.stringify({ testDir: c.testDir, retries: c.retries, forbidOnly: c.forbidOnly, reporter: c.reporter, projects: c.projects }));`;
 
 // playwright.config.ts (T0-148) reads CI when it is loaded, so each case loads it in a process of its own
 function config({ ci }) {
@@ -42,8 +44,14 @@ test('G-081: the list reporter, which names a retried test as flaky, reports the
   assert.equal(testDir, 'tests/e2e');
 });
 
+test('G-081: nothing but the config sets how often a browser test is retried', () => {
+  assert.equal(JSON.parse(read('package.json')).scripts['test:e2e'], 'playwright test');
+  assert.equal(config({ ci: true }).projects, undefined, 'a project can set retries of its own');
+  for (const rel of globSync(BROWSER_TESTS, { cwd: ROOT })) assert.doesNotMatch(read(rel), /\bretries\b/, rel);
+});
+
 test('G-081: no browser test compares screenshots', () => {
-  const files = globSync('tests/e2e/**/*.ts', { cwd: ROOT });
+  const files = globSync(BROWSER_TESTS, { cwd: ROOT });
   assert.ok(files.length > 0, 'there are browser tests');
   for (const rel of files) assert.doesNotMatch(read(rel), /toHaveScreenshot|toMatchSnapshot/, rel);
 });
@@ -68,6 +76,6 @@ test('G-032: harness-gate runs both suites and gates needs it', () => {
   assert.ok(jobs.gates.needs.includes('harness-gate'));
   for (const id of ['G-032', 'G-081']) {
     const gate = parse(read(`docs/testing/gates/${id}.yaml`));
-    assert.deepEqual([gate.status, gate.ci_job], ['exists', 'harness-gate'], id);
+    assert.deepEqual([gate.when, gate.blocking, gate.owner, gate.status, gate.ci_job], [['pr'], 'yes', 'T0-148', 'exists', 'harness-gate'], id);
   }
 });

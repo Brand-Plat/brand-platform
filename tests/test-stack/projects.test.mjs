@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { globSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, matchesGlob } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 
@@ -44,6 +44,13 @@ function listedFiles(...args) {
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
   return JSON.parse(r.stdout.slice(r.stdout.indexOf('['))).map((t) => posix(t.file).slice(posix(ROOT).length + 1)).sort();
 }
+
+test('G-032: test:int looks in apps/ too, which has no integration test yet', async () => {
+  const { default: config } = await import(pathToFileURL(join(ROOT, 'tools/test/vitest.int.config.mjs')).href);
+  for (const rel of ['apps/server/src/modules/inventory/stock.int.test.ts', 'packages/db/src/schema.int.test.ts']) {
+    assert.ok(config.test.include.some((glob) => matchesGlob(rel, glob)), rel);
+  }
+});
 
 test('G-032: integration tests run only under test:int', () => {
   const onDisk = globSync(`{packages,apps}/${INTEGRATION}`, { cwd: ROOT, exclude: NOT_SOURCE }).map(posix).sort();

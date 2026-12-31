@@ -10,6 +10,12 @@ test('G-081: a labelled form passes axe', async ({ page }) => {
   await expectAccessible(page);
 });
 
+test('G-081: the helper checks more than labels', async ({ page }) => {
+  await page.setContent('<html lang="en"><title>Fixture</title><main><h1>Shoes</h1><img src="data:,"></main></html>');
+
+  await expect(expectAccessible(page)).rejects.toThrow(/image-alt/);
+});
+
 test('G-081: a missing label fails axe', async ({ page }) => {
   await page.goto(fixture('missing-label'));
   await expect(page.getByRole('textbox')).toBeVisible();

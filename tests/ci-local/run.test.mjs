@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { containerArgs, keepWheels, localLimit, pastCiLimit, pullRequestText, REQUIREMENTS, wheelArgs } from '../../tools/ci-local/run.mjs';
+import { buildArgs, containerArgs, jobArgs, keepWheels, localLimit, pastCiLimit, pullRequestText, REQUIREMENTS, wheelArgs } from '../../tools/ci-local/run.mjs';
 
 describe('a local CI job', () => {
   it("may run three times CI's limit here, and is still warned about when it ran past CI's own limit", () => {
@@ -32,12 +32,25 @@ describe('a local CI job', () => {
   });
 
   it('the Docker socket is mounted only when asked for', () => {
-    const job = { name: 'n', gitDir: '/g', dir: '/d', image: 'img', jobId: 'harness-gate' };
-    const added = containerArgs({ ...job, dockerGroup: '1001' }).filter((a) => !containerArgs(job).includes(a));
-    assert.deepEqual(added, [
-      '/var/run/docker.sock:/var/run/docker.sock', '--group-add', '1001',
-      '--add-host', 'host.docker.internal:host-gateway', 'TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal']);
-    assert.ok(!containerArgs(job).join(' ').includes('docker.sock'), 'a job that did not ask cannot reach Docker');
+    const args = (docker, readGroup) => jobArgs({ name: 'n', gitDir: '/g', dir: '/d', image: 'img', job: { id: 'harness-gate', docker } }, readGroup);
+    const without = args(false, () => assert.fail('a job that did not ask needs no group'));
+    assert.ok(!without.join(' ').includes('docker.sock'), 'a job that did not ask cannot reach Docker');
+
+    assert.deepEqual(args(true, (image) => `group of ${image}`), without.toSpliced(without.indexOf('img'), 0,
+      '-v', '/var/run/docker.sock:/var/run/docker.sock', '--group-add', 'group of img',
+      '--add-host', 'host.docker.internal:host-gateway', '-e', 'TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal'));
+  });
+
+  it('the image gets the libraries of Chromium that the pinned Playwright lists (T0-148)', () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+    const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+    const args = buildArgs(pkg);
+    const given = args.indexOf(`PLAYWRIGHT_VERSION=${pkg.devDependencies['@playwright/test']}`);
+    assert.equal(args[given - 1], '--build-arg');
+
+    const dockerfile = readFileSync(path.join(root, 'tools/ci-local/Dockerfile'), 'utf8');
+    assert.match(dockerfile, /^ARG PLAYWRIGHT_VERSION\r?$/m);
+    assert.match(dockerfile, /^RUN npx --yes "playwright@\$\{PLAYWRIGHT_VERSION\}" install-deps chromium /m);
   });
 
   it('judges the pull request text its caller names, which no pull request has before the first push (FD-018)', (t) => {

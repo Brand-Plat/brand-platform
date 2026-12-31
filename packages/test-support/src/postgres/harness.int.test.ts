@@ -1,7 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import pg from 'pg';
+import { getContainerRuntimeClient } from 'testcontainers';
 import { expect, inject, test } from 'vitest';
 import { testDatabase } from './index.ts';
+import { POSTGRES_IMAGE, withClient } from './server.ts';
 
 const PACKAGE = fileURLToPath(new URL('../..', import.meta.url));
 const database = await testDatabase();
@@ -10,6 +13,35 @@ test('G-032: the server is PostgreSQL 17', async () => {
   const rows = await database.query("SELECT current_setting('server_version_num')::integer / 10000 AS major");
 
   expect(rows).toEqual([{ major: 17 }]);
+});
+
+test('G-032: the server runs the pinned image, and the cleanup container is pinned too', async () => {
+  const { container } = await getContainerRuntimeClient();
+  const { port } = inject('postgres');
+
+  const running = await container.list();
+  const server = running.find((info) => info.Ports.some((binding) => binding.PublicPort === port));
+  const inspected = await container.inspect(container.getById(server?.Id ?? 'none'));
+
+  expect(inspected.Config.Image).toBe(POSTGRES_IMAGE);
+  expect(process.env.RYUK_CONTAINER_IMAGE).toMatch(/^testcontainers\/ryuk@sha256:[0-9a-f]{64}$/);
+});
+
+test('G-032: the connection string leads to the clone that query uses', async () => {
+  const client = new pg.Client({ connectionString: database.connectionString });
+  await client.connect();
+  const { rows } = await client.query('SELECT current_database() AS name');
+  await client.end();
+
+  expect(rows).toEqual(await database.query('SELECT current_database() AS name'));
+});
+
+test('G-032: no test can open the template', async () => {
+  const server = inject('postgres');
+
+  await expect(withClient(server, server.template, (client) => client.query('SELECT 1'))).rejects.toThrow(
+    'not currently accepting connections',
+  );
 });
 
 test('G-032: a clone carries the setup the template received', async () => {
@@ -34,7 +66,7 @@ test('G-032: a test that violates a check constraint fails the run', { timeout: 
   const run = spawnSync(
     process.execPath,
     ['node_modules/vitest/vitest.mjs', 'run', '--config', 'test/fixtures/vitest.fixture.config.mjs'],
-    { cwd: PACKAGE, encoding: 'utf8', env: { ...env, NO_COLOR: '1' } },
+    { cwd: PACKAGE, encoding: 'utf8', timeout: 110_000, env: { ...env, NO_COLOR: '1' } },
   );
 
   const output = `${run.stdout}${run.stderr}`;
