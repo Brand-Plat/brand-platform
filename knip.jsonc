@@ -5,7 +5,7 @@
       // Repository tools and their tests run directly with node; each file is an entry point.
       "entry": ["tools/**/*.mjs", "tests/**/*.mjs"],
       "project": ["tools/**/*.mjs", "tests/**/*.mjs"],
-      // tests/hooks/hooks.test.mjs finds git with the Windows `where` command, which is not an npm package.
+      // tests/hooks/scratch.mjs finds git with the Windows `where` command, which is not an npm package.
       "ignoreBinaries": ["where"],
       // the Stryker fixture proof's config (ADR-0032 Decision 6); its name is not one Knip's Stryker plugin looks for
       "stryker": { "config": ["stryker.fixture.config.mjs"] },

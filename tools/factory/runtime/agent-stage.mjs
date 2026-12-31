@@ -49,18 +49,25 @@ export function addUsage(a, b) {
 const ANSWERS = 'founder-answers.json';
 export const ANSWER_GATE = 'founder_answer: ';
 
+// a stage past the builder's: a run that reached one after an answer has used it (FD-018)
+const PAST_BUILDING = (s) => typeof s.step === 'number' && !BUILDERS.has(s.stage);
+
 /**
  * The founder's answers no finished attempt has used yet. An answer is used once the run record holds a later implement
- * step that passed, asked again, or failed in a fix after the answer was used (`answerUsed`). It is read from the record,
+ * step that passed, asked again, or failed in a fix after the answer was used (`answerUsed`), or any later step past
+ * implement: an answer that sent a stopped run on at verify must not let a later return pass without a commit (FD-018). It is read from the record,
  * not kept as a mark on the answer, so a run killed before its step was saved still has the answer (FD-001 item 5; run
  * T0-015, 2026-12-25).
  */
 export function openAnswers(answers, steps) {
-  const settled = (steps ?? []).findLast((s) => s.stage === 'implement' && (s.outcome === 'pass' || s.answerUsed || String(s.resume?.gate ?? '').startsWith(ANSWER_GATE)));
+  const settled = (steps ?? []).findLast((s) => PAST_BUILDING(s) || s.stage === 'implement' && (s.outcome === 'pass' || s.answerUsed || String(s.resume?.gate ?? '').startsWith(ANSWER_GATE)));
   return (answers ?? []).filter((a) => !settled || a.at > settled.at);
 }
 
 const IMPLEMENT_START = 'implement-start.txt';
+// the commit implement's checks are running on, and what the attempt that made it cost: a run killed during the checks
+// goes back to the checks, not to an agent with nothing left to do (FD-018; run T0-030 paid $15 and two hours for one)
+const CHECKING = 'implement-checking.json';
 // every test audit (FD-016) and review (FD-017) of the run that gave a verdict, one numbered file each: a later one reads them
 const EARLIER = {
   'audit-tests': { file: 'audit-tests-earlier', input: 'Earlier test audits of this change' },
@@ -201,6 +208,8 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
   // read from the run record, so a first audit or review whose step was never saved is done again as the first one
   // (FD-016, FD-017); a change that needed no review was not judged by one
   const judged = (stage) => (ports.steps() ?? []).filter((s) => s.stage === stage && s.verdict && s.verdict !== 'SHALLOW').length;
+  // a run's first review is the one that looks at everything; run T0-030 paid seven graders for one label (FD-018)
+  const gradesReview = (stage) => stage === 'review' && !judged('review');
   // numbered by the recorded verdicts, so one done again after a stop replaces its own unsaved report (FD-017)
   const earlierFile = (stage, n) => `${EARLIER[stage].file}-${n}.md`;
   const earlierReports = (stage) => Array.from({ length: judged(stage) }, (_, i) => records.read(earlierFile(stage, i + 1))).filter(Boolean).join('\n---\n\n');
@@ -274,7 +283,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     }
     const v = readVerdict(text, sha, stage);
     if (!v.verdict) return { outcome: 'waiting', reason: `machine problem: ${stage} gave no verdict: ${v.reason}`, harness: type, usage };
-    const toGrade = stage === 'review' ? ['review-quality', { 'The review': text, [DIFF]: diff }] : undefined;
+    const toGrade = gradesReview(stage) ? ['review-quality', { 'The review': text, [DIFF]: diff }] : undefined;
     return { ...v, ...(v.outcome === 'fail' ? { log: report(text) } : {}), harness: type, usage, toGrade };
   };
 
@@ -320,7 +329,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     records.save(`${stage}.md`, `${text}\n`);
     const builderProvider = harnesses[builderType]?.provider;
     const named = answered.find((m) => harnesses[m.type]?.provider !== builderProvider) ?? answered[0];
-    const toGrade = stage === 'review' ? ['review-quality', { 'The review': text, [DIFF]: inputs[DIFF] }] : undefined;
+    const toGrade = gradesReview(stage) ? ['review-quality', { 'The review': text, [DIFF]: inputs[DIFF] }] : undefined;
     return { outcome: failed.length ? 'fail' : 'pass', verdict, harness: named.type, usage, toGrade, panel: members.map((m) => ({ n: m.n, harness: m.type, model: m.model, verdict: m.verdict ?? null, ...(m.verdict ? {} : { problem: m.problem ?? m.reason }) })), ...(failed.length ? { log: sentBack.map((m) => `${label(m)}:\n${report(m.text)}`).join('\n\n') } : {}) };
   };
 
@@ -358,6 +367,11 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     const inputs = await inputsFor(stage, ctx);
     const prompt = stagePrompt({ workerText: worker.text, stageText: stageText[stage], task, stageFile: `${stage}.md`, headSha: stage === 'plan' ? undefined : sha, inputs });
     const model = await modelFor(stage, worker, type);
+    const handedOff = stage === 'implement' && ports.check && innerChecks > 0 ? await commitBeingChecked(sha) : undefined;
+    if (handedOff) {
+      const result = { outcome: 'pass', sha, reason: 'the attempt had committed before the run was cut off, so only its checks ran again', harness: type, ...(handedOff.usage ? { usage: handedOff.usage } : {}) };
+      return endImplement(ctx, await checkInside({ worker, ctx, result, type, model }));
+    }
     const canFallBack = REVIEWS.has(stage) && type !== FALLBACK_REVIEWER && harnesses[FALLBACK_REVIEWER];
     const tuned = canFallBack ? await modelFor(stage, worker, FALLBACK_REVIEWER, 'final') : undefined;
     const resume = sessionToResume(stage, type);
@@ -390,11 +404,28 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     records.save(`${stage}.md`, text.endsWith('\n') ? text : `${text}\n`);
     let result = await orPause(() => outcomeOf(stage, ctx, { type, text, sha: since, usage: out.usage, diff: inputs[DIFF] }), { harness: type, usage: out.usage, ...(stage === 'implement' ? { startSha: since } : {}) });
     if (stage === 'implement' && result.outcome === 'pass' && ports.check && innerChecks > 0) result = await checkInside({ worker, ctx, result, type, model });
-    if (stage === 'implement' && result.outcome !== 'waiting') {
+    if (stage === 'implement') return endImplement(ctx, result);
+    return fallback ? { ...result, fallback } : result;
+  };
+
+  /** What implement ended with; an attempt that is over, not only paused, leaves the next one its own starting commit (FD-018). */
+  const endImplement = (ctx, result) => {
+    if (result.outcome !== 'waiting') {
       delete ctx.startSha;
       records.save(IMPLEMENT_START, '');
     }
-    return fallback ? { ...result, fallback } : result;
+    return result;
+  };
+
+  /** The commit a killed run was checking, with its cost, when the worktree still holds exactly that commit (FD-018). */
+  const commitBeingChecked = async (sha) => {
+    let saved;
+    try {
+      saved = JSON.parse(records.read(CHECKING) || 'null');
+    } catch {
+      saved = undefined;
+    }
+    return saved?.sha === sha && !(await git.status()).trim() ? saved : undefined;
   };
 
   /**
@@ -404,15 +435,28 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
    * leaves the commit to verify; an implementer that commits nothing, leaves changes uncommitted or asks the founder
    * ends the stage with that outcome. The founder's answer lets the first attempt pass without a commit, never a fix.
    */
-  const checkInside = async ({ worker, ctx, result, type, model }) => {
+  const checkInside = async (work) => {
+    const result = await checkRounds(work);
+    records.save(CHECKING, '');
+    return result;
+  };
+
+  const checkRounds = async ({ worker, ctx, result, type, model }) => {
     let current = result;
     const fixes = [];
     const done = (r) => (fixes.length ? { ...r, innerFixes: fixes } : r);
+    let checksMs = 0;
     for (let round = 1; ; round += 1) {
+      records.save(CHECKING, `${JSON.stringify({ sha: current.sha, usage: current.usage })}\n`);
+      const started = Date.now();
       const checked = await orPause(() => ports.check(ctx));
-      if (checked.outcome === 'pass') return done({ ...current, checked: { sha: checked.sha, gates: checked.gates } });
+      checksMs += Date.now() - started;
+      current = { ...current, checksMs };
+      // the checks may have merged main into the branch first, so the commit that passed is the one they name (FD-018)
+      if (checked.outcome === 'pass') return done({ ...current, sha: checked.sha ?? current.sha, checked: { sha: checked.sha, gates: checked.gates } });
       if (checked.outcome !== 'fail' || round > innerChecks) return done(current);
       fixes.push(checked.reason);
+      current = { ...current, sha: checked.sha ?? current.sha };
       const failure = `verify's checks on your commit ${current.sha}, run before you hand off (round ${round} of ${innerChecks}): ${checked.reason}\n\n${checked.log ?? ''}`;
       records.save(`implement-check-${round}.log`, `${failure}\n`);
       const inputs = { ...(await inputsFor('implement', ctx)), 'Why the run came back': failure };
@@ -428,7 +472,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       if (out.code !== 0 || out.error) return done({ ...current, usage });
       records.save('implement.md', out.text.endsWith('\n') ? out.text : `${out.text}\n`);
       const next = await orPause(() => outcomeOf('implement', { ...ctx, answerUsed: true, history: [...ctx.history, { stage: 'implement' }] }, { type, text: out.text, sha: current.sha, usage }), { harness: type, startSha: current.sha });
-      if (next.outcome !== 'pass') return done({ ...next, usage, ...(next.outcome === 'fail' ? { answerUsed: true } : {}) });
+      if (next.outcome !== 'pass') return done({ ...next, usage, checksMs, ...(next.outcome === 'fail' ? { answerUsed: true } : {}) });
       current = { ...next, usage };
     }
   };

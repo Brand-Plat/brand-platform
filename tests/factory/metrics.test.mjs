@@ -30,6 +30,12 @@ const RECORD = {
 const SCORES = [{ scorer: 'plan-quality', usage: use(0.25, 10) }];
 
 describe('one run', () => {
+  it('does not count what the founder sent back as a return (FD-018)', () => {
+    const steps = [{ step: 1, stage: 'plan', outcome: 'revise', byFounder: true }, { step: 2, stage: 'plan', outcome: 'revise' }];
+
+    assert.equal(runMetrics({ task: 'T0-001', runId: 'r', steps }).returns, 1);
+  });
+
   it('counts each launch once, returns, founder and machine stops, graders and the last outcome', () => {
     assert.deepEqual(runMetrics(RECORD, SCORES), {
       task: 'T0-133',

@@ -1,5 +1,5 @@
 id: G-034
-gate: Coverage floors by area
+gate: Coverage floors by area; `pnpm test` runs Vitest with the same floors, so the factory does not run this one again (FD-018)
 tool: "@vitest/coverage-v8"
 command: pnpm test:coverage
 when: [pr]

@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // The software factory's local runtime (factory/DECISIONS.md, T0-095).
 //   pnpm factory run <task>            walk the blueprint for one task; run it again to resume a waiting run
+//   pnpm factory run <task> --detach   the same in a process of its own, which outlives the terminal or session
+//   pnpm factory wait <task>           print each step as the run records it, until the run waits, stops or ends
 //   pnpm factory approve <task>        the founder approves the plan waiting at founder_plan
 //   pnpm factory revise <task> <note>  the founder sends that plan back with what to change,
 //                                      or answers an implementer that ended with NEEDS FOUNDER,
@@ -10,9 +12,9 @@
 //   pnpm factory doctor                check this machine can run the factory
 // It refuses to start while an account that owns code in .github/CODEOWNERS is logged in to gh here: the founder's
 // approval credential lives only in GitHub's factory-merge environment, never where an agent could read it.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -29,6 +31,7 @@ import { applyVariant, variantOf } from './variants.mjs';
 import { askToStop, holdLock, readLock } from './runtime/lock.mjs';
 import { run, shell, sleep, stopRequested } from './runtime/processes.mjs';
 import { resolvePython } from './runtime/python.mjs';
+import { retrospective } from './runtime/retro.mjs';
 import { changedFiles, changeDiff, checkedBefore, cleanUpAfterRun, editsByHand, filesForFounder, founderMergeGate, founderPlanGate, handoff, isFinished, merge, publish, requirementIds, reviewProviders, taskStatusOnMain, verify, waitForChecks, withReviewers, worktreeDigest, worktreeStatus } from './runtime/stages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -266,6 +269,24 @@ export async function goOnAfterStop({ state, answers, stages, git }) {
   return { stage, gate: INTERRUPTED, step: latest?.step ?? 0, returns: 0, ...(lastFailure ? { lastFailure } : {}) };
 }
 
+// the stages that judge or send one exact commit; merge compares the head itself, and plan and implement make commits (FD-018)
+const ON_THE_COMMIT = ['audit-tests', 'e2e', 'review', 'publish'];
+
+/**
+ * Where a paused run goes on when its branch has moved since the last commit a step recorded, or undefined (FD-018):
+ * someone committed by hand, so the stage it paused at would judge or push a commit no check has seen. It goes back to
+ * verify, and every check runs on the new commit. A stopped run is goOnAfterStop's.
+ */
+export async function resumeOnMovedHead({ state, git }) {
+  const { resume } = state;
+  const checked = (state.steps ?? []).findLast((s) => typeof s.step === 'number' && s.sha)?.sha;
+  if (!ON_THE_COMMIT.includes(resume?.stage) || !checked || (await git.head()) === checked) return undefined;
+  const changes = (await git.status()).trimEnd();
+  if (changes) throw new Error(`the branch has moved, so the run would go on at verify, which works on commits, but its worktree holds uncommitted changes; commit or undo them first:\n${changes}`);
+  const { pending, ...rest } = resume;
+  return { ...rest, stage: 'verify', gate: INTERRUPTED };
+}
+
 /**
  * How a run starts. The task row comes from origin/main, never the checkout, so a stale branch cannot start a finished
  * task; and the checkout must contain origin/main, so the factory's own code and rules are current. A waiting run
@@ -438,6 +459,9 @@ export async function titleProblems(runCommand, python, cwd, taskId, title) {
   }
 }
 
+/** The run record as its grader needs it: what each step decided and why, without the logs and reports behind it (FD-018). */
+export const outcomeRecord = ({ steps = [], ...run }) => JSON.stringify({ ...run, steps: steps.map(({ log, usage, resume, panel, session, ...step }) => step) }, null, 2);
+
 /** One line of a run's progress log: what a step decided, why, on which commit and at what cost. */
 export function progressLine(entry) {
   const reason = String(entry.reason ?? entry.verdict ?? '').split(/\r?\n/)[0].slice(0, 200);
@@ -454,6 +478,59 @@ async function commandRun(taskId, variant) {
   if (unanswered) throw new Error(`${taskId} waits for the founder's answer: pnpm factory revise ${taskId} "<your decision>". It asks: ${unanswered}`);
   if (variant) return holdLock(runsDir(loaded.factory), lockKey(taskId, variant), () => {}, () => runLocked(taskId, loaded, variant));
   return holdLock(runsDir(loaded.factory), taskId, () => unlockWorktree(worktreeFor(mainCheckout(), loaded.runner, { id: taskId })), () => runLocked(taskId, loaded));
+}
+
+const runLog = (dir, taskId) => path.join(dir, '.logs', `${taskId}.log`);
+
+/**
+ * Starts the run in a process of its own and returns at once (FD-018). A run takes hours, and one that lives inside a
+ * terminal or a session's background command ends with it: run T0-030 was killed at such a command's two-hour limit.
+ * Its output goes to a log; `pnpm factory wait` follows it and `pnpm factory stop` pauses it.
+ */
+function commandDetach(taskId, args) {
+  const { factory } = loadFactory(ROOT);
+  const dir = runsDir(factory);
+  const held = readLock(dir, taskId);
+  if (held?.live) throw new Error(`a run of ${taskId} is going already (process ${held.pid ?? 'unknown'})`);
+  mkdirSync(path.dirname(runLog(dir, taskId)), { recursive: true });
+  const out = openSync(runLog(dir, taskId), 'w');
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), 'run', taskId, ...args], { cwd: ROOT, detached: true, windowsHide: true, stdio: ['ignore', out, out] });
+  child.unref();
+  closeSync(out);
+  console.log(`${taskId}: running on its own (process ${child.pid}); follow it with 'pnpm factory wait ${taskId}', pause it with 'pnpm factory stop ${taskId}'; its output is in ${runLog(dir, taskId)}`);
+  return 0;
+}
+
+/**
+ * Prints what the run records from now on, until no process runs it, then its last output. A run that has just been
+ * started may not hold its lock yet, so an absent one counts only after `graceMs`.
+ */
+export async function followRun({ lines, live, print, pollMs = 2000, graceMs = 20000, pause = sleep, now = Date.now }) {
+  let shown = lines().length;
+  let started = false;
+  const until = now() + graceMs;
+  for (;;) {
+    const alive = live();
+    started ||= alive;
+    const all = lines();
+    // a new run of the task starts a new record, so its log is shorter than the one before it (FD-018)
+    if (all.length < shown) shown = 0;
+    for (const line of all.slice(shown)) print(line);
+    shown = all.length;
+    if (!alive && (started || now() >= until)) return;
+    await pause(pollMs);
+  }
+}
+
+async function commandWait(taskId) {
+  const { factory } = loadFactory(ROOT);
+  const dir = runsDir(factory);
+  const read = (file) => (readIf(file) ?? '').split(/\r?\n/).filter(Boolean);
+  await followRun({ lines: () => read(path.join(dir, taskId, 'progress.md')), live: () => Boolean(readLock(dir, taskId)?.live), print: (line) => console.log(line) });
+  // only a run started with --detach writes that log, so an older one than the run's own record is another run's (FD-018)
+  const written = (file) => statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  if (written(runLog(dir, taskId)) >= written(path.join(dir, taskId, 'progress.md'))) console.log(read(runLog(dir, taskId)).slice(-5).join('\n'));
+  return 0;
 }
 
 async function commandStop(taskId, variant) {
@@ -551,6 +628,11 @@ async function runLocked(taskId, loaded, variant) {
   const { register, instructions } = judgeInstructions(cwd);
   const wentOn = await goOnAfterStop({ state, answers, stages: compileBlueprint(factory).stages, git });
   if (wentOn) await saved.checkpoint(wentOn);
+  const moved = await resumeOnMovedHead({ state, git });
+  if (moved) {
+    console.log(`${task.id}: the branch has moved since its last checked commit, so the run goes on at verify`);
+    await saved.checkpoint(moved);
+  }
 
   const launch = async ({ type, stage, model, prompt, withIdentity, name, effort, resume }) => {
     commands[type] ??= await resolveCommand(harnesses[type].command);
@@ -578,6 +660,8 @@ async function runLocked(taskId, loaded, variant) {
 
   const last = (stage) => [...(state.steps ?? [])].reverse().find((s) => s.stage === stage);
 
+  // a replay works on an old commit, so main is never merged into it (FD-003)
+  const main = bench ? undefined : { ghEnv, identity };
   const pullRequestFor = (ctx, verified) => pullRequestOf({ task, plan: ctx.plan, cwd, python, recordDir, branch, verified, builder: harnesses[builderType].provider, reviewerProvider: harnesses[chooseHarness({ worker: workers.reviewer })].provider });
   const { agent, grade, verdicts } = makeAgentStage({
     task,
@@ -601,7 +685,7 @@ async function runLocked(taskId, loaded, variant) {
       steps: () => state.steps,
       checkTitle: (title) => titleProblems(run, python, cwd, task.id, title),
       // the checks verify runs, run inside implement before it hands off (FD-003)
-      check: (ctx) => verify(sys, { cwd, recordDir, python, pullRequest: (verified) => pullRequestFor(ctx, verified) }),
+      check: (ctx) => verify(sys, { cwd, recordDir, python, main, pullRequest: (verified) => pullRequestFor(ctx, verified) }),
       now: () => new Date().toISOString(),
       instructions,
     },
@@ -613,16 +697,16 @@ async function runLocked(taskId, loaded, variant) {
     deterministic: {
       // verify checks the title, body and branch publish will send, as CI's pull-request job does (T0-152)
       // implement ran these checks on this very commit before it handed off: verify reuses the result (FD-003)
-      verify: async (ctx) => checkedBefore(ctx.history, (await run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim()) ?? verify(sys, { cwd, recordDir, python, pullRequest: (verified) => pullRequestFor(ctx, verified) }),
+      verify: async (ctx) => checkedBefore(ctx.history, (await run('git', ['rev-parse', 'HEAD'], { cwd })).stdout.trim()) ?? verify(sys, { cwd, recordDir, python, main, pullRequest: (verified) => pullRequestFor(ctx, verified) }),
       publish: async (ctx) => {
         const verified = (ctx.history.findLast((h) => h.stage === 'verify') ?? last('verify'))?.gates;
         const { title, body } = await pullRequestFor(ctx, verified);
-        return publish(sys, { cwd, recordDir, branch, title, body, ghEnv, repo: REPO, draft: spike });
+        return publish(sys, { cwd, recordDir, branch, title, body, ghEnv, identity, repo: REPO, draft: spike });
       },
       merge: async (ctx) => {
         const pub = ctx.history.findLast((h) => h.stage === 'publish') ?? last('publish');
         for (const s of ['audit-tests', 'review', 'e2e']) verdicts[s] ??= (ctx.history.findLast((h) => h.stage === s) ?? last(s))?.verdict;
-        return merge(sys, { cwd, recordDir, repo: REPO, ghEnv, pr: pub.pr, sha: pub.sha, branch, verdicts, runId: state.runId, taskId: task.id, founderApproved: ctx.founderApproved, spike });
+        return merge(sys, { cwd, recordDir, repo: REPO, ghEnv, identity, pr: pub.pr, sha: pub.sha, branch, verdicts, runId: state.runId, taskId: task.id, founderApproved: ctx.founderApproved, spike });
       },
       handoff: async (ctx) => {
         const merged = ctx.history.findLast((h) => h.stage === 'merge') ?? last('merge');
@@ -645,7 +729,7 @@ async function runLocked(taskId, loaded, variant) {
             await waitForChecks(sys, { cwd, env: ghEnv, repo: REPO, sha: pub.sha });
           }
         }
-        return founderMergeGate(sys, { cwd, repo: REPO, ghEnv, taskId: task.id, pr: pub.pr, founders });
+        return founderMergeGate(sys, { cwd, repo: REPO, ghEnv, identity, taskId: task.id, pr: pub.pr, founders });
       }
       const planText = readIf(path.join(recordDir, 'plan.md')) ?? '';
       const { plan } = readPlan(planText, task.id);
@@ -662,7 +746,11 @@ async function runLocked(taskId, loaded, variant) {
   // a replay stops after verify and never pushes (FD-003)
   const blueprint = bench ? benchBlueprint(compileBlueprint(factory)) : compileBlueprint(factory);
   const result = await runTask({ blueprint, task, ports, resume: state.resume });
-  if (result.status !== 'waiting') await grade('task-outcome', { 'The run record': JSON.stringify(state, null, 2), 'handoff.md': readIf(path.join(recordDir, 'handoff.md')) ?? '(none)' });
+  if (result.status !== 'waiting') {
+    writeFileSync(path.join(recordDir, 'retro.md'), retrospective(state, parseRecord(readIf(path.join(recordDir, 'verify.json')))));
+    console.log(`${task.id}: what this run cost and what sent it back is in ${path.join(recordDir, 'retro.md')}`);
+    await grade('task-outcome', { 'The run record': outcomeRecord(state), 'handoff.md': readIf(path.join(recordDir, 'handoff.md')) ?? '(none)' });
+  }
   // only a run that reached the end has merged; one that stops or waits keeps its worktree and branch (T0-145)
   // a replay keeps its worktree, which pnpm factory:bench score checks with the merge's own tests
   const cleaned = bench ? undefined : await cleanUpAfterRun(sys, result.status, { root: mainCheckout(), dir: cwd, branch, repo: REPO, ghEnv, keepRemote: spike, landed: [last('merge')?.sha, last('merge')?.mergedHead] });
@@ -775,8 +863,17 @@ async function commandDoctor() {
   return problems.length ? 1 : 0;
 }
 
-/** What a run is waiting for or why it stopped, its cost so far and its grades, from its run record. */
-export function pendingSummary(taskId, state, scores = [], lock = undefined) {
+/**
+ * Whether the founder has already answered what a run waits for or stopped at, so only starting it again is left
+ * (FD-018). `plan` is founder-plan.json when it answers the plan that waits.
+ */
+const isAnswered = (state, answers, plan) => (state.resume?.stage === 'plan' ? Boolean(plan) : askedOfFounder(state) ? !unansweredQuestion(state, answers) : mayGoOn(state, answers));
+
+/**
+ * What a run is waiting for or why it stopped, its cost so far and its grades, from its run record. `answers` are the
+ * founder's in founder-answers.json, and `plan` the answer to the plan that waits.
+ */
+export function pendingSummary(taskId, state, scores = [], lock = undefined, { answers = [], plan } = {}) {
   const steps = state.steps ?? [];
   const latest = steps.at(-1);
   const waiting = pendingLaunch(state);
@@ -804,6 +901,7 @@ export function pendingSummary(taskId, state, scores = [], lock = undefined) {
     status = `interrupted after ${latest?.stage ?? 'its start'}`;
     next = ` (to continue: pnpm factory run ${taskId})`;
   }
+  if (!lock?.live && status !== 'done' && isAnswered(state, answers, plan)) next = ` (your answer is saved: pnpm factory run ${taskId})`;
   // the founder can open the builder's session and take over, but never while the run itself is using it (T0-151)
   const session = lock?.live || status === 'done' ? undefined : steps.findLast((s) => s.session?.id)?.session.id;
   const takeOver = session ? `; builder session ${session} (to take over, in the task's worktree: claude --resume ${session})` : '';
@@ -813,12 +911,18 @@ export function pendingSummary(taskId, state, scores = [], lock = undefined) {
   return { taskId, done: status === 'done', phase, status, command, session, line: `${taskId}: ${status}${next}; cost $${cost.toFixed(2)}${grades ? `; grades: ${grades}` : ''}${takeOver}` };
 }
 
+/** The founder's saved answers in a run's record, as pendingSummary takes them; one to an earlier plan is left out. */
+export function savedAnswers(recordDir) {
+  const plan = parseRecord(readIf(path.join(recordDir, 'founder-plan.json')));
+  return { answers: parseRecord(readIf(path.join(recordDir, 'founder-answers.json'))) ?? [], plan: plan?.planHash === sha256(readIf(path.join(recordDir, 'plan.md')) ?? '') ? plan : undefined };
+}
+
 function commandPending() {
   const { factory } = loadFactory(ROOT);
   const dir = runsDir(factory);
   const runs = existsSync(dir) ? readdirSync(dir).filter((id) => existsSync(path.join(dir, id, 'run.json'))) : [];
   const open = runs
-    .map((id) => pendingSummary(id, JSON.parse(readFileSync(path.join(dir, id, 'run.json'), 'utf8')), JSON.parse(readIf(path.join(dir, id, 'scores.json')) ?? '[]'), readLock(dir, id)))
+    .map((id) => pendingSummary(id, JSON.parse(readFileSync(path.join(dir, id, 'run.json'), 'utf8')), JSON.parse(readIf(path.join(dir, id, 'scores.json')) ?? '[]'), readLock(dir, id), savedAnswers(path.join(dir, id))))
     .filter((s) => !s.done);
   console.log(open.length ? open.map((s) => s.line).join('\n') : 'nothing waits for the founder');
   return 0;
@@ -843,13 +947,18 @@ export function benchFlag(args) {
   return { variant: args[at + 1], rest: [...args.slice(0, at), ...args.slice(at + 2)] };
 }
 
-async function main([command, taskId, ...args]) {
+async function main([command, taskId, ...all]) {
+  const detach = command === 'run' && all.includes('--detach');
+  const args = detach ? all.filter((a) => a !== '--detach') : all;
   const { variant, rest } = benchFlag(args);
   if (isLaunched(process.env) && ['run', 'approve', 'revise'].includes(command)) throw new Error(`an agent that a script launched does not ${command} a factory run; the founder does (factory/decisions/FD-001.md, item 9)`);
   if (command === 'doctor') return commandDoctor();
   if (command === 'pending') return commandPending();
-  if (!isTaskId(taskId)) throw new Error('usage: pnpm factory run|stop|approve|revise <task-id> [note] [--bench <variant>], pnpm factory pending, or pnpm factory doctor');
+  if (!isTaskId(taskId)) throw new Error('usage: pnpm factory run|wait|stop|approve|revise <task-id> [note] [--bench <variant>], pnpm factory pending, or pnpm factory doctor');
+  if (detach && variant) throw new Error('--detach is for a task\'s run, not a benchmark replay');
+  if (detach) return commandDetach(taskId, args);
   if (command === 'run') return commandRun(taskId, variant);
+  if (command === 'wait') return commandWait(taskId);
   if (command === 'stop') return commandStop(taskId, variant);
   if (command === 'approve') return commandAnswer(taskId, 'approved', undefined, variant);
   if (command === 'revise') return commandAnswer(taskId, 'revise', rest.join(' '), variant);

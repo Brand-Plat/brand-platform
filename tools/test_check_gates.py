@@ -203,6 +203,9 @@ class CheckGates(unittest.TestCase):
             self.assertEqual(ci("pnpm test", command), [])
         for path in ("tests/test-stack/stryker.test.mjs", "tests/sql/run.sh", "tools/factory/statechart.mjs"):
             self.assertEqual(ci("pnpm test", f"node {path}"), [f"G-001: ci_job ws does not run {path}"])
+        # FD-018: pnpm test holds the coverage floors; a filtered run does not
+        self.assertEqual(ci("pnpm test", "pnpm test:coverage"), [])
+        self.assertEqual(ci("pnpm test -- money", "pnpm test:coverage"), ["G-001: ci_job ws does not run pnpm test:coverage"])
         for run in ("pnpm test:coverage", "pnpm test -- money"):
             self.assertEqual(ci(run, "node --test tests/b.test.mjs"), ["G-001: ci_job ws does not run tests/b.test.mjs"])
 

@@ -29,7 +29,8 @@ def entries(root: Path, rel: Path) -> list[dict]:
             problems.append(f"{where}: not an entry file; name it <id>.yaml")
             continue
         try:
-            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+            # libyaml's parser, about ten times faster, where PyYAML was built with it (FD-018)
+            data = yaml.load(path.read_text(encoding="utf-8"), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
         except yaml.YAMLError as e:
             problems.append(f"{where}: not valid YAML: {' '.join(str(e).split())}")
             continue

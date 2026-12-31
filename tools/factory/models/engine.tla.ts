@@ -37,7 +37,11 @@ let checksOn: Commit = 0;
 let merged = false;
 let mergedChecked = false;
 
-/** One stage finishes with `outcome`; `same` says a deterministic failure matches the previous one. */
+/**
+ * One stage finishes with `outcome`; a revision the founder asks for is left out, because it takes no return and each
+ * one needs a new answer from the founder (FD-018 item 3). `same`
+ * says a deterministic failure matches the previous one.
+ */
 export const step = (outcome: Outcome, same: boolean) => {
   if (status !== "running" || stage === "end") return;
   const to = EDGES[stage]?.[outcome];

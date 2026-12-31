@@ -1,7 +1,7 @@
 // The factory's state machine (factory/DECISIONS.md, T0-095). It walks the blueprint for one task by recorded outcomes only:
 // every stage returns `pass`, `fail` or `revise`, and the edge with that `x-local.outcome` decides the next stage.
-// Every return to `implement` and every plan revision counts against `loopLimit`; one more stops the run. A
-// deterministic stage that fails the same way twice in a row also stops it: another attempt is not progress.
+// Every return to `implement` and every plan revision counts against `loopLimit`; one more stops the run. What the
+// founder asks for at a gate does not count: that is the founder steering, not the agents failing (T0-157). A deterministic stage that fails the same way twice in a row also stops it: another attempt is not progress.
 // A stage that could not judge or build at all (`waiting`: a provider outage, a machine problem, a question for the
 // founder) pauses the run where it is; that is not a return. So does a stop that was asked for.
 // Agents, the deterministic stages, the founder's gates and the run record are passed in as ports, so the same
@@ -47,12 +47,15 @@ export async function runTask({ blueprint, task, ports, resume }) {
     if (!def) return stop(ports, ctx, stage, `the blueprint has no stage '${stage}'`);
     if (ports.stopRequested?.()) return wait(ports, ctx, stage, STOPPED, step, pending, { startSha: ctx.startSha });
     step += 1;
+    const started = Date.now();
     const done = await runStage(ports, def, ctx, pending);
+    const elapsedMs = Date.now() - started;
     pending = undefined;
-    if (done.waiting) return wait(ports, ctx, stage, done.waiting, step - 1, done.pending, done);
+    if (done.waiting) return wait(ports, ctx, stage, done.waiting, step - 1, done.pending, { ...done, elapsedMs });
     const { result } = done;
     if (!OUTCOMES.includes(result.outcome)) return stop(ports, ctx, stage, `stage '${stage}' returned '${result.outcome}', not one of ${OUTCOMES.join(', ')}${because(result)}`);
-    await ports.record({ step, stage, ...result });
+    // how long the stage took on this machine, agents and checks together, for the run's retrospective (FD-018)
+    await ports.record({ step, stage, ...result, elapsedMs });
     ctx.history.push({ stage, ...result });
     const edge = def.edges.find((e) => e.outcome === result.outcome);
     if (!edge) return stop(ports, ctx, stage, `stage '${stage}' has no edge for outcome '${result.outcome}'${because(result)}`);
@@ -61,7 +64,8 @@ export async function runTask({ blueprint, task, ports, resume }) {
       const signature = def.deterministic && !['behind', 'conflict'].includes(result.kind) ? failureSignature(stage, result) : undefined;
       if (signature && ctx.lastFailure?.signature === signature) return stop(ports, ctx, stage, `${stage} failed the same way twice in a row (${result.reason}); another attempt would not be progress`);
       result.signature = signature;
-      ctx.returns += 1;
+      // one answer steers once: a planner that hands the same plan back meets the same answer, and that return counts (FD-018)
+      if (!result.byFounder || (ctx.lastFailure?.byFounder && ctx.lastFailure.reason === result.reason)) ctx.returns += 1;
       ctx.lastFailure = { stage, ...result };
       if (ctx.returns > blueprint.loopLimit) return stop(ports, ctx, stage, `return ${ctx.returns} exceeds loopLimit ${blueprint.loopLimit}`);
     }
@@ -80,7 +84,7 @@ async function runStage(ports, def, ctx, pending) {
   try {
     const founder = await openGates(ports, before, stage, ctx);
     if (founder.answer === 'waiting') return { waiting: founder.gate };
-    if (founder.answer === 'revise') return { result: { outcome: 'revise', reason: `${founder.gate}: ${founder.note ?? 'the founder asked for changes'}` } };
+    if (founder.answer === 'revise') return { result: sentBack(founder) };
     ctx.founderApproved = founder.answer === 'approved';
     result ??= def.deterministic ? await runDeterministic(ports, stage, ctx) : await ports.agent(stage, def.worker, ctx);
     // a question the agent put to the founder outlives a stop; any other wait may only be the stop's doing (FD-001 item 5)
@@ -88,7 +92,7 @@ async function runStage(ports, def, ctx, pending) {
     if (result.outcome === 'pass' && after.length) {
       const gate = await openGates(ports, after, stage, ctx);
       if (gate.answer === 'waiting') return { waiting: gate.gate, pending: result, note: gate.note };
-      if (gate.answer === 'revise') return { result: { ...result, outcome: 'revise', reason: `${gate.gate}: ${gate.note ?? 'the founder asked for changes'}` } };
+      if (gate.answer === 'revise') return { result: { ...result, ...sentBack(gate) } };
     }
     return { result };
   } catch (e) {
@@ -96,6 +100,9 @@ async function runStage(ports, def, ctx, pending) {
     return { waiting: e instanceof StopRequested ? STOPPED : `machine problem: ${e.message}`, pending: result, startSha: ctx.startSha };
   }
 }
+
+/** The outcome of a gate that sends the work back. One with a `kind` is the runtime's own (main moved), not the founder's (T0-157). */
+const sentBack = ({ gate, note, kind }) => ({ outcome: 'revise', reason: `${gate}: ${note ?? 'the founder asked for changes'}`, ...(kind ? { kind } : { byFounder: true }) });
 
 const because = (result) => (result.reason ? `: ${result.reason}` : '');
 
@@ -127,7 +134,7 @@ async function runDeterministic(ports, stage, ctx) {
 async function openGates(ports, gates, stage, ctx) {
   for (const gate of gates) {
     const answer = await ports.gate(stage, gate, ctx);
-    if (answer.opened) return { gate: gate.name, answer: answer.answer, note: answer.note };
+    if (answer.opened) return { gate: gate.name, answer: answer.answer, note: answer.note, kind: answer.kind };
   }
   return { answer: 'closed' };
 }
@@ -146,6 +153,6 @@ function waitReason(gate) {
 async function wait(ports, ctx, stage, gate, step, pending, extra = {}) {
   const resume = { stage, gate, step, returns: ctx.returns, ...(pending ? { pending } : {}), ...(ctx.lastFailure ? { lastFailure: ctx.lastFailure } : {}), ...(extra.startSha ? { startSha: extra.startSha } : {}) };
   const reason = `${waitReason(String(gate))}${extra.note ? `: ${extra.note}` : ''}`;
-  await ports.record({ step: 'final', stage, outcome: 'waiting', reason, resume, ...(extra.usage ? { usage: extra.usage } : {}) });
+  await ports.record({ step: 'final', stage, outcome: 'waiting', reason, resume, ...(extra.usage ? { usage: extra.usage } : {}), ...(extra.elapsedMs === undefined ? {} : { elapsedMs: extra.elapsedMs }) });
   return { status: 'waiting', stage, reason: gate, returns: ctx.returns, resume, ...(extra.note ? { note: extra.note } : {}) };
 }

@@ -34,6 +34,8 @@ Your input holds the earlier reviews of this change; each ends with the commit i
 - the change breaks a founder's decision made since then; or
 - the problem can let money, stock, sign-in, permissions, privacy or fiscal records go wrong (the third rule above), whatever an earlier review called it.
 
+**How it is written is a note, whatever rule it breaks.** On a later review, a finding only about how a test, a comment, a document line or a commit message is written is a note (factory/DECISIONS.md, FD-018), unless you show that because of it a criterion can break with every test passing, a wrong result reaches real use, or money, stock, sign-in, permissions, privacy or fiscal records can go wrong. A commit message is never more than a note: the branch is squashed into one commit, and its history is not rewritten.
+
 Any other problem you find now is a note. Go through the notes of every earlier review one by one: repeat each that still holds under `## Notes`, and name each that is fixed or wrong in your answer. Only the notes of the review that approves go in the pull request for the founder, so one you leave out is lost.
 
 ## Your answer
