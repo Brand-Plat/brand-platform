@@ -5,6 +5,10 @@
 // A schema is compared by what it holds, along every path that leads to it: as a request, where the server reads what an
 // old client sends, or as a response, where an old client reads what the server sends. There is no way to approve a
 // breaking change here: one needs a media-type version and an ADR.
+//
+// More than one place can describe a field: a component, what stands beside the reference to it, the members of allOf, the
+// schema around anyOf and oneOf, a pattern, or the schema for other fields. All of them hold. `around` therefore carries the
+// other schemas that hold for the same value, and a field with more than one place may not change (T0-171, founder decision).
 import { isDeepStrictEqual } from 'node:util';
 
 const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
@@ -35,6 +39,20 @@ function reached(value, document, found = new Map()) {
   return found;
 }
 
+/** The keywords whose value is a schema or a list of schemas that this file compares (https://json-schema.org/draft/2020-12/json-schema-core). */
+const SCHEMAS = ['items', 'additionalProperties', 'allOf', 'anyOf', 'oneOf'];
+
+/** The schema without the words for people. A field may be called `title`, so a name is never taken for a word (T0-171). */
+function withoutWords(schema) {
+  if (Array.isArray(schema)) return schema.map(withoutWords);
+  if (typeof schema !== 'object' || schema === null) return schema;
+  const inside = (key, value) => {
+    if (key === 'properties') return Object.fromEntries(Object.entries(value).map(([name, field]) => [name, withoutWords(field)]));
+    return SCHEMAS.includes(key) ? withoutWords(value) : value;
+  };
+  return Object.fromEntries(Object.entries(schema).filter(([key]) => !WORDS.includes(key)).map(([key, value]) => [key, inside(key, value)]));
+}
+
 /**
  * A problem for each key that is not in `known`, which the caller compares itself, and that differs or leads to something
  * that differs (T0-171, founder decision b).
@@ -43,16 +61,68 @@ function otherKeys(base, head, known, { documents, where }) {
   return keysOf(base, head).filter((key) => ![...known, ...WORDS].includes(key)).flatMap((key) => {
     if (!isDeepStrictEqual(base[key], head[key])) return [`${where}: ${key} changed from ${JSON.stringify(base[key])} to ${JSON.stringify(head[key])}`];
     const [was, is] = [reached(base[key], documents.base), reached(head[key], documents.head)];
-    return [...was.keys()].filter(($ref) => !isDeepStrictEqual(was.get($ref), is.get($ref))).map(($ref) => `${where}: ${key} reaches ${$ref}, which changed`);
+    return [...was.keys()].filter(($ref) => !isDeepStrictEqual(withoutWords(was.get($ref)), withoutWords(is.get($ref)))).map(($ref) => `${where}: ${key} reaches ${$ref}, which changed`);
   });
 }
 
 const asObject = (schema) => (typeof schema === 'object' ? schema : schema ? {} : { not: {} });
 
+/** The keywords whose schemas hold for the same value as the schema around them (https://json-schema.org/draft/2020-12/json-schema-core). */
+const IN_PLACE = ['allOf', 'anyOf', 'oneOf', 'if', 'then', 'else', 'not'];
+const inPlace = (schema) => [...IN_PLACE.flatMap((key) => schema[key] ?? []), ...Object.values(schema.dependentSchemas ?? {})];
+
+const NOTHING_AROUND = { base: [], head: [] };
+
+/** The context with more schemas around; each is kept once, so that a component that holds itself comes to an end (T0-171). */
+function within(context, base, head) {
+  const add = (before, more) => [...new Map([...before, ...more].map((schema) => [JSON.stringify(schema), schema])).values()].filter((schema) => !isDeepStrictEqual(schema, {}));
+  return { ...context, around: { base: add(context.around.base, base), head: add(context.around.head, head) } };
+}
+
+/** The schema and every other one it says must hold for the same value, through references (T0-171). */
+function holding(schema, document, seen = new Set()) {
+  const own = asObject(schema);
+  const isNew = own.$ref !== undefined && !seen.has(own.$ref);
+  const component = isNew ? holding(lookup(own.$ref, document), document, seen.add(own.$ref)) : [];
+  return [own, ...component, ...inPlace(own).flatMap((one) => holding(one, document, seen))];
+}
+
+/** What `find` gives for each schema around, in the base and in the head (T0-171). */
+const placesAround = ({ around, documents }, find) =>
+  ['base', 'head'].map((side) => around[side].flatMap((schema) => holding(schema, documents[side])).flatMap(find));
+
+/** A pattern that cannot be read may match, so that nothing it covers passes for new (T0-171). */
+function matches(pattern, name) {
+  try {
+    return new RegExp(pattern, 'u').test(name);
+  } catch {
+    return true;
+  }
+}
+
+const patternsFor = ({ patternProperties = {} }, name) => Object.keys(patternProperties).filter((pattern) => matches(pattern, name)).map((pattern) => patternProperties[pattern]);
+
+/** The schemas for fields without a place of their own; one that says nothing is no place, just as when it is left out (T0-171). */
+const othersIn = ({ additionalProperties, unevaluatedProperties }) =>
+  [additionalProperties, unevaluatedProperties].filter((schema) => typeof schema === 'object' && Object.keys(withoutWords(schema)).length > 0);
+
+/** What one schema says about a field, apart from what `properties` says (https://json-schema.org/draft/2020-12/json-schema-core#section-10.3.2). */
+function unnamedPlaces(schema, name) {
+  const patterns = patternsFor(schema, name);
+  return patterns.length > 0 || Object.hasOwn(schema.properties ?? {}, name) ? patterns : othersIn(schema);
+}
+
+const placesOf = (name) => (schema) => [...(Object.hasOwn(schema.properties ?? {}, name) ? [schema.properties[name]] : []), ...unnamedPlaces(schema, name)];
+
+const itemsOf = ({ items, contains, unevaluatedItems, prefixItems = [] }) => [items, contains, unevaluatedItems, ...prefixItems].filter((schema) => schema !== undefined);
+
+/** A problem when anything about a value with more than one place differs, whichever way (T0-171, founder decision). */
+const comparePlaces = (base, head, context) => otherKeys({ 'its places': base.map(withoutWords) }, { 'its places': head.map(withoutWords) }, [], context);
+
 function compareSchemas(baseSchema, headSchema, context) {
   const [base, head] = [baseSchema, headSchema].map(asObject);
   if (base.$ref === undefined && head.$ref === undefined) return compareKeywords(base, head, context);
-  const pair = JSON.stringify([base, head]);
+  const pair = JSON.stringify([base, head, context.around]);
   if (context.open.includes(pair)) return [];
   return compareReferences(base, head, { ...context, open: [...context.open, pair] });
 }
@@ -64,7 +134,10 @@ function compareSchemas(baseSchema, headSchema, context) {
 function compareReferences(base, head, context) {
   const { documents, where } = context;
   const [{ $ref: was, ...besideBase }, { $ref: is, ...besideHead }] = [base, head];
-  if (was && is) return [...compareSchemas(lookup(was, documents.base), lookup(is, documents.head), context), ...compareSchemas(besideBase, besideHead, context)];
+  if (was && is) {
+    const component = compareSchemas(lookup(was, documents.base), lookup(is, documents.head), within(context, [besideBase], [besideHead]));
+    return [...component, ...compareSchemas(besideBase, besideHead, within(context, [{ $ref: was }], [{ $ref: is }]))];
+  }
   const [$ref, beside, document] = was ? [was, besideBase, documents.base] : [is, besideHead, documents.head];
   const component = asObject(lookup($ref, document));
   const twice = Object.keys(beside).filter((key) => key in component && !WORDS.includes(key));
@@ -74,29 +147,39 @@ function compareReferences(base, head, context) {
 }
 
 function compareKeywords(base, head, context) {
+  const inner = within(context, inPlace(base), inPlace(head));
   return [
     ...otherKeys(base, head, ['properties', 'required', 'enum', 'items', 'additionalProperties', 'anyOf', 'oneOf', 'allOf'], context),
-    ...compareFields(base, head, context),
+    ...compareFields(base, head, inner),
     ...compareEnums(base, head, context),
-    ...['items', 'additionalProperties'].flatMap((key) => compareNested(base, head, key, context)),
+    ...compareItems(base.items, head.items, inner),
+    ...compareOtherFields(base.additionalProperties, head.additionalProperties, inner),
     ...['anyOf', 'oneOf', 'allOf'].flatMap((key) => compareAlternatives(base, head, key, context)),
   ];
 }
 
 function compareFields(base, head, context) {
-  const { side } = context;
-  const [before, after] = [base, head].map(({ properties = {}, required = [] }) => ({ properties, required, names: union(Object.keys(properties), required) }));
-  return union(before.names, after.names).flatMap((name) => {
-    const where = `${context.where}.${name}`;
-    const [was, is] = [before, after].map(({ required }) => required.includes(name));
-    if (!after.names.includes(name)) return [`${where}: removed`];
-    if (!before.names.includes(name)) return side === 'request' && is ? [`${where}: a new required field`] : [];
-    return [
-      ...(side === 'request' && !was && is ? [`${where}: is now required`] : []),
-      ...(side === 'response' && was && !is ? [`${where}: is no longer always sent`] : []),
-      ...compareSchemas(before.properties[name] ?? {}, after.properties[name] ?? {}, { ...context, where }),
-    ];
-  });
+  const names = union(...[base, head].flatMap(({ properties, required = [] }) => [keysOf(properties), required]));
+  return names.flatMap((name) => compareField(name, base, head, { ...context, where: `${context.where}.${name}` }));
+}
+
+function compareField(name, base, head, context) {
+  const { side, where } = context;
+  const [had, has] = [base, head].map(({ properties = {} }) => Object.hasOwn(properties, name));
+  if (had && !has) return [`${where}: removed`];
+  const [was, is] = [base, head].map(({ required = [] }) => required.includes(name));
+  const [baseAround, headAround] = placesAround(context, placesOf(name));
+  const [demanded] = placesAround(context, ({ required = [] }) => required.includes(name));
+  const places = { base: [...unnamedPlaces(base, name), ...baseAround], head: [...unnamedPlaces(head, name), ...headAround] };
+  const isNew = !had && !was && places.base.length === 0 && !demanded.includes(true);
+  const required = [
+    ...(side === 'request' && !was && is ? [`${where}: ${isNew ? 'a new required field' : 'is now required'}`] : []),
+    ...(side === 'response' && was && !is ? [`${where}: is no longer always sent`] : []),
+  ];
+  if (!has || (isNew && places.head.length === 0)) return required;
+  const [before, after] = [base, head].map(({ properties = {} }) => (Object.hasOwn(properties, name) ? [properties[name]] : []));
+  if (places.base.length + places.head.length > 0) return [...required, ...comparePlaces([...before, ...places.base], [...after, ...places.head], context)];
+  return [...required, ...compareSchemas(before[0] ?? {}, after[0], { ...context, around: NOTHING_AROUND })];
 }
 
 /** A client tolerates a value it does not know, but none is ever removed (docs/api/API_GUIDELINES.md). */
@@ -105,15 +188,28 @@ function compareEnums(base, head, context) {
   return base.enum.filter((value) => !head.enum.includes(value)).map((value) => `${context.where}: the value ${JSON.stringify(value)} was removed`);
 }
 
-function compareNested(base, head, key, context) {
-  const nested = [base[key], head[key]];
-  if (!nested.every((schema) => typeof schema === 'object')) return otherKeys({ [key]: base[key] }, { [key]: head[key] }, [], context);
-  return compareSchemas(...nested, { ...context, where: `${context.where}${key === 'items' ? '[]' : '{}'}` });
+const areObjects = (...schemas) => schemas.every((schema) => typeof schema === 'object');
+
+function compareItems(base, head, context) {
+  if (!areObjects(base, head)) return otherKeys({ items: base }, { items: head }, [], context);
+  const [baseAround, headAround] = placesAround(context, itemsOf);
+  return compareSchemas(base, head, within({ ...context, where: `${context.where}[]`, around: NOTHING_AROUND }, baseAround, headAround));
 }
 
+/** The fields that have no name in the schema; where another place describes them too, they may not change (T0-171). */
+function compareOtherFields(base, head, context) {
+  const where = `${context.where}{}`;
+  const [baseAround, headAround] = placesAround(context, (schema) => [...Object.values(schema.patternProperties ?? {}), ...othersIn(schema)]);
+  if (areObjects(base, head) && baseAround.length + headAround.length > 0) return comparePlaces([base, ...baseAround], [head, ...headAround], { ...context, where });
+  if (!areObjects(base, head)) return otherKeys({ additionalProperties: base }, { additionalProperties: head }, [], context);
+  return compareSchemas(base, head, { ...context, where, around: NOTHING_AROUND });
+}
+
+/** The members of allOf all hold, so they are around each other; only one of the others need hold (T0-171). */
 function compareAlternatives(base, head, key, context) {
   if (base[key]?.length !== head[key]?.length) return otherKeys({ [key]: base[key] }, { [key]: head[key] }, [], context);
-  return (base[key] ?? []).flatMap((schema, index) => compareSchemas(schema, head[key][index], context));
+  const around = ({ [key]: members = [], ...rest }, index) => [rest, ...(key === 'allOf' ? members.toSpliced(index, 1) : [])];
+  return (base[key] ?? []).flatMap((schema, index) => compareSchemas(schema, head[key][index], within(context, around(base, index), around(head, index))));
 }
 
 /** A client may go on sending a media type, so none is removed; only a request may take another one (docs/api/API_GUIDELINES.md). */
@@ -179,7 +275,7 @@ function compareOperations(base, head, context) {
 function comparePaths(path, base, head = {}, documents) {
   const operations = METHODS.filter((method) => base[method]).flatMap((method) => {
     const where = `${method.toUpperCase()} ${path} (${base[method].operationId})`;
-    return head[method] ? compareOperations(base[method], head[method], { documents, where, open: [] }) : [`${where}: removed`];
+    return head[method] ? compareOperations(base[method], head[method], { documents, where, open: [], around: NOTHING_AROUND }) : [`${where}: removed`];
   });
   return [...otherKeys(base, head, METHODS, { documents, where: path }), ...operations];
 }

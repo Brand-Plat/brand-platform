@@ -252,7 +252,129 @@ describe('what stands beside a reference', () => {
   });
 
   it('is compared itself', () => {
-    assert.deepEqual(problemsOf(beside({ required: ['mode'] }), beside({ required: [] })), [`${UPDATE} request body.mode: a new required field`]);
+    assert.deepEqual(problemsOf(beside({ required: ['mode'] }), beside({ required: [] })), [`${UPDATE} request body.mode: is now required`]);
+  });
+});
+
+// The rule is the founder's (T0-171, AC-8): a field is new only when nothing else that holds for the same object describes
+// it, and a field that more than one place describes may not change at all.
+describe('a field that more than one place describes', () => {
+  const REF = { $ref: '#/components/schemas/BagUpdate' };
+  const STRING = { type: 'string' };
+  const size = (schema) => ({ properties: { size: schema } });
+  const request = (schema, components = {}) => ({ schemas, patch }) => {
+    for (const [name, change] of Object.entries(components)) schemas[name] = change(schemas[name]);
+    patch.requestBody.content['application/json'].schema = schema;
+  };
+  const response = (schema) => ({ patch }) => Object.assign(patch.responses['200'].content['application/json'], { schema });
+  const gaining = (fields) => ({ BagUpdate: (schema) => ({ ...schema, properties: { ...schema.properties, ...fields } }) });
+  const money = (properties) => ({ Money: () => ({ type: 'object', properties }), ...gaining({ price: { $ref: '#/components/schemas/Money' } }) });
+  const AMOUNT = { amountMinor: { type: 'integer' } };
+  const birr = { properties: { amountMinor: { multipleOf: 100 } } };
+  const loop = (fields) => ({ Loop: () => ({ type: 'array', items: { $ref: '#/components/schemas/Loop' }, properties: fields }) });
+  const LOOP = { $ref: '#/components/schemas/Loop' };
+
+  const REFUSED = [
+    ['a number rule beside the reference', 'quantity', request(REF), request({ ...REF, properties: { quantity: { multipleOf: 100 } } })],
+    ['a narrower enum beside the reference', 'mode', request(REF), request({ ...REF, properties: { mode: { type: 'string', enum: ['ADD'] } } })],
+    ['a false schema beside the reference', 'note', request(REF), request({ ...REF, properties: { note: false } })],
+    ['a rule for a nested field beside its reference', 'price.amountMinor', request(REF, money(AMOUNT)), request(REF, { ...money(AMOUNT), ...gaining({ price: { $ref: '#/components/schemas/Money', ...birr } }) })],
+    ['a rule for a nested field beside the outer reference', 'price', request(REF, money(AMOUNT)), request({ ...REF, properties: { price: birr } }, money(AMOUNT))],
+    ['a rule beside a reference to a reference', 'quantity', request({ $ref: '#/components/schemas/Alias' }, { Alias: () => REF }), request({ $ref: '#/components/schemas/Alias', properties: { quantity: { multipleOf: 100 } } }, { Alias: () => REF })],
+    ['the component gains what stands beside the reference', 'size', request({ ...REF, ...size(STRING) }), request({ ...REF, ...size(STRING) }, gaining({ size: { type: 'integer' } }))],
+    ['the component gains what only stands as required beside the reference', 'size', request({ ...REF, required: ['size'] }), request({ ...REF, required: ['size'] }, gaining({ size: STRING }))],
+    ['a member of allOf gains what another describes', 'quantity', request({ allOf: [REF, {}] }), request({ allOf: [REF, { properties: { quantity: { multipleOf: 100 } } }] })],
+    ['a member of allOf gains what a later one describes', 'size', request({ allOf: [{}, size(STRING)] }), request({ allOf: [size({ maxLength: 3 }), size(STRING)] })],
+    ...['allOf', 'anyOf', 'oneOf'].flatMap((key) => [
+      [`${key} gains what the schema around it describes`, 'size', request({ ...size(STRING), [key]: [{}, {}] }), request({ ...size(STRING), [key]: [{}, size({ maxLength: 3 })] })],
+      [`the schema around ${key} gains what it describes`, 'size', request({ properties: {}, [key]: [{}, size(STRING)] }), request({ ...size({ maxLength: 3 }), [key]: [{}, size(STRING)] })],
+      [`${key} gains what stands beside the reference to it`, 'size', request({ $ref: '#/components/schemas/Any', ...size(STRING) }, { Any: () => ({ [key]: [{}] }) }), request({ $ref: '#/components/schemas/Any', ...size(STRING) }, { Any: () => ({ [key]: [size({ maxLength: 3 })] }) })],
+    ]),
+    ...['allOf', 'anyOf', 'oneOf'].map((key) => [`the schema gains what ${key} only requires`, 'size', request({ properties: {}, [key]: [{ required: ['size'] }] }), request({ ...size(STRING), [key]: [{ required: ['size'] }] })]),
+    ['oneOf gains what anyOf beside it describes', 'size', request({ anyOf: [size(STRING)], oneOf: [{}] }), request({ anyOf: [size(STRING)], oneOf: [size({ maxLength: 3 })] })],
+    ...['if', 'then', 'else', 'not'].map((key) => [`the schema gains what ${key} describes`, 'size', request({ properties: {}, [key]: size(STRING) }), request({ ...size({ maxLength: 3 }), [key]: size(STRING) })]),
+    ['the schema gains what dependentSchemas describes', 'size', request({ properties: {}, dependentSchemas: { note: size(STRING) } }), request({ ...size({ maxLength: 3 }), dependentSchemas: { note: size(STRING) } })],
+    ...Object.entries({ patternProperties: { '^si': STRING }, additionalProperties: STRING, unevaluatedProperties: STRING }).flatMap(([key, value]) => [
+      [`a new field that ${key} covers`, 'size', request({ [key]: value }), request({ [key]: value, ...size({ type: 'integer' }) })],
+      [`a new field beside the reference that ${key} of the component covers`, 'size', request({ $ref: '#/components/schemas/Map' }, { Map: () => ({ [key]: value }) }), request({ $ref: '#/components/schemas/Map', ...size({ type: 'integer' }) }, { Map: () => ({ [key]: value }) })],
+    ]),
+    ['a field that a pattern describes too', 'size', request({ patternProperties: { '^si': {} }, ...size({ properties: {} }) }), request({ patternProperties: { '^si': {} }, ...size({ properties: { deep: STRING } }) })],
+    ['a field under a pattern that cannot be read', 'size', request({ patternProperties: { '(': STRING } }), request({ patternProperties: { '(': STRING }, ...size({ maxLength: 3 }) })],
+    ['the values of two maps', '{}', request({ allOf: [{ additionalProperties: { properties: {} } }, { additionalProperties: size(STRING) }] }), request({ allOf: [{ additionalProperties: size({ maxLength: 3 }) }, { additionalProperties: size(STRING) }] })],
+    ['the values of a map and of a pattern', '{}', request({ allOf: [{ additionalProperties: { properties: {} } }, { patternProperties: { '^a': size(STRING) } }] }), request({ allOf: [{ additionalProperties: size({ maxLength: 3 }) }, { patternProperties: { '^a': size(STRING) } }] })],
+    ...['items', 'contains', 'unevaluatedItems'].map((key) => [`a field of a list that ${key} elsewhere describes`, 'size', request({ allOf: [{ items: {} }, { [key]: size(STRING) }] }), request({ allOf: [{ items: size({ maxLength: 3 }) }, { [key]: size(STRING) }] })]),
+    ['a field of a list that prefixItems elsewhere describes', 'size', request({ allOf: [{ items: {} }, { prefixItems: [{}, size(STRING)] }] }), request({ allOf: [{ items: size({ maxLength: 3 }) }, { prefixItems: [{}, size(STRING)] }] })],
+    ['a nested field that two places already describe', 'price', request({ ...REF, properties: { price: birr } }, money(AMOUNT)), request({ ...REF, properties: { price: birr } }, money({ ...AMOUNT, currency: STRING }))],
+    ['a field new in two places at once', 'size', request(REF), request({ ...REF, ...size(STRING) }, gaining({ size: { maxLength: 3 } }))],
+    ['a field of a component that holds itself, described one level down', 'size', request({ allOf: [LOOP, { items: size(STRING) }] }, loop({})), request({ allOf: [LOOP, { items: size(STRING) }] }, loop({ size: { maxLength: 3 } }))],
+    ['a field of a component that holds itself, only required one level down', 'size', request({ allOf: [LOOP, { items: { required: ['size'] } }] }, loop({})), request({ allOf: [LOOP, { items: { required: ['size'] } }] }, loop({ size: STRING }))],
+    ['a field of a response', 'note', response({ $ref: '#/components/schemas/Bag' }), response({ $ref: '#/components/schemas/Bag', properties: { note: { type: 'null' } } })],
+  ];
+
+  for (const [change, field, before, after] of REFUSED) {
+    it(`is refused: ${change}`, () => {
+      const problems = problemsOf(after, before);
+
+      assert.ok(problems.some((problem) => problem.split(': ')[0].includes(field)), `no problem names ${field}:\n${problems.join('\n')}`);
+    });
+
+    it(`is no change when it is the same: ${change}`, () => {
+      assert.deepEqual([problemsOf(before, before), problemsOf(after, after)], [[], []]);
+    });
+  }
+
+  it('is still reported when it is removed or becomes required', () => {
+    const both = (beside, required = []) => request({ ...REF, properties: beside, required }, gaining({ size: STRING }));
+
+    assert.deepEqual(problemsOf(both({}), both({ size: { maxLength: 3 } })).filter((problem) => problem.includes('removed')), [`${UPDATE} request body.size: removed`]);
+    assert.deepEqual(problemsOf(both({ size: { maxLength: 3 } }, ['size']), both({ size: { maxLength: 3 } })), [`${UPDATE} request body.size: is now required`]);
+  });
+
+  const DEFAULT = { default: { quantity: 1 } };
+  const words = (text) => ({ type: 'string', title: text, description: text });
+  const inTwo = (text) => request({ ...REF, properties: { price: { ...birr, description: text, properties: { amountMinor: { multipleOf: 100, title: text } } } } }, money({ amountMinor: { type: 'integer', description: text } }));
+  const STAYS_ACCEPTED = [
+    ['a new optional field of the component', request(REF), request(REF, gaining({ size: STRING }))],
+    ['a new optional field beside the reference', request({ ...REF, properties: {} }), request({ ...REF, ...size(STRING) })],
+    ['a new optional field of a member of allOf', request({ allOf: [REF, { properties: {} }] }), request({ allOf: [REF, size(STRING)] })],
+    ['a new optional field of the component with a default beside the reference', request({ ...REF, ...DEFAULT }), request({ ...REF, ...DEFAULT }, gaining({ size: STRING }))],
+    ['a new optional field beside the reference with a default there', request({ ...REF, ...DEFAULT }), request({ ...REF, ...DEFAULT, ...size(STRING) })],
+    ...['anyOf', 'oneOf'].map((key) => [`a new optional field that only another alternative of ${key} describes`, request({ [key]: [{}, size({ type: 'integer' })] }), request({ [key]: [size(STRING), size({ type: 'integer' })] })]),
+    ['a new optional field that no pattern covers', request({ patternProperties: { '^x': STRING } }), request({ patternProperties: { '^x': STRING }, ...size({ type: 'integer' }) })],
+    ...[false, true, {}, { description: 'any' }].map((rest) => [`a new optional field where additionalProperties is ${JSON.stringify(rest)}`, request({ additionalProperties: rest }), request({ additionalProperties: rest, ...size(STRING) })]),
+    ['a request field that becomes optional beside the reference', request({ ...REF, required: ['note'] }), request({ ...REF, required: [] })],
+    ['another description', request(REF, gaining({ size: words('a') })), request(REF, gaining({ size: words('b') }))],
+    ['another description in each of two places', inTwo('a'), inTwo('b')],
+  ];
+
+  for (const [change, before, after] of STAYS_ACCEPTED) {
+    it(`stays accepted: ${change}`, () => {
+      assert.deepEqual(problemsOf(after, before), []);
+    });
+  }
+
+  it('is compared to the end when a component is a member of its own allOf', () => {
+    const own = (rule) => request({ $ref: '#/components/schemas/Own', ...size(STRING) }, { Own: () => ({ allOf: [{ $ref: '#/components/schemas/Own' }], ...size(rule) }) });
+
+    assert.deepEqual(problemsOf(own({ maxLength: 3 }), own({ maxLength: 3 })), []);
+    assert.match(problemsOf(own({ maxLength: 4 }), own({ maxLength: 3 })).join(), /request body\.size: its places changed/);
+  });
+
+  it('may be called title or description, which are then no words', () => {
+    const named = (rule) => request({ ...REF, properties: { price: { properties: { title: rule } } } }, money({ title: STRING }));
+
+    assert.match(problemsOf(named({ maxLength: 3 }), named({ maxLength: 4 })).join(), /request body\.price: its places changed/);
+  });
+
+  it('is refused in the document the server describes, for a price that must be whole birr', async () => {
+    const withBody = (body) => ({ ...operations.setPrice, auth: { kind: 'internal' }, idempotencyKey: false, body });
+    const described = async (body) => JSON.parse(JSON.stringify(await openApiDocument({ resources: [], modules: () => [{ facade: {}, routes: [{ operation: withBody(body), handle: async () => undefined }] }] })));
+    const { price } = operations.setPrice.body.shape;
+    const whole = named('TestWholeBirr', operations.setPrice.body.extend({ price: price.meta({ properties: { amountMinor: { type: 'integer', multipleOf: 100 } } }) }));
+
+    const problems = breakingChanges(await described(operations.setPrice.body), await described(whole));
+
+    assert.ok(problems.some((problem) => /request body\.price\.amountMinor: .*multipleOf/.test(problem)), problems.join('\n'));
   });
 });
 
