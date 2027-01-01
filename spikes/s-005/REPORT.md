@@ -62,7 +62,7 @@ Rules 2, 3, 6, 7 and 8, the contract gate, the ledger, the header check and the 
 | `transaction:false` inside the comment after a marker | **Obeys it** | Refuses |
 | A down section with statements | Not tested | Refuses (Rule 1) |
 | A `/* */` comment before the first up marker | Refuses: it takes it for a statement (AC-1) | Refuses |
-| A `/* */` comment in the down section | Not tested | Refuses: only `--` comments pass. The founder decides whether that stays |
+| A `/* */` comment in the down section | Not tested | Refuses: only `--` comments pass, in the down section and before the first up marker (founder, 2027-01-01) |
 
 The linter's rule for a marker line: `-- migrate:up` or `-- migrate:down`, then at most `transaction:true` or `transaction:false`, then at most a `--` comment that does not name the option, with only spaces or tabs between them. Any other line that contains `migrate:up` or `migrate:down` is refused, also a comment. dbmate read such a file the same way, with tabs, several spaces and Windows line ends together (AC-3).
 
@@ -167,7 +167,7 @@ dbmate sends statements one by one, Squawk reads dbmate's markers, or the chosen
 
 Rule 1, its last sentence:
 
-> Squawk is run on the up sections only: `tools/lint-migrations` removes the rest and keeps the line numbers. The down section holds only `--` comments and blank lines. After a marker only `transaction:true` or `transaction:false` may stand, then a `--` comment that does not name the option, with only spaces or tabs between them. No other line contains `migrate:up` or `migrate:down`.
+> Squawk is run on the up sections only: `tools/lint-migrations` removes the rest and keeps the line numbers. The down section and the lines before the first up marker hold only `--` comments and blank lines, no `/* */`. After a marker only `transaction:true` or `transaction:false` may stand, then a `--` comment that does not name the option, with only spaces or tabs between them. No other line contains `migrate:up` or `migrate:down`.
 
 Rule 4:
 
@@ -175,7 +175,41 @@ Rule 4:
 
 Rule 5:
 
-> **Timeouts:** every migration sets `SET lock_timeout = '5s'; SET statement_timeout = '60s';`. The exception is a concurrent index, whose run sets `lock_timeout=60s` and `statement_timeout=0` in the connection URL, on a direct connection to PostgreSQL (ADR-0057). Other long operations are jobs, not migrations.
+> **Timeouts:** every migration sets `SET lock_timeout = '5s'; SET statement_timeout = '60s';` unless a batch job or a concurrent index. The run of a concurrent index sets `lock_timeout=60s` and `statement_timeout=0` in the connection URL, on a direct connection to PostgreSQL (ADR-0057). Other long operations are jobs, not migrations.
+
+"Unless a batch job" stays as it is today: S-005 tested no batch job.
+
+Migration file header (required), the text under the heading, up to "Enforcement in CI":
+
+> Every migration except a concurrent index:
+>
+> ```sql
+> -- migrate:up
+> -- change: CHG-0042-order-delivery-code
+> -- phase: expand            -- expand | migrate | contract
+> -- stage: 0
+> -- requires:                -- migration ids that must already be deployed (contract phase: the expand and data migration)
+> -- risk: low                -- low | medium | high (high needs a second reviewer)
+> SET lock_timeout = '5s';
+> SET statement_timeout = '60s';
+> ...
+> -- migrate:down
+> ```
+>
+> A concurrent index has the same header fields, `transaction:false` on the up marker and no `SET` lines (rules 4 and 5):
+>
+> ```sql
+> -- migrate:up transaction:false
+> -- change: CHG-0043-item-name-index
+> -- phase: expand            -- expand | migrate | contract
+> -- stage: 0
+> -- requires:                -- migration ids that must already be deployed (contract phase: the expand and data migration)
+> -- risk: low                -- low | medium | high (high needs a second reviewer)
+> CREATE INDEX CONCURRENTLY item_name_idx ON item (name);
+> -- migrate:down
+> ```
+
+The first example is today's, unchanged. The second was run once by hand, not in a test that stays: dbmate applied it and the index was valid. The prototype linter reports only `prefer-robust-stmts` on it, the rule T0-023 leaves out.
 
 Enforcement in CI, item 2, after "an inline ignore with a reason":
 
@@ -204,6 +238,32 @@ Rollback and fix guidance, a new bullet:
 In "Our rules first", replace "`lock_timeout` 5 s and `statement_timeout` 60 s; `CREATE INDEX CONCURRENTLY` alone in a `transaction:false` file;" with:
 
 > `lock_timeout` 5 s and `statement_timeout` 60 s; `CREATE INDEX CONCURRENTLY` alone in a `transaction:false` file, with no `SET` lines and in a run of its own (ADR-0057);
+
+### docs/architecture/ENVIRONMENTS.md
+
+Three lines need the direct address or the separate run.
+
+Section 3, the row of `kv/<env>/server/database`:
+
+> | `kv/<env>/server/database` | connection details for the application role and the migrator role (two roles: the application cannot alter schema); the migrator's address goes straight to PostgreSQL, never through the pooler (ADR-0057) | server HTTP and worker (application); deploy agent (migrator) |
+
+Section 5, item 3, replace "runs expand-only migrations, restarts services and runs health checks." with:
+
+> runs expand-only migrations over the migrator's direct address, restarts services and runs health checks. A concurrent index is the only pending migration of its run, with its own time limits in the connection URL (MIGRATIONS.md, rules 4 and 5).
+
+Section 5, item 4, replace "runs expand-only migrations first, starts the new version beside the old," with:
+
+> runs expand-only migrations first, over the migrator's direct address, starts the new version beside the old,
+
+and add after its last sentence:
+
+> A concurrent index is a promotion of its own too: it is the only pending migration of its run, with its own time limits in the connection URL (MIGRATIONS.md, rules 4 and 5).
+
+### docs/ops/runbooks/deploy-and-rollback.md
+
+Steps, step 3:
+
+> 3. Apply migrations (illustrative: `pnpm db:migrate`) over the direct database address, never through the pooler, with a lock timeout; stop if it waits more than the configured limit. A concurrent index is the only pending migration of its run, with `lock_timeout=60s` and `statement_timeout=0` in the connection URL (docs/architecture/MIGRATIONS.md, rules 4 and 5). If that build stops, drop the invalid index before you run it again.
 
 ## What T0-023 must build
 
