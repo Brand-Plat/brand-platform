@@ -278,6 +278,28 @@ describe('a schema that gets a name', () => {
     assert.match(problems.join(), /\.note: maxLength stands both in #\/components\/schemas\/Note and beside it/);
   });
 
+  it('is compared by what it held when it loses the name', () => {
+    assert.deepEqual(problemsOf(inline({ type: 'integer' }), withName({ type: 'string' })), [
+      `${LIST} response 200[].note: type changed from "string" to "integer"`,
+      `${UPDATE} response 200.note: type changed from "string" to "integer"`,
+    ]);
+  });
+
+  it('may not lose a field together with the name', () => {
+    const inlined = ({ schemas }) => {
+      const { lineId } = schemas.BagLine.properties;
+      schemas.Bag.properties.lines.items = { ...schemas.BagLine, properties: { lineId }, required: ['lineId'] };
+    };
+
+    assert.deepEqual(problemsOf(inlined), [`${LIST} response 200[].lines[].quantity: removed`, `${UPDATE} response 200.lines[].quantity: removed`]);
+  });
+
+  it('is refused when it loses the name and both had a keyword', () => {
+    const problems = problemsOf(inline({ type: 'string', maxLength: 9 }), withName({ type: 'string', maxLength: 5 }, { maxLength: 9 }));
+
+    assert.match(problems.join(), /\.note: maxLength stands both in #\/components\/schemas\/Note and beside it/);
+  });
+
   it('is compared to the end when it holds itself at another depth', () => {
     const loop = ({ schemas }) => {
       schemas.Loop = { properties: { next: { properties: { next: { $ref: '#/components/schemas/Loop' } } } } };
@@ -321,6 +343,45 @@ it('a new request body that is a reference is compared by what it holds', () => 
 
   assert.deepEqual(problemsOf(shared(true), without(true)), [`${LIST} request body: a new required body`]);
   assert.deepEqual(problemsOf(shared(false), without(false)), []);
+});
+
+it('a request body that is no longer a reference is compared by what it held', () => {
+  const body = { required: true, content: json('object') };
+  const shared = (requestBody) => ({ document, list }) => {
+    document.components.requestBodies = { Search: body };
+    list.requestBody = requestBody;
+  };
+  const reference = shared({ $ref: '#/components/requestBodies/Search' });
+
+  assert.deepEqual(problemsOf(shared(body), reference), []);
+  assert.deepEqual(problemsOf(shared({ ...body, content: json('array') }), reference), [`${LIST} request body: type changed from "object" to "array"`]);
+});
+
+describe('a reference', () => {
+  const noteTo = ($ref) => ({ schemas }) => Object.assign(schemas.Bag.properties, { note: { $ref } });
+
+  it('may name a component with a slash or a tilde (RFC 6901)', () => {
+    const odd = (type) => (parts) => {
+      parts.schemas['Note/A~B'] = { type };
+      noteTo('#/components/schemas/Note~1A~0B')(parts);
+    };
+
+    assert.match(problemsOf(odd('integer'), odd('string')).join(), /\.note: type changed/);
+  });
+
+  for (const $ref of ['other.json#/components/schemas/Bag', '#Bag']) {
+    it(`to something outside the document's own paths is an error: ${$ref}`, () => {
+      assert.throws(() => problemsOf(noteTo($ref), noteTo($ref)), { message: `the document has no ${$ref}` });
+    });
+  }
+});
+
+it('a schema that is true or false is compared', () => {
+  const note = (schema) => ({ schemas }) => Object.assign(schemas.Bag.properties, { note: schema });
+
+  assert.match(problemsOf(note(false), note(true)).join(), /\.note: not changed/);
+  assert.match(problemsOf(note(true), note(false)).join(), /\.note: not changed/);
+  assert.deepEqual(problemsOf(note({}), note(true)), []);
 });
 
 describe('a component', () => {
