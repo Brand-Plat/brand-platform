@@ -34,6 +34,14 @@ export function withLockHelp(reason) {
   return lock ? `${reason}. A git that was stopped may have left that file. When no git is at work there, delete it and start the run again: ${lock}` : reason;
 }
 
+/** What a failed command said, as a reason keeps it: its last 300 characters, and the lock file it names before those (FD-022). */
+export function endOf(text) {
+  const said = String(text ?? '').trim();
+  const end = said.slice(-300);
+  const lock = LEFT_LOCK.exec(said)?.[0];
+  return lock && !end.includes(lock) ? `${lock} ... ${end}` : end;
+}
+
 export const stopRequested = () => stopping;
 
 /** Ends a process and everything it started; child.kill() alone leaves a shell's or an agent's children running. */

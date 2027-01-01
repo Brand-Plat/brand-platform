@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { stringify } from 'yaml';
 import { compileBlueprint, runTask } from '../../tools/factory/runtime/engine.mjs';
 import { MachineProblem, withLockHelp } from '../../tools/factory/runtime/processes.mjs';
-import { logOf, verify } from '../../tools/factory/runtime/stages.mjs';
+import { logOf, pullRequestChecks, verify, worktreeStatus } from '../../tools/factory/runtime/stages.mjs';
 import { tryCode } from '../../tools/factory/try.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -70,6 +70,23 @@ describe('the log of a gate (FD-022)', () => {
   });
 });
 
+describe('the log of a pull-request check (FD-022)', () => {
+  it('of a failed one is kept whole in a file too', async (t) => {
+    const dir = temp(t);
+    const refused = `the first commit is refused\n${'x'.repeat(9000)}`;
+    const run = async (command, args) => {
+      if (command !== 'git') return args.includes('--message') ? { code: 1, stdout: refused, stderr: '' } : { code: 0, stdout: '', stderr: '' };
+      return { code: 0, stdout: `${SHA}\n`, stderr: '' };
+    };
+
+    const results = await pullRequestChecks({ run }, { cwd: dir, recordDir: dir, python: 'python', pullRequest: { title: 't', body: 'b', branch: 'feat/x' } });
+
+    const file = path.join(dir, 'failed-G-001.log');
+    assert.deepEqual(results.map((r) => [r.id, r.fullLog]), [['G-002', undefined], ['G-001', file], ['G-065', undefined], ['G-063', undefined]]);
+    assert.ok(readFileSync(file, 'utf8').includes(refused));
+  });
+});
+
 describe('a lock file that a stopped git left (FD-022)', () => {
   const LOCK = 'C:/r/.git/worktrees/t0-173/index.lock';
   // what git 2.56.1 says, tried in an empty repository (FD-022)
@@ -88,6 +105,23 @@ describe('a lock file that a stopped git left (FD-022)', () => {
     const { reason } = records.at(-1);
     assert.ok(reason.startsWith('paused: machine problem: git could not read the head: fatal: '));
     assert.ok(reason.endsWith(`When no git is at work there, delete it and start the run again: ${LOCK}`));
+  });
+
+  it('is named too when git says so much that the reason keeps only its end', async () => {
+    // what git 2.43.0 says, tried in an empty repository (FD-022)
+    const long = `fatal: Unable to create '${LOCK}': File exists.\n\nAnother git process seems to be running in this repository, e.g.\nan editor opened by 'git commit'. Please make sure all processes\nare terminated then try again. If it still fails, a git process\nmay have crashed in this repository earlier:\nremove the file manually to continue.\n`;
+
+    const error = await worktreeStatus({ run: async () => ({ code: 128, stdout: '', stderr: long }) }, '/r').catch((e) => e);
+
+    assert.ok(error instanceof MachineProblem);
+    assert.ok(withLockHelp(error.message).endsWith(`delete it and start the run again: ${LOCK}`), error.message);
+    assert.ok(error.message.includes('remove the file manually to continue.'));
+  });
+
+  it('is not made up for another failure, which keeps its end', async () => {
+    const error = await worktreeStatus({ run: async () => ({ code: 128, stdout: '', stderr: `start${'x'.repeat(400)}end\n` }) }, '/r').catch((e) => e);
+
+    assert.equal(error.message, `git could not read the uncommitted changes: ${'x'.repeat(297)}end`);
   });
 
   it('is only spoken of when a reason names one', () => {
@@ -109,7 +143,7 @@ describe('a judge tries its own code (FD-022)', () => {
 
     const out = await tried(`plant('${FILE}', "['done', 'retired'].includes(status)", "!['done', 'retired'].includes(status)");\n${asks}`);
 
-    assert.equal(out.stdout, 'true\n', out.stderr);
+    assert.deepEqual(out, { code: 0, stdout: 'true\n', stderr: '' });
     assert.equal(readFileSync(path.join(ROOT, FILE), 'utf8'), before);
   });
 
@@ -121,12 +155,31 @@ describe('a judge tries its own code (FD-022)', () => {
       assert.match(out.stderr, /plant: the text is in .* times, and has to be there once/);
     });
 
+  it('with two faults in one file, the second where the first put its text', async () => {
+    const out = await tried(`plant('${FILE}', "['done', 'retired'].includes(status)", 'firstFault(status)'); plant('${FILE}', 'firstFault(status)', "'second'");\n${asks}`);
+
+    assert.equal(out.stdout, 'second\n', out.stderr);
+  });
+
+  for (const [what, code] of [
+    ['the file was imported before', `await import('./${FILE}');\nplant('${FILE}', "['done', 'retired']", "['planned']");\n${asks}`],
+    ['nothing imports the file', `plant('${FILE}', "['done', 'retired']", "['planned']"); process.exit(0);`],
+    ['only the first of two faults was read', `plant('${FILE}', "['done', 'retired']", "['planned']");\n${asks}\nplant('${FILE}', "['planned'].includes", "['x'].includes");`],
+  ])
+    it(`and hears that a fault had no effect when ${what}`, async () => {
+      const out = await tried(code);
+
+      assert.equal(out.code, 1);
+      assert.match(out.stderr, /plant: nothing imported tools\/factory\/runtime\/stages\.mjs after the fault was planted/);
+    });
+
   const inside = path.join(ROOT, 'factory-try-must-not-write.tmp').replaceAll('\\', '/');
   for (const [what, code] of [
     ['writes a file', `(await import('node:fs')).writeFileSync('${inside}', 'x')`],
     ['deletes a file', `(await import('node:fs')).unlinkSync('${inside}')`],
     ['reads outside the checkout', `(await import('node:fs')).readdirSync('${os.homedir().replaceAll('\\', '/')}')`],
     ['starts a program', `(await import('node:child_process')).execFileSync('${process.execPath.replaceAll('\\', '/')}', ['-v'])`],
+    ['signals another process', `process.kill(${process.pid}, 0)`],
     ['starts a worker, which the lock would not hold', "new (await import('node:worker_threads')).Worker('0', { eval: true })"],
     ['uses the network', "await fetch('http://127.0.0.1:45999').catch((e) => { throw e.cause })"],
   ])
@@ -136,6 +189,13 @@ describe('a judge tries its own code (FD-022)', () => {
       assert.equal(out.stdout, 'ERR_ACCESS_DENIED\n', out.stderr);
       assert.equal(existsSync(inside), false);
     });
+
+  it('and a crash is not called a stop after the time limit', async () => {
+    const out = await tried('process.abort();');
+
+    assert.notEqual(out.code, 0);
+    assert.doesNotMatch(out.stopped ?? 'ended by itself', /seconds/);
+  });
 
   it('and is stopped when it does not end', async () => {
     const out = await tried("setTimeout(() => console.log('it ended'), 6000);", { limitMs: 1500 });
