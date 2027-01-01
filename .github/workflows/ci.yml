@@ -123,6 +123,15 @@ jobs:
         run: |
           pnpm generate:errors
           git diff --exit-code -- packages/errors/src/generated
+      # it compares with the merge base of origin/main, so it needs the full history; `git add -N` makes the diff show a
+      # generated file that was never committed (docs/testing/TEST_INFRASTRUCTURE.md)
+      - name: The OpenAPI document and client types are current and break no client (G-019)
+        run: |
+          pnpm generate:openapi
+          git add -N -- packages/contracts/openapi packages/api-client/src/generated
+          git diff --exit-code -- packages/contracts/openapi packages/api-client/src/generated
+      - name: OpenAPI style and naming rules (G-020)
+        run: pnpm exec spectral lint packages/contracts/openapi/openapi.json --ruleset tools/lint/spectral.naming.yaml
 
       - name: Unused code and duplication (G-013, G-014)
         run: |
