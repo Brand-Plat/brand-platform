@@ -52,17 +52,22 @@ function readSections(lines) {
 }
 
 /** Throws when Squawk gives no answer, so a broken Squawk never looks like a clean file (S-005). */
-function runSquawk(squawk, name, sql, extra) {
-  const args = ['--config', CONFIG, '--reporter', 'json', '--stdin-filepath', name, ...extra];
-  const run = spawnSync(squawk, args, { input: sql, encoding: 'utf8' });
-  let findings;
+export function readAnswer(name, run) {
+  let findings = null;
   try {
     findings = JSON.parse(run.stdout);
   } catch {
-    findings = [];
+    // no answer: reported below (S-005)
   }
-  if (run.status !== 0 && findings.length === 0) throw new Error(`Squawk did not run on ${name}: ${run.error?.message ?? run.stderr}`);
+  if (!findings || (run.status !== 0 && findings.length === 0)) {
+    throw new Error(`Squawk did not run on ${name}: ${run.error?.message ?? run.stderr}`);
+  }
   return findings;
+}
+
+function runSquawk(squawk, name, sql, extra) {
+  const args = ['--config', CONFIG, '--reporter', 'json', '--stdin-filepath', name, ...extra];
+  return readAnswer(name, spawnSync(squawk, args, { input: sql, encoding: 'utf8' }));
 }
 
 function lintSection(squawk, name, lines, { marker, end, transaction }) {

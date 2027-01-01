@@ -202,6 +202,14 @@ test('S-005: a Squawk that cannot start is a failure, never a pass', async () =>
   assert.throws(() => lintMigration(NAME, sql, join(ROOT, 'no-such-squawk')), /Squawk did not run/);
 });
 
+test('S-005: a Squawk that exits 0 without an answer is a failure, never a pass', async () => {
+  const { readAnswer } = await import('../../tools/lint-migrations.mjs');
+
+  assert.deepEqual(readAnswer(NAME, { status: 0, stdout: '[]', stderr: '' }), []);
+  assert.throws(() => readAnswer(NAME, { status: 0, stdout: '', stderr: '' }), /Squawk did not run/);
+  assert.throws(() => readAnswer(NAME, { status: 2, stdout: '[]', stderr: 'bad config' }), /bad config/);
+});
+
 test('S-005: no file, and a file that is not there, are failures', () => {
   assert.equal(node([TOOL]).status, 1);
   assert.equal(node([TOOL, 'no-such-migration.sql']).status, 1);
