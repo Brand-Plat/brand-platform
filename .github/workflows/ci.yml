@@ -133,6 +133,9 @@ jobs:
       - name: OpenAPI style and naming rules (G-020)
         run: pnpm exec spectral lint packages/contracts/openapi/openapi.json --ruleset tools/lint/spectral.naming.yaml
 
+      - name: API operations match the written contracts (G-021)
+        run: pnpm test:contract
+
       - name: Unused code and duplication (G-013, G-014)
         run: |
           pnpm knip
