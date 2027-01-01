@@ -39,7 +39,26 @@ const ON_A_CHANGE = { 'pnpm factory:mutate': 'pnpm factory:mutate --since origin
 const NEEDS_MORE = /\b(FILE|TITLE|NAME)\b|--staged|^\.github\//;
 
 /** How a failed gate reads to the implementer: what failed, how to fix its cause (factory/DECISIONS.md FD-007), its output. */
-export const failureText = (r) => `${r.id} (${r.command}) exited ${r.code}\n${r.fix ? `fix: ${r.fix}\n` : ''}${r.log}`;
+export const failureText = (r) => `${r.id} (${r.command}) exited ${r.code}\n${r.fix ? `fix: ${r.fix}\n` : ''}${r.fullLog ? `all of its output: ${r.fullLog}\n` : ''}${r.log}`;
+
+const LOG_LENGTH = 4000;
+
+/**
+ * A gate's output as the run record keeps it: the end of both streams. A test runner names what failed at the end of
+ * stdout, and warnings on stderr pushed that out when the two were cut as one text (FD-022, run T0-173).
+ */
+export function logOf({ stdout = '', stderr = '' }) {
+  const errors = Math.min(stderr.length, Math.max(LOG_LENGTH / 2, LOG_LENGTH - stdout.length));
+  return stdout.slice(errors - LOG_LENGTH) + stderr.slice(-errors);
+}
+
+/** Keeps all a failed gate printed when its log is only a part, and names the file; a later pass leaves it (FD-022). */
+function keepFullLog(recordDir, id, { code, stdout = '', stderr = '' }) {
+  if (code === 0 || stdout.length + stderr.length <= LOG_LENGTH) return {};
+  const fullLog = path.join(recordDir, `failed-${id}.log`);
+  writeFileSync(fullLog, `${stdout}\n--- stderr ---\n${stderr}`);
+  return { fullLog };
+}
 
 /** The gates anyone can run on a checkout (tools/factory/gate.mjs): verify's, and the pull-request job's that need no pull request. */
 export function localGates(catalogue) {
@@ -225,7 +244,7 @@ export async function pullRequestChecks(sys, { cwd, recordDir, python, pullReque
   writeFileSync(pathsFile, `${(await changedFiles(sys, cwd)).join('\n')}\n`);
   const result = (id, args, out) => {
     const why = out.code === 0 ? null : cannotStart(out);
-    return { id, command: [py, ...args].join(' '), code: out.code, log: `${out.stdout ?? ''}${out.stderr ?? ''}`.slice(-4000), ...(why ? { cannotStart: why } : {}) };
+    return { id, command: [py, ...args].join(' '), code: out.code, log: logOf(out), ...(why ? { cannotStart: why } : {}) };
   };
   const tool = async (id, args) => result(id, args, await sys.run(py, args, { cwd }));
   const results = [await tool('G-002', ['-I', 'tools/check_commit.py', '--pr-title', pullRequest.title, '--pr-body', bodyFile, '--branch', pullRequest.branch, '--pr-base', 'main', '--paths', pathsFile])];
@@ -295,7 +314,7 @@ export async function verify(sys, { cwd, recordDir, python, pullRequest, main })
     const started = Date.now();
     const out = await sys.shell(command, { cwd });
     const why = await notTheChange(sys, command, out);
-    results.push({ id: g.id, command, code: out.code, seconds: Math.round((Date.now() - started) / 1000), log: `${out.stdout}${out.stderr}`.slice(-4000), ...(g.fix ? { fix: g.fix } : {}), ...(why ? { cannotStart: why } : {}) });
+    results.push({ id: g.id, command, code: out.code, seconds: Math.round((Date.now() - started) / 1000), log: logOf(out), ...keepFullLog(recordDir, g.id, out), ...(g.fix ? { fix: g.fix } : {}), ...(why ? { cannotStart: why } : {}) });
   }
   // recorded beside the gate that ran their tests, so the judges see every gate; a failure is that gate's alone (FD-018)
   const tests = results.find((r) => r.id === all?.id);

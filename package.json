@@ -42,6 +42,7 @@
     "factory:bench": "node tools/factory/bench.mjs",
     "factory:garden": "node tools/factory/garden.mjs",
     "factory:model": "node tools/factory/models/check.mjs",
+    "factory:try": "node tools/factory/try.mjs",
     "factory:watch": "node tools/factory/watch.mjs"
   },
   "devDependencies": {

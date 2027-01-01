@@ -24,6 +24,13 @@ describe('a local CI job', () => {
     assert.deepEqual(args.slice(-3), ['img', 'bash', '/ci/workspace-gate.sh']);
   });
 
+  it("keeps pnpm's cache inside the cache volume, so a second run does not ask the registry about each package (FD-022)", () => {
+    const args = containerArgs({ name: 'n', gitDir: '/g', dir: '/d', image: 'img', jobId: 'workspace-gate' });
+    const cache = args.indexOf('pnpm_config_cache_dir=/home/runner/.local/share/pnpm/cache');
+    assert.equal(args[cache - 1], '-e');
+    assert.ok(cache < args.indexOf('img'));
+  });
+
   it('T0-148: the browser is kept in the cache volume', () => {
     const args = containerArgs({ name: 'n', gitDir: '/g', dir: '/d', image: 'img', jobId: 'harness-gate' });
     const browsers = args.find((a) => a.startsWith('PLAYWRIGHT_BROWSERS_PATH='));
