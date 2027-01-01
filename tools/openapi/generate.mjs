@@ -20,6 +20,11 @@ import { breakingChanges } from './compare.mjs';
 const DOCUMENT = 'packages/contracts/openapi/openapi.json';
 const TYPES = 'packages/api-client/src/generated/schema.ts';
 
+const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Whether `paths` holds an object for each path, without which nothing would be compared (https://spec.openapis.org/oas/v3.1.0#paths-object). */
+const hasPaths = (document) => isObject(document?.paths) && Object.entries(document.paths).every(([path, item]) => path.startsWith('/') && isObject(item));
+
 /** The document at the merge base, or undefined when that commit has none (G-019). */
 function shippedDocument(root) {
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -32,7 +37,7 @@ function shippedDocument(root) {
   try {
     if (git('ls-tree', '--full-tree', '--name-only', base, '--', DOCUMENT).trim() === '') return undefined;
     const document = JSON.parse(git('show', `${base}:${DOCUMENT}`));
-    if (!document?.paths) throw new Error('it is not an OpenAPI document');
+    if (!hasPaths(document)) throw new Error('it is not an OpenAPI document');
     return document;
   } catch (cause) {
     throw new Error(`cannot read ${DOCUMENT} at the merge base ${base}: ${cause.message}`, { cause });

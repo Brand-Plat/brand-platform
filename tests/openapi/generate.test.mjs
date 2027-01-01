@@ -143,7 +143,7 @@ describe('G-019: pnpm generate:openapi', { concurrency: 4 }, () => {
     });
   }
 
-  for (const text of ['not JSON', 'null', '0', 'false', '""', '{}']) {
+  for (const text of ['not JSON', 'null', '0', 'false', '""', '{}', ...['null', 'true', '1', '[]', '[{}]', '{"/bags":null}', '{"/bags":1}', '{"/bags":[]}', '{"bags":{}}'].map((paths) => `{"paths":${paths}}`)]) {
     test(`a base document that is not an OpenAPI document is an error: ${text}`, async (t) => {
       const repo = repository(t);
       repo.commit(TYPES, STALE);
