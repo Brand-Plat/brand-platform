@@ -81,6 +81,7 @@ Patterns are matched against repository-relative paths, top to bottom; the first
 | `tests/**` | canonical |
 | `tools/**` | canonical |
 | `factory/**` | canonical |
+| `spikes/**` | historical |
 | `.claude/agents/*.md` | navigation |
 | `pnpm-lock.yaml` | generated |
 | `pnpm-workspace.yaml` | canonical |

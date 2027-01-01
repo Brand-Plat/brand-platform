@@ -1,0 +1,4 @@
+# Spike S-005: the Squawk settings that docs/architecture/MIGRATIONS.md proposes. T0-023 creates the real .squawk.toml.
+pg_version = "17"
+assume_in_transaction = true
+excluded_rules = []
