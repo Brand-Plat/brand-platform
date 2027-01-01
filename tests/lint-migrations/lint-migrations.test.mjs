@@ -75,6 +75,39 @@ test('S-005 AC-6: a second up section is linted too', () => {
   assert.deepEqual(rules(result), ['9: ban-drop-table']);
 });
 
+test('S-005 AC-6: the first of two up sections is linted too', () => {
+  const second = `-- migrate:up\n${SETS}\n${SAFE}\n-- migrate:down\n`;
+
+  const result = lint(`-- migrate:up\n${SETS}\nDROP TABLE item;\n-- migrate:down\n${second}`);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(rules(result), ['4: ban-drop-table']);
+});
+
+test('S-005 AC-6: every file of a run is linted, wherever the bad one stands', () => {
+  const clean = `-- migrate:up\n${SETS}\n${SAFE}\n-- migrate:down\n`;
+  const bad = `-- migrate:up\n${SETS}\nDROP TABLE item;\n-- migrate:down\n`;
+
+  withFile(clean, (first) =>
+    withFile(bad, (broken) =>
+      withFile(clean, (last) => {
+        const run = node([TOOL, first, broken, last]);
+
+        const findings = run.stdout.split('\n').filter((line) => line.includes('.sql:'));
+        assert.equal(run.status, 1);
+        assert.equal(findings.length, 1);
+        assert.ok(findings[0].startsWith(`${broken}:4: ban-drop-table: `));
+      }),
+    ),
+  );
+});
+
+test('S-005 AC-7: Squawk itself lets a concurrent index that is alone in its file pass the concurrent rule', () => {
+  const found = withFile(`${INDEX}\n`, (file) => JSON.parse(node([...SQUAWK, file]).stdout));
+
+  assert.deepEqual(found.map((finding) => finding.rule_name).sort(), ['require-lock-timeout', 'require-statement-timeout']);
+});
+
 test('S-005 AC-7a: a concurrent index alone without the option fails and names the option', () => {
   const result = lint(`-- migrate:up\n${INDEX}\n-- migrate:down\n`);
 
@@ -90,6 +123,13 @@ test('S-005 AC-7a: it fails the same way when both timeout rules are ignored inl
   assert.equal(result.status, 1);
   assert.deepEqual(rules(result), ['3: ban-concurrent-index-creation-in-transaction']);
   assert.ok(result.findings[0].includes(MISSING_OPTION));
+});
+
+test('S-005 AC-7a: a concurrent index alone under transaction:true fails and names the option', () => {
+  const result = lint(`-- migrate:up transaction:true\n${INDEX}\n-- migrate:down\n`);
+
+  assert.equal(result.status, 1);
+  assert.ok(result.findings.some((finding) => finding.startsWith('2: ') && finding.includes(MISSING_OPTION)));
 });
 
 test('S-005 AC-7b: both SETs and a concurrent index without the option fail and name the option', () => {
@@ -117,6 +157,21 @@ test('S-005 AC-7e: a default section with no timeouts fails both timeout rules',
 
   assert.equal(result.status, 1);
   assert.deepEqual(rules(result).sort(), ['2: require-lock-timeout', '2: require-statement-timeout']);
+});
+
+test('S-005 AC-7e: a transaction:true section with no timeouts fails both timeout rules', () => {
+  const result = lint('-- migrate:up transaction:true\nALTER TABLE item ADD COLUMN name text;\n-- migrate:down\n');
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(rules(result).sort(), ['2: require-lock-timeout', '2: require-statement-timeout']);
+});
+
+test('S-005 AC-7: each section of a file is linted by its own option', () => {
+  const alone = `-- migrate:up transaction:false\n${INDEX}\n-- migrate:down\n`;
+  const noTimeouts = '-- migrate:up\nALTER TABLE item ADD COLUMN name text;\n-- migrate:down\n';
+
+  assert.deepEqual(rules(lint(alone + noTimeouts)).sort(), ['5: require-lock-timeout', '5: require-statement-timeout']);
+  assert.deepEqual(rules(lint(noTimeouts + alone)).sort(), ['2: require-lock-timeout', '2: require-statement-timeout']);
 });
 
 test('S-005 AC-8: a file with no up marker is refused', () => {
@@ -160,7 +215,7 @@ test('S-005 AC-8: a non-empty down section is refused', () => {
 });
 
 const OPTION = 'marker: the only text allowed after a marker is `transaction:true` or `transaction:false`, then a comment';
-for (const rest of ['transaction:FALSE', 'transaction:no', 'transaction:false;', 'lock:false', 'hello', 'transaction:false transaction:true']) {
+for (const rest of ['transaction:FALSE', 'transaction:no', 'transaction:false;', 'transaction:false--why', 'transaction:true--why', 'lock:false', 'hello', 'transaction:false transaction:true']) {
   test(`S-005 AC-8: the marker option "${rest}" is refused`, () => {
     refuses(`-- migrate:up ${rest}\n${SAFE}\n-- migrate:down\n`, `1: ${OPTION}`);
   });
@@ -172,6 +227,10 @@ test('S-005 AC-8: an unknown option on a down marker is refused', () => {
 
 test('S-005 AC-8: an option inside the comment after a marker, which dbmate obeys, is refused', () => {
   refuses(`-- migrate:up -- not transaction:false\n${SAFE}\n-- migrate:down\n`, `1: ${OPTION}`);
+});
+
+test('S-005 AC-8: a byte order mark before the up marker passes, as it does in dbmate', () => {
+  passes(`\uFEFF-- migrate:up\n${SETS}\n${SAFE}\n-- migrate:down\n`);
 });
 
 test('S-005 AC-8: comments and blank lines around the markers pass, with Windows line ends too', () => {

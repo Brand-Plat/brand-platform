@@ -98,6 +98,8 @@ const statementDb = await testDatabase();
 const recoveryDb = await testDatabase();
 const commentDb = await testDatabase();
 const urlReplacedDb = await testDatabase();
+const gluedDb = await testDatabase();
+const markDb = await testDatabase();
 
 test('S-005 AC-1: our header and an empty down section apply and are recorded', async () => {
   const run = migrate(headerDb, `${HEADER}\nCREATE TABLE first (id bigint);\n\n${DOWN}\n`);
@@ -124,13 +126,16 @@ test('S-005 AC-1: a statement before the first up marker is refused', async () =
 
   expect(run.status).toBe(REFUSED);
   expect(run.output).toContain("does not support statements preceding the '-- migrate:up' block");
+  expect(await tableExists(earlyStatementDb, 'early')).toBe(false);
   expect(await tableExists(earlyStatementDb, 'first')).toBe(false);
+  expect(await versions(earlyStatementDb)).toEqual([]);
 });
 
 test('S-005 AC-1: a down marker before the up marker is ignored when another down marker follows', async () => {
   const run = migrate(earlyDownDb, `${DOWN}\n-- migrate:up\nCREATE TABLE first (id bigint);\n${DOWN}\n`);
 
   expect(run.status, run.output).toBe(0);
+  expect(await tableExists(earlyDownDb, 'first')).toBe(true);
   expect(await versions(earlyDownDb)).toEqual([VERSION]);
 });
 
@@ -140,6 +145,13 @@ test('S-005 AC-1: a second down marker with no up marker of its own is refused',
   expect(run.status).toBe(REFUSED);
   expect(run.output).toContain("requires every '-- migrate:down' to be preceded by a '-- migrate:up'");
   expect(await tableExists(secondDownDb, 'first')).toBe(false);
+});
+
+test('S-005 AC-1: a byte order mark before the up marker is accepted', async () => {
+  const run = migrate(markDb, `\uFEFF-- migrate:up\nCREATE TABLE first (id bigint);\n${DOWN}\n`);
+
+  expect(run.status, run.output).toBe(0);
+  expect(await versions(markDb)).toEqual([VERSION]);
 });
 
 test('S-005 AC-2: a failed migration leaves nothing behind', async () => {
@@ -178,6 +190,15 @@ test('S-005 AC-3: dbmate obeys an option inside the comment after a marker', asy
 
   expect(run.status, run.output).toBe(0);
   expect(await indexValidity(commentDb)).toEqual([{ valid: true }]);
+});
+
+test('S-005 AC-3: dbmate does not read the option when a comment is glued to it', async () => {
+  await createItem(gluedDb);
+
+  const run = migrate(gluedDb, `-- migrate:up transaction:false--why\n${INDEX}\n${DOWN}\n`);
+
+  expect(run.status).toBe(REFUSED);
+  expect(run.output).toContain(IN_TRANSACTION);
 });
 
 test('S-005 AC-4a: both SETs and the index in one transaction:false section fail', async () => {

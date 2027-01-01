@@ -12,7 +12,7 @@ const CONFIG = fileURLToPath(new URL('../spikes/s-005/squawk.toml', import.meta.
 const MARKER = /^--\s*migrate:(up|down)(?:\s+(.*))?$/;
 // dbmate also obeys an option inside the comment after a marker, and ignores one it does not know
 // (spikes/s-005/REPORT.md), so S-005 lets nothing else pass.
-const MARKER_TEXT = /^(?:transaction:(true|false)\s*)?(?:--(?!.*transaction:).*)?$/;
+const MARKER_TEXT = /^(?:transaction:(true|false)(?:\s+|$))?(?:--(?!.*transaction:).*)?$/;
 const COMMENT_OR_BLANK = /^\s*(?:--.*)?$/;
 const CONCURRENT = 'ban-concurrent-index-creation-in-transaction';
 const TIMEOUT_RULES = 'require-lock-timeout,require-statement-timeout';
