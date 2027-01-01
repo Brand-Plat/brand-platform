@@ -33,6 +33,8 @@ const READY_ROW = '| GET /health/ready | config | N |  | 0 | [core-ops.md](contr
 const CHECKS = '| `checks` | array<object> | yes | `name`, `ok` |';
 const STATUS = '| `status` | enum(OK,DEGRADED) | yes |  |';
 const ERRORS = '**Errors:** `SYSTEM_MAINTENANCE`';
+const TABLE_HEAD = '| Field | Type | Required | Rules |\n|---|---|---|---|';
+const READY_TABLE = `${TABLE_HEAD}\n${STATUS}\n${CHECKS}`;
 
 function withReady(from: string, to: string): Written {
   const source = written.contracts['core-ops.md'] ?? '';
@@ -83,7 +85,7 @@ function contractOf(rows: string, more = ''): Written {
   return {
     contracts: { 'things.md': entry.join('\n') },
     surface:
-      '## Routes with full contracts\n\n| POST /things | config | P |  | 0 | [things.md](contracts/things.md) |\n',
+      '## Routes with full contracts\n\n| Method and path | Module | Auth or permission | I | Stage | Contract |\n|---|---|---|---|---|---|\n| POST /things | config | P |  | 0 | [things.md](contracts/things.md) |\n',
   };
 }
 
@@ -142,7 +144,7 @@ describe('the routes the server registers', () => {
     ],
     [
       'no response table',
-      withReady('**Response body**', '**Answer**'),
+      withReady(`**Response body**\n\n${READY_TABLE}\n`, ''),
       [
         'getHealthReady, response body, status: the contract does not list this field',
         'getHealthReady, response body, checks: the contract does not list this field',
@@ -401,19 +403,30 @@ const body = (type: string) => ({
 });
 
 describe('the query and the request body', () => {
-  it.each<[string, Section, Json]>([
-    ['query parameters', 'Query parameters', query('query')],
-    ['request body', 'Request body', body('application/json')],
-  ])('G-021: the %s is compared with its own table', (section, title, part) => {
-    const tables = [tableOf(title, LIMIT_ROW), tableOf(title, LIMIT_ROW.replace('int', 'bool')), ''];
+  const otherType = 'the type is int in the schema and bool in the contract';
+  const notListed = 'the contract does not list this field';
 
-    const problems = tables.map((table) => contractProblems(sent(part), contractOf(NAME_ROW, table)));
-
-    expect(problems).toEqual([
-      [],
-      [`makeThing, ${section}, limit: the type is int in the schema and bool in the contract`],
-      [`makeThing, ${section}, limit: the contract does not list this field`],
-    ]);
+  it.each<[string, string, Json, string, string[]]>([
+    ['query', 'a matching table', query('query'), tableOf('Query parameters', LIMIT_ROW), []],
+    [
+      'query',
+      'another type',
+      query('query'),
+      tableOf('Query parameters', LIMIT_ROW.replace('int', 'bool')),
+      [`makeThing, query parameters, limit: ${otherType}`],
+    ],
+    ['query', 'no table', query('query'), '', [`makeThing, query parameters, limit: ${notListed}`]],
+    ['request body', 'a matching table', body('application/json'), tableOf('Request body', LIMIT_ROW), []],
+    [
+      'request body',
+      'another type',
+      body('application/json'),
+      tableOf('Request body', LIMIT_ROW.replace('int', 'bool')),
+      [`makeThing, request body, limit: ${otherType}`],
+    ],
+    ['request body', 'no table', body('application/json'), '', [`makeThing, request body, limit: ${notListed}`]],
+  ])('G-021: the %s is compared with its own table: %s', (_section, _case, part, table, expected) => {
+    expect(contractProblems(sent(part), contractOf(NAME_ROW, table))).toEqual(expected);
   });
 
   it.each<[string, string[]]>([
@@ -465,6 +478,248 @@ describe('answers and parts beside the tables', () => {
   });
 });
 
+const LIVE = '### `GET /health/live`: getHealthLive';
+const LIVE_ROW = '| GET /health/live | config | N |  | 0 | [core-ops.md](contracts/core-ops.md) |';
+const SURFACE_HEAD =
+  '| Method and path | Module | Auth or permission | I | Stage | Contract |\n|---|---|---|---|---|---|';
+const EXTRA_ROW = '| `region` | url | yes |  |';
+const unreadable = (line: string, file = 'docs/api/contracts/', id = 'getHealthReady') =>
+  `${id}: ${file}: the comparison cannot read the text that starts with: ${line}`;
+
+const unreadableBlocks: [string, string, string, string][] = [
+  ['a row after the end of the table', CHECKS, `${CHECKS}\n\n${EXTRA_ROW}`, EXTRA_ROW],
+  ['a row without pipes around it, after the table', CHECKS, `${CHECKS}\n\n\`region\` | url`, '`region` | url'],
+  [
+    'a second response section',
+    CHECKS,
+    `${CHECKS}\n\n**Response body**\n\n${TABLE_HEAD}\n${EXTRA_ROW}`,
+    '**Response body**',
+  ],
+  ['a second table in a section', CHECKS, `${CHECKS}\n\n${TABLE_HEAD}\n${EXTRA_ROW}`, TABLE_HEAD.split('\n')[0] ?? ''],
+  ['a table without its header', '| Field | Type | Required | Rules |\n', '', '**Response body**'],
+  ['a table without its divider', '|---|---|---|---|\n', '', '**Response body**'],
+  ['a table without header and divider', `${TABLE_HEAD}\n`, '', '**Response body**'],
+  ['a table in a backtick fence', READY_TABLE, `\`\`\`\n${READY_TABLE}\n\`\`\``, '**Response body**'],
+  ['a table in a tilde fence', READY_TABLE, `~~~\n${READY_TABLE}\n~~~`, '**Response body**'],
+  ['a table in a comment', READY_TABLE, `<!--\n${READY_TABLE}\n-->`, '<!--'],
+  ['a table in an HTML element', READY_TABLE, `<pre>\n${READY_TABLE}\n</pre>`, '<pre>'],
+  ['a title in another style', '**Response body**', '__Response body__', '__Response body__'],
+  ['a title that is not known', '**Response body**', '**Answer**', '**Answer**'],
+  ['a title at the end, without a table', ERRORS, `${ERRORS}\n\n**Request body**`, '**Request body**'],
+  ['a smaller heading', ERRORS, `#### More\n\n${ERRORS}`, '#### More'],
+  ['an indented heading', ERRORS, `${ERRORS}\n\n  ### Other`, '  ### Other'],
+  ['an underlined heading', ERRORS, `${ERRORS}\n\nOther\n---`, 'Other'],
+  ['a hidden link text', ERRORS, `${ERRORS}\n\n[//]: # (gone)`, '[//]: # (gone)'],
+  ['a Stage line in another form', ERRORS, `${ERRORS}\n\nStage 0, success \`201\``, 'Stage 0, success `201`'],
+  ['a fence without an example title', ERRORS, `${ERRORS}\n\n\`\`\`\nx\n\`\`\``, '```'],
+  ['a fence without an end', ERRORS, `${ERRORS}\n\n**Example response**\n\n\`\`\`json\n{}`, '```'],
+  [
+    'a second Stage line',
+    ERRORS,
+    `${ERRORS}\n\nStage [0] · public · success \`201\` · other`,
+    'Stage [0] · public · success `201` · other',
+  ],
+];
+
+describe('the blocks of an entry are a closed list (FD-021)', () => {
+  it.each([
+    ['no leading pipe', '`region` | url | yes |  |'],
+    ['leading spaces and no leading pipe', '  `region` | url | yes |  |'],
+    ['no trailing pipe', '| `region` | url | yes | a rule'],
+    ['no pipe at all', '`region`'],
+  ])('G-021: a row with %s is reported', (_, row) => {
+    expect(contractProblems(committed(), withReady(STATUS, `${STATUS}\n${row}`))).toEqual([
+      `getHealthReady, response body: this table row is unreadable: ${row}`,
+    ]);
+  });
+
+  it.each(unreadableBlocks)('G-021: %s is reported', (_, from, to, line) => {
+    expect(contractProblems(committed(), withReady(from, to))).toContain(unreadable(line));
+  });
+
+  it.each<Section>(['Query parameters', 'Request body'])('G-021: a second table of the %s is reported', (title) => {
+    const twice = `${tableOf(title, LIMIT_ROW)}\n${tableOf(title, EXTRA_ROW)}`;
+
+    expect(contractProblems(sent({}), contractOf(NAME_ROW, twice))).toContain(
+      unreadable(`**${title}**`, undefined, 'makeThing'),
+    );
+  });
+
+  it.each<[string, string, string]>([
+    ['spaces at the end of a line', ERRORS, `${ERRORS}  `],
+    ['a note that names a code', ERRORS, `${ERRORS}\n\nA refusal with \`RESOURCE_NOT_FOUND\` never happens.`],
+    [
+      'an example that looks like a contract',
+      ERRORS,
+      `${ERRORS}\n\n**Example response**\n\n~~~~text\n~~~\n### \`GET /x\`: x\n${EXTRA_ROW}\n<!--\n~~~~`,
+    ],
+  ])('G-021: %s is no difference', (_, from, to) => {
+    expect(contractProblems(committed(), withReady(from, to))).toEqual([]);
+  });
+
+  it('G-021: Windows line ends are no difference', () => {
+    const contracts = Object.entries(written.contracts).map(([name, all]) => [name, all.replaceAll('\n', '\r\n')]);
+    const documents = { contracts: Object.fromEntries(contracts), surface: written.surface.replaceAll('\n', '\r\n') };
+
+    expect(contractProblems(committed(), documents)).toEqual([]);
+  });
+});
+
+describe('the Errors line is read whole or reported (FD-021)', () => {
+  it.each([
+    ['a code without backticks', `${ERRORS}, RESOURCE_NOT_FOUND`],
+    ['a code in double quotes', `${ERRORS}, "RESOURCE_NOT_FOUND"`],
+    ['a code in single quotes', `${ERRORS}, 'RESOURCE_NOT_FOUND'`],
+    ['a bold code', `${ERRORS}, **RESOURCE_NOT_FOUND**`],
+    ['a space inside the backticks', `${ERRORS}, \`RESOURCE_NOT_FOUND \``],
+    ['two codes in one pair of backticks', '**Errors:** `SYSTEM_MAINTENANCE, RESOURCE_NOT_FOUND`'],
+    ['a code on the next line', `${ERRORS},\n\`RESOURCE_NOT_FOUND\``],
+    ['a code on the next line without a comma', `${ERRORS}\n\`RESOURCE_NOT_FOUND\``],
+    ['words after the codes', `${ERRORS} and others`],
+    ['no code', '**Errors:**'],
+    ['an indented line', `  ${ERRORS}`],
+    ['the colon outside the bold text', '**Errors**: `SYSTEM_MAINTENANCE`'],
+    ['no bold text', 'Errors: `SYSTEM_MAINTENANCE`'],
+  ])('G-021: %s is reported', (_, line) => {
+    expect(contractProblems(committed(), withReady(ERRORS, line))).toContain(unreadable(line.split('\n')[0] ?? ''));
+  });
+
+  it.each([
+    ['a second Errors line', `${ERRORS}\n\n**Errors:** \`RESOURCE_NOT_FOUND\``, '**Errors:** `RESOURCE_NOT_FOUND`'],
+    ['codes in a paragraph of their own', `${ERRORS}\n\n\`RESOURCE_NOT_FOUND\``, '`RESOURCE_NOT_FOUND`'],
+  ])('G-021: %s is reported', (_, lines, line) => {
+    expect(contractProblems(committed(), withReady(ERRORS, lines))).toContain(unreadable(line));
+  });
+
+  it('G-021: a broken Errors line of an operation without codes is reported', () => {
+    const more = '**Errors:** RESOURCE_NOT_FOUND';
+
+    expect(contractProblems(operationWith({ name: text }), contractOf(NAME_ROW, more))).toEqual([
+      unreadable(more, undefined, 'makeThing'),
+    ]);
+  });
+});
+
+describe('the parts of an operation are read whole or reported (FD-021)', () => {
+  it.each<[string, Json, string]>([
+    [
+      'error codes as text',
+      { 'x-error-codes': 'RESOURCE_NOT_FOUND' },
+      ': the comparison cannot read `x-error-codes` here',
+    ],
+    ['error codes as null', { 'x-error-codes': null }, ': the comparison cannot read `x-error-codes` here'],
+    ['error codes as an object', { 'x-error-codes': {} }, ': the comparison cannot read `x-error-codes` here'],
+    ['no error codes', { 'x-error-codes': undefined }, ': the comparison cannot read `x-error-codes` here'],
+    ['a code that is no text', { 'x-error-codes': [1] }, ': the comparison cannot read `x-error-codes` here'],
+    [
+      'parameters that are no list',
+      { parameters: {} },
+      ', query parameters: the comparison cannot read `parameters` here',
+    ],
+    [
+      'a request body behind a reference',
+      { requestBody: refTo('body') },
+      ', request body: the comparison cannot read `$ref` here',
+    ],
+    [
+      'a request body without content',
+      { requestBody: {} },
+      ', request body: the comparison cannot read `content` here',
+    ],
+    [
+      'a request body that is no object',
+      { requestBody: [] },
+      ', request body: the comparison cannot read `content` here',
+    ],
+  ])('G-021: %s: reported', (_, part, expected) => {
+    expect(contractProblems(sent(part), contractOf(NAME_ROW))).toEqual([`makeThing${expected}`]);
+  });
+
+  it.each<[string, Json, string]>([
+    ['behind a reference', refTo('answer'), '$ref'],
+    ['with a part that is not known', { description: '', links: {} }, 'links'],
+  ])('G-021: an answer %s is reported', (_, answer, keyword) => {
+    expect(contractProblems(sent({ responses: { 200: answer } }), contractOf(''))).toEqual([
+      `makeThing, response body: the comparison cannot read \`${keyword}\` here`,
+    ]);
+  });
+});
+
+it('G-021: a field of the contract fails when the answer has no body', () => {
+  const part = { responses: { 200: { description: 'Default Response' } } };
+
+  expect(contractProblems(sent(part), contractOf(NAME_ROW))).toEqual([
+    'makeThing, response body, name: the schema does not have this field',
+  ]);
+});
+
+describe('an entry that is not part of the page (FD-021)', () => {
+  const noEntry = 'getHealthLive: docs/api/contracts/ has no entry `GET /health/live`: getHealthLive';
+  const withEntry = (change: (entry: string) => string): Written => {
+    const source = written.contracts['core-ops.md'] ?? '';
+    const entry = source.slice(source.indexOf(LIVE), source.indexOf(READY));
+    return { ...written, contracts: { ...written.contracts, 'core-ops.md': edited(source, entry, change(entry)) } };
+  };
+
+  it.each<[string, (entry: string) => string, string]>([
+    ['a comment', (entry) => `<!--\n${entry}-->\n\n`, unreadable('<!--', undefined, 'getHealthLive')],
+    ['an HTML element', (entry) => `<pre>\n${entry}</pre>\n\n`, unreadable('<pre>', undefined, 'getHealthLive')],
+    ['a backtick fence', (entry) => `\`\`\`\n${entry}\`\`\`\n\n`, noEntry],
+    ['a tilde fence', (entry) => `~~~\n${entry}~~~\n\n`, noEntry],
+    ['a longer fence that holds a shorter one', (entry) => `~~~~\n~~~\n${entry}~~~~\n\n`, noEntry],
+    [
+      'two places',
+      (entry) => entry + entry,
+      'getHealthLive: docs/api/contracts/ has more than one entry for GET /health/live',
+    ],
+    [
+      'two places with two operation IDs',
+      (entry) => entry + entry.replace('getHealthLive', 'getLiveness'),
+      'getHealthLive: docs/api/contracts/ has more than one entry for GET /health/live',
+    ],
+  ])('G-021: an entry in %s is reported', (_, change, expected) => {
+    expect(contractProblems(committed(), withEntry(change))).toContain(expected);
+  });
+});
+
+describe('a row that is not part of the section (FD-021)', () => {
+  const surfaceFile = 'docs/api/API_SURFACE.md';
+  const noRow = `getHealthLive: ${surfaceFile} has no row GET /health/live under "Routes with full contracts"`;
+  const withRow = (to: string): Written => ({ ...written, surface: edited(written.surface, LIVE_ROW, to) });
+
+  it.each<[string, string, string]>([
+    ['in a comment', `<!-- ${LIVE_ROW} -->`, unreadable(`<!-- ${LIVE_ROW} -->`, surfaceFile, 'getHealthLive')],
+    ['in a comment of several lines', `<!--\n${LIVE_ROW}\n-->`, unreadable('<!--', surfaceFile, 'getHealthLive')],
+    ['in a backtick fence', `\`\`\`\n${LIVE_ROW}\n\`\`\``, noRow],
+    ['in a tilde fence', `~~~\n${LIVE_ROW}\n~~~`, noRow],
+    ['below a level-one heading', `\n# Other\n\n${SURFACE_HEAD}\n${LIVE_ROW}`, noRow],
+    ['below a level-two heading', `\n## Other\n\n${SURFACE_HEAD}\n${LIVE_ROW}`, noRow],
+    ['below an underlined heading', `\nOther\n---\n\n${LIVE_ROW}`, unreadable('Other', surfaceFile, 'getHealthLive')],
+    ['outside a table', `\n${LIVE_ROW}\n`, noRow],
+    ['with the route only', '| GET /health/live |', noRow],
+    ['with too few cells', '| GET /health/live | config |', noRow],
+    ['without its leading pipe', LIVE_ROW.slice(2), noRow],
+  ])('G-021: a row of API_SURFACE.md %s is reported', (_, to, expected) => {
+    expect(contractProblems(committed(), withRow(to))).toContain(expected);
+  });
+
+  it('G-021: a comment that starts before the section is reported', () => {
+    const surface = edited(
+      written.surface,
+      '## Routes with full contracts\n',
+      '<!--\n\n## Routes with full contracts\n',
+    );
+
+    expect(contractProblems(committed(), { ...written, surface })).toContain(
+      unreadable('<!--', surfaceFile, 'getHealthLive'),
+    );
+  });
+
+  it('G-021: a row below a smaller heading of the section counts', () => {
+    expect(contractProblems(committed(), withRow(`\n### Health\n\n${SURFACE_HEAD}\n${LIVE_ROW}`))).toEqual([]);
+  });
+});
+
 const unread = (at: string, keyword: string) =>
   `makeThing, response body, ${at}: the comparison cannot read \`${keyword}\` here`;
 
@@ -487,49 +742,59 @@ const places = [
   },
 ];
 
+const refusedForms: [string, Json, string][] = [
+  ['an unknown keyword', { type: 'string', contentEncoding: 'base64' }, 'contentEncoding'],
+  ['a description', { type: 'string', description: 'words' }, 'description'],
+  ['a union of two types', { anyOf: [text, whole] }, 'anyOf'],
+  ['a union of three', { anyOf: [text, whole, nothing] }, 'anyOf'],
+  ['a tuple', { type: 'array', prefixItems: [text], items: false }, 'prefixItems'],
+  ['a type list without null', { type: ['string', 'integer'] }, 'type'],
+  ['a type list of one name', { type: ['string'] }, 'type'],
+  ['a longer type list', { type: ['string', 'integer', 'null'] }, 'type'],
+  ['a type list with an unknown type', { type: ['number', 'null'] }, 'type'],
+  ['an unknown type', { type: 'number' }, 'type'],
+  ['null alone', nothing, 'type'],
+  ['enum beside a type list', { type: ['string', 'null'], enum: ['A'] }, 'enum'],
+  ['const beside a type list', { type: ['string', 'null'], const: 'A' }, 'const'],
+  ['an enum value that is no text', { type: 'string', enum: ['A', null] }, 'enum'],
+  ['a fixed number', { type: 'integer', const: 1 }, 'const'],
+  ['another format', { type: 'string', format: 'email' }, 'format'],
+  ['a date without a time', { type: 'string', format: 'date' }, 'format'],
+  ['a UUID of any version', { type: 'string', format: 'uuid' }, 'format'],
+  ['a UUID with the pattern of version 4', { type: 'string', format: 'uuid', pattern: UUID4 }, 'format'],
+  ['an enum without values', { type: 'string', enum: [] }, 'enum'],
+  ['format beside enum', { type: 'string', format: 'date-time', enum: ['A'] }, 'format'],
+  ['unnamed fields beside named ones', { ...objectOf({ a: text }), additionalProperties: {} }, 'additionalProperties'],
+  ['an object that may only be empty', { type: 'object', additionalProperties: false }, 'additionalProperties'],
+  ['a required field that is not described', { ...objectOf({ a: text }), required: ['a', 'b'] }, 'required'],
+  ['a rule for names beside named fields', { ...objectOf({ a: text }), propertyNames: text }, 'propertyNames'],
+  ['a required field of a map', { type: 'object', required: ['a'], additionalProperties: whole }, 'required'],
+  ['a required field of any object', { type: 'object', required: ['a'] }, 'required'],
+  ['a rule for names without a map', { type: 'object', propertyNames: text }, 'propertyNames'],
+  ['a limit of lists on text', { type: 'string', maxItems: 1 }, 'maxItems'],
+  ['a limit of numbers on text', { type: 'string', minimum: 1 }, 'minimum'],
+  ['a limit of text on text beside null and a list limit', { type: ['string', 'null'], minItems: 1 }, 'minItems'],
+  ['a limit of text on a number', { type: 'integer', maxLength: 1 }, 'maxLength'],
+  ['a pattern on a number', { type: 'integer', pattern: '^1' }, 'pattern'],
+  ['a limit of text on a boolean', { type: 'boolean', minLength: 1 }, 'minLength'],
+  ['a limit of numbers on a boolean', { type: 'boolean', maximum: 1 }, 'maximum'],
+  ['a limit of numbers on a list', { ...listOf(text), maximum: 1 }, 'maximum'],
+  ['a limit of text on a list', { ...listOf(text), pattern: '^a' }, 'pattern'],
+  ['a limit of text on an object', { ...objectOf({ a: text }), minLength: 1 }, 'minLength'],
+  ['a limit of lists on a map', { type: 'object', additionalProperties: whole, minItems: 1 }, 'minItems'],
+  ['named fields that are a list', { type: 'object', properties: [] }, 'properties'],
+  ['named fields without a type', { properties: { a: text } }, 'properties'],
+  ['a limit without a type', { minLength: 1 }, 'minLength'],
+  ['an array without its items', { type: 'array' }, 'items'],
+  ['a keyword beside $ref', refTo('short', { minLength: 1 }), 'minLength'],
+  ['a $ref that leads nowhere', refTo('nobody'), '$ref'],
+  ['a $ref to itself', refTo('loop'), '$ref'],
+  ['a $ref to a list of itself', refTo('loops'), '$ref'],
+  ['a keyword beside anyOf', { anyOf: [text, nothing], minLength: 1 }, 'minLength'],
+];
+
 describe.each(places)('the closed list of schema forms, $place', ({ at, hold, rows }) => {
-  it.each<[string, Json, string]>([
-    ['an unknown keyword', { type: 'string', contentEncoding: 'base64' }, 'contentEncoding'],
-    ['a description', { type: 'string', description: 'words' }, 'description'],
-    ['a union of two types', { anyOf: [text, whole] }, 'anyOf'],
-    ['a union of three', { anyOf: [text, whole, nothing] }, 'anyOf'],
-    ['a tuple', { type: 'array', prefixItems: [text], items: false }, 'prefixItems'],
-    ['a type list without null', { type: ['string', 'integer'] }, 'type'],
-    ['a type list of one name', { type: ['string'] }, 'type'],
-    ['a longer type list', { type: ['string', 'integer', 'null'] }, 'type'],
-    ['a type list with an unknown type', { type: ['number', 'null'] }, 'type'],
-    ['an unknown type', { type: 'number' }, 'type'],
-    ['null alone', nothing, 'type'],
-    ['enum beside a type list', { type: ['string', 'null'], enum: ['A'] }, 'enum'],
-    ['const beside a type list', { type: ['string', 'null'], const: 'A' }, 'const'],
-    ['an enum value that is no text', { type: 'string', enum: ['A', null] }, 'enum'],
-    ['a fixed number', { type: 'integer', const: 1 }, 'const'],
-    ['another format', { type: 'string', format: 'email' }, 'format'],
-    ['a date without a time', { type: 'string', format: 'date' }, 'format'],
-    ['a UUID of any version', { type: 'string', format: 'uuid' }, 'format'],
-    ['a UUID with the pattern of version 4', { type: 'string', format: 'uuid', pattern: UUID4 }, 'format'],
-    ['an enum without values', { type: 'string', enum: [] }, 'enum'],
-    ['format beside enum', { type: 'string', format: 'date-time', enum: ['A'] }, 'format'],
-    [
-      'unnamed fields beside named ones',
-      { ...objectOf({ a: text }), additionalProperties: {} },
-      'additionalProperties',
-    ],
-    ['an object that may only be empty', { type: 'object', additionalProperties: false }, 'additionalProperties'],
-    ['a required field that is not described', { ...objectOf({ a: text }), required: ['a', 'b'] }, 'required'],
-    ['a rule for names beside named fields', { ...objectOf({ a: text }), propertyNames: text }, 'propertyNames'],
-    ['a required field of a map', { type: 'object', required: ['a'], additionalProperties: whole }, 'required'],
-    ['a required field of any object', { type: 'object', required: ['a'] }, 'required'],
-    ['named fields that are a list', { type: 'object', properties: [] }, 'properties'],
-    ['named fields without a type', { properties: { a: text } }, 'properties'],
-    ['a limit without a type', { minLength: 1 }, 'minLength'],
-    ['an array without its items', { type: 'array' }, 'items'],
-    ['a keyword beside $ref', refTo('short', { minLength: 1 }), 'minLength'],
-    ['a $ref that leads nowhere', refTo('nobody'), '$ref'],
-    ['a $ref to itself', refTo('loop'), '$ref'],
-    ['a $ref to a list of itself', refTo('loops'), '$ref'],
-    ['a keyword beside anyOf', { anyOf: [text, nothing], minLength: 1 }, 'minLength'],
-  ])('G-021: %s fails and is named', (_, schema, keyword) => {
+  it.each(refusedForms)('G-021: %s fails and is named', (_, schema, keyword) => {
     const schemas = { short: text, loop: refTo('loop'), loops: listOf(refTo('loops')) };
 
     expect(problemsOf(hold(schema), rows('string'), { schemas })).toEqual([unread(at, keyword)]);
@@ -562,7 +827,7 @@ describe.each(places)('the forms it reads, $place', ({ hold, rows }) => {
 describe.each(places)('a free-form field, $place', ({ at, hold, rows, sentence, missing }) => {
   const anyObject = { type: 'object' };
 
-  it.each<[string, string, Json]>([
+  const freeForms: [string, string, Json][] = [
     ['a map with typed values', 'object', { type: 'object', propertyNames: text, additionalProperties: whole }],
     ['an array of any objects', 'array<object>', listOf(anyObject)],
     ['an array of maps', 'array<object>', listOf({ type: 'object', additionalProperties: {} })],
@@ -570,10 +835,14 @@ describe.each(places)('a free-form field, $place', ({ at, hold, rows, sentence, 
     ['a type list of object and null', 'object\\|null', { type: ['object', 'null'] }],
     ['an array or null', 'array<object>\\|null', { anyOf: [listOf(anyObject), nothing] }],
     ['an array of any objects or null', 'array<object\\|null>', listOf({ anyOf: [anyObject, nothing] })],
-  ])('G-021: %s passes only with a reason', (_, type, schema) => {
-    const problems = [rows(type), rows(type, sentence)].map((row) => problemsOf(hold(schema), row));
+  ];
 
-    expect(problems).toEqual([[missing], []]);
+  it.each(freeForms)('G-021: %s fails without a reason', (_, type, schema) => {
+    expect(problemsOf(hold(schema), rows(type))).toEqual([missing]);
+  });
+
+  it.each(freeForms)('G-021: %s passes with a reason', (_, type, schema) => {
+    expect(problemsOf(hold(schema), rows(type, sentence))).toEqual([]);
   });
 
   it.each<[string, Json, string]>([
@@ -631,57 +900,112 @@ describe('the keys of an object row', () => {
   });
 });
 
-describe('free-form fields', () => {
-  const made = { settings: {}, events: listOf(objectOf({ name: text, before: {}, after: { type: 'object' } })) };
-  const keyed = 'Free-form: each `key` has its own shape.';
-  const before = 'Free-form: `before`, every table has its own columns.';
-  const after = 'Free-form: `after`, every table has its own columns.';
-  const keys = '`name`, `before`, `after`.';
-  const both = `${keys} ${before} ${after}`;
-  const settings = 'makeThing, response body, settings';
-  const events = 'makeThing, response body, events';
-  const notOneSentence = (sentence: string) =>
-    `${events}: this is not one sentence of the form "Free-form: \`name\`, <reason>.": ${sentence}`;
-  const noSuchField = (name: string) => `${events}: \`${name}\` has a "Free-form:" sentence and is no free-form field`;
+const freeMade = { settings: {}, events: listOf(objectOf({ name: text, before: {}, after: { type: 'object' } })) };
+const keyedReason = 'Free-form: each `key` has its own shape.';
+const beforeReason = 'Free-form: `before`, every table has its own columns.';
+const afterReason = 'Free-form: `after`, every table has its own columns.';
+const eventKeys = '`name`, `before`, `after`.';
+const eventRules = `${eventKeys} ${beforeReason} ${afterReason}`;
+const settings = 'makeThing, response body, settings';
+const events = 'makeThing, response body, events';
+const notOneSentence = (sentence: string) =>
+  `${events}: this is not one sentence of the form "Free-form: \`name\`, <reason>.": ${sentence}`;
+const noSuchField = (name: string, where = events) =>
+  `${where}: \`${name}\` has a "Free-form:" sentence and is no free-form field`;
 
+describe('free-form fields', () => {
   it.each<[string, string, string, string[]]>([
-    ['a reason for each', keyed, both, []],
-    ['no reason at the top level', '', both, [needsReason(settings)]],
-    ['an empty reason at the top level', 'Free-form: `key`.', both, [needsReason(settings)]],
-    ['words before the reason', `Any value. ${keyed}`, both, [needsReason(settings)]],
-    ['no reason for the second', keyed, `${keys} ${before}`, [needsSentence(events, 'after')]],
-    ['no reason for the first', keyed, `${keys} ${after}`, [needsSentence(events, 'before')]],
+    ['a reason for each', keyedReason, eventRules, []],
+    ['no reason at the top level', '', eventRules, [needsReason(settings)]],
+    ['an empty reason at the top level', 'Free-form: `key`.', eventRules, [needsReason(settings)]],
+    ['words before the reason', `Any value. ${keyedReason}`, eventRules, [needsReason(settings)]],
+    ['no reason for the second', keyedReason, `${eventKeys} ${beforeReason}`, [needsSentence(events, 'after')]],
+    ['no reason for the first', keyedReason, `${eventKeys} ${afterReason}`, [needsSentence(events, 'before')]],
     [
       'one sentence for two fields',
-      keyed,
-      `${keys} Free-form: \`before\`, \`after\`, both hold columns.`,
+      keyedReason,
+      `${eventKeys} Free-form: \`before\`, \`after\`, both hold columns.`,
       [needsSentence(events, 'after')],
     ],
     [
       'an empty nested reason',
-      keyed,
-      `${keys} ${before} Free-form: \`after\`, .`,
+      keyedReason,
+      `${eventKeys} ${beforeReason} Free-form: \`after\`, .`,
       [notOneSentence('Free-form: `after`, .'), needsSentence(events, 'after')],
     ],
     [
       'text after the last sentence',
-      keyed,
-      `${both} See the audit page.`,
-      [notOneSentence(`${after} See the audit page.`), needsSentence(events, 'after')],
+      keyedReason,
+      `${eventRules} See the audit page.`,
+      [notOneSentence(`${afterReason} See the audit page.`), needsSentence(events, 'after')],
     ],
-    ['a sentence for an ordinary field', keyed, `${both} Free-form: \`name\`, it is a text.`, [noSuchField('name')]],
-    ['a sentence for no field', keyed, `${both} Free-form: \`during\`, it is gone.`, [noSuchField('during')]],
+    [
+      'a sentence for an ordinary field',
+      keyedReason,
+      `${eventRules} Free-form: \`name\`, it is a text.`,
+      [noSuchField('name')],
+    ],
+    [
+      'a sentence for no field',
+      keyedReason,
+      `${eventRules} Free-form: \`during\`, it is gone.`,
+      [noSuchField('during')],
+    ],
   ])('G-021: with %s', (_, settingsRules, eventsRules, expected) => {
     const rows = `| \`settings\` | object | yes | ${settingsRules} |\n| \`events\` | array<object> | yes | ${eventsRules} |`;
 
-    expect(problemsOf(made, rows)).toEqual(expected);
+    expect(problemsOf(freeMade, rows)).toEqual(expected);
   });
+});
 
+describe('the sentence of a nested field at the top level', () => {
+  it.each<[string, string, string, string[]]>([
+    [
+      'the sentence of a nested field at the top level',
+      'Free-form: `change.payload`, source varies.',
+      eventRules,
+      [needsReason(settings), noSuchField('change.payload', settings)],
+    ],
+    [
+      'two sentences of nested fields at the top level',
+      'Free-form: `before`, source varies. Free-form: `gone`, source varies.',
+      eventRules,
+      [needsReason(settings), noSuchField('before', settings), noSuchField('gone', settings)],
+    ],
+    [
+      'a broken sentence of a nested field at the top level',
+      'Free-form: `payload` source varies',
+      eventRules,
+      [needsReason(settings)],
+    ],
+    [
+      'the sentence of a nested field after the reason at the top level',
+      `${keyedReason} Free-form: \`payload\`, source varies.`,
+      eventRules,
+      [noSuchField('payload', settings)],
+    ],
+  ])('G-021: with %s', (_, settingsRules, eventsRules, expected) => {
+    const rows = `| \`settings\` | object | yes | ${settingsRules} |\n| \`events\` | array<object> | yes | ${eventsRules} |`;
+
+    expect(problemsOf(freeMade, rows)).toEqual(expected);
+  });
+});
+
+describe('a reason left behind', () => {
   it('G-021: a reason left behind by a top-level field that now has a type fails', () => {
-    expect(problemsOf({ note: text }, `| \`note\` | string | yes | ${keyed} |`)).toEqual([
+    expect(problemsOf({ note: text }, `| \`note\` | string | yes | ${keyedReason} |`)).toEqual([
       'makeThing, response body, note: the Rules cell starts with "Free-form:" and the field is not free-form',
     ]);
   });
+
+  it.each(['free-form: any text.', '**Free-form**: any text.', 'Free form: any text.'])(
+    'G-021: a reason left behind in another spelling fails: %s',
+    (rules) => {
+      expect(problemsOf({ note: text }, `| \`note\` | string | yes | ${rules} |`)).toEqual([
+        'makeThing, response body, note: the Rules cell is unreadable: a reason starts with exactly "Free-form:"',
+      ]);
+    },
+  );
 });
 
 function withRules(id: string, section: Section, field: string, rulesOf: (rules: string) => string): Written {
@@ -700,54 +1024,44 @@ const REASON = 'its content belongs to another system';
 const withoutReason = (rules: string, field: string) =>
   rules.replace(new RegExp(` ?Free-form: \`${field}\`,.*?\\.(?= Free-form:|$)`), '');
 
+type FreeField = [id: string, section: Section, row: string, fieldInRow: string, operation: Operation];
+
+const freeFields: FreeField[] = [
+  ['createSession', 'Request body', 'device', '', operations.createSession],
+  ['createCheckoutSession', 'Request body', 'deliveryWindow', '', operations.createCheckoutSession],
+  ['setConfigValue', 'Request body', 'value', '', operations.setConfigValue],
+  ['setConfigValue', 'Response body', 'value', '', operations.setConfigValue],
+  ['getProduct', 'Response body', 'ratingSummary', '', operations.getProduct],
+  ['setStaffRoles', 'Request body', 'assignments', 'scope', operations.setStaffRoles],
+  ['getVariant', 'Response body', 'offers', 'garmentMeasurements', operations.getVariant],
+  ['getVariantBySlug', 'Response body', 'offers', 'garmentMeasurements', operations.getVariantBySlug],
+  ['listApprovals', 'Response body', 'items', 'payload', operations.listApprovals],
+  ['listAuditLog', 'Response body', 'items', 'before', operations.listAuditLog],
+  ['listAuditLog', 'Response body', 'items', 'after', operations.listAuditLog],
+  ['listConfigValues', 'Response body', 'items', 'value', operations.listConfigValues],
+];
+const missingReason = (id: string, section: Section, row: string, field: string) => {
+  const where = `${id}, ${section.toLowerCase()}, ${row}`;
+  return field ? needsSentence(where, field) : needsReason(where);
+};
+
 describe('each free-form field of the Stage 0 contracts (T0-173)', () => {
-  it.each<[string, Section, string, Operation]>([
-    ['createSession', 'Request body', 'device', operations.createSession],
-    ['createCheckoutSession', 'Request body', 'deliveryWindow', operations.createCheckoutSession],
-    ['setConfigValue', 'Request body', 'value', operations.setConfigValue],
-    ['setConfigValue', 'Response body', 'value', operations.setConfigValue],
-    ['getProduct', 'Response body', 'ratingSummary', operations.getProduct],
-  ])('G-021: %s, %s, %s needs its reason', async (id, section, field, operation) => {
-    const document = await registered(operation);
-    const missing = needsReason(`${id}, ${section.toLowerCase()}, ${field}`);
+  it.each(freeFields)('G-021: %s, %s, %s %s fails without its reason', async (id, section, row, field, operation) => {
+    const documents = withRules(id, section, row, (rules) => (field ? withoutReason(rules, field) : ''));
 
-    const without = contractProblems(
-      document,
-      withRules(id, section, field, () => ''),
-    );
-    const withReason = contractProblems(
-      document,
-      withRules(id, section, field, () => `Free-form: ${REASON}.`),
-    );
+    const problems = contractProblems(await registered(operation), documents);
 
-    expect(without.filter((line) => !withReason.includes(line))).toEqual([missing]);
+    expect(problems).toContain(missingReason(id, section, row, field));
   });
 
-  it.each<[string, Section, string, string, Operation]>([
-    ['setStaffRoles', 'Request body', 'assignments', 'scope', operations.setStaffRoles],
-    ['getVariant', 'Response body', 'offers', 'garmentMeasurements', operations.getVariant],
-    ['getVariantBySlug', 'Response body', 'offers', 'garmentMeasurements', operations.getVariantBySlug],
-    ['listApprovals', 'Response body', 'items', 'payload', operations.listApprovals],
-    ['listAuditLog', 'Response body', 'items', 'before', operations.listAuditLog],
-    ['listAuditLog', 'Response body', 'items', 'after', operations.listAuditLog],
-    ['listConfigValues', 'Response body', 'items', 'value', operations.listConfigValues],
-  ])('G-021: %s, %s, %s, %s needs its reason', async (id, section, row, field, operation) => {
-    const document = await registered(operation);
-    const missing = needsSentence(`${id}, ${section.toLowerCase()}, ${row}`, field);
-    const reasoned = withRules(
-      id,
-      section,
-      row,
-      (rules) => `${withoutReason(rules, field)} Free-form: \`${field}\`, ${REASON}.`,
+  it.each(freeFields)('G-021: %s, %s, %s %s passes with its reason', async (id, section, row, field, operation) => {
+    const documents = withRules(id, section, row, (rules) =>
+      field ? `${withoutReason(rules, field)} Free-form: \`${field}\`, ${REASON}.` : `Free-form: ${REASON}.`,
     );
 
-    const without = contractProblems(
-      document,
-      withRules(id, section, row, (rules) => withoutReason(rules, field)),
-    );
-    const withReason = contractProblems(document, reasoned);
+    const problems = contractProblems(await registered(operation), documents);
 
-    expect(without.filter((line) => !withReason.includes(line))).toEqual([missing]);
+    expect(problems).not.toContain(missingReason(id, section, row, field));
   });
 });
 

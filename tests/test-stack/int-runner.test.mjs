@@ -74,6 +74,13 @@ for (const [args, option] of [
   });
 }
 
+test('G-032: pnpm test:int refuses the location of one test, because it would run a part of a file', () => {
+  const { status, output } = runInt('packages/test-support/src/postgres.int.test.ts:10');
+
+  assert.equal(status, 1, output);
+  assert.equal(output, 'pnpm test:int takes file filters only (pnpm test:int -- <name>), not the location packages/test-support/src/postgres.int.test.ts:10\n');
+});
+
 test('T0-148: the install scripts that testcontainers brings are refused', () => {
   const { allowBuilds } = parse(readFileSync(join(ROOT, 'pnpm-workspace.yaml'), 'utf8'));
   for (const name of ['ssh2', 'cpu-features', 'protobufjs']) assert.equal(allowBuilds[name], false, name);

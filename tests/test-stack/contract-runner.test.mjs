@@ -29,11 +29,15 @@ test('G-021: pnpm test:contract starts the runner', () => {
   assert.equal(scripts['test:contract'], 'node tools/test/run-contract.mjs');
 });
 
-test('G-021: a filter is passed on without its --', () => {
-  const run = ['run', '--config', CONFIG];
-
-  assert.deepEqual([['--', 'search'], ['search'], []].map((args) => vitestArgs(args)), [[...run, 'search'], [...run, 'search'], run]);
-});
+for (const [name, args, filters] of [
+  ['a filter after -- is passed on without it', ['--', 'search'], ['search']],
+  ['a filter is passed on', ['search'], ['search']],
+  ['no filter runs every file', [], []],
+]) {
+  test(`G-021: ${name}`, () => {
+    assert.deepEqual(vitestArgs(args), ['run', '--config', CONFIG, ...filters]);
+  });
+}
 
 test('G-021: test:contract looks in apps/ and packages/, for contract tests only', () => {
   const files = ['apps/server/src/modules/search/search.contract.test.ts', 'packages/contracts/src/x.contract.test.ts', 'apps/server/src/openapi.test.ts'];
@@ -81,5 +85,14 @@ for (const [args, option] of [
 
     assert.equal(status, 1, output);
     assert.equal(output, `pnpm test:contract takes file filters only (pnpm test:contract -- <name>), not the option ${option}\n`);
+  });
+}
+
+for (const location of [`${COMPARISON}:118`, `./${COMPARISON}:118`, `${COMPARISON.replaceAll('/', '\\')}:118`, `${COMPARISON}:1-9`, 'field-tables:1']) {
+  test(`G-021: pnpm test:contract -- ${location} is refused, because it would run a part of a file`, () => {
+    const { status, output } = runContract(location);
+
+    assert.equal(status, 1, output);
+    assert.equal(output, `pnpm test:contract takes file filters only (pnpm test:contract -- <name>), not the location ${location}\n`);
   });
 }

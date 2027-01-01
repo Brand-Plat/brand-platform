@@ -5,6 +5,9 @@
 // so a new kind of field cannot get by unread. Comparing goes from schema to notation for the same reason: a form it
 // does not know can never equal a type a table names.
 //
+// The documents are read by the same rule (FD-021): an entry is a closed list of blocks with blank lines between them,
+// and a block that is not in the list, stands in the wrong place or comes twice is reported.
+//
 // Three forms need a word. `free` accepts anything, or is a map, whose names are not known. `again` is a component inside
 // itself; a field may hold it, but a component that is only itself, or a list of itself, has no end. `unread` was reported
 // while it was read, so nothing more is said about it. `["string", "null"]` says the same as `anyOf` with null, except
@@ -48,23 +51,12 @@ type Reading = {
   readonly unknown: (at: string, keyword: string) => void;
 };
 
-const LIMITS = [
-  'minLength',
-  'maxLength',
-  'pattern',
-  'minimum',
-  'maximum',
-  'exclusiveMinimum',
-  'exclusiveMaximum',
-  'minItems',
-  'maxItems',
-];
 const KEYWORDS: Readonly<Record<string, readonly string[]>> = {
-  string: ['enum', 'const', 'format'],
-  integer: [],
+  string: ['enum', 'const', 'format', 'minLength', 'maxLength', 'pattern'],
+  integer: ['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'],
   boolean: [],
   object: ['properties', 'required', 'additionalProperties', 'propertyNames'],
-  array: ['items'],
+  array: ['items', 'minItems', 'maxItems'],
 };
 const COMPONENT = '#/components/schemas/';
 /** What Zod writes for `z.uuidv7()` (ADR-0012). */
@@ -126,7 +118,7 @@ function readTyped(schema: Json, reading: Reading): Shape {
   const type = typeOf(schema);
   const keywords = Object.keys(schema);
   if (!type) return unread(reading, ...(keywords.includes('type') ? ['type'] : keywords));
-  const known = ['type', ...LIMITS, ...(KEYWORDS[type.name] ?? [])];
+  const known = ['type', ...(KEYWORDS[type.name] ?? [])];
   const others = keywords.filter((keyword) => !known.includes(keyword));
   const fixed = type.nullable ? keywords.filter((keyword) => keyword === 'enum' || keyword === 'const') : [];
   if (others.length + fixed.length > 0) return unread(reading, ...others, ...fixed);
@@ -186,7 +178,7 @@ function readMap(schema: Json, reading: Reading): Shape {
   if (has('required')) return unread(reading, 'required');
   if (has('propertyNames') && notationOf(readSchema(schema.propertyNames, 'propertyNames', reading)) !== 'string')
     return unread(reading, 'propertyNames');
-  if (!has('additionalProperties')) return FREE;
+  if (!has('additionalProperties')) return has('propertyNames') ? unread(reading, 'propertyNames') : FREE;
   if (!isObject(schema.additionalProperties)) return unread(reading, 'additionalProperties');
   readSchema(schema.additionalProperties, 'additionalProperties', { ...reading, at: `${reading.at}{}` });
   return FREE;
@@ -240,59 +232,156 @@ type Table = { readonly rows: readonly Row[]; readonly unreadable: readonly stri
 type Entry = {
   readonly success: number;
   readonly errors: readonly string[];
+  readonly unreadable: readonly string[];
   readonly tableOf: (section: string) => Table;
 };
 
-const HEADER = ['Field', 'Type', 'Required', 'Rules'];
-const isDivider = (line: string) => /^\|[-|]+$/.test(line);
+type Page = { readonly lines: readonly string[]; readonly unreadable: readonly string[] };
+
+const FENCE = '```';
+const HTML = /<!--|^ {0,3}<[!?/a-z]/i;
+
+/** A page as a reader sees it: a fenced block is one line, and what may hide text from the reader is unreadable (FD-021). */
+function pageOf(text: string): Page {
+  const lines: string[] = [];
+  const unreadable: string[] = [];
+  let end: RegExp | undefined;
+  for (const line of text.split('\n').map((each) => each.trimEnd())) {
+    const fence = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(line)?.[1];
+    if (end) {
+      if (end.test(line)) end = undefined;
+    } else if (fence) {
+      end = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}$`);
+      lines.push(FENCE);
+    } else {
+      if (HTML.test(line)) unreadable.push(line);
+      lines.push(line);
+    }
+  }
+  return { lines, unreadable: end ? [...unreadable, FENCE] : unreadable };
+}
+
+const isHeading = (line: string, level: number) => new RegExp(`^#{1,${level}}(?:\\s|$)`).test(line);
+
+function sectionOf(lines: readonly string[], heading: string, level: number): readonly string[] {
+  const after = lines.slice(lines.indexOf(heading) + 1);
+  const end = after.findIndex((line) => isHeading(line, level));
+  return end < 0 ? after : after.slice(0, end);
+}
+
+type Block = readonly [string, ...string[]];
+
+function blocksOf(lines: readonly string[]): readonly Block[] {
+  const blocks: [string, ...string[]][] = [];
+  let open: [string, ...string[]] | undefined;
+  for (const line of lines) {
+    if (line === '') open = undefined;
+    else if (open) open.push(line);
+    else {
+      open = [line];
+      blocks.push(open);
+    }
+  }
+  return blocks;
+}
+
+const HEADER = '| Field | Type | Required | Rules |';
+const isDivider = (line = '') => /^\|(?:-+\|)+$/.test(line);
+const isTable = ([header, divider]: Block, expected: string) => header === expected && isDivider(divider);
+const hasWords = (text: string) => /\p{L}/u.test(text.replace(/`[^`]*`/g, ''));
+/** Free text, which nothing compares; it may not look like a row, a title or a list of codes (FD-021). */
+const isNote = (block: Block) =>
+  block.every((line) => /^[\p{L}\p{N}`"'(][^|]*$/u.test(line) && !/^(?:errors?|stage)\b/i.test(line) && hasWords(line));
+
+const LINES: Readonly<Record<string, RegExp>> = {
+  title: /^\*\*(?:Query parameters|Request body|Response body)\*\*$/,
+  example: /^\*\*Example (?:request|response)\*\*$/,
+  fence: /^```$/,
+  stage: /^Stage \[\w\] · .* · success `(\d{3})` · /,
+  errors: /^\*\*Errors:\*\* `[A-Z][A-Z0-9_]*`(?:, `[A-Z][A-Z0-9_]*`)*$/,
+};
+const FOLLOWER: Readonly<Record<string, string>> = { title: 'table', example: 'fence' };
+
+function kindOf(block: Block): string | undefined {
+  if (isTable(block, HEADER)) return 'table';
+  const kind = Object.keys(LINES).find((each) => LINES[each]?.test(block[0]));
+  if (kind) return block.length === 1 ? kind : undefined;
+  return isNote(block) ? 'note' : undefined;
+}
+
+/** The blocks that are not in the closed list, stand in the wrong place or come twice (FD-021). */
+function unreadableIn(blocks: readonly Block[]): string[] {
+  const kinds = blocks.map(kindOf);
+  return blocks.flatMap((block, index) => {
+    const kind = kinds[index];
+    const follower = FOLLOWER[kind ?? ''];
+    const isFollower = Object.values(FOLLOWER).includes(kind ?? '');
+    const isInPlace =
+      (!follower || kinds[index + 1] === follower) && (!isFollower || FOLLOWER[kinds[index - 1] ?? ''] === kind);
+    const isSecond =
+      kind === 'stage' || kind === 'errors'
+        ? kinds.indexOf(kind) < index
+        : kind === 'title' && blocks.findIndex(([line]) => line === block[0]) < index;
+    return kind && isInPlace && !isSecond ? [] : [block[0]];
+  });
+}
 
 const cellsOf = (line: string) =>
   line
-    .trim()
     .replace(/^\||\|$/g, '')
     .split(/(?<!\\)\|/)
     .map((cell) => cell.trim().replaceAll('\\|', '|'));
 
 function rowOf(line: string): Row | undefined {
   const [field = '', type = '', required = '', rules = '', ...more] = cellsOf(line);
-  const name = /^`(\w+)`$/.exec(field)?.[1];
+  const name = /^\|.*\|$/.test(line) ? /^`(\w+)`$/.exec(field)?.[1] : undefined;
   return name && /^(?:yes|no)$/.test(required) && more.length === 0 ? { name, type, required, rules } : undefined;
 }
 
-function tableIn(lines: readonly string[], section: string): Table {
-  const start = lines.findIndex((line) => line.trim() === `**${section}**`) + 1;
-  if (start === 0) return { rows: [], unreadable: [] };
-  const length = lines.slice(start).findIndex((line) => /^(?:\*\*|#)/.test(line));
-  const table = lines.slice(start, length < 0 ? undefined : start + length).filter((line) => /^\s*\|/.test(line));
-  const read = table
-    .filter((line) => !isDivider(line) && cellsOf(line).join() !== HEADER.join())
-    .map((line) => ({ line, row: rowOf(line) }));
+function tableIn(blocks: readonly Block[], section: string): Table {
+  const title = blocks.findIndex(([line]) => line === `**${section}**`);
+  const table = title < 0 ? undefined : blocks[title + 1];
+  const lines = table && isTable(table, HEADER) ? table.slice(2) : [];
+  return { rows: lines.flatMap((line) => rowOf(line) ?? []), unreadable: lines.filter((line) => !rowOf(line)) };
+}
+
+function entryOf(contracts: readonly Page[], heading: string): Entry | undefined {
+  const page = contracts.find(({ lines }) => lines.includes(heading));
+  if (!page) return undefined;
+  const blocks = blocksOf(sectionOf(page.lines, heading, 3));
+  const lineOf = (kind: string) => blocks.find((block) => kindOf(block) === kind)?.[0] ?? '';
   return {
-    rows: read.flatMap(({ row }) => row ?? []),
-    unreadable: read.flatMap(({ line, row }) => (row ? [] : [line])),
+    success: Number(LINES.stage?.exec(lineOf('stage'))?.[1]),
+    errors: [...lineOf('errors').matchAll(/`(\w+)`/g)].map(([, code = '']) => code),
+    unreadable: [...page.unreadable, ...unreadableIn(blocks)],
+    tableOf: (section) => tableIn(blocks, section),
   };
 }
 
-function entryOf(contracts: Written['contracts'], heading: string): Entry | undefined {
-  const lines = Object.values(contracts)
-    .map((text) => text.split(/\r?\n/))
-    .find((each) => each.includes(heading));
-  if (!lines) return undefined;
-  const after = lines.slice(lines.indexOf(heading) + 1);
-  const end = after.findIndex((line) => /^#{1,3} /.test(line));
-  const entry = end < 0 ? after : after.slice(0, end);
-  return {
-    success: Number(/^Stage .* · success `(\d+)` · /m.exec(entry.join('\n'))?.[1]),
-    errors: entry
-      .filter((line) => line.startsWith('**Errors:**'))
-      .flatMap((line) => [...line.matchAll(/`(\w+)`/g)].map(([, code = '']) => code)),
-    tableOf: (section) => tableIn(entry, section),
-  };
-}
+const entryCount = (contracts: readonly Page[], route: string) =>
+  contracts.flatMap(({ lines }) => lines.filter((line) => line.startsWith(`### \`${route}\`:`))).length;
 
 const SURFACE = 'Routes with full contracts';
-const hasSurfaceRow = (surface: string, route: string) =>
-  (surface.split(`## ${SURFACE}`)[1] ?? '').split('\n').some((line) => /^\|/.test(line) && cellsOf(line)[0] === route);
+const SURFACE_HEADER = '| Method and path | Module | Auth or permission | I | Stage | Contract |';
+const isSurfaceRow = (line: string) => /^\| [A-Z]+ \/\S* \|.*\|$/.test(line) && cellsOf(line).length === 6;
+
+type Surface = { readonly routes: readonly string[]; readonly unreadable: readonly string[] };
+
+/** The section of the routes, read by the same rule as an entry: tables, smaller headings and notes only (FD-021). */
+function surfaceOf(surface: string): Surface {
+  const page = pageOf(surface);
+  const heading = `## ${SURFACE}`;
+  const blocks = page.lines.includes(heading) ? blocksOf(sectionOf(page.lines, heading, 2)) : [];
+  const rows = blocks.flatMap((block) => (isTable(block, SURFACE_HEADER) ? block.slice(2) : []));
+  const others = blocks.filter(
+    (block) =>
+      !isTable(block, SURFACE_HEADER) && !isNote(block) && !(block.length === 1 && /^#{3,6} \S/.test(block[0])),
+  );
+  return {
+    routes: rows.filter(isSurfaceRow).map((line) => cellsOf(line)[0] ?? ''),
+    unreadable: [...page.unreadable, ...others.map(([line]) => line), ...rows.filter((line) => !isSurfaceRow(line))],
+  };
+}
 
 const SIMPLE = ['string', 'id', 'int', 'bool', 'timestamp', 'money', 'object'];
 
@@ -312,7 +401,7 @@ function readNotation(type: string): string | undefined {
 
 const FREE_FORM = 'Free-form:';
 /** docs/api/contracts/README.md asks for a reason: a word, and not only the name of a field. */
-const isReason = (text: string) => /\p{L}/u.test(text.replace(/`[^`]*`/g, ''));
+const isReason = hasWords;
 
 /** The keys as docs/api/contracts/README.md has them written; a name that could be overlooked makes the cell unreadable. */
 function keysIn(text: string): { keys: string[]; unreadable: string[] } {
@@ -369,9 +458,12 @@ function rulesProblems(shape: Shape, rules: string): string[] {
   const content = contentOf(settled({ form, nullable: false }));
   const [keys = '', ...sentences] = rules.split(FREE_FORM).map((part) => part.trim());
   if (content.kind === 'unread') return [];
+  if ([keys, ...sentences].some((part) => /free[- ]?form\W*:/i.test(part)))
+    return [`the Rules cell is unreadable: a reason starts with exactly "${FREE_FORM}"`];
   if (content.kind === 'free') {
-    const [reason = '', ...more] = sentences;
-    const starts = keys === '' && isReason(reason);
+    const [reason = '', ...others] = sentences;
+    const more = namedIn(reason) ? sentences : others;
+    const starts = keys === '' && isReason(reason) && !reason.startsWith('`');
     return [
       ...(starts ? [] : [`the field is free-form, so its Rules cell must start with "${FREE_FORM}" and a reason`]),
       ...sentenceProblems(more, []),
@@ -434,7 +526,9 @@ const readingOf = (document: Document, section: string, report: Report): Reading
 function queryOf(operation: Json, document: Document, report: Report): Part {
   const section = 'Query parameters';
   const reading = readingOf(document, section, report);
-  const fields = listIn(operation.parameters)
+  const { parameters = [] } = operation;
+  if (!Array.isArray(parameters)) unread(reading, 'parameters');
+  const fields = listIn(parameters)
     .map(objectIn)
     .filter((parameter) => parameter.in !== 'path')
     .flatMap((parameter) => {
@@ -448,9 +542,16 @@ function queryOf(operation: Json, document: Document, report: Report): Part {
   return { section, fields };
 }
 
-function bodyOf(section: string, content: unknown, document: Document, report: Report): Part {
-  if (content === undefined) return { section, fields: [] };
+function bodyOf(section: string, holder: unknown, document: Document, report: Report): Part {
   const reading = readingOf(document, section, report);
+  const others = Object.keys(objectIn(holder)).filter((key) => !['description', 'required', 'content'].includes(key));
+  if (others.length > 0) {
+    unread(reading, ...others);
+    return { section, fields: undefined };
+  }
+  const { content } = objectIn(holder);
+  // an answer may have no body, but a request body without content is none (https://spec.openapis.org/oas/v3.1.0)
+  if (content === undefined && section === 'Response body') return { section, fields: [] };
   const json = objectIn(content)['application/json'];
   if (!isObject(json) || Object.keys(objectIn(content)).length !== 1) {
     unread(reading, 'content');
@@ -476,7 +577,8 @@ function statusProblems(operation: Json, { success, errors }: Entry): string[] {
 }
 
 function errorProblems(operation: Json, { errors }: Entry): string[] {
-  const codes = listIn(operation['x-error-codes']).map(String);
+  const codes = operation['x-error-codes'];
+  if (!Array.isArray(codes) || !codes.every(isText)) return [': the comparison cannot read `x-error-codes` here'];
   return [
     ...codes
       .filter((code) => !errors.includes(code))
@@ -487,20 +589,35 @@ function errorProblems(operation: Json, { errors }: Entry): string[] {
   ];
 }
 
-function operationProblems(route: string, operation: Json, document: Document, written: Written): string[] {
+type Pages = { readonly contracts: readonly Page[]; readonly surface: Surface };
+
+function operationProblems(
+  route: string,
+  operation: Json,
+  document: Document,
+  { contracts, surface }: Pages,
+): string[] {
   const id = String(operation.operationId);
   const problems: string[] = [];
   const report: Report = (section, rest) => void problems.push(`${id}, ${section.toLowerCase()}${rest}`);
   const parts = [
     queryOf(operation, document, report),
-    bodyOf('Request body', objectIn(operation.requestBody).content, document, report),
-    ...answersOf(operation).map(([, answer]) => bodyOf('Response body', objectIn(answer).content, document, report)),
+    operation.requestBody === undefined
+      ? { section: 'Request body', fields: [] }
+      : bodyOf('Request body', operation.requestBody, document, report),
+    ...answersOf(operation).map(([, answer]) => bodyOf('Response body', answer, document, report)),
   ];
   const heading = `\`${route}\`: ${id}`;
-  const entry = entryOf(written.contracts, `### ${heading}`);
-  if (!hasSurfaceRow(written.surface, route))
+  const entry = entryOf(contracts, `### ${heading}`);
+  const cannotRead = (file: string, lines: readonly string[]) =>
+    lines.map((line) => `${id}: ${file}: the comparison cannot read the text that starts with: ${line}`);
+  problems.push(...cannotRead('docs/api/API_SURFACE.md', surface.unreadable));
+  if (!surface.routes.includes(route))
     problems.push(`${id}: docs/api/API_SURFACE.md has no row ${route} under "${SURFACE}"`);
   if (!entry) return [...problems, `${id}: docs/api/contracts/ has no entry ${heading}`];
+  if (entryCount(contracts, route) > 1)
+    problems.push(`${id}: docs/api/contracts/ has more than one entry for ${route}`);
+  problems.push(...cannotRead('docs/api/contracts/', entry.unreadable));
   for (const { section, fields } of parts)
     if (fields) for (const rest of tableProblems(fields, entry.tableOf(section))) report(section, rest);
   const ofOperation = [...statusProblems(operation, entry), ...errorProblems(operation, entry)];
@@ -512,9 +629,10 @@ function operationProblems(route: string, operation: Json, document: Document, w
  * section and the field. A documented route that is not registered is none (founder decision of 2026-12-29, T0-173).
  */
 export function contractProblems(document: Document, written: Written): string[] {
+  const pages = { contracts: Object.values(written.contracts).map(pageOf), surface: surfaceOf(written.surface) };
   const problems = Object.entries(document.paths).flatMap(([path, operations]) =>
     Object.entries(operations).flatMap(([method, operation]) =>
-      operationProblems(`${method.toUpperCase()} ${path}`, objectIn(operation), document, written),
+      operationProblems(`${method.toUpperCase()} ${path}`, objectIn(operation), document, pages),
     ),
   );
   // an answer that may wait for a decision has one schema at two statuses (docs/api/contracts/README.md, rule 4)

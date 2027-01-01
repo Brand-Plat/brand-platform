@@ -61,7 +61,7 @@ python3 -I tools/check_docs.py
 pnpm generate:errors    # needs origin/main fetched; fails when a shipped code is duplicated, removed or changes its status or kind
 pnpm generate:openapi   # needs origin/main fetched; fails when a change breaks a client
 pnpm exec spectral lint packages/contracts/openapi/openapi.json --ruleset tools/lint/spectral.naming.yaml
-pnpm test:contract      # fails when a registered route differs from its field tables or its API_SURFACE.md row
+pnpm test:contract      # fails when a registered route differs from its contract entry, or has no API_SURFACE.md row (the other cells of the row are not compared)
 ```
 
 ## Rollback and fix guidance
