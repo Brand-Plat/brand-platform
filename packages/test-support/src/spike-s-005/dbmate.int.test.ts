@@ -8,10 +8,12 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { expect, onTestFinished, test } from 'vitest';
 import { type TestDatabase, testDatabase } from '../postgres/index.ts';
+import { CONNECT_TIMEOUT } from '../postgres/server.ts';
 
 const DBMATE = fileURLToPath(new URL('../../../../node_modules/dbmate/dist/cli.js', import.meta.url));
 const REFUSED = 2;
 const VERSION = '20270101000000';
+const NEXT_VERSION = '20270101000001';
 const SETS = "SET lock_timeout = '5s';\nSET statement_timeout = '60s';";
 const DOWN = '-- migrate:down';
 const INDEX = 'CREATE INDEX CONCURRENTLY item_name_idx ON item (name);';
@@ -37,10 +39,11 @@ interface Limits {
   readonly statement: string;
 }
 
-function migrate(database: TestDatabase, sql: string, limits?: Limits): Outcome {
+function migrate(database: TestDatabase, sql: string, limits?: Limits, next?: string): Outcome {
   const folder = mkdtempSync(join(tmpdir(), 's-005-'));
   onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
   writeFileSync(join(folder, `${VERSION}_spike.sql`), sql);
+  if (next) writeFileSync(join(folder, `${NEXT_VERSION}_next.sql`), next);
   const url = new URL(database.connectionString);
   url.searchParams.set('sslmode', 'disable');
   if (limits) {
@@ -63,15 +66,20 @@ async function versions(database: TestDatabase): Promise<unknown[]> {
   return (await database.query('SELECT version FROM schema_migrations')).map((row) => row.version);
 }
 
-const indexValidity = (database: TestDatabase): Promise<Record<string, unknown>[]> =>
-  database.query("SELECT indisvalid AS valid FROM pg_index WHERE indexrelid = to_regclass('item_name_idx')");
+const indexState = (database: TestDatabase): Promise<Record<string, unknown>[]> =>
+  database.query(
+    "SELECT indisvalid AS valid, indisready AS ready FROM pg_index WHERE indexrelid = to_regclass('item_name_idx')",
+  );
 
 const createItem = (database: TestDatabase): Promise<unknown> =>
   database.query('CREATE TABLE item (id bigint PRIMARY KEY, name text)');
 
 /** A concurrent index waits for older transactions: https://www.postgresql.org/docs/17/sql-createindex.html */
 async function blockIndexBuild(database: TestDatabase): Promise<() => Promise<unknown>> {
-  const client = new pg.Client({ connectionString: database.connectionString });
+  const client = new pg.Client({
+    connectionString: database.connectionString,
+    connectionTimeoutMillis: CONNECT_TIMEOUT,
+  });
   onTestFinished(() => client.end());
   await client.connect();
   await client.query('BEGIN');
@@ -100,6 +108,13 @@ const commentDb = await testDatabase();
 const urlReplacedDb = await testDatabase();
 const gluedDb = await testDatabase();
 const markDb = await testDatabase();
+const spacesDb = await testDatabase();
+const commentSpaceDb = await testDatabase();
+const markerSpaceDb = await testDatabase();
+const upperCaseDb = await testDatabase();
+const blockCommentDb = await testDatabase();
+const twoFilesDb = await testDatabase();
+const bareDb = await testDatabase();
 
 test('S-005 AC-1: our header and an empty down section apply and are recorded', async () => {
   const run = migrate(headerDb, `${HEADER}\nCREATE TABLE first (id bigint);\n\n${DOWN}\n`);
@@ -154,6 +169,20 @@ test('S-005 AC-1: a byte order mark before the up marker is accepted', async () 
   expect(await versions(markDb)).toEqual([VERSION]);
 });
 
+test('S-005 AC-1: a block comment before the up marker is refused as a statement', async () => {
+  const run = migrate(blockCommentDb, `/* a note */\n-- migrate:up\nCREATE TABLE first (id bigint);\n${DOWN}\n`);
+
+  expect(run.status).toBe(REFUSED);
+  expect(run.output).toContain("does not support statements preceding the '-- migrate:up' block");
+});
+
+test('S-005 AC-1: a non-breaking space inside the up marker hides the marker', async () => {
+  const run = migrate(markerSpaceDb, `--\u00a0migrate:up\nCREATE TABLE first (id bigint);\n${DOWN}\n`);
+
+  expect(run.status).toBe(REFUSED);
+  expect(await tableExists(markerSpaceDb, 'first')).toBe(false);
+});
+
 test('S-005 AC-2: a failed migration leaves nothing behind', async () => {
   const run = migrate(rollbackDb, `${HEADER}\nCREATE TABLE first (id bigint);\nSELECT 1 / 0;\n${DOWN}\n`);
 
@@ -169,7 +198,7 @@ test('S-005 AC-3: a concurrent index alone under transaction:false applies and i
   const run = migrate(aloneDb, `-- migrate:up transaction:false\n${INDEX}\n${DOWN}\n`);
 
   expect(run.status, run.output).toBe(0);
-  expect(await indexValidity(aloneDb)).toEqual([{ valid: true }]);
+  expect(await indexState(aloneDb)).toEqual([{ valid: true, ready: true }]);
   expect(await versions(aloneDb)).toEqual([VERSION]);
 });
 
@@ -180,7 +209,7 @@ test('S-005 AC-3: the same file without the option fails', async () => {
 
   expect(run.status).toBe(REFUSED);
   expect(run.output).toContain(IN_TRANSACTION);
-  expect(await indexValidity(controlDb)).toEqual([]);
+  expect(await indexState(controlDb)).toEqual([]);
 });
 
 test('S-005 AC-3: dbmate obeys an option inside the comment after a marker', async () => {
@@ -189,7 +218,7 @@ test('S-005 AC-3: dbmate obeys an option inside the comment after a marker', asy
   const run = migrate(commentDb, `-- migrate:up -- not transaction:false\n${INDEX}\n${DOWN}\n`);
 
   expect(run.status, run.output).toBe(0);
-  expect(await indexValidity(commentDb)).toEqual([{ valid: true }]);
+  expect(await indexState(commentDb)).toEqual([{ valid: true, ready: true }]);
 });
 
 test('S-005 AC-3: dbmate does not read the option when a comment is glued to it', async () => {
@@ -199,6 +228,36 @@ test('S-005 AC-3: dbmate does not read the option when a comment is glued to it'
 
   expect(run.status).toBe(REFUSED);
   expect(run.output).toContain(IN_TRANSACTION);
+});
+
+test('S-005 AC-3: dbmate does not read the option when a non-breaking space follows it', async () => {
+  await createItem(commentSpaceDb);
+
+  const run = migrate(commentSpaceDb, `-- migrate:up transaction:false\u00a0-- why\n${INDEX}\n${DOWN}\n`);
+
+  expect(run.status).toBe(REFUSED);
+  expect(run.output).toContain(IN_TRANSACTION);
+});
+
+test('S-005 AC-3: dbmate does not read the option in capitals', async () => {
+  await createItem(upperCaseDb);
+
+  const run = migrate(upperCaseDb, `-- migrate:up transaction:FALSE\n${INDEX}\n${DOWN}\n`);
+
+  expect(run.status).toBe(REFUSED);
+  expect(run.output).toContain(IN_TRANSACTION);
+});
+
+test('S-005 AC-3: dbmate reads the option between tabs and spaces, with Windows line ends', async () => {
+  await createItem(spacesDb);
+
+  const run = migrate(
+    spacesDb,
+    `  -- a note\r\n\t\r\n--migrate:up\t  transaction:false \t-- why\t\r\n${INDEX}\r\n--\t migrate:down \r\n`,
+  );
+
+  expect(run.status, run.output).toBe(0);
+  expect(await indexState(spacesDb)).toEqual([{ valid: true, ready: true }]);
 });
 
 test('S-005 AC-4a: both SETs and the index in one transaction:false section fail', async () => {
@@ -222,7 +281,7 @@ test('S-005 AC-4b: the SETs and the index in sections of their own apply', async
   const run = migrate(sectionsDb, inSections(INDEX));
 
   expect(run.status, run.output).toBe(0);
-  expect(await indexValidity(sectionsDb)).toEqual([{ valid: true }]);
+  expect(await indexState(sectionsDb)).toEqual([{ valid: true, ready: true }]);
 });
 
 test('S-005 AC-4b: a limit set in one section is in force in a later one', async () => {
@@ -241,7 +300,7 @@ test('S-005 AC-4c: the index alone applies with both limits in the connection UR
   });
 
   expect(run.status, run.output).toBe(0);
-  expect(await indexValidity(urlDb)).toEqual([{ valid: true }]);
+  expect(await indexState(urlDb)).toEqual([{ valid: true, ready: true }]);
 });
 
 test('S-005 AC-4c: limits in the connection URL are in force', async () => {
@@ -275,6 +334,19 @@ test('S-005 AC-4c: SETs of an earlier default section replace the limits of the 
   expect(await urlReplacedDb.query('SELECT lock, statement FROM probe')).toEqual([{ lock: '5s', statement: '1min' }]);
 });
 
+test('S-005 AC-4c: SETs of an earlier migration replace the limits of the connection URL in the same run', async () => {
+  const run = migrate(
+    twoFilesDb,
+    `-- migrate:up\n${SETS}\n${DOWN}\n`,
+    { lock: '30s', statement: '0' },
+    `-- migrate:up transaction:false\n${PROBE}\n${DOWN}\n`,
+  );
+
+  expect(run.status, run.output).toBe(0);
+  expect(await versions(twoFilesDb)).toEqual([VERSION, NEXT_VERSION]);
+  expect(await twoFilesDb.query('SELECT lock, statement FROM probe')).toEqual([{ lock: '5s', statement: '1min' }]);
+});
+
 test.for([
   { name: 'lock_timeout', database: lockDb, limits: { lock: '500ms', statement: '0' } },
   { name: 'statement_timeout', database: statementDb, limits: { lock: '0', statement: '500ms' } },
@@ -290,16 +362,31 @@ test.for([
     expect(stopped.status).toBe(REFUSED);
     expect(stopped.output).toContain(name === 'lock_timeout' ? 'due to lock timeout' : 'due to statement timeout');
     expect(await versions(database)).toEqual([]);
-    expect(await indexValidity(database)).toEqual([{ valid: false }]);
+    expect(await indexState(database)).toEqual([{ valid: false, ready: false }]);
 
     await release();
     const again = migrate(database, sql, limits);
 
     expect(again.status, again.output).toBe(0);
     expect(await versions(database)).toEqual([VERSION]);
-    expect(await indexValidity(database)).toEqual([{ valid: false }]);
+    expect(await indexState(database)).toEqual([{ valid: false, ready: false }]);
   },
 );
+
+test('S-005 AC-5: without IF NOT EXISTS a second run over the invalid index is refused', async () => {
+  const sql = `-- migrate:up transaction:false\n${INDEX}\n${DOWN}\n`;
+  await createItem(bareDb);
+  const release = await blockIndexBuild(bareDb);
+  expect(migrate(bareDb, sql, { lock: '500ms', statement: '0' }).status).toBe(REFUSED);
+  await release();
+
+  const again = migrate(bareDb, sql, { lock: '5s', statement: '0' });
+
+  expect(again.status).toBe(REFUSED);
+  expect(again.output).toContain('relation "item_name_idx" already exists');
+  expect(await versions(bareDb)).toEqual([]);
+  expect(await indexState(bareDb)).toEqual([{ valid: false, ready: false }]);
+});
 
 test('S-005 AC-5: after the invalid index is dropped, the same migration builds a valid one', async () => {
   const sql = `-- migrate:up transaction:false\n${SAFE_INDEX}\n${DOWN}\n`;
@@ -312,6 +399,6 @@ test('S-005 AC-5: after the invalid index is dropped, the same migration builds 
   const run = migrate(recoveryDb, sql, { lock: '5s', statement: '0' });
 
   expect(run.status, run.output).toBe(0);
-  expect(await indexValidity(recoveryDb)).toEqual([{ valid: true }]);
+  expect(await indexState(recoveryDb)).toEqual([{ valid: true, ready: true }]);
   expect(await versions(recoveryDb)).toEqual([VERSION]);
 });

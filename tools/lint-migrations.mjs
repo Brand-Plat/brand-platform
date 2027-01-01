@@ -8,12 +8,16 @@ import { fileURLToPath } from 'node:url';
 import squawkCli from 'squawk-cli/js/index.js';
 
 const CONFIG = fileURLToPath(new URL('../spikes/s-005/squawk.toml', import.meta.url));
-// What dbmate 2.39.0 takes for a marker: https://github.com/amacneil/dbmate/blob/main/pkg/dbmate/migration.go
-const MARKER = /^--\s*migrate:(up|down)(?:\s+(.*))?$/;
-// dbmate also obeys an option inside the comment after a marker, and ignores one it does not know
-// (spikes/s-005/REPORT.md), so S-005 lets nothing else pass.
-const MARKER_TEXT = /^(?:transaction:(true|false)(?:\s+|$))?(?:--(?!.*transaction:).*)?$/;
-const COMMENT_OR_BLANK = /^\s*(?:--.*)?$/;
+/** The time limit of an external call: docs/architecture/CONSISTENCY_AND_SAGAS.md section 8. */
+const SQUAWK_TIMEOUT = 10_000;
+const NAMES_MARKER = /migrate:(up|down)/;
+// The one form of a marker line (S-005 AC-8). Every other line that names a marker is refused, because dbmate could read
+// it in another way: `\s` here takes more characters than in Go, and dbmate obeys an option inside a comment
+// (spikes/s-005/REPORT.md).
+const MARKER = /^--[ \t]*migrate:(?:up|down)(?:[ \t]+transaction:(true|false))?(?:[ \t]+--(?!.*transaction:).*)?[ \t]*$/;
+const MARKER_FORM =
+  'a marker line holds only the marker, then `transaction:true` or `transaction:false`, then a comment, with spaces or tabs between them';
+const COMMENT_OR_BLANK = /^[ \t]*(?:--.*)?$/;
 const CONCURRENT = 'ban-concurrent-index-creation-in-transaction';
 const TIMEOUT_RULES = 'require-lock-timeout,require-statement-timeout';
 
@@ -28,8 +32,8 @@ function readSections(lines) {
     if (place === 'up') problems.push(problem(sections.at(-1).marker, 'this up marker has no down marker'));
   };
   for (const [index, line] of lines.entries()) {
-    const marker = MARKER.exec(line);
-    if (!marker) {
+    const named = NAMES_MARKER.exec(line);
+    if (!named) {
       if (place === 'up') sections.at(-1).end = index;
       else if (!reported && !COMMENT_OR_BLANK.test(line)) {
         reported = true;
@@ -38,11 +42,11 @@ function readSections(lines) {
       continue;
     }
     reported = false;
-    const option = MARKER_TEXT.exec((marker[2] ?? '').trim());
-    if (!option) problems.push(problem(index, 'the only text allowed after a marker is `transaction:true` or `transaction:false`, then a comment'));
-    if (marker[1] === 'up') {
+    const marker = MARKER.exec(line);
+    if (!marker) problems.push(problem(index, MARKER_FORM));
+    if (named[1] === 'up') {
       closeUp();
-      sections.push({ marker: index, end: index, transaction: option?.[1] !== 'false' });
+      sections.push({ marker: index, end: index, transaction: marker?.[1] !== 'false' });
       place = 'up';
     } else if (place === 'up') place = 'down';
     else problems.push(problem(index, place === 'down' ? 'this down marker has no up marker of its own' : 'this down marker stands before the first up marker'));
@@ -52,7 +56,7 @@ function readSections(lines) {
 }
 
 /** Throws when Squawk gives no answer, so a broken Squawk never looks like a clean file (S-005). */
-export function readAnswer(name, run) {
+function readAnswer(name, run) {
   let findings = null;
   try {
     findings = JSON.parse(run.stdout);
@@ -65,12 +69,12 @@ export function readAnswer(name, run) {
   return findings;
 }
 
-function runSquawk(squawk, name, sql, extra) {
+function runSquawk(name, sql, extra) {
   const args = ['--config', CONFIG, '--reporter', 'json', '--stdin-filepath', name, ...extra];
-  return readAnswer(name, spawnSync(squawk, args, { input: sql, encoding: 'utf8' }));
+  return readAnswer(name, spawnSync(squawkCli.getBinaryPath(), args, { input: sql, encoding: 'utf8', timeout: SQUAWK_TIMEOUT }));
 }
 
-function lintSection(squawk, name, lines, { marker, end, transaction }) {
+function lintSection(name, lines, { marker, end, transaction }) {
   const own = lines.map((line, index) => (index > marker && index <= end ? line : ''));
   // Squawk skips a concurrent statement that is alone in its file, and dbmate's transaction refuses it. Under
   // transaction:false PostgreSQL takes it alone, but runs several statements sent together as one transaction. So the
@@ -79,17 +83,17 @@ function lintSection(squawk, name, lines, { marker, end, transaction }) {
   // a transaction:false section cannot hold the SETs; its limits come from the connection URL (S-005 AC-4)
   const extra = transaction ? [] : ['--exclude', TIMEOUT_RULES];
   const advice = transaction ? '`transaction:false` is missing from the up marker' : 'it must be the only statement of its section';
-  return runSquawk(squawk, name, sql, extra).map((finding) => ({
+  return runSquawk(name, sql, extra).map((finding) => ({
     line: finding.line + 1,
     rule: finding.rule_name,
     message: finding.rule_name === CONCURRENT ? `${finding.message}; ${advice}` : finding.message,
   }));
 }
 
-export function lintMigration(name, text, squawk = squawkCli.getBinaryPath()) {
+function lintMigration(name, text) {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   const { sections, problems } = readSections(lines);
-  return [...problems, ...sections.flatMap((section) => lintSection(squawk, name, lines, section))].sort((a, b) => a.line - b.line);
+  return [...problems, ...sections.flatMap((section) => lintSection(name, lines, section))].sort((a, b) => a.line - b.line);
 }
 
 function main(files) {
@@ -105,11 +109,9 @@ function main(files) {
   return count === 0 ? 0 : 1;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  try {
-    process.exitCode = main(process.argv.slice(2));
-  } catch (error) {
-    console.error(`lint-migrations: ${error.message}`);
-    process.exitCode = 1;
-  }
+try {
+  process.exitCode = main(process.argv.slice(2));
+} catch (error) {
+  console.error(`lint-migrations: ${error.message}`);
+  process.exitCode = 1;
 }

@@ -8,7 +8,7 @@ Spike date 2027-01-01. Branch `feat/s-005-squawk-dbmate`, a draft that is never 
 
 1. **Rules 4 and 5 conflict.** A concurrent index must be alone in its section, so it cannot carry the two `SET` lines that Rule 5 requires of every migration. With them, the migration fails.
 2. **`transaction:false` is invisible to Squawk.** Squawk also skips a file with one statement, so a concurrent index without the option passes its concurrent-index rule and then fails on deploy. Our linter has to check this.
-3. **A failed index build can look finished.** It leaves an invalid index. A second run with `IF NOT EXISTS` then records the migration as applied, and the index stays invalid. Squawk's `prefer-robust-stmts` rule, on by default, asks for `IF NOT EXISTS`.
+3. **A failed index build can look finished.** It leaves an invalid index. A second run with `IF NOT EXISTS` then records the migration as applied, and the index stays invalid. Squawk's `prefer-robust-stmts` rule, on by default, asks for `IF NOT EXISTS` (linter test AC-7, "Squawk asks for IF NOT EXISTS"). Without the clause, PostgreSQL refuses the second run and nothing is recorded (dbmate test AC-5, "without IF NOT EXISTS").
 
 ## Decisions asked of the founder
 
@@ -17,8 +17,16 @@ Spike date 2027-01-01. Branch `feat/s-005-squawk-dbmate`, a draft that is never 
 | How a concurrent index gets its time limits | In the connection URL of the migration run |
 | Which limits | `statement_timeout=0` and `lock_timeout=60s`, for that run only. The 60s is a proposal, not a measured value |
 | How that migration is released | Alone: no other pending migration in the same run |
+| `IF NOT EXISTS` on a concurrent index | Leave it out, as Rule 4 does today. See the next table |
 | How an invalid index is caught | The migration run fails when any index is invalid afterwards |
 | Accept the ADR and the rule text below | Yes, in the documentation pull request that marks S-005 done |
+
+The two forms of a concurrent index, after a build was stopped:
+
+| Form | Second run | Squawk |
+|---|---|---|
+| `CREATE INDEX CONCURRENTLY` (recommended) | Refused, "already exists"; no version is recorded, so the failure stays visible | `prefer-robust-stmts` fires, so the linter must leave that rule out for a `transaction:false` section. The prototype does not do this yet |
+| `CREATE INDEX CONCURRENTLY IF NOT EXISTS` | **Recorded as applied over the invalid index.** Only a check afterwards catches it | Passes |
 
 ## What MIGRATIONS.md says, and what happens
 
@@ -29,11 +37,11 @@ Spike date 2027-01-01. Branch `feat/s-005-squawk-dbmate`, a draft that is never 
 | dbmate expects the down marker; an empty down section is fine (Rule 1) | Yes. A file without it is refused and applies nothing | dbmate test AC-1 |
 | Our header works after the up marker | Yes | dbmate test AC-1 |
 | Squawk must see only the up section (Rule 1) | Yes. On the raw file it reports the down section | Linter test AC-6 |
-| dbmate wraps a migration in a transaction by default (`.squawk.toml` comment) | Yes. A failed migration leaves nothing behind | dbmate test AC-2 |
+| dbmate wraps a migration in a transaction by default (`.squawk.toml` comment) | Yes, for each section on its own. Without the option, a concurrent index fails because it is inside a transaction. AC-2 (a failed section leaves nothing behind) does not prove it alone, because PostgreSQL also rolls back statements sent together. Nothing here shows that a file with several sections fails as a whole | dbmate tests AC-3 ("the same file without the option fails") and AC-2 |
 | `transaction:false` lets a concurrent index run alone (Rule 4) | Yes. Without the option it fails | dbmate test AC-3 |
 | Every migration sets both timeouts (Rule 5) | **No**, not for a concurrent index: with the `SET` lines in its section, it fails | dbmate test AC-4a |
 | `assume_in_transaction = true`, "unless transaction:false" | **No.** Keep it on for `transaction:false` too. PostgreSQL runs the statements of one section as one transaction, so turning it off would pass a file that fails | dbmate test AC-4a, linter test AC-7c |
-| Squawk refuses a concurrent index inside a transaction (Enforcement 1) | **Only when the file has a second statement.** The linter adds one | Linter test AC-7a |
+| Squawk refuses a concurrent index inside a transaction (Enforcement 1) | **Only when the file has a second statement.** The linter adds one | Linter tests AC-7 ("Squawk itself lets a concurrent index") and AC-7a |
 | Squawk requires both timeouts (Enforcement 1) | Yes, for statements it counts as slow. The rules are `require-lock-timeout` and `require-statement-timeout` | Linter test AC-7e |
 | An inline ignore can carry a reason (Enforcement 2) | Yes, but only after two dashes: `-- squawk-ignore ban-drop-column -- <reason>`. A bare reason is read as part of the rule name, and the rule still fires | Linter test AC-9 |
 
@@ -47,9 +55,16 @@ Rules 2, 3, 6, 7 and 8, the contract gate, the ledger, the header check and the 
 | A statement before the first up marker | Refuses | Refuses |
 | A second down marker with no up marker of its own | Refuses | Refuses |
 | A down marker before the up marker, with another after it | **Applies the file** | Refuses |
-| `transaction:FALSE` or another unknown option | Ignores it, from its source (`pkg/dbmate/migration.go`); not tested | Refuses |
+| `transaction:FALSE`, or `transaction:false--why` | **Ignores it** and runs the section in a transaction (AC-3) | Refuses |
+| Another unknown option, such as `lock:false` | Ignores it, from its source (`pkg/dbmate/migration.go`); not tested | Refuses |
+| A non-breaking space after `transaction:false` | **Ignores the option** (AC-3) | Refuses |
+| A non-breaking space between `--` and `migrate:up` | Refuses: it sees no up marker (AC-1) | Refuses |
 | `transaction:false` inside the comment after a marker | **Obeys it** | Refuses |
 | A down section with statements | Not tested | Refuses (Rule 1) |
+| A `/* */` comment before the first up marker | Refuses: it takes it for a statement (AC-1) | Refuses |
+| A `/* */` comment in the down section | Not tested | Refuses: only `--` comments pass. The founder decides whether that stays |
+
+The linter's rule for a marker line: `-- migrate:up` or `-- migrate:down`, then at most `transaction:true` or `transaction:false`, then at most a `--` comment that does not name the option, with only spaces or tabs between them. Any other line that contains `migrate:up` or `migrate:down` is refused, also a comment. dbmate read such a file the same way, with tabs, several spaces and Windows line ends together (AC-3).
 
 dbmate exits with code 2, not 1, when it refuses a file or a migration fails.
 
@@ -67,11 +82,15 @@ Why not (b): it works only while each section gets the same database connection.
 
 ### Do limits in the connection URL need a direct connection?
 
-**Yes: use one.** The migration URL should go straight to PostgreSQL, not through the pooler ADR-0006 puts in front of the database. **None of this was tested with PgBouncer.** It comes from its documentation (https://www.pgbouncer.org/config.html and https://www.pgbouncer.org/features.html, read on 2027-01-01 while planning), and no pooler is chosen yet (T0-068).
+**Yes: use one.** The migration URL should go straight to PostgreSQL, not through the pooler ADR-0006 puts in front of the database. **None of this was tested with PgBouncer.** It comes from its documentation (https://www.pgbouncer.org/config.html and https://www.pgbouncer.org/features.html, read on 2027-01-01 while planning). Those pages describe the current release, whose number was not noted. No pooler is chosen yet (T0-068).
 
 - **By default the connection is refused.** PgBouncer allows only startup parameters it tracks; "All other parameters will raise an error." `lock_timeout` and `statement_timeout` are not on its default list.
 - **`ignore_startup_parameters` is not a fix.** It lets the connection through by ignoring the parameters. The page does not say that their values reach PostgreSQL, so the migration could run with other limits and nobody would notice.
-- **`track_extra_parameters` is not confirmed as a fix.** It adds parameters to track. I could not confirm that it can track these two.
+- **`track_extra_parameters` may pass the values on, but do not rely on it.** Two things differ here:
+  - **The value given at connection start.** A reviewer of this report read the page on 2027-01-01: for a listed parameter that PostgreSQL does not report to clients, PgBouncer can still set the startup value on the server when the client becomes active. That would cover limits in the URL. I could not open the page again to check.
+  - **A later change with `SET`.** The same reviewer read that other limits apply to these. Neither timeout is on PostgreSQL's list of parameters it reports (https://www.postgresql.org/docs/17/protocol-flow.html#PROTOCOL-ASYNC), so do not expect PgBouncer to follow a later `SET` of them.
+
+  Before anyone uses a pooler for migrations, its exact version has to be tested with the AC-4c probe.
 - **`SET` is no way round it.** In transaction pooling, PgBouncer lists `SET` as not supported.
 
 So the deployment needs a second database address, for migrations only. In the tests every connection was direct.
@@ -82,7 +101,7 @@ So the deployment needs a second database address, for migrations only. In the t
 
 - `statement_timeout` covers the whole statement, from its arrival until it completes (https://www.postgresql.org/docs/17/runtime-config-client.html).
 - A concurrent build scans the table twice and waits for existing transactions that could use the index (https://www.postgresql.org/docs/17/sql-createindex.html). Its time grows with the table and with other people's open transactions.
-- When the limit ends the build, an invalid index stays behind (dbmate test AC-5). PostgreSQL does not use it for queries but still updates it on every write.
+- When the limit ends the build, an invalid index stays behind (dbmate test AC-5). PostgreSQL does not use it for queries. Whether writes still update it depends on how far the build got, which `pg_index.indisready` shows: when it is false, inserts and updates skip the index (https://www.postgresql.org/docs/17/catalog-pg-index.html). In AC-5 the build stopped while it waited for the open transaction, and the index was neither valid nor ready. A build that stops later can leave an index that slows every write; that was not tested.
 
 **Use instead, for that run only:**
 
@@ -91,7 +110,7 @@ So the deployment needs a second database address, for migrations only. In the t
 | `statement_timeout` | `0` (off) | A build that is making progress is not stopped. AC-4c shows that `0` takes effect |
 | `lock_timeout` | `60s` (proposal) | Waiting for an open transaction counts as a lock wait: in AC-5 one open transaction ended the build through `lock_timeout`. The build's lock does not conflict with the one that inserts, updates and deletes take (https://www.postgresql.org/docs/17/explicit-locking.html), so a longer wait does not stop them |
 
-**Run it apart.** The `SET` lines of an earlier migration stay in force on the same connection and replace the URL's limits (dbmate test AC-4c, "SETs of an earlier default section"; shown with two sections of one file). In a mixed run, a normal migration's 60s would therefore apply to the index build too. Release a concurrent index as the only pending migration.
+**Run it apart.** The `SET` lines of an earlier migration stay in force on the same connection and replace the URL's limits (dbmate tests AC-4c, "SETs of an earlier default section" within one file and "SETs of an earlier migration" across two files of one run). In a mixed run, a normal migration's 60s can therefore apply to the index build too; it did in both tests. Release a concurrent index as the only pending migration.
 
 **Watch it.** `pg_stat_progress_create_index` shows the command and its phase (https://www.postgresql.org/docs/17/progress-reporting.html). Not tried here.
 
@@ -101,7 +120,7 @@ So the deployment needs a second database address, for migrations only. In the t
 2. Drop the invalid index. On a live table use `DROP INDEX CONCURRENTLY`; the test used a plain `DROP INDEX`.
 3. Run the same migration again. It was not recorded as applied, and it now builds a valid index (dbmate test AC-5, "after the invalid index is dropped").
 
-If the second run came first, the migration is already recorded over an invalid index. Then drop the index and create it in a new forward migration. `REINDEX INDEX CONCURRENTLY` is PostgreSQL's documented alternative; neither was tested.
+If the migration used `IF NOT EXISTS` and the second run came first, it is already recorded over an invalid index. Then drop the index and create it in a new forward migration. `REINDEX INDEX CONCURRENTLY` is PostgreSQL's documented alternative; neither was tested.
 
 ## Draft ADR
 
@@ -119,10 +138,10 @@ Superseded by: None
 RFC/Issue: S-005
 
 ## Context
-ADR-0006 chose dbmate and Squawk, with S-005 as its revisit trigger. S-005 (draft pull request, never merged; `spikes/s-005/REPORT.md`) found no incompatibility between the tools, so ADR-0006 stands. It found that a concurrent index cannot share its section with the `SET` lines every migration had to carry: dbmate sends a section in one call, and PostgreSQL runs its statements as one transaction. It also found that a stopped build leaves an invalid index, which a second run with `IF NOT EXISTS` records as done.
+ADR-0006 chose dbmate and Squawk, with S-005 as its revisit trigger. S-005 (draft pull request, never merged; `spikes/s-005/REPORT.md`) found no incompatibility between the tools, so ADR-0006 stands. It found that a concurrent index cannot share its section with the `SET` lines every migration had to carry: dbmate sends a section in one call, and PostgreSQL runs its statements as one transaction. It also found that a stopped build leaves an invalid index. A second run with `IF NOT EXISTS` records it as done; without that clause the second run is refused.
 
 ## Decision
-1. A `CREATE INDEX CONCURRENTLY` migration holds only that statement, in a `transaction:false` section. Its `lock_timeout` and `statement_timeout` come from the connection URL.
+1. A `CREATE INDEX CONCURRENTLY` migration holds only that statement, without `IF NOT EXISTS`, in a `transaction:false` section. Squawk's `prefer-robust-stmts` rule is off for that section. Its `lock_timeout` and `statement_timeout` come from the connection URL.
 2. That run uses `statement_timeout=0` and `lock_timeout=60s`, and has no other pending migration.
 3. Migrations connect directly to PostgreSQL, never through the pooler.
 4. A migration run fails when an index is invalid afterwards.
@@ -132,6 +151,11 @@ ADR-0006 chose dbmate and Squawk, with S-005 as its revisit trigger. S-005 (draf
 - The deployment keeps a second, direct database address for migrations.
 - A release with a concurrent index needs a run of its own.
 - Our linter depends on how dbmate reads markers, so an upgrade of dbmate or Squawk runs the linter's tests again.
+
+## Enforcement
+- **Planned gate G-027** (`pnpm db:migrate && pnpm db:lint`, T0-023) enforces items 1 and 5. Its fixtures in `tests/fixtures/migrations` include: a concurrent index without the option, one with the `SET` lines, one with `IF NOT EXISTS`, a marker with an unknown option, and a down section with a statement. Until T0-023 makes the gate exist, review enforces them.
+- **Tests of `pnpm db:migrate`** (T0-023) enforce items 2 and 4: it refuses a concurrent index next to another pending migration, the limits are in force during the run, and a run that leaves an invalid index fails.
+- **Item 3 cannot be checked in CI**, which has no pooler. A person checks the migration address when the deploy is set up, and again in the review of any change to it.
 
 ## Revisit trigger
 dbmate sends statements one by one, Squawk reads dbmate's markers, or the chosen pooler is shown to pass both limits through.
@@ -143,11 +167,11 @@ dbmate sends statements one by one, Squawk reads dbmate's markers, or the chosen
 
 Rule 1, its last sentence:
 
-> Squawk is run on the up sections only: `tools/lint-migrations` removes the rest and keeps the line numbers. The down section holds only comments and blank lines. After a marker only `transaction:true` or `transaction:false` may stand, then a comment that does not name the option.
+> Squawk is run on the up sections only: `tools/lint-migrations` removes the rest and keeps the line numbers. The down section holds only `--` comments and blank lines. After a marker only `transaction:true` or `transaction:false` may stand, then a `--` comment that does not name the option, with only spaces or tabs between them. No other line contains `migrate:up` or `migrate:down`.
 
 Rule 4:
 
-> **Indexes:** `CREATE INDEX CONCURRENTLY IF NOT EXISTS` in a migration marked `transaction:false` that contains only that statement, without the two `SET` lines. It is the only pending migration of its run. If the build is stopped, drop the invalid index before running it again (ADR-0057).
+> **Indexes:** `CREATE INDEX CONCURRENTLY`, without `IF NOT EXISTS`, in a migration marked `transaction:false` that contains only that statement, without the two `SET` lines. It is the only pending migration of its run. If the build is stopped, drop the invalid index before running it again (ADR-0057).
 
 Rule 5:
 
@@ -173,7 +197,7 @@ Step 2, its first bullet:
 
 Rollback and fix guidance, a new bullet:
 
-> **A concurrent index build was stopped:** drop the invalid index, then run the migration again. Do not simply run it again: `IF NOT EXISTS` would record it as applied with the index still invalid.
+> **A concurrent index build was stopped:** drop the invalid index, then run the migration again. Until the index is dropped, a second run fails because the index already exists. Do not add `IF NOT EXISTS` to get past that: the migration would be recorded as applied with the index still invalid.
 
 ### .claude/skills/writing-migrations/SKILL.md
 
@@ -187,8 +211,9 @@ In "Our rules first", replace "`lock_timeout` 5 s and `statement_timeout` 60 s; 
 
 1. The linter as in the draft ADR, plus snake_case names and the header check. The root `.squawk.toml` replaces `spikes/s-005/squawk.toml`.
 2. Close the prototype's known gaps:
-   - `-- squawk-ignore-file` with no rule names, an ignore that names the concurrent-index rule, and `-- squawk-disable-assume-in-transaction` each silence a check. Decide which ignores are allowed.
+   - `-- squawk-ignore-file` with no rule names, an ignore that names the concurrent-index rule, and `-- squawk-disable-assume-in-transaction` each silence a check (linter tests AC-9). Decide which ignores are allowed.
    - A `transaction:false` section may hold any statement, and its timeout rules are off. Allow only a concurrent statement there.
+   - `prefer-robust-stmts` still fires on a concurrent index without `IF NOT EXISTS`. If the founder takes that form, leave the rule out for a `transaction:false` section and refuse the clause there.
 3. `pnpm db:migrate`: a direct connection, the two sets of limits, a refusal to mix a concurrent index with other pending migrations, and a failure when an index is invalid afterwards.
 4. Treat any exit code of dbmate except 0 as a failure.
 
