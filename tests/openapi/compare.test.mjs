@@ -28,6 +28,14 @@ it('each fixture pair is accepted or rejected as its name says', () => {
 
 const unchanged = () => undefined;
 
+const zod = () => import(pathToFileURL(createRequire(new URL('../../apps/server/package.json', import.meta.url)).resolve('zod')).href);
+
+/** The document the server describes when it registers one operation with another body (T0-171, AC-1). */
+async function described(operation, body) {
+  const route = { operation: { ...operation, auth: { kind: 'internal' }, idempotencyKey: false, body }, handle: async () => undefined };
+  return JSON.parse(JSON.stringify(await openApiDocument({ resources: [], modules: () => [{ facade: {}, routes: [route] }] })));
+}
+
 function problemsOf(edit, before = unchanged) {
   const [base, head] = [before, edit].map((change) => {
     const document = fixture('accepts-compatible-change', 'base');
@@ -217,11 +225,10 @@ describe('a component that only a keyword the comparer does not know reaches', (
   }
 
   it('is compared in the tuples and maps that the server describes', async () => {
-    const { z } = await import(pathToFileURL(createRequire(new URL('../../apps/server/package.json', import.meta.url)).resolve('zod')).href);
+    const { z } = await zod();
     const key = named('TestHeldKey', z.string().min(1));
     const body = z.strictObject({ pair: z.tuple([key], z.string()), map: z.record(key, z.string()) });
-    const operation = { ...operations.setPrice, auth: { kind: 'internal' }, idempotencyKey: false, body };
-    const base = JSON.parse(JSON.stringify(await openApiDocument({ resources: [], modules: () => [{ facade: {}, routes: [{ operation, handle: async () => undefined }] }] })));
+    const base = await described(operations.setPrice, body);
     const head = structuredClone(base);
     head.components.schemas.TestHeldKeyInput.minLength = 2;
 
@@ -273,6 +280,8 @@ describe('a field that more than one place describes', () => {
   const birr = { properties: { amountMinor: { multipleOf: 100 } } };
   const loop = (fields) => ({ Loop: () => ({ type: 'array', items: { $ref: '#/components/schemas/Loop' }, properties: fields }) });
   const LOOP = { $ref: '#/components/schemas/Loop' };
+  const OPEN = { type: 'object', additionalProperties: {} };
+  const FREE = { $ref: '#/components/schemas/Free' };
 
   const REFUSED = [
     ['a number rule beside the reference', 'quantity', request(REF), request({ ...REF, properties: { quantity: { multipleOf: 100 } } })],
@@ -284,6 +293,7 @@ describe('a field that more than one place describes', () => {
     ['the component gains what stands beside the reference', 'size', request({ ...REF, ...size(STRING) }), request({ ...REF, ...size(STRING) }, gaining({ size: { type: 'integer' } }))],
     ['the component gains what only stands as required beside the reference', 'size', request({ ...REF, required: ['size'] }), request({ ...REF, required: ['size'] }, gaining({ size: STRING }))],
     ['a member of allOf gains what another describes', 'quantity', request({ allOf: [REF, {}] }), request({ allOf: [REF, { properties: { quantity: { multipleOf: 100 } } }] })],
+    ['a component in allOf gains what another component there describes', 'quantity', request({ allOf: [REF, FREE] }, { Free: () => ({}) }), request({ allOf: [REF, FREE] }, { Free: () => ({ properties: { quantity: { multipleOf: 100 } } }) })],
     ['a member of allOf gains what a later one describes', 'size', request({ allOf: [{}, size(STRING)] }), request({ allOf: [size({ maxLength: 3 }), size(STRING)] })],
     ...['allOf', 'anyOf', 'oneOf'].flatMap((key) => [
       [`${key} gains what the schema around it describes`, 'size', request({ ...size(STRING), [key]: [{}, {}] }), request({ ...size(STRING), [key]: [{}, size({ maxLength: 3 })] })],
@@ -298,6 +308,14 @@ describe('a field that more than one place describes', () => {
       [`a new field that ${key} covers`, 'size', request({ [key]: value }), request({ [key]: value, ...size({ type: 'integer' }) })],
       [`a new field beside the reference that ${key} of the component covers`, 'size', request({ $ref: '#/components/schemas/Map' }, { Map: () => ({ [key]: value }) }), request({ $ref: '#/components/schemas/Map', ...size({ type: 'integer' }) }, { Map: () => ({ [key]: value }) })],
     ]),
+    ...['additionalProperties', 'unevaluatedProperties'].flatMap((key) =>
+      [true, {}, { description: 'any' }, { title: 'any' }, { examples: ['x'] }, { deprecated: true }].map((rest) => [`a new field where ${key} takes anything: ${JSON.stringify(rest)}`, 'size', request({ [key]: rest }), request({ [key]: rest, ...size(STRING) })]),
+    ),
+    ['a new field in a component that takes anything', 'size', request(FREE, { Free: () => OPEN }), request(FREE, { Free: () => ({ ...OPEN, ...size(STRING) }) })],
+    ['a new field beside the reference to a component that takes anything', 'size', request(FREE, { Free: () => OPEN }), request({ ...FREE, ...size(STRING) }, { Free: () => OPEN })],
+    ['a new field in a nested object that takes anything', 'scope.size', request({ properties: { scope: OPEN } }), request({ properties: { scope: { ...OPEN, ...size(STRING) } } })],
+    ...['allOf', 'anyOf', 'oneOf'].map((key) => [`a new field of ${key} where the schema around it takes anything`, 'size', request({ ...OPEN, [key]: [{}] }), request({ ...OPEN, [key]: [size(STRING)] })]),
+    ...Object.entries({ type: 'string', enum: ['S'], maxLength: 3, multipleOf: 2, not: {}, $ref: '#/components/schemas/BagLine' }).map(([keyword, value]) => [`a new field with ${keyword} where anything was taken`, 'size', request(OPEN), request({ ...OPEN, ...size({ [keyword]: value }) })]),
     ['a field that a pattern describes too', 'size', request({ patternProperties: { '^si': {} }, ...size({ properties: {} }) }), request({ patternProperties: { '^si': {} }, ...size({ properties: { deep: STRING } }) })],
     ['a field under a pattern that cannot be read', 'size', request({ patternProperties: { '(': STRING } }), request({ patternProperties: { '(': STRING }, ...size({ maxLength: 3 }) })],
     ['the values of two maps', '{}', request({ allOf: [{ additionalProperties: { properties: {} } }, { additionalProperties: size(STRING) }] }), request({ allOf: [{ additionalProperties: size({ maxLength: 3 }) }, { additionalProperties: size(STRING) }] })],
@@ -341,7 +359,9 @@ describe('a field that more than one place describes', () => {
     ['a new optional field beside the reference with a default there', request({ ...REF, ...DEFAULT }), request({ ...REF, ...DEFAULT, ...size(STRING) })],
     ...['anyOf', 'oneOf'].map((key) => [`a new optional field that only another alternative of ${key} describes`, request({ [key]: [{}, size({ type: 'integer' })] }), request({ [key]: [size(STRING), size({ type: 'integer' })] })]),
     ['a new optional field that no pattern covers', request({ patternProperties: { '^x': STRING } }), request({ patternProperties: { '^x': STRING }, ...size({ type: 'integer' }) })],
-    ...[false, true, {}, { description: 'any' }].map((rest) => [`a new optional field where additionalProperties is ${JSON.stringify(rest)}`, request({ additionalProperties: rest }), request({ additionalProperties: rest, ...size(STRING) })]),
+    ['a new optional field of a closed object', request({ additionalProperties: false }), request({ additionalProperties: false, ...size(STRING) })],
+    ['a new field that takes anything, where anything was taken', request({ additionalProperties: true }), request({ additionalProperties: true, ...size({ description: 'any' }) })],
+    ['another description of what takes anything', request({ allOf: [{ additionalProperties: { description: 'a' } }, OPEN] }), request({ allOf: [{ additionalProperties: { description: 'b' } }, OPEN] })],
     ['a request field that becomes optional beside the reference', request({ ...REF, required: ['note'] }), request({ ...REF, required: [] })],
     ['another description', request(REF, gaining({ size: words('a') })), request(REF, gaining({ size: words('b') }))],
     ['another description in each of two places', inTwo('a'), inTwo('b')],
@@ -352,6 +372,71 @@ describe('a field that more than one place describes', () => {
       assert.deepEqual(problemsOf(after, before), []);
     });
   }
+
+  // two places may hold the same text, and they stay two when one of them gains something else (T0-171, AC-7)
+  const TWINS = [
+    ...['allOf', 'anyOf', 'oneOf'].map((key) => [`two members of ${key}`, (one, other) => request({ ...size({ minLength: 2 }), [key]: [one, other] })]),
+    ['what stands beside two references', (one, other) => request({ $ref: '#/components/schemas/Alias', ...one }, { Alias: () => ({ ...REF, ...other }), ...gaining({ size: { minLength: 2 } }) })],
+    ['two schemas around the members of allOf', (one, other) => request({ ...one, allOf: [{ ...other, allOf: [size({ minLength: 2 })] }] })],
+    ['the lists in two members of allOf', (one, other) => request({ allOf: [{ items: size({ minLength: 2 }) }, { items: one }, { items: other }] })],
+  ];
+  const twin = (rule, beside = {}) => ({ description: 'Fit', properties: { size: rule, ...beside } });
+
+  for (const [where, twins] of TWINS) {
+    const before = twins(twin(STRING), twin(STRING));
+
+    it(`may gain a description or another field next to it, in ${where}`, () => {
+      const changes = [twin(STRING), { ...twin(STRING), description: 'Label' }, twin(STRING, { extra: STRING })];
+
+      assert.deepEqual(changes.flatMap((changed) => [...problemsOf(twins(twin(STRING), changed), before), ...problemsOf(twins(changed, twin(STRING)), before)]), []);
+    });
+
+    it(`is refused when one of the same two changes, in ${where}`, () => {
+      const narrower = twin({ type: 'string', maxLength: 3 });
+
+      assert.match(problemsOf(twins(twin(STRING), narrower), before).join(), /size: its places changed/);
+      assert.match(problemsOf(twins(narrower, twin(STRING)), before).join(), /size: its places changed/);
+    });
+  }
+
+  it('has as many places when a caller uses one object for two of them', () => {
+    const shared = twin(STRING);
+    const twins = (one, other) => request({ ...size({ minLength: 2 }), allOf: [one, other] });
+
+    assert.deepEqual(problemsOf(twins(twin(STRING), twin(STRING)), twins(shared, shared)), []);
+  });
+
+  it('is compared to the end when a member of allOf leads back to it at another depth', () => {
+    const OWN = { $ref: '#/components/schemas/Own' };
+    const own = (schema) => request(schema, { Own: () => ({ allOf: [{ allOf: [OWN] }], ...size(STRING) }) });
+
+    assert.deepEqual(problemsOf(own(OWN), own(OWN)), []);
+    assert.match(problemsOf(own({ allOf: [OWN] }), own(OWN)).join(), /request body\.size: removed/);
+  });
+
+  it('is compared place by place in the intersections the server describes', async () => {
+    const { z } = await zod();
+    const common = (description, size = z.string(), extra = {}) => z.object({ size, ...extra }).describe(description);
+    const body = (changed) => described(operations.setPrice, z.strictObject({ bag: z.intersection(z.intersection(common('Fit'), changed), z.object({ size: z.string().min(2) })) }));
+    const base = await body(common('Fit'));
+
+    const harmless = [common('Fit'), common('Label'), common('Fit', z.string(), { extra: z.string().optional() })];
+    for (const changed of harmless) assert.deepEqual(breakingChanges(base, await body(changed)), []);
+    assert.match(breakingChanges(base, await body(common('Fit', z.string().max(3)))).join(), /request body\.bag\.size: its places changed/);
+  });
+
+  it('is refused in the free-form scope of a role, where the server took any value', async () => {
+    const { z } = await zod();
+    const { body } = operations.setStaffRoles;
+    const narrowed = z.object({ warehouseId: z.string().optional() }).catchall(z.unknown()).meta({ propertyNames: { type: 'string' } });
+    const assignments = z.array(body.shape.assignments.element.extend({ scope: narrowed.optional() }));
+    const [base, head] = [await described(operations.setStaffRoles, body), await described(operations.setStaffRoles, named('TestNarrowScope', body.extend({ assignments })))];
+
+    const places = breakingChanges(base, head).map((problem) => problem.split(': ')[0]);
+
+    assert.deepEqual(places, ['PUT /staff-users/{staffId}/roles (setStaffRoles) request body.assignments[].scope.warehouseId']);
+    assert.deepEqual(breakingChanges(head, head), []);
+  });
 
   it('is compared to the end when a component is a member of its own allOf', () => {
     const own = (rule) => request({ $ref: '#/components/schemas/Own', ...size(STRING) }, { Own: () => ({ allOf: [{ $ref: '#/components/schemas/Own' }], ...size(rule) }) });
@@ -367,12 +452,10 @@ describe('a field that more than one place describes', () => {
   });
 
   it('is refused in the document the server describes, for a price that must be whole birr', async () => {
-    const withBody = (body) => ({ ...operations.setPrice, auth: { kind: 'internal' }, idempotencyKey: false, body });
-    const described = async (body) => JSON.parse(JSON.stringify(await openApiDocument({ resources: [], modules: () => [{ facade: {}, routes: [{ operation: withBody(body), handle: async () => undefined }] }] })));
     const { price } = operations.setPrice.body.shape;
     const whole = named('TestWholeBirr', operations.setPrice.body.extend({ price: price.meta({ properties: { amountMinor: { type: 'integer', multipleOf: 100 } } }) }));
 
-    const problems = breakingChanges(await described(operations.setPrice.body), await described(whole));
+    const problems = breakingChanges(await described(operations.setPrice, operations.setPrice.body), await described(operations.setPrice, whole));
 
     assert.ok(problems.some((problem) => /request body\.price\.amountMinor: .*multipleOf/.test(problem)), problems.join('\n'));
   });

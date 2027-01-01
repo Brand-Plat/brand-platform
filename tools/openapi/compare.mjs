@@ -73,11 +73,21 @@ const inPlace = (schema) => [...IN_PLACE.flatMap((key) => schema[key] ?? []), ..
 
 const NOTHING_AROUND = { base: [], head: [] };
 
-/** The context with more schemas around; each is kept once, so that a component that holds itself comes to an end (T0-171). */
+/**
+ * The context with more schemas around. Each place in the document is kept once, so that a component that holds itself comes
+ * to an end; two places that hold the same text stay two, or a word added to one would change their number (T0-171, AC-7).
+ */
 function within(context, base, head) {
-  const add = (before, more) => [...new Map([...before, ...more].map((schema) => [JSON.stringify(schema), schema])).values()].filter((schema) => !isDeepStrictEqual(schema, {}));
-  return { ...context, around: { base: add(context.around.base, base), head: add(context.around.head, head) } };
+  return { ...context, around: { base: union(context.around.base, base), head: union(context.around.head, head) } };
 }
+
+/** What `make` builds from a schema: the same object each time, because `within` tells places apart by identity (T0-171). */
+function once(schema, name, make, { built }) {
+  const known = built.get(schema) ?? built.set(schema, new Map()).get(schema);
+  return known.get(name) ?? known.set(name, make()).get(name);
+}
+
+const without = (schema, key, context) => once(schema, key, () => Object.fromEntries(Object.entries(schema).filter(([name]) => name !== key)), context);
 
 /** The schema and every other one it says must hold for the same value, through references (T0-171). */
 function holding(schema, document, seen = new Set()) {
@@ -102,9 +112,11 @@ function matches(pattern, name) {
 
 const patternsFor = ({ patternProperties = {} }, name) => Object.keys(patternProperties).filter((pattern) => matches(pattern, name)).map((pattern) => patternProperties[pattern]);
 
-/** The schemas for fields without a place of their own; one that says nothing is no place, just as when it is left out (T0-171). */
-const othersIn = ({ additionalProperties, unevaluatedProperties }) =>
-  [additionalProperties, unevaluatedProperties].filter((schema) => typeof schema === 'object' && Object.keys(withoutWords(schema)).length > 0);
+/**
+ * The schemas for fields without a place of their own. `true` and `{}` are places too: they take any value, so a field that
+ * gets a rule there is no new one. Where the keyword is left out or `false`, no field was described (T0-171, founder decision).
+ */
+const othersIn = ({ additionalProperties, unevaluatedProperties }) => [additionalProperties, unevaluatedProperties].filter(Boolean).map(asObject);
 
 /** What one schema says about a field, apart from what `properties` says (https://json-schema.org/draft/2020-12/json-schema-core#section-10.3.2). */
 function unnamedPlaces(schema, name) {
@@ -133,16 +145,17 @@ function compareSchemas(baseSchema, headSchema, context) {
  */
 function compareReferences(base, head, context) {
   const { documents, where } = context;
-  const [{ $ref: was, ...besideBase }, { $ref: is, ...besideHead }] = [base, head];
+  const [was, is] = [base.$ref, head.$ref];
+  const [besideBase, besideHead] = [base, head].map((schema) => without(schema, '$ref', context));
   if (was && is) {
-    const component = compareSchemas(lookup(was, documents.base), lookup(is, documents.head), within(context, [besideBase], [besideHead]));
-    return [...component, ...compareSchemas(besideBase, besideHead, within(context, [{ $ref: was }], [{ $ref: is }]))];
+    const [before, after] = [lookup(was, documents.base), lookup(is, documents.head)];
+    return [...compareSchemas(before, after, within(context, [besideBase], [besideHead])), ...compareSchemas(besideBase, besideHead, within(context, [before], [after]))];
   }
   const [$ref, beside, document] = was ? [was, besideBase, documents.base] : [is, besideHead, documents.head];
   const component = asObject(lookup($ref, document));
   const twice = Object.keys(beside).filter((key) => key in component && !WORDS.includes(key));
   if (twice.length > 0) return twice.map((key) => `${where}: ${key} stands both in ${$ref} and beside it, in one of the documents only`);
-  const whole = { ...component, ...beside };
+  const whole = once(beside, 'whole', () => ({ ...component, ...beside }), context);
   return was ? compareSchemas(whole, head, context) : compareSchemas(base, whole, context);
 }
 
@@ -208,7 +221,7 @@ function compareOtherFields(base, head, context) {
 /** The members of allOf all hold, so they are around each other; only one of the others need hold (T0-171). */
 function compareAlternatives(base, head, key, context) {
   if (base[key]?.length !== head[key]?.length) return otherKeys({ [key]: base[key] }, { [key]: head[key] }, [], context);
-  const around = ({ [key]: members = [], ...rest }, index) => [rest, ...(key === 'allOf' ? members.toSpliced(index, 1) : [])];
+  const around = (schema, index) => [without(schema, key, context), ...(key === 'allOf' ? schema.allOf.toSpliced(index, 1) : [])];
   return (base[key] ?? []).flatMap((schema, index) => compareSchemas(schema, head[key][index], within(context, around(base, index), around(head, index))));
 }
 
@@ -275,13 +288,15 @@ function compareOperations(base, head, context) {
 function comparePaths(path, base, head = {}, documents) {
   const operations = METHODS.filter((method) => base[method]).flatMap((method) => {
     const where = `${method.toUpperCase()} ${path} (${base[method].operationId})`;
-    return head[method] ? compareOperations(base[method], head[method], { documents, where, open: [], around: NOTHING_AROUND }) : [`${where}: removed`];
+    return head[method] ? compareOperations(base[method], head[method], { documents, where, open: [], around: NOTHING_AROUND, built: new WeakMap() }) : [`${where}: removed`];
   });
   return [...otherKeys(base, head, METHODS, { documents, where: path }), ...operations];
 }
 
 /** One line for each change from `base` to `head` that breaks a client or that the comparer does not know. */
-export function breakingChanges(base, head) {
+export function breakingChanges(baseDocument, headDocument) {
+  // a caller may use one object in two places; read back from its text, each place has its own (T0-171, see `within`)
+  const [base, head] = [baseDocument, headDocument].map((document) => JSON.parse(JSON.stringify(document)));
   const documents = { base, head };
   return [
     ...otherKeys(base, head, ['info', 'paths', 'components'], { documents, where: 'the document' }),
