@@ -143,16 +143,20 @@ describe('G-019: pnpm generate:openapi', { concurrency: 4 }, () => {
     });
   }
 
-  test('a base document that is not JSON is an error', async (t) => {
-    const repo = repository(t);
-    repo.commit(DOCUMENT, 'not JSON');
-    repo.setMain();
+  for (const text of ['not JSON', 'null', '0', 'false', '""', '{}']) {
+    test(`a base document that is not an OpenAPI document is an error: ${text}`, async (t) => {
+      const repo = repository(t);
+      repo.commit(TYPES, STALE);
+      repo.commit(DOCUMENT, text);
+      repo.setMain();
 
-    const result = await repo.generate();
+      const result = await repo.generate();
 
-    assert.equal(result.status, 1, result.text);
-    assert.match(result.text, /cannot read packages\/contracts\/openapi\/openapi\.json at the merge base/);
-  });
+      assert.equal(result.status, 1, result.text);
+      assert.match(result.text, /cannot read packages\/contracts\/openapi\/openapi\.json at the merge base/);
+      assert.deepEqual([result.document, result.types], [text, STALE]);
+    });
+  }
 });
 
 test('G-019: client types with a wrong field do not compile', () => {

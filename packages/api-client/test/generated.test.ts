@@ -21,7 +21,14 @@ type ContractQuery<T> = T extends { query: { parse: (...sent: never[]) => infer 
 
 type JsonOf<T> = T extends { content: { 'application/json': infer Json } } ? Json : undefined;
 type GeneratedQuery<T> = T extends { parameters: { query?: infer Query } } ? Exclude<Query, undefined> : never;
-type GeneratedBody<T> = T extends { requestBody: infer Body } ? JsonOf<Body> : never;
+/** `never` without a body; a body that may be left out is also `undefined` (G-019). */
+type GeneratedBody<T> = T extends { requestBody: infer Body }
+  ? JsonOf<Body>
+  : T extends { requestBody?: infer Body }
+    ? [Exclude<Body, undefined>] extends [never]
+      ? never
+      : JsonOf<Exclude<Body, undefined>> | undefined
+    : never;
 type GeneratedAnswer<T, Status> = T extends { responses: infer Answers }
   ? Status extends keyof Answers
     ? JsonOf<Answers[Status]>
@@ -96,6 +103,21 @@ it('a wrong request body is a difference, and the right one is not', () => {
   ] = [true, false, false, false];
 
   expect(matches).toEqual([true, false, false, false]);
+});
+
+it('a request body that may be left out is a difference from none and from a required one', () => {
+  type Live = Contracts['getHealthLive'];
+  type Price = Contracts['setPrice'];
+  type Optional<T extends { requestBody: unknown }> = Omit<T, 'requestBody'> & { requestBody?: T['requestBody'] };
+  const matches: [
+    Matches<Asked<never, ResponseOf<Live>>, Live>,
+    Matches<Optional<Sent<never, { unexpected: string }, ResponseOf<Live>>>, Live>,
+    Matches<Sent<never, { unexpected: string }, ResponseOf<Live>>, Live>,
+    Matches<Sent<never, BodyOf<Price>, ResponseOf<Price>>, Price>,
+    Matches<Optional<Sent<never, BodyOf<Price>, ResponseOf<Price>>>, Price>,
+  ] = [true, false, false, true, false];
+
+  expect(matches).toEqual([true, false, false, true, false]);
 });
 
 it('a query field read from text has the type it is read as', () => {

@@ -8,7 +8,6 @@
 import { isDeepStrictEqual } from 'node:util';
 
 const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
-const COMPONENT = '#/components/schemas/';
 
 /** Words for people, which change no answer (https://spec.openapis.org/oas/v3.1.0). */
 const WORDS = ['title', 'summary', 'description', 'examples', 'deprecated'];
@@ -16,39 +15,71 @@ const WORDS = ['title', 'summary', 'description', 'examples', 'deprecated'];
 const union = (...lists) => [...new Set(lists.flat())];
 const keysOf = (...objects) => union(...objects.map((object) => Object.keys(object ?? {})));
 
-/** A problem for each key that differs and is not in `known`, which the caller compares itself (T0-171, founder decision b). */
-function otherKeys(base, head, known, where) {
-  const changed = keysOf(base, head).filter((key) => ![...known, ...WORDS].includes(key) && !isDeepStrictEqual(base[key], head[key]));
-  return changed.map((key) => `${where}: ${key} changed from ${JSON.stringify(base[key])} to ${JSON.stringify(head[key])}`);
+/** What a `$ref` names in the document (https://www.rfc-editor.org/rfc/rfc6901). */
+function lookup($ref, document) {
+  const keys = $ref.split('/').slice(1).map((key) => decodeURIComponent(key).replaceAll('~1', '/').replaceAll('~0', '~'));
+  const found = /^#(\/|$)/.test($ref) ? keys.reduce((node, key) => node?.[key], document) : undefined;
+  if (found === undefined) throw new Error(`the document has no ${$ref}`);
+  return found;
+}
+
+/** A parameter or a request body, which may be written as a reference (https://spec.openapis.org/oas/v3.1.0#reference-object). */
+const held = (part, document) => (part?.$ref ? lookup(part.$ref, document) : part);
+
+/** Everything the references in a value lead to, directly or through one another, by reference (T0-171, AC-8). */
+function reached(value, document, found = new Map()) {
+  for (const [key, child] of Object.entries(typeof value === 'object' && value ? value : {})) {
+    if (key !== '$ref' || typeof child !== 'string') reached(child, document, found);
+    else if (!found.has(child)) reached(found.set(child, lookup(child, document)).get(child), document, found);
+  }
+  return found;
 }
 
 /**
- * The schema, with what stands beside a `$ref` (https://spec.openapis.org/oas/v3.1.0#schema-object), and the reference as
- * written: one with other words beside it is another reference, also inside the component it names (T0-171, AC-8).
+ * A problem for each key that is not in `known`, which the caller compares itself, and that differs or leads to something
+ * that differs (T0-171, founder decision b).
  */
-function resolve(schema, document) {
-  if (typeof schema !== 'object') return { schema: schema === false ? { not: {} } : {} };
-  const { $ref, ...beside } = schema;
-  if ($ref === undefined) return { schema };
-  const component = $ref.startsWith(COMPONENT) ? document.components?.schemas?.[$ref.slice(COMPONENT.length)] : undefined;
-  if (component === undefined) throw new Error(`the document has no ${$ref}`);
-  const target = resolve(component, document);
-  return { schema: { ...target.schema, ...beside }, from: JSON.stringify(schema) };
+function otherKeys(base, head, known, { documents, where }) {
+  return keysOf(base, head).filter((key) => ![...known, ...WORDS].includes(key)).flatMap((key) => {
+    if (!isDeepStrictEqual(base[key], head[key])) return [`${where}: ${key} changed from ${JSON.stringify(base[key])} to ${JSON.stringify(head[key])}`];
+    const [was, is] = [reached(base[key], documents.base), reached(head[key], documents.head)];
+    return [...was.keys()].filter(($ref) => !isDeepStrictEqual(was.get($ref), is.get($ref))).map(($ref) => `${where}: ${key} reaches ${$ref}, which changed`);
+  });
 }
 
+const asObject = (schema) => (typeof schema === 'object' ? schema : schema ? {} : { not: {} });
+
 function compareSchemas(baseSchema, headSchema, context) {
-  const { documents, where, open } = context;
-  const base = resolve(baseSchema, documents.base);
-  const head = resolve(headSchema, documents.head);
-  const pair = base.from && head.from && `${base.from} ${head.from}`;
-  if (pair && open.includes(pair)) return [];
-  const inner = { ...context, open: pair ? [...open, pair] : open };
+  const [base, head] = [baseSchema, headSchema].map(asObject);
+  if (base.$ref === undefined && head.$ref === undefined) return compareKeywords(base, head, context);
+  const pair = JSON.stringify([base, head]);
+  if (context.open.includes(pair)) return [];
+  return compareReferences(base, head, { ...context, open: [...context.open, pair] });
+}
+
+/**
+ * A component and what stands beside its `$ref` both hold (https://spec.openapis.org/oas/v3.1.0#schema-object), so each is
+ * compared with its own counterpart. Where only one document has the reference, the two are put together.
+ */
+function compareReferences(base, head, context) {
+  const { documents, where } = context;
+  const [{ $ref: was, ...besideBase }, { $ref: is, ...besideHead }] = [base, head];
+  if (was && is) return [...compareSchemas(lookup(was, documents.base), lookup(is, documents.head), context), ...compareSchemas(besideBase, besideHead, context)];
+  const [$ref, beside, document] = was ? [was, besideBase, documents.base] : [is, besideHead, documents.head];
+  const component = asObject(lookup($ref, document));
+  const twice = Object.keys(beside).filter((key) => key in component && !WORDS.includes(key));
+  if (twice.length > 0) return twice.map((key) => `${where}: ${key} stands both in ${$ref} and beside it, in one of the documents only`);
+  const whole = { ...component, ...beside };
+  return was ? compareSchemas(whole, head, context) : compareSchemas(base, whole, context);
+}
+
+function compareKeywords(base, head, context) {
   return [
-    ...otherKeys(base.schema, head.schema, ['properties', 'required', 'enum', 'items', 'additionalProperties', 'anyOf', 'oneOf', 'allOf'], where),
-    ...compareFields(base.schema, head.schema, inner),
-    ...compareEnums(base.schema, head.schema, inner),
-    ...['items', 'additionalProperties'].flatMap((key) => compareNested(base.schema, head.schema, key, inner)),
-    ...['anyOf', 'oneOf', 'allOf'].flatMap((key) => compareAlternatives(base.schema, head.schema, key, inner)),
+    ...otherKeys(base, head, ['properties', 'required', 'enum', 'items', 'additionalProperties', 'anyOf', 'oneOf', 'allOf'], context),
+    ...compareFields(base, head, context),
+    ...compareEnums(base, head, context),
+    ...['items', 'additionalProperties'].flatMap((key) => compareNested(base, head, key, context)),
+    ...['anyOf', 'oneOf', 'allOf'].flatMap((key) => compareAlternatives(base, head, key, context)),
   ];
 }
 
@@ -69,19 +100,19 @@ function compareFields(base, head, context) {
 }
 
 /** A client tolerates a value it does not know, but none is ever removed (docs/api/API_GUIDELINES.md). */
-function compareEnums(base, head, { where }) {
-  if (!base.enum || !head.enum) return otherKeys({ enum: base.enum }, { enum: head.enum }, [], where);
-  return base.enum.filter((value) => !head.enum.includes(value)).map((value) => `${where}: the value ${JSON.stringify(value)} was removed`);
+function compareEnums(base, head, context) {
+  if (!base.enum || !head.enum) return otherKeys({ enum: base.enum }, { enum: head.enum }, [], context);
+  return base.enum.filter((value) => !head.enum.includes(value)).map((value) => `${context.where}: the value ${JSON.stringify(value)} was removed`);
 }
 
 function compareNested(base, head, key, context) {
   const nested = [base[key], head[key]];
-  if (!nested.every((schema) => typeof schema === 'object')) return otherKeys({ [key]: base[key] }, { [key]: head[key] }, [], context.where);
+  if (!nested.every((schema) => typeof schema === 'object')) return otherKeys({ [key]: base[key] }, { [key]: head[key] }, [], context);
   return compareSchemas(...nested, { ...context, where: `${context.where}${key === 'items' ? '[]' : '{}'}` });
 }
 
 function compareAlternatives(base, head, key, context) {
-  if (base[key]?.length !== head[key]?.length) return otherKeys({ [key]: base[key] }, { [key]: head[key] }, [], context.where);
+  if (base[key]?.length !== head[key]?.length) return otherKeys({ [key]: base[key] }, { [key]: head[key] }, [], context);
   return (base[key] ?? []).flatMap((schema, index) => compareSchemas(schema, head[key][index], context));
 }
 
@@ -91,11 +122,13 @@ function compareContent(base = {}, head = {}, context) {
   return keysOf(base, head).flatMap((type) => {
     if (!head[type]) return [`${where}: ${type} was removed`];
     if (!base[type]) return side === 'request' ? [] : [`${where}: ${type} was added`];
-    return [...otherKeys(base[type], head[type], ['schema'], where), ...compareSchemas(base[type].schema ?? {}, head[type].schema ?? {}, context)];
+    return [...otherKeys(base[type], head[type], ['schema'], context), ...compareSchemas(base[type].schema ?? {}, head[type].schema ?? {}, context)];
   });
 }
 
-function compareParameters(base = [], head = [], context) {
+function compareParameters(baseParameters = [], headParameters = [], context) {
+  const base = baseParameters.map((parameter) => held(parameter, context.documents.base));
+  const head = headParameters.map((parameter) => held(parameter, context.documents.head));
   const key = (parameter) => `${parameter.in} ${parameter.name}`;
   return union(base.map(key), head.map(key)).flatMap((name) => {
     const where = `${context.where} ${name}`;
@@ -104,19 +137,20 @@ function compareParameters(base = [], head = [], context) {
     if (!was) return is.required ? [`${where}: a new required parameter`] : [];
     return [
       ...(!was.required && is.required ? [`${where}: is now required`] : []),
-      ...otherKeys(was, is, ['required', 'schema'], where),
+      ...otherKeys(was, is, ['required', 'schema'], { ...context, where }),
       ...compareSchemas(was.schema ?? {}, is.schema ?? {}, { ...context, where, side: 'request' }),
     ];
   });
 }
 
-function compareRequestBodies(base, head, context) {
+function compareRequestBodies(baseBody, headBody, context) {
+  const [base, head] = [held(baseBody, context.documents.base), held(headBody, context.documents.head)];
   const where = `${context.where} request body`;
   if (!base) return head?.required ? [`${where}: a new required body`] : [];
   if (!head) return [`${where}: removed`];
   return [
     ...(!base.required && head.required ? [`${where}: is now required`] : []),
-    ...otherKeys(base, head, ['required', 'content'], where),
+    ...otherKeys(base, head, ['required', 'content'], { ...context, where }),
     ...compareContent(base.content, head.content, { ...context, where, side: 'request' }),
   ];
 }
@@ -126,17 +160,16 @@ function compareResponses(base = {}, head = {}, context) {
     const where = `${context.where} response ${status}`;
     if (!head[status]) return [`${where}: removed`];
     return [
-      ...otherKeys(base[status], head[status], ['content'], where),
+      ...otherKeys(base[status], head[status], ['content'], { ...context, where }),
       ...compareContent(base[status].content, head[status].content, { ...context, where, side: 'response' }),
     ];
   });
 }
 
 function compareOperations(base, head, context) {
-  const { where } = context;
   return [
     // a route may gain or lose a code: clients tolerate one they do not know, and G-018 keeps what each means
-    ...otherKeys(base, head, ['parameters', 'requestBody', 'responses', 'x-error-codes', 'tags'], where),
+    ...otherKeys(base, head, ['parameters', 'requestBody', 'responses', 'x-error-codes', 'tags'], context),
     ...compareParameters(base.parameters, head.parameters, context),
     ...compareRequestBodies(base.requestBody, head.requestBody, context),
     ...compareResponses(base.responses, head.responses, context),
@@ -148,15 +181,15 @@ function comparePaths(path, base, head = {}, documents) {
     const where = `${method.toUpperCase()} ${path} (${base[method].operationId})`;
     return head[method] ? compareOperations(base[method], head[method], { documents, where, open: [] }) : [`${where}: removed`];
   });
-  return [...otherKeys(base, head, METHODS, path), ...operations];
+  return [...otherKeys(base, head, METHODS, { documents, where: path }), ...operations];
 }
 
 /** One line for each change from `base` to `head` that breaks a client or that the comparer does not know. */
 export function breakingChanges(base, head) {
   const documents = { base, head };
   return [
-    ...otherKeys(base, head, ['info', 'paths', 'components'], 'the document'),
-    ...otherKeys(base.components ?? {}, head.components ?? {}, ['schemas'], 'the components'),
+    ...otherKeys(base, head, ['info', 'paths', 'components'], { documents, where: 'the document' }),
+    ...otherKeys(base.components ?? {}, head.components ?? {}, ['schemas'], { documents, where: 'the components' }),
     ...Object.entries(base.paths).flatMap(([path, item]) => comparePaths(path, item, head.paths[path], documents)),
   ];
 }

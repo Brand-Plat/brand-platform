@@ -16,8 +16,8 @@
       "*.mjs",
       "*.ts",
       "!skills-lock.json",
-      "!packages/contracts/openapi",
-      "!packages/api-client/src/generated"
+      "!packages/contracts/openapi/openapi.json",
+      "!packages/api-client/src/generated/schema.ts"
     ]
   },
   "formatter": {

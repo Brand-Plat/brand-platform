@@ -3,7 +3,12 @@
 // Run: node --test tests/openapi/compare.test.mjs
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { describe, it } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { openApiDocument } from '../../apps/server/src/openapi.ts';
+import { named } from '../../packages/contracts/src/fields.ts';
+import { operations } from '../../packages/contracts/src/index.ts';
 import { breakingChanges } from '../../tools/openapi/compare.mjs';
 
 const FIXTURES = new URL('../fixtures/openapi/', import.meta.url);
@@ -133,6 +138,10 @@ describe('a keyword the comparer does not know', () => {
       schemas.BagLine.properties.parts = { type: 'array', items: { $ref: '#/components/schemas/BagLine' } };
       return schemas.BagLine.properties.parts.items;
     }],
+    ['in a component with the same keyword beside its reference', ({ schemas }) => {
+      schemas.Bag.properties.lines.items.madeUpKeyword = 0;
+      return schemas.BagLine;
+    }],
     ['of an operation', ({ list }) => list],
     ['of a parameter', ({ list }) => list.parameters[0]],
     ['of a path', ({ paths }) => paths['/bags']],
@@ -173,6 +182,145 @@ describe('a keyword the comparer does not know', () => {
 
     assert.match(problemsOf(map(false), map({ type: 'string' })).join(), /\.note: additionalProperties/);
   });
+});
+
+describe('a component that only a keyword the comparer does not know reaches', () => {
+  const HELD = { $ref: '#/components/schemas/Held' };
+  const noteWith = (beside) => ({ schemas }) => Object.assign(schemas.Bag.properties, { note: beside });
+  const HOLDERS = [
+    ...Object.entries({ prefixItems: [HELD], propertyNames: HELD, patternProperties: { '^a': HELD }, not: HELD, madeUpKeyword: { deep: [HELD] } })
+      .map(([keyword, value]) => [keyword, noteWith({ [keyword]: value })]),
+    ['headers', ({ patch }) => Object.assign(patch.responses['200'], { headers: { 'X-Held': { schema: HELD } } })],
+    ['encoding', ({ patch }) => Object.assign(patch.requestBody.content['application/json'], { encoding: { note: { headers: { 'X-Held': { schema: HELD } } } } })],
+    ['content', ({ list }) => Object.assign(list.parameters[0], { content: { 'application/json': { schema: HELD } } })],
+    ['parameters', ({ paths }) => Object.assign(paths['/bags'], { parameters: [{ in: 'query', name: 'held', schema: HELD }] })],
+    ['callbacks', ({ list }) => Object.assign(list, { callbacks: { onHeld: { '/held': { post: { requestBody: { content: { 'application/json': { schema: HELD } } } } } } } })],
+  ];
+  // `Inner` is two references away and refers back, so the walk must go on and must end (T0-171, AC-8)
+  const holding = (hold, type) => (parts) => {
+    parts.schemas.Held = { type: 'object', properties: { inner: { $ref: '#/components/schemas/Inner' } } };
+    parts.schemas.Inner = { type: 'object', properties: { size: { type }, held: HELD } };
+    hold(parts);
+  };
+
+  for (const [keyword, hold] of HOLDERS) {
+    it(`is compared through ${keyword}`, () => {
+      const problems = problemsOf(holding(hold, 'integer'), holding(hold, 'string'));
+
+      const reasons = new Set(problems.map((problem) => problem.split(': ')[1]));
+      assert.deepEqual([...reasons], [`${keyword} reaches #/components/schemas/Inner, which changed`]);
+    });
+
+    it(`is no change through ${keyword} when it is the same`, () => {
+      assert.deepEqual(problemsOf(holding(hold, 'string'), holding(hold, 'string')), []);
+    });
+  }
+
+  it('is compared in the tuples and maps that the server describes', async () => {
+    const { z } = await import(pathToFileURL(createRequire(new URL('../../apps/server/package.json', import.meta.url)).resolve('zod')).href);
+    const key = named('TestHeldKey', z.string().min(1));
+    const body = z.strictObject({ pair: z.tuple([key], z.string()), map: z.record(key, z.string()) });
+    const operation = { ...operations.setPrice, auth: { kind: 'internal' }, idempotencyKey: false, body };
+    const base = JSON.parse(JSON.stringify(await openApiDocument({ resources: [], modules: () => [{ facade: {}, routes: [{ operation, handle: async () => undefined }] }] })));
+    const head = structuredClone(base);
+    head.components.schemas.TestHeldKeyInput.minLength = 2;
+
+    const keywords = breakingChanges(base, head).map((problem) => /\.(pair|map): (\w+) reaches/.exec(problem)?.slice(1).join(' '));
+
+    assert.deepEqual(keywords.sort(), ['map propertyNames', 'pair prefixItems']);
+    assert.deepEqual(breakingChanges(base, base), []);
+  });
+});
+
+describe('what stands beside a reference', () => {
+  const update = ({ patch }) => patch.requestBody.content['application/json'].schema;
+  const beside = (keywords, edit = unchanged) => (parts) => {
+    Object.assign(update(parts), keywords);
+    edit(parts);
+  };
+
+  it('does not hide a field of the component that becomes required', () => {
+    const problems = problemsOf(beside({ required: [] }, ({ schemas }) => schemas.BagUpdate.required.push('note')), beside({ required: [] }));
+
+    assert.deepEqual(problems, [`${UPDATE} request body.note: is now required`]);
+  });
+
+  it('does not hide a value that the component no longer takes', () => {
+    const problems = problemsOf(beside({ properties: {} }, ({ schemas }) => schemas.BagUpdate.properties.mode.enum.pop()), beside({ properties: {} }));
+
+    assert.deepEqual(problems, [`${UPDATE} request body.mode: the value "REPLACE" was removed`]);
+  });
+
+  it('is compared itself', () => {
+    assert.deepEqual(problemsOf(beside({ required: ['mode'] }), beside({ required: [] })), [`${UPDATE} request body.mode: a new required field`]);
+  });
+});
+
+describe('a schema that gets a name', () => {
+  const inline = (schema) => ({ schemas }) => Object.assign(schemas.Bag.properties, { note: schema });
+  const withName = (component, beside = {}) => ({ schemas }) => {
+    schemas.Note = component;
+    schemas.Bag.properties.note = { $ref: '#/components/schemas/Note', ...beside };
+  };
+
+  it('is no change when it holds the same', () => {
+    assert.deepEqual(problemsOf(withName({ type: 'string' }, { default: 'x' }), inline({ type: 'string', default: 'x' })), []);
+    assert.deepEqual(problemsOf(inline({ type: 'string', default: 'x' }), withName({ type: 'string' }, { default: 'x' })), []);
+  });
+
+  it('is compared by what it holds', () => {
+    assert.match(problemsOf(withName({ type: 'integer' }), inline({ type: 'string' })).join(), /\.note: type changed/);
+  });
+
+  it('is refused when its component and its reference both have a keyword', () => {
+    const problems = problemsOf(withName({ type: 'string', maxLength: 5 }, { maxLength: 9 }), inline({ type: 'string', maxLength: 9 }));
+
+    assert.match(problems.join(), /\.note: maxLength stands both in #\/components\/schemas\/Note and beside it/);
+  });
+
+  it('is compared to the end when it holds itself at another depth', () => {
+    const loop = ({ schemas }) => {
+      schemas.Loop = { properties: { next: { properties: { next: { $ref: '#/components/schemas/Loop' } } } } };
+    };
+    const even = (parts) => {
+      loop(parts);
+      inline({ $ref: '#/components/schemas/Loop' })(parts);
+    };
+    const odd = (parts) => {
+      loop(parts);
+      inline({ properties: { next: { $ref: '#/components/schemas/Loop' } } })(parts);
+    };
+
+    assert.deepEqual(problemsOf(odd, even), []);
+  });
+});
+
+it('a parameter that is a reference is compared by what it holds', () => {
+  const shared = (required) => ({ document, list }) => {
+    document.components.parameters = { PageSize: { in: 'query', name: 'pageSize', required: false, schema: { type: 'integer' } }, SortBy: { in: 'query', name: 'sortBy', required, schema: { type: 'string' } } };
+    list.parameters = ['PageSize', 'SortBy'].map((name) => ({ $ref: `#/components/parameters/${name}` }));
+  };
+  const shorter = (parts) => {
+    shared(true)(parts);
+    parts.list.parameters.pop();
+  };
+
+  assert.deepEqual(problemsOf(shared(true), shorter), [`${LIST} query sortBy: a new required parameter`]);
+  assert.deepEqual(problemsOf(shared(true), shared(true)), []);
+});
+
+it('a new request body that is a reference is compared by what it holds', () => {
+  const shared = (required) => ({ document, list }) => {
+    document.components.requestBodies = { Search: { required, content: json('object') } };
+    list.requestBody = { $ref: '#/components/requestBodies/Search' };
+  };
+  const without = (required) => (parts) => {
+    shared(required)(parts);
+    delete parts.list.requestBody;
+  };
+
+  assert.deepEqual(problemsOf(shared(true), without(true)), [`${LIST} request body: a new required body`]);
+  assert.deepEqual(problemsOf(shared(false), without(false)), []);
 });
 
 describe('a component', () => {

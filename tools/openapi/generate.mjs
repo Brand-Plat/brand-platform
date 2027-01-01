@@ -31,7 +31,9 @@ function shippedDocument(root) {
   }
   try {
     if (git('ls-tree', '--full-tree', '--name-only', base, '--', DOCUMENT).trim() === '') return undefined;
-    return JSON.parse(git('show', `${base}:${DOCUMENT}`));
+    const document = JSON.parse(git('show', `${base}:${DOCUMENT}`));
+    if (!document?.paths) throw new Error('it is not an OpenAPI document');
+    return document;
   } catch (cause) {
     throw new Error(`cannot read ${DOCUMENT} at the merge base ${base}: ${cause.message}`, { cause });
   }
