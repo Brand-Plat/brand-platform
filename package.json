@@ -18,6 +18,7 @@
     "typecheck": "turbo run typecheck && tsc -p tests/e2e",
     "test": "node tools/test/run-tests.mjs",
     "test:int": "node tools/test/run-int.mjs",
+    "test:contract": "node tools/test/run-contract.mjs",
     "test:e2e": "playwright test",
     "test:coverage": "vitest run --coverage --testTimeout=20000",
     "test:stryker-fixture": "node --test tests/test-stack/stryker.test.mjs",

@@ -1,5 +1,5 @@
 id: G-022
-gate: Contract documents are consistent (until generated OpenAPI exists)
+gate: Contract documents are consistent
 tool: tools/check_contracts.py
 command: python3 -I tools/check_contracts.py
 when: [pr]
@@ -7,7 +7,6 @@ blocking: "yes"
 owner: T0-012
 status: exists
 ci_job: docs-gate
-proof: tools/test_document_gates.py (a snake_case field, an unknown error code, a route missing from API_SURFACE.md and a route heading it cannot read each fail; a field renamed to another valid name passes here, and G-021 is planned to catch it)
+proof: tools/test_document_gates.py (a snake_case field, an unknown error code, a route missing from API_SURFACE.md and a route heading it cannot read each fail; a field renamed to another valid name passes here, and G-021 catches it once the route is registered)
 fix: "Fix the contract entry the message names in the owning document first, then its consumers (docs/process/authority.md)."
 source: docs/testing/TEST_INFRASTRUCTURE.md
-replacedBy: G-021
