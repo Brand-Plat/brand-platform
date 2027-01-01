@@ -68,11 +68,14 @@ function operationWith(properties: Json, made: Made = {}) {
   return { paths: { '/things': { post: operation } }, components: { schemas } };
 }
 
+const STAGE_LINE =
+  'Stage [0] · module `config` · auth: public · no idempotency key · success `200` · requirements none';
+
 function contractOf(rows: string, more = ''): Written {
   const entry = [
     '### `POST /things`: makeThing',
     '',
-    'Stage [0] · module `config` · auth: public · no idempotency key · success `200` · requirements none',
+    STAGE_LINE,
     '',
     '**Response body**',
     '',
@@ -123,7 +126,7 @@ describe('the routes the server registers', () => {
     const problems = contractProblems(document, written);
 
     expect(problems).toEqual([]);
-    expect(Object.keys(document.paths).length).toBeGreaterThan(0);
+    expect(Object.values(document.paths).flatMap((path) => Object.keys(path ?? {})).length).toBeGreaterThan(0);
   });
 
   it.each<[string, Written, string[]]>([
@@ -270,6 +273,24 @@ describe('the success status and the error codes', () => {
   });
 });
 
+describe('the line with the success status', () => {
+  const noLine =
+    'makeThing: the contract has no line of the form "Stage [0] · … · success `200` · …", so its success status is not compared';
+
+  it.each([
+    ['is not there', ''],
+    ['names no success status', 'Stage [0] · module `config` · auth: public'],
+    ['is wrapped', 'Stage [0] · module `config` · auth: public\n· success `200` · requirements none'],
+  ])('G-021: an entry whose line %s says so', (_, line) => {
+    const { contracts, surface } = contractOf(NAME_ROW);
+    const entry = edited(contracts['things.md'] ?? '', STAGE_LINE, line);
+
+    expect(contractProblems(operationWith({ name: text }), { contracts: { 'things.md': entry }, surface })).toContain(
+      noLine,
+    );
+  });
+});
+
 describe('field names, types and required flags', () => {
   it.each<[string, string, string, string]>([
     ['a field only the schema has', CHECKS, '', ', checks: the contract does not list this field'],
@@ -334,6 +355,28 @@ describe('a table the comparison cannot use', () => {
   });
 });
 
+describe('an enum notation', () => {
+  it.each(['enum()', 'enum(A,)', 'enum(,A)', 'enum(A,,B)', 'enum(A B)', 'enum("A")', 'enum(`A`)', 'enum(A(B))'])(
+    'G-021: %s is no type notation',
+    (notation) => {
+      expect(problemsOf({ field: { type: 'string', enum: ['A'] } }, `| \`field\` | ${notation} | yes |  |`)).toEqual([
+        `makeThing, response body, field: ${notation} is not a type of docs/api/contracts/README.md, "Field notation"`,
+      ]);
+    },
+  );
+
+  it.each<[string, string, string]>([
+    ['another letter case', 'enum(ok)', 'enum(OK)'],
+    ['a value with a comma in it', 'enum(a,b)', 'enum("a,b")'],
+  ])('G-021: an enum value with %s fails', (_, notation, inSchema) => {
+    const value = inSchema.slice('enum('.length, -1).replaceAll('"', '');
+
+    expect(problemsOf({ field: { type: 'string', enum: [value] } }, `| \`field\` | ${notation} | yes |  |`)).toEqual([
+      `makeThing, response body, field: the type is ${inSchema} in the schema and ${notation} in the contract`,
+    ]);
+  });
+});
+
 describe('each type notation', () => {
   it.each<[string, Json]>([
     ['string', text],
@@ -345,6 +388,12 @@ describe('each type notation', () => {
     ['array<id>', listOf({ type: 'string', format: 'uuid', pattern: UUID7 })],
     ['enum(B,A)', { type: 'string', enum: ['A', 'B'] }],
     ['enum(A)', { type: 'string', const: 'A' }],
+    ['enum(image/png,image/jpeg)', { type: 'string', enum: ['image/jpeg', 'image/png'] }],
+    [
+      'enum(media.upload, catalog.product.published.v1)',
+      { type: 'string', enum: ['catalog.product.published.v1', 'media.upload'] },
+    ],
+    ['array<enum(image/png)>', listOf({ type: 'string', enum: ['image/png'] })],
     ['money\\|null', { anyOf: [money, nothing] }],
     ['array<string\\|null>', listOf({ type: ['string', 'null'] })],
   ])('G-021: %s matches its schema', (notation, schema) => {
@@ -775,6 +824,9 @@ describe('an entry that is not part of the page (FD-021)', () => {
     ['an HTML element', (entry) => `<pre>\n${entry}</pre>\n\n`, noEntry],
     ['a backtick fence', (entry) => `\`\`\`\n${entry}\`\`\`\n\n`, noEntry],
     ['a tilde fence', (entry) => `~~~\n${entry}~~~\n\n`, noEntry],
+    ['a processing instruction', (entry) => `<?x\n${entry}?>\n\n`, noEntry],
+    ['a declaration', (entry) => `<!X\n${entry.replaceAll('>', '')}>\n\n`, noEntry],
+    ['a CDATA section', (entry) => `<![CDATA[\n${entry}]]>\n\n`, noEntry],
     ['a longer fence that holds a shorter one', (entry) => `~~~~\n~~~\n${entry}~~~~\n\n`, noEntry],
     [
       'two places',
@@ -789,6 +841,16 @@ describe('an entry that is not part of the page (FD-021)', () => {
   ])('G-021: an entry in %s is reported', (_, change, expected) => {
     expect(contractProblems(committed(), withEntry(change))).toContain(expected);
   });
+});
+
+it('G-021: an entry that two files hold is reported', () => {
+  const source = written.contracts['core-ops.md'] ?? '';
+  const entry = source.slice(source.indexOf(LIVE), source.indexOf(READY));
+  const contracts = { ...written.contracts, 'other.md': `# Other\n\n${entry}` };
+
+  expect(contractProblems(committed(), { ...written, contracts })).toEqual([
+    'getHealthLive: docs/api/contracts/ has more than one entry for GET /health/live',
+  ]);
 });
 
 describe('a row that is not part of the section (FD-021)', () => {
@@ -882,20 +944,21 @@ describe('a surface table goes on only while each line starts with a pipe (FD-02
   });
 });
 
-describe('hyphens below a line of API_SURFACE.md (FD-021)', () => {
-  it.each(['### Health', '> A quote.', '- A point.', '1. A point.', '---', '***', '_ _ _'])(
+describe('a line below another one in API_SURFACE.md (FD-021)', () => {
+  const noTitles = ['### Health', '> A quote.', '- A point.', '+ A point.', '* A point.', '1. A point.', '1) A point.'];
+
+  it.each([...noTitles, '---', '***', '_ _ _', '-', '+', '*', '1.', '1)'])(
     'G-021: hyphens below the line %j are a separator and no title, so a new table counts',
     (line) => {
       expect(contractProblems(committed(), aboveLive(`\n${line}\n---\n\n${SURFACE_HEAD}`))).toEqual([]);
     },
   );
 
-  it.each(['Other', '**Other**', '`Other`', 'ሌላ'])(
-    'G-021: hyphens below the text %j are a title, which ends the section',
-    (title) => {
-      expect(contractProblems(committed(), aboveLive(`\n${title}\n---\n\n${SURFACE_HEAD}`))).toEqual(noHealthRows);
-    },
-  );
+  it.each(
+    ['---', '===', '-', '='].flatMap((line) => ['Other', '**Other**', '`Other`', 'ሌላ'].map((title) => [line, title])),
+  )('G-021: %s below the text %j makes it a title, which ends the section', (line, title) => {
+    expect(contractProblems(committed(), aboveLive(`\n${title}\n${line}\n\n${SURFACE_HEAD}`))).toEqual(noHealthRows);
+  });
 });
 
 const unread = (at: string, keyword: string) =>
@@ -1174,6 +1237,16 @@ describe('the sentence of a nested field at the top level', () => {
   });
 });
 
+it('G-021: the keys of an answer that holds a list of itself are compared too', () => {
+  const made = sent({ responses: { 200: { content: { 'application/json': { schema: refTo('tree') } } } } });
+  made.components.schemas.tree = objectOf({ name: text, children: listOf(refTo('tree')) });
+  const rows = `${NAME_ROW}\n| \`children\` | array<object> | yes | \`name\` |`;
+
+  expect(contractProblems(made, contractOf(rows))).toEqual([
+    'makeThing, response body, children: the Rules cell does not list the key `children`',
+  ]);
+});
+
 describe('a reason left behind', () => {
   it('G-021: a reason left behind by a top-level field that now has a type fails', () => {
     expect(problemsOf({ note: text }, `| \`note\` | string | yes | ${keyedReason} |`)).toEqual([
@@ -1244,7 +1317,11 @@ describe('each free-form field of the Stage 0 contracts (T0-173)', () => {
 
     const problems = contractProblems(await registered(operation), documents);
 
+    const ofRow = `${id}, ${section.toLowerCase()}, ${row}: `;
+    const refused =
+      /: (?:this is not one sentence|the Rules cell is unreadable|the field is free-form)|is no free-form field$/;
     expect(problems).not.toContain(missingReason(id, section, row, field));
+    expect(problems.filter((line) => line.startsWith(ofRow) && refused.test(line))).toEqual([]);
   });
 });
 
@@ -1293,7 +1370,9 @@ describe('the operations whose contract and schema disagree (T0-173)', () => {
     operations.getStaffMe,
   ];
   const withSort: Operation[] = [operations.listStaffVariants, operations.listStockLevels, operations.listStaffOrders];
-  const problemCount = async (operation: Operation) => contractProblems(await registered(operation), written).length;
+  /** A missing reason does not count: the contract and schema of each also disagree on a field (T0-173). */
+  const problemCount = async (operation: Operation) =>
+    contractProblems(await registered(operation), written).filter((line) => !/ is free-form, so /.test(line)).length;
 
   it.each(heldBack)('G-021: $id fails until its task settles it', async (operation) => {
     expect(await problemCount(operation), `${operation.id}: ${settled}`).toBeGreaterThan(0);
