@@ -66,7 +66,7 @@ const pluginOf = (routes: readonly Route[]) => async (scope: FastifyInstance) =>
 /**
  * The HTTP app with every module's routes under `/api`, not yet listening. Each module is an encapsulated plugin.
  * Fastify's own logger stays off, because it logs addresses, which can hold what a customer typed (R-SEC-010).
- * `describe` is for generating the OpenAPI document (src/openapi.ts); a server that listens leaves it out.
+ * `describe` is for generating the OpenAPI document (apps/server/src/openapi.ts); a server that listens leaves it out.
  */
 export function createApp(
   telemetry: Telemetry,
