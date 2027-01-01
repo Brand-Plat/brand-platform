@@ -111,4 +111,5 @@ it('a run gives its stages that command runner, and keeps no other way to GitHub
   assert.match(runtime, /^const signedIn = \(login\) => \(\{ \.\.\.sys, run: withFreshToken\(run, login\) \}\);$/m);
   assert.match(walk, /^ {2}const sys = signedIn\(identity\.login\);$/m);
   assert.doesNotMatch(walk, /(?<!sys\.)\brun\('gh'/);
+  assert.doesNotMatch(walk, /(?<!sys\.)\brun\([^;]*\bghEnv\b/);
 });
