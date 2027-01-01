@@ -236,32 +236,54 @@ type Entry = {
   readonly tableOf: (section: string) => Table;
 };
 
-type Page = { readonly lines: readonly string[]; readonly unreadable: readonly string[] };
-
 const FENCE = '```';
-const HTML = /<!--|^ {0,3}<[!?/a-z]/i;
+/** How each kind of HTML block starts and ends: https://github.github.com/gfm/#html-blocks */
+const HTML_BLOCKS: readonly (readonly [RegExp, RegExp])[] = [
+  [/^ {0,3}<(?:pre|script|style|textarea)(?:[\s>]|$)/i, /<\/(?:pre|script|style|textarea)>/i],
+  [/^ {0,3}<!--/, /-->/],
+  [/^ {0,3}<\?/, /\?>/],
+  [/^ {0,3}<!\[CDATA\[/, /\]\]>/],
+  [/^ {0,3}<![a-z]/i, />/],
+  [/^ {0,3}<\/?[a-z][a-z0-9-]*(?:\s|\/?>|$)/i, /^$/],
+];
 
-/** A page as a reader sees it: a fenced block is one line, and what may hide text from the reader is unreadable (FD-021). */
-function pageOf(text: string): Page {
-  const lines: string[] = [];
-  const unreadable: string[] = [];
-  let end: RegExp | undefined;
-  for (const line of text.split('\n').map((each) => each.trimEnd())) {
-    const fence = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(line)?.[1];
-    if (end) {
-      if (end.test(line)) end = undefined;
-    } else if (fence) {
-      end = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}$`);
-      lines.push(FENCE);
-    } else {
-      if (HTML.test(line)) unreadable.push(line);
-      lines.push(line);
-    }
-  }
-  return { lines, unreadable: end ? [...unreadable, FENCE] : unreadable };
+type Hidden = { readonly shown: string; readonly last: number };
+
+function fenceAt(lines: readonly string[], at: number): Hidden | undefined {
+  const line = lines[at] ?? '';
+  const fence = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(line)?.[1];
+  if (!fence) return undefined;
+  const end = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}$`);
+  const last = lines.findIndex((each, index) => index > at && end.test(each));
+  return last < 0 ? { shown: `${line} (no end)`, last: lines.length } : { shown: FENCE, last };
 }
 
-const isHeading = (line: string, level: number) => new RegExp(`^#{1,${level}}(?:\\s|$)`).test(line);
+function htmlAt(lines: readonly string[], at: number): Hidden | undefined {
+  const line = lines[at] ?? '';
+  const end = HTML_BLOCKS.find(([start]) => start.test(line))?.[1];
+  if (!end) return undefined;
+  const last = lines.findIndex((each, index) => index >= at && end.test(each));
+  return { shown: line, last: last < 0 ? lines.length : last };
+}
+
+/**
+ * The lines of a page that its reader sees. A fenced or HTML block is one line, which stays where it is, so only the
+ * entry that holds it can report it (FD-021).
+ */
+function pageOf(text: string): readonly string[] {
+  const all = text.split('\n').map((line) => line.trimEnd());
+  const lines: string[] = [];
+  for (let at = 0; at < all.length; at += 1) {
+    const hidden = fenceAt(all, at) ?? htmlAt(all, at);
+    if (hidden) {
+      lines.push(hidden.shown, '');
+      at = hidden.last;
+    } else lines.push(all[at] ?? '');
+  }
+  return lines;
+}
+
+const isHeading = (line: string, level: number) => new RegExp(`^ {0,3}#{1,${level}}(?:\\s|$)`).test(line);
 
 function sectionOf(lines: readonly string[], heading: string, level: number): readonly string[] {
   const after = lines.slice(lines.indexOf(heading) + 1);
@@ -285,13 +307,31 @@ function blocksOf(lines: readonly string[]): readonly Block[] {
   return blocks;
 }
 
-const HEADER = '| Field | Type | Required | Rules |';
-const isDivider = (line = '') => /^\|(?:-+\|)+$/.test(line);
-const isTable = ([header, divider]: Block, expected: string) => header === expected && isDivider(divider);
+const cellsOf = (line: string) =>
+  line
+    .trim()
+    .replace(/^\||\|$/g, '')
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim().replaceAll('\\|', '|'));
+
+const HEADER = ['Field', 'Type', 'Required', 'Rules'];
+/** A header without a divider of the same width is no table: https://github.github.com/gfm/#example-203 */
+function isTable([header = '', divider = '']: readonly string[], expected: readonly string[]): boolean {
+  const cells = cellsOf(divider);
+  return (
+    [header, divider].every((line) => /^ {0,3}\S/.test(line)) &&
+    cellsOf(header).join('\n') === expected.join('\n') &&
+    cells.length === expected.length &&
+    cells.every((cell) => /^:?-+:?$/.test(cell))
+  );
+}
+const COMMENT = '<!--';
 const hasWords = (text: string) => /\p{L}/u.test(text.replace(/`[^`]*`/g, ''));
 /** Free text, which nothing compares; it may not look like a row, a title or a list of codes (FD-021). */
 const isNote = (block: Block) =>
-  block.every((line) => /^[\p{L}\p{N}`"'(][^|]*$/u.test(line) && !/^(?:errors?|stage)\b/i.test(line) && hasWords(line));
+  block.every(
+    (line) => /^[\p{L}\p{N}`"'(][^|]*$/u.test(line) && !/^(?:```|errors?\b|stage\b)/i.test(line) && hasWords(line),
+  );
 
 const LINES: Readonly<Record<string, RegExp>> = {
   title: /^\*\*(?:Query parameters|Request body|Response body)\*\*$/,
@@ -304,6 +344,7 @@ const FOLLOWER: Readonly<Record<string, string>> = { title: 'table', example: 'f
 
 function kindOf(block: Block): string | undefined {
   if (isTable(block, HEADER)) return 'table';
+  if (block.some((line) => line.includes(COMMENT))) return undefined;
   const kind = Object.keys(LINES).find((each) => LINES[each]?.test(block[0]));
   if (kind) return block.length === 1 ? kind : undefined;
   return isNote(block) ? 'note' : undefined;
@@ -326,15 +367,9 @@ function unreadableIn(blocks: readonly Block[]): string[] {
   });
 }
 
-const cellsOf = (line: string) =>
-  line
-    .replace(/^\||\|$/g, '')
-    .split(/(?<!\\)\|/)
-    .map((cell) => cell.trim().replaceAll('\\|', '|'));
-
 function rowOf(line: string): Row | undefined {
   const [field = '', type = '', required = '', rules = '', ...more] = cellsOf(line);
-  const name = /^\|.*\|$/.test(line) ? /^`(\w+)`$/.exec(field)?.[1] : undefined;
+  const name = /^\|.*\|$/.test(line) && !line.includes(COMMENT) ? /^`(\w+)`$/.exec(field)?.[1] : undefined;
   return name && /^(?:yes|no)$/.test(required) && more.length === 0 ? { name, type, required, rules } : undefined;
 }
 
@@ -345,42 +380,44 @@ function tableIn(blocks: readonly Block[], section: string): Table {
   return { rows: lines.flatMap((line) => rowOf(line) ?? []), unreadable: lines.filter((line) => !rowOf(line)) };
 }
 
-function entryOf(contracts: readonly Page[], heading: string): Entry | undefined {
-  const page = contracts.find(({ lines }) => lines.includes(heading));
+function entryOf(contracts: Pages['contracts'], heading: string): Entry | undefined {
+  const page = contracts.find((lines) => lines.includes(heading));
   if (!page) return undefined;
-  const blocks = blocksOf(sectionOf(page.lines, heading, 3));
+  const blocks = blocksOf(sectionOf(page, heading, 3));
   const lineOf = (kind: string) => blocks.find((block) => kindOf(block) === kind)?.[0] ?? '';
   return {
     success: Number(LINES.stage?.exec(lineOf('stage'))?.[1]),
     errors: [...lineOf('errors').matchAll(/`(\w+)`/g)].map(([, code = '']) => code),
-    unreadable: [...page.unreadable, ...unreadableIn(blocks)],
+    unreadable: unreadableIn(blocks),
     tableOf: (section) => tableIn(blocks, section),
   };
 }
 
-const entryCount = (contracts: readonly Page[], route: string) =>
-  contracts.flatMap(({ lines }) => lines.filter((line) => line.startsWith(`### \`${route}\`:`))).length;
+const entryCount = (contracts: Pages['contracts'], route: string) =>
+  contracts.flatMap((lines) => lines.filter((line) => line.startsWith(`### \`${route}\`:`))).length;
 
 const SURFACE = 'Routes with full contracts';
-const SURFACE_HEADER = '| Method and path | Module | Auth or permission | I | Stage | Contract |';
+const SURFACE_HEADER = ['Method and path', 'Module', 'Auth or permission', 'I', 'Stage', 'Contract'];
 const isSurfaceRow = (line: string) => /^\| [A-Z]+ \/\S* \|.*\|$/.test(line) && cellsOf(line).length === 6;
+/** An empty line or the start of another block ends a table: https://github.github.com/gfm/#example-201 */
+const ENDS_TABLE = /^$|^ {0,3}(?:#{1,6}(?:\s|$)|[<>]|```|-{3,}$|(?:[-+*]|\d+[.)])\s)/;
+const UNDERLINE = /^ {0,3}(?:-+|=+)$/;
 
-type Surface = { readonly routes: readonly string[]; readonly unreadable: readonly string[] };
-
-/** The section of the routes, read by the same rule as an entry: tables, smaller headings and notes only (FD-021). */
-function surfaceOf(surface: string): Surface {
+/** The routes in the tables of the section. Other text is no finding: a row it hides or breaks is missing here (FD-021). */
+function surfaceRoutes(surface: string): readonly string[] {
   const page = pageOf(surface);
   const heading = `## ${SURFACE}`;
-  const blocks = page.lines.includes(heading) ? blocksOf(sectionOf(page.lines, heading, 2)) : [];
-  const rows = blocks.flatMap((block) => (isTable(block, SURFACE_HEADER) ? block.slice(2) : []));
-  const others = blocks.filter(
-    (block) =>
-      !isTable(block, SURFACE_HEADER) && !isNote(block) && !(block.length === 1 && /^#{3,6} \S/.test(block[0])),
-  );
-  return {
-    routes: rows.filter(isSurfaceRow).map((line) => cellsOf(line)[0] ?? ''),
-    unreadable: [...page.unreadable, ...others.map(([line]) => line), ...rows.filter((line) => !isSurfaceRow(line))],
-  };
+  const section = page.includes(heading) ? sectionOf(page, heading, 2) : [];
+  const routes: string[] = [];
+  let isInTable = false;
+  for (const [index, line] of section.entries()) {
+    const isUnderText = !isInTable && !ENDS_TABLE.test(section[index - 1] ?? '');
+    if (isUnderText && UNDERLINE.test(line)) break;
+    if (ENDS_TABLE.test(line)) isInTable = false;
+    else if (isTable(section.slice(index), SURFACE_HEADER)) isInTable = true;
+    else if (isInTable && isSurfaceRow(line)) routes.push(cellsOf(line)[0] ?? '');
+  }
+  return routes;
 }
 
 const SIMPLE = ['string', 'id', 'int', 'bool', 'timestamp', 'money', 'object'];
@@ -428,6 +465,9 @@ function keyProblems(fields: readonly Field[], text: string): string[] {
   ];
 }
 
+/** A name and a comma start the sentence of a nested field (docs/api/contracts/README.md); a name alone may start a reason. */
+const NESTED = /^`[^`]+`,/;
+
 /** The field named by one sentence of the form in docs/api/contracts/README.md; text after it makes it none. */
 function namedIn(sentence: string): string | undefined {
   const [, name, reason = ''] = /^`([^`]+)`, (.+)\.$/.exec(sentence) ?? [];
@@ -462,11 +502,11 @@ function rulesProblems(shape: Shape, rules: string): string[] {
     return [`the Rules cell is unreadable: a reason starts with exactly "${FREE_FORM}"`];
   if (content.kind === 'free') {
     const [reason = '', ...others] = sentences;
-    const more = namedIn(reason) ? sentences : others;
-    const starts = keys === '' && isReason(reason) && !reason.startsWith('`');
+    const isNested = NESTED.test(reason);
+    const starts = keys === '' && isReason(reason) && !isNested;
     return [
       ...(starts ? [] : [`the field is free-form, so its Rules cell must start with "${FREE_FORM}" and a reason`]),
-      ...sentenceProblems(more, []),
+      ...sentenceProblems(isNested ? sentences : others, []),
     ];
   }
   if (keys === '' && sentences.length > 0 && content.kind !== 'object')
@@ -589,14 +629,9 @@ function errorProblems(operation: Json, { errors }: Entry): string[] {
   ];
 }
 
-type Pages = { readonly contracts: readonly Page[]; readonly surface: Surface };
+type Pages = { readonly contracts: readonly (readonly string[])[]; readonly routes: readonly string[] };
 
-function operationProblems(
-  route: string,
-  operation: Json,
-  document: Document,
-  { contracts, surface }: Pages,
-): string[] {
+function operationProblems(route: string, operation: Json, document: Document, { contracts, routes }: Pages): string[] {
   const id = String(operation.operationId);
   const problems: string[] = [];
   const report: Report = (section, rest) => void problems.push(`${id}, ${section.toLowerCase()}${rest}`);
@@ -609,15 +644,12 @@ function operationProblems(
   ];
   const heading = `\`${route}\`: ${id}`;
   const entry = entryOf(contracts, `### ${heading}`);
-  const cannotRead = (file: string, lines: readonly string[]) =>
-    lines.map((line) => `${id}: ${file}: the comparison cannot read the text that starts with: ${line}`);
-  problems.push(...cannotRead('docs/api/API_SURFACE.md', surface.unreadable));
-  if (!surface.routes.includes(route))
-    problems.push(`${id}: docs/api/API_SURFACE.md has no row ${route} under "${SURFACE}"`);
+  if (!routes.includes(route)) problems.push(`${id}: docs/api/API_SURFACE.md has no row ${route} under "${SURFACE}"`);
   if (!entry) return [...problems, `${id}: docs/api/contracts/ has no entry ${heading}`];
   if (entryCount(contracts, route) > 1)
     problems.push(`${id}: docs/api/contracts/ has more than one entry for ${route}`);
-  problems.push(...cannotRead('docs/api/contracts/', entry.unreadable));
+  for (const line of entry.unreadable)
+    problems.push(`${id}: docs/api/contracts/: the comparison cannot read the text that starts with: ${line}`);
   for (const { section, fields } of parts)
     if (fields) for (const rest of tableProblems(fields, entry.tableOf(section))) report(section, rest);
   const ofOperation = [...statusProblems(operation, entry), ...errorProblems(operation, entry)];
@@ -629,7 +661,7 @@ function operationProblems(
  * section and the field. A documented route that is not registered is none (founder decision of 2026-12-29, T0-173).
  */
 export function contractProblems(document: Document, written: Written): string[] {
-  const pages = { contracts: Object.values(written.contracts).map(pageOf), surface: surfaceOf(written.surface) };
+  const pages = { contracts: Object.values(written.contracts).map(pageOf), routes: surfaceRoutes(written.surface) };
   const problems = Object.entries(document.paths).flatMap(([path, operations]) =>
     Object.entries(operations).flatMap(([method, operation]) =>
       operationProblems(`${method.toUpperCase()} ${path}`, objectIn(operation), document, pages),

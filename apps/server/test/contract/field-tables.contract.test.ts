@@ -496,6 +496,7 @@ const unreadableBlocks: [string, string, string, string][] = [
     '**Response body**',
   ],
   ['a second table in a section', CHECKS, `${CHECKS}\n\n${TABLE_HEAD}\n${EXTRA_ROW}`, TABLE_HEAD.split('\n')[0] ?? ''],
+  ['a header with an escaped pipe', '| Field | Type |', '| Field \\| Type |', '**Response body**'],
   ['a table without its header', '| Field | Type | Required | Rules |\n', '', '**Response body**'],
   ['a table without its divider', '|---|---|---|---|\n', '', '**Response body**'],
   ['a table without header and divider', `${TABLE_HEAD}\n`, '', '**Response body**'],
@@ -507,12 +508,18 @@ const unreadableBlocks: [string, string, string, string][] = [
   ['a title that is not known', '**Response body**', '**Answer**', '**Answer**'],
   ['a title at the end, without a table', ERRORS, `${ERRORS}\n\n**Request body**`, '**Request body**'],
   ['a smaller heading', ERRORS, `#### More\n\n${ERRORS}`, '#### More'],
-  ['an indented heading', ERRORS, `${ERRORS}\n\n  ### Other`, '  ### Other'],
+  ['an indented smaller heading', ERRORS, `${ERRORS}\n\n  #### Other`, '  #### Other'],
   ['an underlined heading', ERRORS, `${ERRORS}\n\nOther\n---`, 'Other'],
   ['a hidden link text', ERRORS, `${ERRORS}\n\n[//]: # (gone)`, '[//]: # (gone)'],
   ['a Stage line in another form', ERRORS, `${ERRORS}\n\nStage 0, success \`201\``, 'Stage 0, success `201`'],
   ['a fence without an example title', ERRORS, `${ERRORS}\n\n\`\`\`\nx\n\`\`\``, '```'],
-  ['a fence without an end', ERRORS, `${ERRORS}\n\n**Example response**\n\n\`\`\`json\n{}`, '```'],
+  ['a fence without an end', ERRORS, `${ERRORS}\n\n**Example response**\n\n\`\`\`json\n{}`, '```json (no end)'],
+  ['a comment in a note', ERRORS, `${ERRORS}\n\nA note <!-- hidden -->`, 'A note <!-- hidden -->'],
+  ['a comment without an end', ERRORS, `<!--\n\n${ERRORS}`, '<!--'],
+  ['a declaration', ERRORS, `${ERRORS}\n\n<!DOCTYPE html>`, '<!DOCTYPE html>'],
+  ['a processing instruction', ERRORS, `${ERRORS}\n\n<?x\n\n?>`, '<?x'],
+  ['a CDATA section', ERRORS, `${ERRORS}\n\n<![CDATA[\n\n]]>`, '<![CDATA['],
+  ['a folded part', READY_TABLE, `<details>\n${READY_TABLE}\n</details>`, '<details>'],
   [
     'a second Stage line',
     ERRORS,
@@ -527,6 +534,7 @@ describe('the blocks of an entry are a closed list (FD-021)', () => {
     ['leading spaces and no leading pipe', '  `region` | url | yes |  |'],
     ['no trailing pipe', '| `region` | url | yes | a rule'],
     ['no pipe at all', '`region`'],
+    ['a key in a comment', '| `region` | object | yes | <!-- `name` --> |'],
   ])('G-021: a row with %s is reported', (_, row) => {
     expect(contractProblems(committed(), withReady(STATUS, `${STATUS}\n${row}`))).toEqual([
       `getHealthReady, response body: this table row is unreadable: ${row}`,
@@ -563,6 +571,107 @@ describe('the blocks of an entry are a closed list (FD-021)', () => {
 
     expect(contractProblems(committed(), documents)).toEqual([]);
   });
+});
+
+const dividerOf = (cells: number, cell = '---') => `|${`${cell}|`.repeat(cells)}`;
+
+describe('a table is its header and a divider of the same width (FD-021)', () => {
+  const inSurface = (divider: string): Written => {
+    const first = `### Customer and public routes\n\n${SURFACE_HEAD}`;
+    return { ...written, surface: edited(written.surface, first, first.replace(dividerOf(6), divider)) };
+  };
+
+  it.each([1, 3, 5, 8])('G-021: a response table with %i divider cells is no table', (cells) => {
+    expect(contractProblems(committed(), withReady(dividerOf(4), dividerOf(cells)))).toContain(
+      unreadable('**Response body**'),
+    );
+  });
+
+  it.each<[Section, number]>([
+    ['Query parameters', 3],
+    ['Query parameters', 5],
+    ['Request body', 3],
+    ['Request body', 5],
+  ])('G-021: a table of the %s with %i divider cells is no table', (section, cells) => {
+    const table = tableOf(section, LIMIT_ROW).replace(dividerOf(4), dividerOf(cells));
+
+    expect(contractProblems(sent({}), contractOf(NAME_ROW, table))).toEqual([
+      unreadable(`**${section}**`, undefined, 'makeThing'),
+      unreadable('| Field | Type | Required | Rules |', undefined, 'makeThing'),
+    ]);
+  });
+
+  it.each([
+    ['spaces around the hyphens', dividerOf(4, ' --- ')],
+    ['one hyphen in each cell', dividerOf(4, '-')],
+    ['alignment', '|:---|:---:|---:|---|'],
+    ['no pipes around it', '--- | --- | --- | ---'],
+  ])('G-021: a divider with %s is no difference', (_, divider) => {
+    expect(contractProblems(committed(), withReady(dividerOf(4), divider))).toEqual([]);
+  });
+
+  it.each([1, 5, 7, 12])('G-021: a surface table with %i divider cells has no rows', (cells) => {
+    expect(contractProblems(committed(), inSurface(dividerOf(cells)))).toEqual([
+      'getHealthLive: docs/api/API_SURFACE.md has no row GET /health/live under "Routes with full contracts"',
+      'getHealthReady: docs/api/API_SURFACE.md has no row GET /health/ready under "Routes with full contracts"',
+    ]);
+  });
+
+  it.each([dividerOf(6, ' --- '), dividerOf(6, ':-:')])('G-021: the surface divider %s is no difference', (divider) => {
+    expect(contractProblems(committed(), inSurface(divider))).toEqual([]);
+  });
+});
+
+describe('a route that is not registered changes nothing (FD-021, T0-173)', () => {
+  const creator = '### `POST /creators`: createCreator\n';
+  const me = '### `GET /me`: getMe\n';
+  const publicRoutes = '### Customer and public routes\n';
+  const withText = (file: string, from: string, to: string): Written => ({
+    ...written,
+    contracts: { ...written.contracts, [file]: edited(written.contracts[file] ?? '', from, to) },
+  });
+
+  it.each<[string, string, string, string]>([
+    ['a comment', 'core-ops.md', creator, `${creator}\n<!-- Owner note -->\n`],
+    ['a comment of several lines', 'core-ops.md', creator, `${creator}\n<!--\n\nOwner note\n\n-->\n`],
+    ['an HTML element', 'core-ops.md', creator, `${creator}\n<pre>\n\nx\n</pre>\n`],
+    ['a comment above its heading', 'core-ops.md', creator, `<!-- Owner note -->\n${creator}`],
+    ['a list', 'core-customer.md', me, `${me}\n- Contact details are masked.\n`],
+    [
+      'a fence without an end, after the registered entries',
+      'core-ops.md',
+      ERRORS,
+      `${ERRORS}\n\n### \`GET /x\`: getX\n\n\`\`\`json\n{}`,
+    ],
+    [
+      'an indented heading, after a registered entry',
+      'core-ops.md',
+      ERRORS,
+      `${ERRORS}\n\n  ### \`GET /x\`: getX\n\n- A point.`,
+    ],
+  ])('G-021: %s in its entry is no difference', (_, file, from, to) => {
+    expect(contractProblems(committed(), withText(file, from, to))).toEqual([]);
+  });
+
+  it.each([
+    ['a comment', `${publicRoutes}\n`, `${publicRoutes}\n<!-- Owner note -->\n`],
+    ['a list', `${publicRoutes}\n`, `${publicRoutes}\n- A point.\n\n`],
+    ['a row with too few cells', LIVE_ROW, `| GET /x | config |\n${LIVE_ROW}`],
+    ['a paragraph right above the table', `${publicRoutes}\n`, `${publicRoutes}\nThe routes:\n`],
+    ['a comment in another section', '## Health\n', '## Health\n\n<!-- Owner note -->\n\n'],
+  ])('G-021: %s elsewhere in API_SURFACE.md is no difference', (_, from, to) => {
+    expect(contractProblems(committed(), { ...written, surface: edited(written.surface, from, to) })).toEqual([]);
+  });
+
+  it.each(['<!--', '<pre>', '````json', '~~~'])(
+    'G-021: %s without an end hides the registered entries below it',
+    (open) => {
+      expect(contractProblems(committed(), withText('core-ops.md', creator, `${creator}\n${open}\n`))).toEqual([
+        'getHealthLive: docs/api/contracts/ has no entry `GET /health/live`: getHealthLive',
+        'getHealthReady: docs/api/contracts/ has no entry `GET /health/ready`: getHealthReady',
+      ]);
+    },
+  );
 });
 
 describe('the Errors line is read whole or reported (FD-021)', () => {
@@ -662,8 +771,8 @@ describe('an entry that is not part of the page (FD-021)', () => {
   };
 
   it.each<[string, (entry: string) => string, string]>([
-    ['a comment', (entry) => `<!--\n${entry}-->\n\n`, unreadable('<!--', undefined, 'getHealthLive')],
-    ['an HTML element', (entry) => `<pre>\n${entry}</pre>\n\n`, unreadable('<pre>', undefined, 'getHealthLive')],
+    ['a comment', (entry) => `<!--\n${entry}-->\n\n`, noEntry],
+    ['an HTML element', (entry) => `<pre>\n${entry}</pre>\n\n`, noEntry],
     ['a backtick fence', (entry) => `\`\`\`\n${entry}\`\`\`\n\n`, noEntry],
     ['a tilde fence', (entry) => `~~~\n${entry}~~~\n\n`, noEntry],
     ['a longer fence that holds a shorter one', (entry) => `~~~~\n~~~\n${entry}~~~~\n\n`, noEntry],
@@ -683,18 +792,22 @@ describe('an entry that is not part of the page (FD-021)', () => {
 });
 
 describe('a row that is not part of the section (FD-021)', () => {
-  const surfaceFile = 'docs/api/API_SURFACE.md';
-  const noRow = `getHealthLive: ${surfaceFile} has no row GET /health/live under "Routes with full contracts"`;
+  const noRow = `getHealthLive: docs/api/API_SURFACE.md has no row GET /health/live under "Routes with full contracts"`;
   const withRow = (to: string): Written => ({ ...written, surface: edited(written.surface, LIVE_ROW, to) });
 
   it.each<[string, string, string]>([
-    ['in a comment', `<!-- ${LIVE_ROW} -->`, unreadable(`<!-- ${LIVE_ROW} -->`, surfaceFile, 'getHealthLive')],
-    ['in a comment of several lines', `<!--\n${LIVE_ROW}\n-->`, unreadable('<!--', surfaceFile, 'getHealthLive')],
+    ['in a comment', `<!-- ${LIVE_ROW} -->`, noRow],
+    ['in a comment of several lines', `<!--\n${LIVE_ROW}\n-->`, noRow],
+    ['below a comment that ends the table', `<!-- x -->\n${LIVE_ROW}`, noRow],
+    ['below a list that ends the table', `- x\n${LIVE_ROW}`, noRow],
+    ['below a rule that ends the table', `---\n${LIVE_ROW}`, noRow],
+    ['below a smaller heading, without a table', `### x\n${LIVE_ROW}`, noRow],
+    ['below an indented level-two heading', `\n  ## Other\n\n${SURFACE_HEAD}\n${LIVE_ROW}`, noRow],
     ['in a backtick fence', `\`\`\`\n${LIVE_ROW}\n\`\`\``, noRow],
     ['in a tilde fence', `~~~\n${LIVE_ROW}\n~~~`, noRow],
     ['below a level-one heading', `\n# Other\n\n${SURFACE_HEAD}\n${LIVE_ROW}`, noRow],
     ['below a level-two heading', `\n## Other\n\n${SURFACE_HEAD}\n${LIVE_ROW}`, noRow],
-    ['below an underlined heading', `\nOther\n---\n\n${LIVE_ROW}`, unreadable('Other', surfaceFile, 'getHealthLive')],
+    ['below an underlined heading', `\nOther\n---\n\n${SURFACE_HEAD}\n${LIVE_ROW}`, noRow],
     ['outside a table', `\n${LIVE_ROW}\n`, noRow],
     ['with the route only', '| GET /health/live |', noRow],
     ['with too few cells', '| GET /health/live | config |', noRow],
@@ -710,9 +823,7 @@ describe('a row that is not part of the section (FD-021)', () => {
       '<!--\n\n## Routes with full contracts\n',
     );
 
-    expect(contractProblems(committed(), { ...written, surface })).toContain(
-      unreadable('<!--', surfaceFile, 'getHealthLive'),
-    );
+    expect(contractProblems(committed(), { ...written, surface })).toContain(noRow);
   });
 
   it('G-021: a row below a smaller heading of the section counts', () => {
@@ -908,8 +1019,8 @@ const eventKeys = '`name`, `before`, `after`.';
 const eventRules = `${eventKeys} ${beforeReason} ${afterReason}`;
 const settings = 'makeThing, response body, settings';
 const events = 'makeThing, response body, events';
-const notOneSentence = (sentence: string) =>
-  `${events}: this is not one sentence of the form "Free-form: \`name\`, <reason>.": ${sentence}`;
+const notOneSentence = (sentence: string, where = events) =>
+  `${where}: this is not one sentence of the form "Free-form: \`name\`, <reason>.": ${sentence}`;
 const noSuchField = (name: string, where = events) =>
   `${where}: \`${name}\` has a "Free-form:" sentence and is no free-form field`;
 
@@ -973,11 +1084,16 @@ describe('the sentence of a nested field at the top level', () => {
       [needsReason(settings), noSuchField('before', settings), noSuchField('gone', settings)],
     ],
     [
-      'a broken sentence of a nested field at the top level',
-      'Free-form: `payload` source varies',
+      'the sentence of a nested field without its full stop at the top level',
+      'Free-form: `change.payload`, source varies',
       eventRules,
-      [needsReason(settings)],
+      [needsReason(settings), notOneSentence('Free-form: `change.payload`, source varies', settings)],
     ],
+    ['only a name at the top level', 'Free-form: `payload`.', eventRules, [needsReason(settings)]],
+    ['two names and no word at the top level', 'Free-form: `a` `b`', eventRules, [needsReason(settings)]],
+    ['a reason that begins with a name', 'Free-form: `platform` determines the properties.', eventRules, []],
+    ['a reason that begins with two names', 'Free-form: `platform` and `appVersion` set the keys.', eventRules, []],
+    ['a reason in Ethiopic script after a name', 'Free-form: `platform` አማርኛ', eventRules, []],
     [
       'the sentence of a nested field after the reason at the top level',
       `${keyedReason} Free-form: \`payload\`, source varies.`,
@@ -1065,6 +1181,14 @@ describe('each free-form field of the Stage 0 contracts (T0-173)', () => {
   });
 });
 
+it('G-021: a reason of createSession device may begin with the name of a field', async () => {
+  const documents = withRules('createSession', 'Request body', 'device', () => 'Free-form: `platform` sets the keys.');
+
+  const problems = contractProblems(await registered(operations.createSession), documents);
+
+  expect(problems.filter((line) => line.startsWith('createSession, request body, device'))).toEqual([]);
+});
+
 describe('two free-form fields of one row (T0-173)', () => {
   it.each([
     ['before', 'after'],
@@ -1122,8 +1246,10 @@ it('G-021: the comparison knows every schema form of the Stage 0 contracts', asy
   const all: Operation[] = Object.values(operations);
   const stage0 = [...all.filter(({ stage, proposed }) => stage === '0' && !proposed), operations.getStaffMe];
 
-  const problems = contractProblems(await registered(...stage0), written);
+  const problems = contractProblems(await registered(...stage0), { contracts: {}, surface: '' });
 
+  const undocumented = / has no (?:entry|row) /;
   expect(stage0.length).toBeGreaterThan(60);
-  expect(problems.filter((line) => /the comparison cannot read|the schema is not an object/.test(line))).toEqual([]);
+  expect(problems.filter((line) => undocumented.test(line))).toHaveLength(2 * stage0.length);
+  expect(problems.filter((line) => !undocumented.test(line))).toEqual([]);
 });
