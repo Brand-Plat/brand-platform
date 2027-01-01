@@ -2,7 +2,7 @@ id: T0-173
 kind: task
 stage: '0'
 title: 'Contract tests against the field tables and gate G-021 (ADR-0055)'
-status: planned
+status: done
 depends:
 - T0-012
 - T0-022

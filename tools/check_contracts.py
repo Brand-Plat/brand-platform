@@ -1,5 +1,5 @@
 """Contract checks: docs/api/contracts/*.md against module specs, the error catalogue and API_SURFACE.md.
-Interim stand-in for the documentation half of `pnpm test:contract` (docs/testing/TEST_INFRASTRUCTURE.md). Run: python3 -I tools/check_contracts.py"""
+It compares documents with each other (G-022); `pnpm test:contract` compares them with the registered routes (G-021). Run: python3 -I tools/check_contracts.py"""
 import re, glob, pathlib, sys
 import yaml
 root = pathlib.Path(__file__).resolve().parent.parent

@@ -5,6 +5,8 @@ command: pnpm test:contract
 when: [pr]
 blocking: "yes"
 owner: T0-173
-status: planned
-proof: tests/fixtures/openapi
+status: exists
+ci_job: workspace-gate
+proof: apps/server/test/contract/field-tables.contract.test.ts (a registered route without an entry or an API_SURFACE.md row, each kind of difference from its field tables, an unknown type notation, a schema form the comparison does not know and a free-form field without its reason each fail)
+fix: "Fix the contract entry or the schema in packages/contracts, whichever is wrong (docs/process/authority.md), then run pnpm generate:openapi; never remove a route from the comparison."
 source: docs/testing/TEST_INFRASTRUCTURE.md

@@ -35,7 +35,7 @@ This guide explains how to add a new REST API operation or error code while keep
    - Add the route, `operationId`, method, permission (from [`docs/architecture/ROLE_PERMISSION_MATRIX.md`](../architecture/ROLE_PERMISSION_MATRIX.md)), and stage tag to [`docs/api/API_SURFACE.md`](../api/API_SURFACE.md).
    - Add the request, response, and error contract details to the owning file under [`docs/api/contracts/README.md`](../api/contracts/README.md).
 3. **Update Zod contracts and OpenAPI (`T0-022`, `T0-171`):**
-   - Describe the route in `packages/contracts/src/operations/` with `operation({ ... })`, which names a Stage 0 request and response from the operation id; name a new shared shape with `named`. Once a module serves the route, run `pnpm generate:openapi` and commit the OpenAPI document and the client types.
+   - Describe the route in `packages/contracts/src/operations/` with `operation({ ... })`, which names a Stage 0 request and response from the operation id; name a new shared shape with `named`. Once a module serves the route, run `pnpm generate:openapi` and commit the OpenAPI document and the client types. `pnpm test:contract` then compares the route with its field tables; if the route is held back in `apps/server/test/contract/field-tables.contract.test.ts`, settle its contract or schema first and remove it from that list.
 
 ### Adding an error code or pending state
 
@@ -61,11 +61,8 @@ python3 -I tools/check_docs.py
 pnpm generate:errors    # needs origin/main fetched; fails when a shipped code is duplicated, removed or changes its status or kind
 pnpm generate:openapi   # needs origin/main fetched; fails when a change breaks a client
 pnpm exec spectral lint packages/contracts/openapi/openapi.json --ruleset tools/lint/spectral.naming.yaml
+pnpm test:contract      # fails when a registered route differs from its field tables or its API_SURFACE.md row
 ```
-
-Stage 0 target command (not yet implemented in `package.json`):
-
-- `pnpm test:contract` — **Stage 0 target (`T0-173`)**: runs OpenAPI and provider adapter contract tests.
 
 ## Rollback and fix guidance
 
