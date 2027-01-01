@@ -39,15 +39,17 @@ function reached(value, document, found = new Map()) {
   return found;
 }
 
-/** The keywords whose value is a schema or a list of schemas that this file compares (https://json-schema.org/draft/2020-12/json-schema-core). */
-const SCHEMAS = ['items', 'additionalProperties', 'allOf', 'anyOf', 'oneOf'];
+/** The keywords whose value is a schema or a list of schemas (https://json-schema.org/draft/2020-12/json-schema-core#section-10). */
+const SCHEMAS = ['items', 'prefixItems', 'contains', 'unevaluatedItems', 'additionalProperties', 'unevaluatedProperties', 'propertyNames', 'allOf', 'anyOf', 'oneOf', 'not', 'if', 'then', 'else'];
+/** The keywords whose value holds a schema for each name or pattern (https://json-schema.org/draft/2020-12/json-schema-core#section-10). */
+const NAMED_SCHEMAS = ['properties', 'patternProperties', 'dependentSchemas'];
 
 /** The schema without the words for people. A field may be called `title`, so a name is never taken for a word (T0-171). */
 function withoutWords(schema) {
   if (Array.isArray(schema)) return schema.map(withoutWords);
   if (typeof schema !== 'object' || schema === null) return schema;
   const inside = (key, value) => {
-    if (key === 'properties') return Object.fromEntries(Object.entries(value).map(([name, field]) => [name, withoutWords(field)]));
+    if (NAMED_SCHEMAS.includes(key)) return Object.fromEntries(Object.entries(value).map(([name, field]) => [name, withoutWords(field)]));
     return SCHEMAS.includes(key) ? withoutWords(value) : value;
   };
   return Object.fromEntries(Object.entries(schema).filter(([key]) => !WORDS.includes(key)).map(([key, value]) => [key, inside(key, value)]));
@@ -58,16 +60,24 @@ function withoutWords(schema) {
  * that differs (T0-171, founder decision b).
  */
 function otherKeys(base, head, known, { documents, where }) {
-  return keysOf(base, head).filter((key) => ![...known, ...WORDS].includes(key)).flatMap((key) => {
-    if (!isDeepStrictEqual(base[key], head[key])) return [`${where}: ${key} changed from ${JSON.stringify(base[key])} to ${JSON.stringify(head[key])}`];
+  const [before, after] = [base, head].map(withoutWords);
+  return keysOf(before, after).filter((key) => !known.includes(key)).flatMap((key) => {
+    if (!isDeepStrictEqual(before[key], after[key])) return [`${where}: ${key} changed from ${JSON.stringify(base[key])} to ${JSON.stringify(head[key])}`];
     const [was, is] = [reached(base[key], documents.base), reached(head[key], documents.head)];
     return [...was.keys()].filter(($ref) => !isDeepStrictEqual(withoutWords(was.get($ref)), withoutWords(is.get($ref)))).map(($ref) => `${where}: ${key} reaches ${$ref}, which changed`);
   });
 }
 
-const asObject = (schema) => (typeof schema === 'object' ? schema : schema ? {} : { not: {} });
+/** A schema may be `true`, which takes anything, or `false`, which takes nothing (https://json-schema.org/draft/2020-12/json-schema-core#section-4.3.2). */
+function asObject(schema) {
+  if (typeof schema === 'object') return schema;
+  return schema ? {} : { not: {} };
+}
 
-/** The keywords whose schemas hold for the same value as the schema around them (https://json-schema.org/draft/2020-12/json-schema-core). */
+/**
+ * The keywords whose schemas speak of the same value as the schema around them. Those of `not`, `if` and one alternative need
+ * not hold for it; they count as places too, which is the safe side (https://json-schema.org/draft/2020-12/json-schema-core#section-10.2).
+ */
 const IN_PLACE = ['allOf', 'anyOf', 'oneOf', 'if', 'then', 'else', 'not'];
 const inPlace = (schema) => [...IN_PLACE.flatMap((key) => schema[key] ?? []), ...Object.values(schema.dependentSchemas ?? {})];
 
@@ -165,7 +175,7 @@ function compareKeywords(base, head, context) {
     ...otherKeys(base, head, ['properties', 'required', 'enum', 'items', 'additionalProperties', 'anyOf', 'oneOf', 'allOf'], context),
     ...compareFields(base, head, inner),
     ...compareEnums(base, head, context),
-    ...compareItems(base.items, head.items, inner),
+    ...compareItems(base, head, inner),
     ...compareOtherFields(base.additionalProperties, head.additionalProperties, inner),
     ...['anyOf', 'oneOf', 'allOf'].flatMap((key) => compareAlternatives(base, head, key, context)),
   ];
@@ -203,10 +213,12 @@ function compareEnums(base, head, context) {
 
 const areObjects = (...schemas) => schemas.every((schema) => typeof schema === 'object');
 
+/** `contains` speaks of the same items as `items` beside it, so each is a place for the other's fields (T0-171). */
 function compareItems(base, head, context) {
-  if (!areObjects(base, head)) return otherKeys({ items: base }, { items: head }, [], context);
+  if (!areObjects(base.items, head.items)) return otherKeys({ items: base.items }, { items: head.items }, [], context);
   const [baseAround, headAround] = placesAround(context, itemsOf);
-  return compareSchemas(base, head, within({ ...context, where: `${context.where}[]`, around: NOTHING_AROUND }, baseAround, headAround));
+  const [besideBase, besideHead] = [base, head].map((list) => itemsOf({ contains: list.contains }));
+  return compareSchemas(base.items, head.items, within({ ...context, where: `${context.where}[]`, around: NOTHING_AROUND }, [...besideBase, ...baseAround], [...besideHead, ...headAround]));
 }
 
 /** The fields that have no name in the schema; where another place describes them too, they may not change (T0-171). */

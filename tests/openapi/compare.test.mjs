@@ -90,7 +90,7 @@ const ACCEPTED = [
   ['an added response enum value', ({ schemas }) => schemas.Bag.properties.status.enum.push('EXPIRED')],
   ['a new optional response field', addField('Bag', 'reason', false)],
   ['a new optional parameter', addParameter(false)],
-  ['another order of parameters', ({ list }) => list.parameters.unshift({ in: 'query', name: 'sortBy', schema: { type: 'string' } })],
+  ['a new optional parameter in front of the others', ({ list }) => list.parameters.unshift({ in: 'query', name: 'sortBy', schema: { type: 'string' } })],
   ['a request body that is no longer required', ({ patch }) => Object.assign(patch.requestBody, { required: false })],
   ['a new optional request body', addBody(false)],
   ['another media type for a request', ({ patch }) => Object.assign(patch.requestBody.content, { 'text/plain': { schema: { type: 'string' } } })],
@@ -121,6 +121,12 @@ describe('the changes of a document', () => {
     const optional = ({ patch }) => Object.assign(patch.requestBody, { required: false });
 
     assert.deepEqual(problemsOf(unchanged, optional), [`${UPDATE} request body: is now required`]);
+  });
+
+  it('accepts another order of parameters', () => {
+    const inOrder = (...names) => ({ list }) => Object.assign(list, { parameters: names.map((name) => ({ in: 'query', name, schema: { type: name === 'pageSize' ? 'integer' : 'string' } })) });
+
+    assert.deepEqual(problemsOf(inOrder('sortBy', 'pageSize'), inOrder('pageSize', 'sortBy')), []);
   });
 
   it('rejects a new required field inside a parameter', () => {
@@ -321,6 +327,12 @@ describe('a field that more than one place describes', () => {
     ['the values of two maps', '{}', request({ allOf: [{ additionalProperties: { properties: {} } }, { additionalProperties: size(STRING) }] }), request({ allOf: [{ additionalProperties: size({ maxLength: 3 }) }, { additionalProperties: size(STRING) }] })],
     ['the values of a map and of a pattern', '{}', request({ allOf: [{ additionalProperties: { properties: {} } }, { patternProperties: { '^a': size(STRING) } }] }), request({ allOf: [{ additionalProperties: size({ maxLength: 3 }) }, { patternProperties: { '^a': size(STRING) } }] })],
     ...['items', 'contains', 'unevaluatedItems'].map((key) => [`a field of a list that ${key} elsewhere describes`, 'size', request({ allOf: [{ items: {} }, { [key]: size(STRING) }] }), request({ allOf: [{ items: size({ maxLength: 3 }) }, { [key]: size(STRING) }] })]),
+    ['a field of a list that contains beside items describes', 'size', request({ items: {}, contains: size(STRING) }), request({ items: size({ maxLength: 3 }), contains: size(STRING) })],
+    ['a field of a list that contains beside items describes through a reference', 'size', request({ items: {}, contains: FREE }, { Free: () => size(STRING) }), request({ items: size({ maxLength: 3 }), contains: FREE }, { Free: () => size(STRING) })],
+    ['a field that the schema only requires', 'size', request({ properties: {}, required: ['size'] }), request({ ...size({ maxLength: 3 }), required: ['size'] })],
+    ...Object.entries({ patternProperties: { '^si': STRING }, additionalProperties: STRING }).flatMap(([key, value]) =>
+      ['allOf', 'anyOf', 'oneOf'].map((list) => [`a new field of ${list} that ${key} around it covers`, 'size', request({ [key]: value, [list]: [{}] }), request({ [key]: value, [list]: [size({ maxLength: 3 })] })]),
+    ),
     ['a field of a list that prefixItems elsewhere describes', 'size', request({ allOf: [{ items: {} }, { prefixItems: [{}, size(STRING)] }] }), request({ allOf: [{ items: size({ maxLength: 3 }) }, { prefixItems: [{}, size(STRING)] }] })],
     ['a nested field that two places already describe', 'price', request({ ...REF, properties: { price: birr } }, money(AMOUNT)), request({ ...REF, properties: { price: birr } }, money({ ...AMOUNT, currency: STRING }))],
     ['a field new in two places at once', 'size', request(REF), request({ ...REF, ...size(STRING) }, gaining({ size: { maxLength: 3 } }))],
@@ -365,6 +377,10 @@ describe('a field that more than one place describes', () => {
     ['a request field that becomes optional beside the reference', request({ ...REF, required: ['note'] }), request({ ...REF, required: [] })],
     ['another description', request(REF, gaining({ size: words('a') })), request(REF, gaining({ size: words('b') }))],
     ['another description in each of two places', inTwo('a'), inTwo('b')],
+    ...['prefixItems', 'not', 'if', 'then', 'else', 'contains', 'unevaluatedItems', 'unevaluatedProperties', 'propertyNames'].map((key) => [`another description under ${key}`, ...['a', 'b'].map((text) => request({ [key]: key === 'prefixItems' ? [words(text)] : words(text) }))]),
+    ...['patternProperties', 'dependentSchemas'].map((key) => [`another description under a name of ${key}`, ...['a', 'b'].map((text) => request({ [key]: { title: words(text) } }))]),
+    ['another description in a component under prefixItems', ...['a', 'b'].map((text) => request({ prefixItems: [FREE] }, { Free: () => ({ not: words(text) }) }))],
+    ['a new optional field of a list whose items contains does not describe', request({ items: {}, contains: { properties: {} } }), request({ items: size(STRING), contains: { properties: {} } })],
   ];
 
   for (const [change, before, after] of STAYS_ACCEPTED) {
@@ -446,9 +462,9 @@ describe('a field that more than one place describes', () => {
   });
 
   it('may be called title or description, which are then no words', () => {
-    const named = (rule) => request({ ...REF, properties: { price: { properties: { title: rule } } } }, money({ title: STRING }));
+    const priceWithTitle = (rule) => request({ ...REF, properties: { price: { properties: { title: rule } } } }, money({ title: STRING }));
 
-    assert.match(problemsOf(named({ maxLength: 3 }), named({ maxLength: 4 })).join(), /request body\.price: its places changed/);
+    assert.match(problemsOf(priceWithTitle({ maxLength: 3 }), priceWithTitle({ maxLength: 4 })).join(), /request body\.price: its places changed/);
   });
 
   it('is refused in the document the server describes, for a price that must be whole birr', async () => {
@@ -610,14 +626,17 @@ describe('a component', () => {
     assert.deepEqual(problemsOf(relaxed, shared), [`${LIST} response 200[].status: is no longer always sent`, `${UPDATE} response 200.status: is no longer always sent`]);
   });
 
-  it('that holds itself is compared to the end', () => {
-    const nested = (type) => ({ schemas }) => {
-      schemas.BagLine.properties.parts = { type: 'array', items: { $ref: '#/components/schemas/BagLine' } };
-      schemas.BagLine.properties.size = { type };
-    };
+  const holdingItself = (type) => ({ schemas }) => {
+    schemas.BagLine.properties.parts = { type: 'array', items: { $ref: '#/components/schemas/BagLine' } };
+    schemas.BagLine.properties.size = { type };
+  };
 
-    assert.deepEqual(problemsOf(nested('string'), nested('string')), []);
-    assert.match(problemsOf(nested('integer'), nested('string')).join(), /lines\[\]\.size: type/);
+  it('that holds itself is no change when it is the same', () => {
+    assert.deepEqual(problemsOf(holdingItself('string'), holdingItself('string')), []);
+  });
+
+  it('that holds itself is refused when a field of it changes', () => {
+    assert.match(problemsOf(holdingItself('integer'), holdingItself('string')).join(), /lines\[\]\.size: type/);
   });
 
   it('that is missing is an error', () => {

@@ -47,11 +47,13 @@ it('each other naming rule and the OpenAPI rules report an error', (t) => {
   const { status, errors } = lintChanged(t, ({ info, paths, components }) => {
     paths['/bag_lines'] = { get: { operationId: 'ListLines', parameters: [{ in: 'query', name: 'page_size', schema: { type: 'integer' } }], responses: { 200: { description: 'x' } } } };
     components.schemas.Bag.properties.status.enum = ['open'];
+    components.schemas.Bag.properties.kind = { type: 'string', const: 'gift' };
     delete info.version;
   });
 
   assert.equal(status, 1);
   assert.deepEqual(errors.sort(), [
+    'naming-enum-upper-snake components.schemas.Bag.properties.kind.const',
     'naming-enum-upper-snake components.schemas.Bag.properties.status.enum.0',
     'naming-operation-id-camel-case paths./bag_lines.get.operationId',
     'naming-parameter-camel-case paths./bag_lines.get.parameters.0.name',

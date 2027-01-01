@@ -91,7 +91,8 @@ describe('only zod-bridge.ts imports the bridge', () => {
 });
 
 describe('only the OpenAPI generation describes the routes', () => {
-  const describing = /\bdescribe(?:Routes)?\b|\bopenApiDocument\b|@fastify\/swagger/;
+  // `describe` as an option, not the word in a comment or the method of a Zod schema (T0-171)
+  const describing = /[{,]\s*describe\s*[:,}]|\bdescribeRoutes\b|\bopenApiDocument\b|@fastify\/swagger/;
 
   it('in the server', () => {
     expect(matching(serverSources, describing).sort()).toEqual([
@@ -103,12 +104,20 @@ describe('only the OpenAPI generation describes the routes', () => {
 
   it.each([
     'const app = createApp(telemetry, root.modules, { describe: true });',
+    'const app = createApp(telemetry, root.modules, { limits, describe });',
     'describeRoutes(app);',
     "await app.register(import('@fastify/swagger'));",
     'const document = await openApiDocument();',
   ])('and %s elsewhere is reported', (text) => {
     expect(matching([planted(text)], describing)).toEqual(['planted.ts']);
   });
+
+  it.each(['// Two sentences describe the order.', "const note = z.string().describe('a note');"])(
+    'and %s is not',
+    (text) => {
+      expect(matching([planted(text)], describing)).toEqual([]);
+    },
+  );
 });
 
 describe('the OpenAPI document does not depend on a package version', () => {

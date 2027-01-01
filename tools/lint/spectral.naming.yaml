@@ -27,9 +27,11 @@ rules:
       functionOptions:
         match: '^[a-z][a-z0-9]*([A-Z][a-z0-9]+)*$'
   naming-enum-upper-snake:
-    description: String enum values are UPPER_SNAKE_CASE.
+    description: String enum values, and the one value of a constant, are UPPER_SNAKE_CASE.
     severity: error
-    given: "$..[?(@.type=='string')].enum[*]"
+    given:
+      - "$..[?(@.type=='string')].enum[*]"
+      - "$..[?(@.type=='string')].const"
     then:
       function: pattern
       functionOptions:
