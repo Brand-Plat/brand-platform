@@ -91,6 +91,7 @@ const problemsOf = (properties: Json, rows: string, made?: Made) =>
   contractProblems(operationWith(properties, made), contractOf(rows));
 
 const UUID7 = '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$';
+const UUID4 = '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$';
 const text = { type: 'string' };
 const whole = { type: 'integer' };
 const nothing = { type: 'null' };
@@ -152,6 +153,62 @@ describe('the routes the server registers', () => {
   });
 });
 
+describe('a document of several operations', () => {
+  it('G-021: every method of every path is compared', () => {
+    const { contracts, surface } = contractOf(NAME_ROW);
+    const routes = { getFirst: 'GET /first', makeFirst: 'POST /first', getSecond: 'GET /second' };
+    const entryOf = ([id, route]: [string, string]) => [
+      `${id}.md`,
+      edited(contracts['things.md'] ?? '', '`POST /things`: makeThing', `\`${route}\`: ${id}`),
+    ];
+    const rows = Object.values(routes).map((route) => `| ${route} | config | P |  | 0 |  |\n`);
+    const documents = {
+      contracts: Object.fromEntries(Object.entries(routes).map(entryOf)),
+      surface: surface + rows.join(''),
+    };
+    const made = operationWith({ name: whole });
+    const withId = (operationId: string) => ({ ...made.paths['/things'].post, operationId });
+    const paths = {
+      '/first': { get: withId('getFirst'), post: withId('makeFirst') },
+      '/second': { get: withId('getSecond') },
+    };
+
+    expect(contractProblems({ ...made, paths }, documents)).toEqual([
+      'getFirst, response body, name: the type is int in the schema and string in the contract',
+      'makeFirst, response body, name: the type is int in the schema and string in the contract',
+      'getSecond, response body, name: the type is int in the schema and string in the contract',
+    ]);
+  });
+});
+
+describe('how an entry and a row are found', () => {
+  const noEntry = 'makeThing: docs/api/contracts/ has no entry `POST /things`: makeThing';
+  const noRow = 'makeThing: docs/api/API_SURFACE.md has no row POST /things under "Routes with full contracts"';
+
+  it.each<[string, 'entry' | 'row', string, string, string]>([
+    ['an entry for another method', 'entry', '`POST /things`', '`GET /things`', noEntry],
+    ['an entry for another path', 'entry', '`POST /things`', '`POST /others`', noEntry],
+    ['a row for another method', 'row', '| POST /things |', '| GET /things |', noRow],
+    ['a row for another path', 'row', '| POST /things |', '| POST /others |', noRow],
+    [
+      'a row before the section of routes with contracts',
+      'row',
+      '## Routes with full contracts\n',
+      '## Other\n',
+      noRow,
+    ],
+  ])('G-021: %s is not that of the operation', (_, part, from, to, expected) => {
+    const { contracts, surface } = contractOf(NAME_ROW);
+    const entry = contracts['things.md'] ?? '';
+    const documents =
+      part === 'entry'
+        ? { contracts: { 'things.md': edited(entry, from, to) }, surface }
+        : { contracts, surface: `${edited(surface, from, to)}\n## Routes with full contracts\n` };
+
+    expect(contractProblems(operationWith({ name: text }), documents)).toEqual([expected]);
+  });
+});
+
 describe('the success status and the error codes', () => {
   const approval = '**Errors:** `APPROVAL_REQUIRED`';
 
@@ -181,6 +238,18 @@ describe('the success status and the error codes', () => {
       { extraStatus: 202 },
       '',
       ['makeThing: the success status is 200 and 202 in the OpenAPI document and 200 in the contract'],
+    ],
+    [
+      '202 beside the success status, with an error code that is not pending',
+      { extraStatus: 202, errors: ['RESOURCE_NOT_FOUND'] },
+      '**Errors:** `RESOURCE_NOT_FOUND`',
+      ['makeThing: the success status is 200 and 202 in the OpenAPI document and 200 in the contract'],
+    ],
+    [
+      '202 beside the success status, with another pending code',
+      { extraStatus: 202, errors: ['PAYMENT_PENDING_CONFIRMATION'] },
+      '**Errors:** `PAYMENT_PENDING_CONFIRMATION`',
+      [],
     ],
     [
       '202 beside the success status, with APPROVAL_REQUIRED',
@@ -227,11 +296,24 @@ describe('field names, types and required flags', () => {
       ', status: the type is enum(DEGRADED,OK) in the schema and enum(OK,DEGRADED,DOWN) in the contract',
     ],
     [
+      'null only in the contract',
+      STATUS,
+      '| `status` | enum(OK,DEGRADED)\\|null | yes |  |',
+      ', status: the type is enum(DEGRADED,OK) in the schema and enum(OK,DEGRADED)|null in the contract',
+    ],
+    [
       'another required flag',
       STATUS,
       '| `status` | enum(OK,DEGRADED) | no |  |',
       ', status: required is yes in the schema and no in the contract',
     ],
+  ])('G-021: %s fails', (_, from, to, expected) => {
+    expect(contractProblems(committed(), withReady(from, to))).toEqual([`getHealthReady, response body${expected}`]);
+  });
+});
+
+describe('a table the comparison cannot use', () => {
+  it.each<[string, string, string, string]>([
     [
       'an unknown type notation',
       STATUS,
@@ -267,11 +349,16 @@ describe('each type notation', () => {
     expect(problemsOf({ field: schema }, `| \`field\` | ${notation} | yes |  |`)).toEqual([]);
   });
 
-  it.each<[string, Json]>([
-    ['any text as its currency', moneyOf(text)],
-    ['a currency that may be left out', { ...money, required: ['amountMinor'] }],
-  ])('G-021: an amount with %s is an object and not money', (_, schema) => {
-    expect(problemsOf({ field: schema }, '| `field` | money | yes | `amountMinor`, `currency` |')).toEqual([
+  const amount = '`amountMinor`, `currency`';
+  const birr = { type: 'string', const: 'ETB' };
+
+  it.each<[string, Json, string]>([
+    ['any text as its currency', moneyOf(text), amount],
+    ['a currency that may be left out', { ...money, required: ['amountMinor'] }, amount],
+    ['a third field', objectOf({ amountMinor: whole, currency: birr, note: text }), `${amount}, \`note\``],
+    ['an amount that may be null', objectOf({ amountMinor: { type: ['integer', 'null'] }, currency: birr }), amount],
+  ])('G-021: an amount with %s is an object and not money', (_, schema, keys) => {
+    expect(problemsOf({ field: schema }, `| \`field\` | money | yes | ${keys} |`)).toEqual([
       'makeThing, response body, field: the type is object in the schema and money in the contract',
     ]);
   });
@@ -295,30 +382,30 @@ describe('each type notation', () => {
   });
 });
 
-describe('the query and the request body', () => {
-  const row = '| `limit` | int | no |  |';
-  const tableOf = (title: Section, rows: string) =>
-    `**${title}**\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n${rows}\n`;
-  const sent = (part: Json) => {
-    const made = operationWith({ name: text });
-    Object.assign(made.paths['/things'].post, part);
-    return made;
-  };
-  const query = (place: string) => ({
-    parameters: [
-      { in: 'path', name: 'thingId', required: true, schema: text },
-      { in: place, name: 'limit', required: false, schema: whole },
-    ],
-  });
-  const body = (type: string) => ({
-    requestBody: { required: true, content: { [type]: { schema: { ...objectOf({ limit: whole }), required: [] } } } },
-  });
+const LIMIT_ROW = '| `limit` | int | no |  |';
+const tableOf = (title: Section, rows: string) =>
+  `**${title}**\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n${rows}\n`;
+const sent = (part: Json) => {
+  const made = operationWith({ name: text });
+  Object.assign(made.paths['/things'].post, part);
+  return made;
+};
+const query = (place: string) => ({
+  parameters: [
+    { in: 'path', name: 'thingId', required: true, schema: text },
+    { in: place, name: 'limit', required: false, schema: whole },
+  ],
+});
+const body = (type: string) => ({
+  requestBody: { required: true, content: { [type]: { schema: { ...objectOf({ limit: whole }), required: [] } } } },
+});
 
+describe('the query and the request body', () => {
   it.each<[string, Section, Json]>([
     ['query parameters', 'Query parameters', query('query')],
     ['request body', 'Request body', body('application/json')],
   ])('G-021: the %s is compared with its own table', (section, title, part) => {
-    const tables = [tableOf(title, row), tableOf(title, row.replace('int', 'bool')), ''];
+    const tables = [tableOf(title, LIMIT_ROW), tableOf(title, LIMIT_ROW.replace('int', 'bool')), ''];
 
     const problems = tables.map((table) => contractProblems(sent(part), contractOf(NAME_ROW, table)));
 
@@ -326,6 +413,39 @@ describe('the query and the request body', () => {
       [],
       [`makeThing, ${section}, limit: the type is int in the schema and bool in the contract`],
       [`makeThing, ${section}, limit: the contract does not list this field`],
+    ]);
+  });
+
+  it.each<[string, string[]]>([
+    ['yes', []],
+    ['no', ['makeThing, query parameters, limit: required is yes in the schema and no in the contract']],
+  ])('G-021: a required query parameter is compared with %s', (required, expected) => {
+    const part = { parameters: [{ in: 'query', name: 'limit', required: true, schema: whole }] };
+    const table = tableOf('Query parameters', `| \`limit\` | int | ${required} |  |`);
+
+    expect(contractProblems(sent(part), contractOf(NAME_ROW, table))).toEqual(expected);
+  });
+
+  it.each<[string, Section]>([
+    ['query parameters', 'Query parameters'],
+    ['request body', 'Request body'],
+  ])('G-021: a field of the %s that only the contract has fails', (section, title) => {
+    expect(contractProblems(sent({}), contractOf(NAME_ROW, tableOf(title, LIMIT_ROW)))).toEqual([
+      `makeThing, ${section}, limit: the schema does not have this field`,
+    ]);
+  });
+});
+
+describe('answers and parts beside the tables', () => {
+  it('G-021: each success answer is compared, not only the first', () => {
+    const answer = (properties: Json) => ({ content: { 'application/json': { schema: objectOf(properties) } } });
+    const part = {
+      'x-error-codes': ['APPROVAL_REQUIRED'],
+      responses: { 200: answer({ name: text }), 202: answer({ name: whole }) },
+    };
+
+    expect(contractProblems(sent(part), contractOf(NAME_ROW, '**Errors:** `APPROVAL_REQUIRED`'))).toEqual([
+      'makeThing, response body, name: the type is int in the schema and string in the contract',
     ]);
   });
 
@@ -385,7 +505,10 @@ describe.each(places)('the closed list of schema forms, $place', ({ at, hold, ro
     ['an enum value that is no text', { type: 'string', enum: ['A', null] }, 'enum'],
     ['a fixed number', { type: 'integer', const: 1 }, 'const'],
     ['another format', { type: 'string', format: 'email' }, 'format'],
+    ['a date without a time', { type: 'string', format: 'date' }, 'format'],
     ['a UUID of any version', { type: 'string', format: 'uuid' }, 'format'],
+    ['a UUID with the pattern of version 4', { type: 'string', format: 'uuid', pattern: UUID4 }, 'format'],
+    ['an enum without values', { type: 'string', enum: [] }, 'enum'],
     ['format beside enum', { type: 'string', format: 'date-time', enum: ['A'] }, 'format'],
     [
       'unnamed fields beside named ones',
@@ -394,6 +517,10 @@ describe.each(places)('the closed list of schema forms, $place', ({ at, hold, ro
     ],
     ['an object that may only be empty', { type: 'object', additionalProperties: false }, 'additionalProperties'],
     ['a required field that is not described', { ...objectOf({ a: text }), required: ['a', 'b'] }, 'required'],
+    ['a rule for names beside named fields', { ...objectOf({ a: text }), propertyNames: text }, 'propertyNames'],
+    ['a required field of a map', { type: 'object', required: ['a'], additionalProperties: whole }, 'required'],
+    ['a required field of any object', { type: 'object', required: ['a'] }, 'required'],
+    ['named fields that are a list', { type: 'object', properties: [] }, 'properties'],
     ['named fields without a type', { properties: { a: text } }, 'properties'],
     ['a limit without a type', { minLength: 1 }, 'minLength'],
     ['an array without its items', { type: 'array' }, 'items'],
@@ -406,6 +533,10 @@ describe.each(places)('the closed list of schema forms, $place', ({ at, hold, ro
     const schemas = { short: text, loop: refTo('loop'), loops: listOf(refTo('loops')) };
 
     expect(problemsOf(hold(schema), rows('string'), { schemas })).toEqual([unread(at, keyword)]);
+  });
+
+  it('G-021: a field described by true and not by a schema fails and is named', () => {
+    expect(problemsOf(hold(objectOf({ a: true })), rows('object', '`a`'))).toContain(unread(`${at}.a`, 'properties'));
   });
 });
 
@@ -428,11 +559,19 @@ describe.each(places)('the forms it reads, $place', ({ hold, rows }) => {
   });
 });
 
-describe.each(places)('a map, $place', ({ at, hold, rows, sentence, missing }) => {
-  it('G-021: a map with typed values passes only with a reason', () => {
-    const counts = hold({ type: 'object', propertyNames: text, additionalProperties: whole });
+describe.each(places)('a free-form field, $place', ({ at, hold, rows, sentence, missing }) => {
+  const anyObject = { type: 'object' };
 
-    const problems = [rows('object'), rows('object', sentence)].map((row) => problemsOf(counts, row));
+  it.each<[string, string, Json]>([
+    ['a map with typed values', 'object', { type: 'object', propertyNames: text, additionalProperties: whole }],
+    ['an array of any objects', 'array<object>', listOf(anyObject)],
+    ['an array of maps', 'array<object>', listOf({ type: 'object', additionalProperties: {} })],
+    ['any object or null', 'object\\|null', { anyOf: [anyObject, nothing] }],
+    ['a type list of object and null', 'object\\|null', { type: ['object', 'null'] }],
+    ['an array or null', 'array<object>\\|null', { anyOf: [listOf(anyObject), nothing] }],
+    ['an array of any objects or null', 'array<object\\|null>', listOf({ anyOf: [anyObject, nothing] })],
+  ])('G-021: %s passes only with a reason', (_, type, schema) => {
+    const problems = [rows(type), rows(type, sentence)].map((row) => problemsOf(hold(schema), row));
 
     expect(problems).toEqual([[missing], []]);
   });
@@ -558,6 +697,8 @@ function withRules(id: string, section: Section, field: string, rulesOf: (rules:
 }
 
 const REASON = 'its content belongs to another system';
+const withoutReason = (rules: string, field: string) =>
+  rules.replace(new RegExp(` ?Free-form: \`${field}\`,.*?\\.(?= Free-form:|$)`), '');
 
 describe('each free-form field of the Stage 0 contracts (T0-173)', () => {
   it.each<[string, Section, string, Operation]>([
@@ -570,7 +711,10 @@ describe('each free-form field of the Stage 0 contracts (T0-173)', () => {
     const document = await registered(operation);
     const missing = needsReason(`${id}, ${section.toLowerCase()}, ${field}`);
 
-    const without = contractProblems(document, written);
+    const without = contractProblems(
+      document,
+      withRules(id, section, field, () => ''),
+    );
     const withReason = contractProblems(
       document,
       withRules(id, section, field, () => `Free-form: ${REASON}.`),
@@ -590,14 +734,24 @@ describe('each free-form field of the Stage 0 contracts (T0-173)', () => {
   ])('G-021: %s, %s, %s, %s needs its reason', async (id, section, row, field, operation) => {
     const document = await registered(operation);
     const missing = needsSentence(`${id}, ${section.toLowerCase()}, ${row}`, field);
-    const reasoned = withRules(id, section, row, (rules) => `${rules} Free-form: \`${field}\`, ${REASON}.`);
+    const reasoned = withRules(
+      id,
+      section,
+      row,
+      (rules) => `${withoutReason(rules, field)} Free-form: \`${field}\`, ${REASON}.`,
+    );
 
-    const without = contractProblems(document, written);
+    const without = contractProblems(
+      document,
+      withRules(id, section, row, (rules) => withoutReason(rules, field)),
+    );
     const withReason = contractProblems(document, reasoned);
 
     expect(without.filter((line) => !withReason.includes(line))).toEqual([missing]);
   });
+});
 
+describe('two free-form fields of one row (T0-173)', () => {
   it.each([
     ['before', 'after'],
     ['after', 'before'],
@@ -607,7 +761,7 @@ describe('each free-form field of the Stage 0 contracts (T0-173)', () => {
 
     const problems = contractProblems(
       document,
-      withRules('listAuditLog', 'Response body', 'items', (rules) => `${rules} ${sentence}`),
+      withRules('listAuditLog', 'Response body', 'items', (rules) => `${withoutReason(rules, other)} ${sentence}`),
     );
 
     expect(problems).toContain(needsSentence('listAuditLog, response body, items', other));
@@ -657,5 +811,5 @@ it('G-021: the comparison knows every schema form of the Stage 0 contracts', asy
   const problems = contractProblems(await registered(...stage0), written);
 
   expect(stage0.length).toBeGreaterThan(60);
-  expect(problems.filter((line) => line.includes('the comparison cannot read'))).toEqual([]);
+  expect(problems.filter((line) => /the comparison cannot read|the schema is not an object/.test(line))).toEqual([]);
 });

@@ -18,8 +18,9 @@ const start = (args) => {
   const env = { ...process.env, CI: '1', NO_COLOR: '1' };
   delete env.NODE_TEST_CONTEXT;
   const { status, stdout, stderr } = spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', timeout: 120_000, env });
-  return { status, output: `${stdout}${stderr}` };
+  return { status, stdout, output: `${stdout}${stderr}` };
 };
+const lastLine = (text) => text.trimEnd().split(/\r?\n/).at(-1);
 const runContract = (...args) => start([join(ROOT, 'tools/test/run-contract.mjs'), '--', ...args]);
 
 test('G-021: pnpm test:contract starts the runner', () => {
@@ -59,14 +60,15 @@ test('G-021: pnpm test:contract with a filter runs the matching file and ends wi
 
   assert.equal(status, 0, output);
   assert.match(output, /Test Files\s+1 passed/);
-  assert.equal(output.trimEnd().split(/\r?\n/).at(-1), 'pnpm test:contract: the contract tests passed');
+  assert.equal(lastLine(output), 'pnpm test:contract: the contract tests passed');
 });
 
-test('G-021: pnpm test:contract fails when its filter matches no file', () => {
-  const { status, output } = runContract('no-such-module');
+test('G-021: pnpm test:contract fails when its filter matches no file, and says so last', () => {
+  const { status, stdout, output } = runContract('no-such-module');
 
   assert.equal(status, 1, output);
   assert.match(output, /No test files found/);
+  assert.equal(lastLine(stdout), 'pnpm test:contract: failed');
 });
 
 for (const [args, option] of [

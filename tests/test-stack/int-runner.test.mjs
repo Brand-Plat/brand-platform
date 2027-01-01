@@ -4,7 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
@@ -24,18 +25,38 @@ test('G-032: a property in an integration test gets the run settings of FC_PROFI
   assert.deepEqual(intConfig.test.setupFiles, [join(ROOT, 'packages/test-support/src/setup.ts')]);
 });
 
+const lastLine = (text) => text.trimEnd().split(/\r?\n/).at(-1);
+
 function runInt(...args) {
-  const env = { ...process.env, NO_COLOR: '1' };
-  delete env.NODE_TEST_CONTEXT;
-  const r = spawnSync(process.execPath, [join(ROOT, 'tools/test/run-int.mjs'), '--', ...args], { cwd: ROOT, encoding: 'utf8', timeout: 60_000, env });
-  return { status: r.status, output: `${r.stdout}${r.stderr}` };
+  return runIntIn(ROOT, ...args);
 }
 
-test('G-032: pnpm test:int fails when its filter matches no file', () => {
-  const { status, output } = runInt('no-such-module');
+function runIntIn(root, ...args) {
+  const env = { ...process.env, NO_COLOR: '1' };
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, [join(root, 'tools/test/run-int.mjs'), '--', ...args], { cwd: root, encoding: 'utf8', timeout: 60_000, env });
+  return { status: r.status, stdout: r.stdout, output: `${r.stdout}${r.stderr}` };
+}
+
+test('G-032: pnpm test:int fails when its filter matches no file, and says so last', () => {
+  const { status, stdout, output } = runInt('no-such-module');
 
   assert.equal(status, 1, output);
   assert.match(output, /No test files found/);
+  assert.equal(lastLine(stdout), 'pnpm test:int: failed');
+});
+
+test('G-032: pnpm test:int gives Vitest the pinned cleanup image and ends with its summary', (t) => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'int-runner-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const file of ['run-int.mjs', 'run-filtered.mjs']) cpSync(join(ROOT, 'tools/test', file), join(root, 'tools/test', file));
+  mkdirSync(join(root, 'node_modules/vitest'), { recursive: true });
+  writeFileSync(join(root, 'node_modules/vitest/vitest.mjs'), 'console.log(process.env.RYUK_CONTAINER_IMAGE, ...process.argv.slice(2));\n');
+
+  const { status, output } = runIntIn(root, 'inventory');
+
+  assert.equal(status, 0, output);
+  assert.equal(output, `${RYUK_IMAGE} ${RUN.join(' ')} inventory\npnpm test:int: the integration tests passed\n`);
 });
 
 // the whole output, so it neither says that the tests passed nor advises a command that loses the filter or the image pin (G-032)
