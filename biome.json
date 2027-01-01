@@ -8,7 +8,17 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["apps/**", "packages/**", "*.json", "*.jsonc", "*.mjs", "*.ts", "!skills-lock.json"]
+    "includes": [
+      "apps/**",
+      "packages/**",
+      "*.json",
+      "*.jsonc",
+      "*.mjs",
+      "*.ts",
+      "!skills-lock.json",
+      "!packages/contracts/openapi",
+      "!packages/api-client/src/generated"
+    ]
   },
   "formatter": {
     "indentStyle": "space",

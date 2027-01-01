@@ -9,6 +9,7 @@ depends:
 - T0-086
 - T0-064
 - T0-171
+- T0-173
 ui_status: not started
 acceptance: Illegal transitions rejected
 requirements:

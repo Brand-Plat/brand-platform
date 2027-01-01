@@ -10,6 +10,7 @@ depends:
 - T0-027
 - T0-090
 - T0-171
+- T0-173
 acceptance: Concurrency numbering test
 requirements:
 - FIS-001..005

@@ -1,10 +1,12 @@
 id: G-020
 gate: OpenAPI style and naming rules
 tool: Spectral
-command: pnpm exec spectral lint --ruleset tools/lint/spectral.naming.yaml
+command: pnpm exec spectral lint packages/contracts/openapi/openapi.json --ruleset tools/lint/spectral.naming.yaml
 when: [pr]
 blocking: "yes"
-owner: T0-030
-status: planned
-proof: an OpenAPI fixture with a snake_case property fails
+owner: T0-171
+status: exists
+ci_job: workspace-gate
+proof: an OpenAPI fixture with a snake_case property fails (tests/openapi/spectral.test.mjs)
+fix: "Rename the field, parameter, path, enum value or operation in packages/contracts to the form of docs/architecture/NAMING_CONVENTIONS.md, then run pnpm generate:openapi; never relax a rule."
 source: docs/adr/0030-naming-conventions-camelcase-json-snake-case-database.md

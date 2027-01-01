@@ -10,6 +10,7 @@ depends:
 - T0-027
 - T0-090
 - T0-171
+- T0-173
 description: 'Ledger: accounts, posting rules (payment captured, delivered, refund), invariant jobs'
 acceptance: Property tests on balance and idempotent posting
 requirements:

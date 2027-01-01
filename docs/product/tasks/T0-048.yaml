@@ -12,6 +12,7 @@ depends:
 - T0-089
 - T0-090
 - T0-171
+- T0-173
 ui_status: not started
 acceptance: Refund never exceeds captured
 requirements:

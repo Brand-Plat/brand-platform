@@ -1,5 +1,5 @@
 # Spectral ruleset for the generated OpenAPI 3.1 file (ADR-0030).
-# Usage: spectral lint openapi/openapi.json --ruleset tools/lint/spectral.naming.yaml
+# Usage: pnpm exec spectral lint packages/contracts/openapi/openapi.json --ruleset tools/lint/spectral.naming.yaml (G-020)
 extends: [[spectral:oas, recommended]]
 rules:
   naming-path-kebab-case:

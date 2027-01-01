@@ -57,10 +57,10 @@ The imported storefront keeps its file names when task T0-017 moves it into `app
 | Database identifiers | `tests/sql/naming.test.sql` against the loaded schema, with a negative control | `tests/sql/run.sh` |
 | Source file, folder and migration names | `tools/lint-names.mjs`, tested by `tests/naming/lint-names.test.mjs` | CI lint job (T0-010, T0-012) |
 | Identifiers in TypeScript (variables, types, properties, enums, constants) | `tools/lint/biome.naming.json` (extend it from the root `biome.json`; ADR-0031) | CI lint job and git hook |
-| Generated OpenAPI file | `tools/lint/spectral.naming.yaml` | CI contract job |
+| Generated OpenAPI file | `tools/lint/spectral.naming.yaml` | CI workspace job (G-020) |
 | Redis key shape | a single `redisKey()` builder in `packages/` that asserts the pattern above; unit-tested | unit tests |
 
-The Biome and strict ESLint rule sets are proven by `tests/scaffold/gates.test.mjs` (T0-010): a PascalCase file name, `userID` and a snake_case property each fail, and CI runs the test on every pull request. The Spectral rule set and its snake_case property fixture are proven the same way by the task that adds them (T0-171).
+The Biome and strict ESLint rule sets are proven by `tests/scaffold/gates.test.mjs` (T0-010): a PascalCase file name, `userID` and a snake_case property each fail, and CI runs the test on every pull request. The Spectral rule set is proven the same way by `tests/openapi/spectral.test.mjs` (T0-171): a snake_case property fails and the same document in camelCase passes.
 
 ## Adding a new case
 Change ADR-0030 first, then this document, then the gate that enforces it, then the code. A case that no gate enforces does not count as a convention.

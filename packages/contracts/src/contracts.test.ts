@@ -314,7 +314,7 @@ describe('a whole number in a query', () => {
 });
 
 describe('docs/api/contracts/README.md: open and closed objects', () => {
-  it('takes free-form content in no Stage 0 request field but these (T0-171)', () => {
+  it('takes free-form content in no Stage 0 request field but these (T0-173)', () => {
     expect([...freeFieldsOf('query', 'input'), ...freeFieldsOf('body', 'input')].sort()).toEqual([
       'createCheckoutSession.deliveryWindow',
       'createSession.device',
@@ -323,7 +323,7 @@ describe('docs/api/contracts/README.md: open and closed objects', () => {
     ]);
   });
 
-  it('returns free-form content in no Stage 0 response field but these (T0-171)', () => {
+  it('returns free-form content in no Stage 0 response field but these (T0-173)', () => {
     expect(freeFieldsOf('response', 'output').sort()).toEqual([
       'getProduct.ratingSummary',
       'getVariant.garmentMeasurements',

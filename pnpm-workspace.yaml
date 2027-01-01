@@ -7,6 +7,12 @@ saveExact: true
 # Minutes. Applies to every dependency, transitive ones too, and to the Node.js runtime in devEngines.
 minimumReleaseAge: 4320
 trustPolicy: no-downgrade
+trustPolicyExclude:
+  # T0-171: @stoplight/spectral-cli brings this version. Its maintainer published it by hand, after Rollup 4 releases
+  # published from GitHub Actions with provenance, and pnpm compares by publish date, not by version line
+  # (https://pnpm.io/settings/dependency-resolution#trustpolicy). Its commit, d17ae15, is that of the project's v2.80.0
+  # release, which fixes CVE-2026-27606, and it has no install script (docs/testing/VERIFICATION_LOG.md).
+  - rollup@2.80.0
 blockExoticSubdeps: true
 strictDepBuilds: true
 # No install hooks: a .pnpmfile can change any dependency and load files that the lockfile does not record.
@@ -23,3 +29,5 @@ allowBuilds:
   cpu-features: false
   # T0-148: the script only prints a warning about how the depending package writes its version range (7.6.6, read).
   protobufjs: false
+  # T0-171: @stoplight/spectral-cli brings it. The script only reports the install to scarf.sh.
+  '@scarf/scarf': false

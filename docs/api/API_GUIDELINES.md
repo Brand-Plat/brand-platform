@@ -47,4 +47,4 @@ The naming of JSON properties is the one place we deliberately differ from the Z
 `problem` in `packages/errors` builds this body. `type` is a stable identifier (not necessarily dereferenceable). `type` and `title` are derived from the code, so both are the same for every occurrence. Clients branch on `code`, never on `detail`.
 
 ## Process
-Contract change → update Zod schema → regenerate OpenAPI and clients → contract tests → Spectral lint → merge. Breaking-change detection (OpenAPI diff) runs in CI against the last released contract.
+Contract change → update Zod schema → regenerate OpenAPI and clients → contract tests → Spectral lint → merge. Breaking-change detection (`pnpm generate:openapi`, G-019) runs in CI against the document at the merge base with `origin/main`, which stands in for the last released contract while there is no release.

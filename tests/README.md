@@ -6,6 +6,7 @@ This directory contains platform conformance tests that sit outside the applicat
 - `sql/` — PostgreSQL integrity tests built from the canonical Stage 0 schema.
 - `naming/` — tests of `tools/lint-names.mjs` (ADR-0030).
 - `hygiene/` — tests of `tools/check-hygiene.mjs` (ADR-0033).
+- `openapi/` — tests of `tools/openapi/` and of the Spectral naming rules (ADR-0055, ADR-0030).
 - `tsconfig/` — tests of `tools/check-tsconfig.mjs` (ADR-0033).
 - `hooks/` — tests of the git hooks in `.githooks/`; they need `git`, `python3` and `node` and build throw-away repositories.
 - `e2e/` — Playwright browser tests with axe: fixture pages here, journeys through a real app in `e2e/journeys/` (T0-098).

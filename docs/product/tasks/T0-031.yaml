@@ -9,7 +9,8 @@ depends:
 - T0-030
 - T0-027
 - T0-171
-description: 'T0-030 built the root error and not-found handlers. This task maps PostgreSQL SQLSTATE values to codes of the error catalogue (ADR-0014) in the root error handler, and tests the error responses over the `pnpm test:contract` harness of T0-171'
+- T0-173
+description: 'T0-030 built the root error and not-found handlers. This task maps PostgreSQL SQLSTATE values to codes of the error catalogue (ADR-0014) in the root error handler, and tests the error responses over the `pnpm test:contract` harness of T0-173'
 acceptance: 'A mapped SQLSTATE returns its catalogue code and an unmapped one returns the masked 500, with no database message in the body; error contract tests cover 422, 404 for an unknown route and 500, each problem+json with `traceId`'
 verification: '`pnpm test:contract` passes the problem+json error cases'
 requirements:
