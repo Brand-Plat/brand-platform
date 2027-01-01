@@ -10,7 +10,7 @@ import { decidePath } from '../../agent-guard/policy.mjs';
 import { readGates } from '../../catalogue.mjs';
 import { latestRuns } from '../merge-gate.mjs';
 import { founderFiles, taskFile } from './codeowners.mjs';
-import { MachineProblem } from './processes.mjs';
+import { endOf, MachineProblem } from './processes.mjs';
 
 export const VERIFY_JOBS = ['tools-gate', 'docs-gate', 'workspace-gate', 'harness-gate'];
 
@@ -39,7 +39,28 @@ const ON_A_CHANGE = { 'pnpm factory:mutate': 'pnpm factory:mutate --since origin
 const NEEDS_MORE = /\b(FILE|TITLE|NAME)\b|--staged|^\.github\//;
 
 /** How a failed gate reads to the implementer: what failed, how to fix its cause (factory/DECISIONS.md FD-007), its output. */
-export const failureText = (r) => `${r.id} (${r.command}) exited ${r.code}\n${r.fix ? `fix: ${r.fix}\n` : ''}${r.log}`;
+export const failureText = (r) => `${r.id} (${r.command}) exited ${r.code}\n${r.fix ? `fix: ${r.fix}\n` : ''}${r.fullLog ? `all of its output: ${r.fullLog}\n` : ''}${r.log}`;
+
+const LOG_LENGTH = 4000;
+
+/**
+ * A gate's output as the run record keeps it: the end of both streams. A test runner names what failed at the end of
+ * stdout, and warnings on stderr pushed that out when the two were cut as one text (FD-022, run T0-173).
+ */
+export function logOf({ stdout = '', stderr = '' }) {
+  const errors = Math.min(stderr.length, Math.max(LOG_LENGTH / 2, LOG_LENGTH - stdout.length));
+  return stdout.slice(errors - LOG_LENGTH) + stderr.slice(-errors);
+}
+
+/** A gate's log, and the file with all it printed when it failed and the log is only a part; a later pass leaves it (FD-022). */
+function keepLog(recordDir, id, out) {
+  const { code, stdout = '', stderr = '' } = out;
+  const log = logOf(out);
+  if (code === 0 || stdout.length + stderr.length <= LOG_LENGTH) return { log };
+  const fullLog = path.join(recordDir, `failed-${id}.log`);
+  writeFileSync(fullLog, `${stdout}\n--- stderr ---\n${stderr}`);
+  return { log, fullLog };
+}
 
 /** The gates anyone can run on a checkout (tools/factory/gate.mjs): verify's, and the pull-request job's that need no pull request. */
 export function localGates(catalogue) {
@@ -98,7 +119,7 @@ const head = async (sys, cwd) => (await sys.run('git', ['rev-parse', 'HEAD'], { 
 /** What git prints, for a read that decides what the run does next: a failed one is not an empty answer (R-DESIGN-008). */
 async function mustRead(sys, cwd, what, args) {
   const out = await sys.run('git', args, { cwd });
-  if (out.code !== 0) throw new MachineProblem(`git could not read ${what}: ${String(out.stderr ?? '').trim().slice(-300)}`);
+  if (out.code !== 0) throw new MachineProblem(`git could not read ${what}: ${endOf(out.stderr)}`);
   return out.stdout;
 }
 
@@ -115,7 +136,7 @@ async function fetchMain(sys, { cwd, ghEnv }) {
     const out = await sys.run('git', FETCH, { cwd, env: { ...ghEnv, LC_ALL: 'C' } });
     if (out.code === 0) return;
     const why = String(out.stderr ?? '');
-    if (retries === LOCK_RETRIES || !/cannot lock ref/.test(why)) throw new MachineProblem(`main could not be fetched from GitHub: ${why.trim().slice(-300)}`);
+    if (retries === LOCK_RETRIES || !/cannot lock ref/.test(why)) throw new MachineProblem(`main could not be fetched from GitHub: ${endOf(why)}`);
     await sys.sleep(LOCK_WAIT_MS);
   }
 }
@@ -202,7 +223,7 @@ export async function filesForFounder(sys, cwd, taskId, changed) {
  */
 export async function editsByHand(sys, { root, cwd, python, files }) {
   const out = await sys.run(python, ['-I', path.join(root, 'tools/check_codeowners_gates.py'), '--planned', '--root', cwd], { cwd, input: `${files.join('\n')}\n` });
-  if (out.code !== 0) throw new MachineProblem(`tools/check_codeowners_gates.py could not read the planned files: ${String(out.stderr ?? '').trim().slice(-300)}`);
+  if (out.code !== 0) throw new MachineProblem(`tools/check_codeowners_gates.py could not read the planned files: ${endOf(out.stderr)}`);
   const refused = files.filter((f) => decidePath(f)?.decision === 'ask');
   return [...refused.map((f) => `your change to ${f}`), ...out.stdout.split(/\r?\n/).filter(Boolean).map((f) => `an owner for ${f} in .github/CODEOWNERS (G-069)`)];
 }
@@ -225,7 +246,7 @@ export async function pullRequestChecks(sys, { cwd, recordDir, python, pullReque
   writeFileSync(pathsFile, `${(await changedFiles(sys, cwd)).join('\n')}\n`);
   const result = (id, args, out) => {
     const why = out.code === 0 ? null : cannotStart(out);
-    return { id, command: [py, ...args].join(' '), code: out.code, log: `${out.stdout ?? ''}${out.stderr ?? ''}`.slice(-4000), ...(why ? { cannotStart: why } : {}) };
+    return { id, command: [py, ...args].join(' '), code: out.code, ...keepLog(recordDir, id, out), ...(why ? { cannotStart: why } : {}) };
   };
   const tool = async (id, args) => result(id, args, await sys.run(py, args, { cwd }));
   const results = [await tool('G-002', ['-I', 'tools/check_commit.py', '--pr-title', pullRequest.title, '--pr-body', bodyFile, '--branch', pullRequest.branch, '--pr-base', 'main', '--paths', pathsFile])];
@@ -295,7 +316,7 @@ export async function verify(sys, { cwd, recordDir, python, pullRequest, main })
     const started = Date.now();
     const out = await sys.shell(command, { cwd });
     const why = await notTheChange(sys, command, out);
-    results.push({ id: g.id, command, code: out.code, seconds: Math.round((Date.now() - started) / 1000), log: `${out.stdout}${out.stderr}`.slice(-4000), ...(g.fix ? { fix: g.fix } : {}), ...(why ? { cannotStart: why } : {}) });
+    results.push({ id: g.id, command, code: out.code, seconds: Math.round((Date.now() - started) / 1000), ...keepLog(recordDir, g.id, out), ...(g.fix ? { fix: g.fix } : {}), ...(why ? { cannotStart: why } : {}) });
   }
   // recorded beside the gate that ran their tests, so the judges see every gate; a failure is that gate's alone (FD-018)
   const tests = results.find((r) => r.id === all?.id);
@@ -381,12 +402,12 @@ export async function conflictWithMain(sys, { cwd, ghEnv, sha, identity, fetched
   }
   const tree = await sys.run('git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', 'origin/main', 'HEAD'], { cwd });
   if (tree.code === 0) return undefined;
-  if (tree.code !== 1) return machineProblem(`git merge-tree could not compare the branch with main: ${tree.stderr.trim().slice(-300)}`, { sha });
+  if (tree.code !== 1) return machineProblem(`git merge-tree could not compare the branch with main: ${endOf(tree.stderr)}`, { sha });
   const files = tree.stdout.split(/\r?\n/).slice(1).filter(Boolean);
   const merging = await sys.run('git', ['merge', '--no-edit', 'origin/main'], { cwd });
   // git refuses to start when local changes or untracked files are in the way; then nothing is left to resolve (FD-010)
   if ((await sys.run('git', ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd })).code !== 0)
-    return machineProblem(`the branch conflicts with main in ${files.join(', ')}, and git could not start merging main into the worktree: ${`${merging.stdout}${merging.stderr}`.trim().slice(-300)}`, { sha });
+    return machineProblem(`the branch conflicts with main in ${files.join(', ')}, and git could not start merging main into the worktree: ${endOf(`${merging.stdout}${merging.stderr}`)}`, { sha });
   const merged = await mergeLog(sys, { cwd, files, identity });
   if (merged?.kind) return merged;
   if (merged) return { outcome: 'fail', kind: 'conflict', sha, files, reason: `the runtime merged main into the branch and settled ${APPEND_ONLY}, but git refused the merge commit. Fix what it names, git add it and git commit to finish the merge: ${merged.refused}` };
@@ -422,14 +443,14 @@ export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv,
   // the hook runs for minutes, in which the token can be replaced; a second push takes the new one, and the hook does not
   // repeat local CI on a commit that passed it (FD-021)
   if (push.code !== 0 && LOGIN_REFUSED.test(push.stderr)) push = await pushed();
-  if (push.code !== 0 && UNREACHABLE.test(push.stderr)) return machineProblem(`the push did not reach GitHub: ${push.stderr.trim().slice(-300)}`, { sha });
+  if (push.code !== 0 && UNREACHABLE.test(push.stderr)) return machineProblem(`the push did not reach GitHub: ${endOf(push.stderr)}`, { sha });
   if (push.code !== 0 && HOOK_CANNOT_RUN.test(push.stderr)) return machineProblem("the pre-push hook found no Python in the worktree; run the runner's setup (uv venv and uv pip install -r tools/requirements.txt) in it", { sha });
   if (push.code !== 0 && NO_DOCKER.test(push.stderr)) return machineProblem('the pre-push hook needs Docker to run CI locally, and Docker is not running; start Docker Desktop', { sha });
   if (push.code !== 0) return { outcome: 'fail', sha, reason: 'the push was refused', log: push.stderr };
   if (!number) {
     // a spike's pull request is a draft, which GitHub will not merge or queue (factory/DECISIONS.md, FD-001 item 11)
     const made = await sys.run('gh', ['pr', 'create', '--repo', repo, '--base', 'main', '--head', branch, ...(draft ? ['--draft'] : []), '--title', title, '--body-file', bodyFile], { cwd, env: ghEnv });
-    if (made.code !== 0) return machineProblem(`the pull request could not be opened: ${made.stderr.trim().slice(-300)}`, { sha });
+    if (made.code !== 0) return machineProblem(`the pull request could not be opened: ${endOf(made.stderr)}`, { sha });
     number = Number(/\/pull\/(\d+)/.exec(made.stdout)?.[1]);
   }
   const checks = await waitForChecks(sys, { cwd, env: ghEnv, repo, sha, pr: number, timeoutMs: checksTimeoutMs, conflict: () => conflictWithMain(sys, { cwd, ghEnv, identity, sha }) });

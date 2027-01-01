@@ -23,6 +23,25 @@ export class MachineProblem extends Error {
   }
 }
 
+const LEFT_LOCK = /Unable to create '([^'\n]+\.lock)': File exists/;
+
+/**
+ * A reason with what to do about the lock file it names, if it names one. A git that was killed leaves its lock, and every
+ * later git in that worktree fails on it; only a person can tell that no git is at work there (FD-022, run T0-173).
+ */
+export function withLockHelp(reason) {
+  const lock = LEFT_LOCK.exec(reason)?.[1];
+  return lock ? `${reason}. A git that was stopped may have left that file. When no git is at work there, delete it and start the run again: ${lock}` : reason;
+}
+
+/** What a failed command said, as a reason keeps it: its last 300 characters, and the lock file it names before those (FD-022). */
+export function endOf(text) {
+  const said = String(text ?? '').trim();
+  const end = said.slice(-300);
+  const lock = LEFT_LOCK.exec(said)?.[0];
+  return lock && !end.includes(lock) ? `${lock} ... ${end}` : end;
+}
+
 export const stopRequested = () => stopping;
 
 /** Ends a process and everything it started; child.kill() alone leaves a shell's or an agent's children running. */

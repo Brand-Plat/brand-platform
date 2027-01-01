@@ -108,8 +108,11 @@ export function keepWheels({ name, dir, image, requirements }, { run = docker, w
 }
 
 /** The `docker run` arguments for one job. pnpm keeps its store on the checkout's filesystem unless told, which would
- * leave the cache volume empty and make every job download every package again. With `wheels`, pip installs the kept
- * packages and never asks PyPI: it would prefer PyPI's file, and fail when that download does (FD-015). `dockerGroup`,
+ * leave the cache volume empty and make every job download every package again. Its cache folder holds what the registry
+ * says about each package and that this lockfile passed the supply-chain rules, which a job otherwise asks and checks
+ * again (https://pnpm.io/continuous-integration, FD-022); GitHub's jobs start without it, so they still check. With
+ * `wheels`, pip installs the kept packages and never asks PyPI: it would prefer PyPI's file, and fail when that download
+ * does (FD-015). `dockerGroup`,
  * the group that owns Docker's socket, gives the job this machine's Docker; the containers it starts are its neighbours,
  * which it reaches through the host (T0-148). */
 export function containerArgs({ name, net = [], gitDir, dir, image, jobId, wheels = false, dockerGroup }) {
@@ -117,7 +120,7 @@ export function containerArgs({ name, net = [], gitDir, dir, image, jobId, wheel
   const socket = dockerGroup === undefined ? [] : ['-v', `${SOCKET}:${SOCKET}`, '--group-add', dockerGroup,
     '--add-host', 'host.docker.internal:host-gateway', '-e', 'TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal'];
   return ['run', '--rm', '--name', name, ...net, '-v', `${gitDir}:/src.git:ro`, '-v', `${dir}:/ci:ro`,
-    '-v', CACHE, '-e', `pnpm_config_store_dir=${STORE}/store`, '-e', `PLAYWRIGHT_BROWSERS_PATH=${BROWSERS}`, ...pip, ...socket, image, 'bash', `/ci/${jobId}.sh`];
+    '-v', CACHE, '-e', `pnpm_config_store_dir=${STORE}/store`, '-e', `pnpm_config_cache_dir=${STORE}/cache`, '-e', `PLAYWRIGHT_BROWSERS_PATH=${BROWSERS}`, ...pip, ...socket, image, 'bash', `/ci/${jobId}.sh`];
 }
 
 /** The group that owns Docker's socket, as a container sees it (T0-148). */

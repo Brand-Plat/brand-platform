@@ -7,7 +7,7 @@
 // Agents, the deterministic stages, the founder's gates and the run record are passed in as ports, so the same
 // engine runs real harnesses and the stubs in tests/factory/.
 
-import { MachineProblem, StopRequested } from './processes.mjs';
+import { MachineProblem, StopRequested, withLockHelp } from './processes.mjs';
 
 export const OUTCOMES = ['pass', 'fail', 'revise'];
 export const STOPPED = 'stopped by request';
@@ -146,7 +146,7 @@ async function stop(ports, ctx, stage, reason) {
 
 function waitReason(gate) {
   if (gate.startsWith('provider outage')) return `waiting for the provider: ${gate}`;
-  if (gate.startsWith('machine problem') || gate === STOPPED) return `paused: ${gate}`;
+  if (gate.startsWith('machine problem') || gate === STOPPED) return withLockHelp(`paused: ${gate}`);
   return `waiting for the founder at ${gate}`;
 }
 

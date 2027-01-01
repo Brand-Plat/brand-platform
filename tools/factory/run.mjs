@@ -30,7 +30,7 @@ import { judgeInstructions } from './runtime/instructions.mjs';
 import { hideTracked } from './runtime/hide.mjs';
 import { applyVariant, variantOf } from './variants.mjs';
 import { askToStop, holdLock, readLock } from './runtime/lock.mjs';
-import { run, shell, sleep, stopRequested } from './runtime/processes.mjs';
+import { run, shell, sleep, stopRequested, withLockHelp } from './runtime/processes.mjs';
 import { resolvePython } from './runtime/python.mjs';
 import { retrospective } from './runtime/retro.mjs';
 import { changedFiles, changeDiff, checkedBefore, cleanUpAfterRun, dockerRuns, editsByHand, filesForFounder, founderMergeGate, founderPlanGate, handoff, isFinished, merge, publish, requirementIds, reviewProviders, taskStatusOnMain, verify, waitForChecks, withReviewers, worktreeDigest, worktreeStatus } from './runtime/stages.mjs';
@@ -974,7 +974,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (e) => {
-      console.error(`factory: ${e.message}`);
+      console.error(`factory: ${withLockHelp(e.message)}`);
       process.exit(1);
     },
   );
