@@ -340,13 +340,16 @@ test('S-005 AC-9: squawk-disable-assume-in-transaction silences the concurrent-i
   passes(`-- migrate:up\n-- squawk-disable-assume-in-transaction\n${SETS}\n${INDEX}\n-- migrate:down\n`);
 });
 
-/** Runs the tool with another program in Squawk's place, under the tool's own options but a shorter time limit (S-005). */
-function lintWith(program, args) {
+/**
+ * Runs the tool with another program in Squawk's place, under the tool's own options (S-005). `limit` shortens the time
+ * limit the tool sets, for a program that never answers; any other needs the full one, because a busy machine starts slowly.
+ */
+function lintWith(program, args, limit) {
   const preload = `import childProcess from 'node:child_process';
     import { syncBuiltinESMExports } from 'node:module';
     const real = childProcess.spawnSync;
     childProcess.spawnSync = (_squawk, _args, options) =>
-      real(${JSON.stringify(program)}, ${JSON.stringify(args)}, { ...options, timeout: options.timeout && 500 });
+      real(${JSON.stringify(program)}, ${JSON.stringify(args)}, { ...options, timeout: options.timeout && ${limit ?? 'options.timeout'} });
     syncBuiltinESMExports();`;
   const sql = `-- migrate:up\n${SETS}\n${SAFE}\n-- migrate:down\n`;
   return withFile(sql, (file) => node(['--import', `data:text/javascript,${encodeURIComponent(preload)}`, TOOL, file]));
@@ -358,14 +361,14 @@ test('S-005: an empty list of findings from Squawk is a pass', () => {
   assert.deepEqual([run.status, run.stderr], [0, '']);
 });
 
-for (const [name, program, args, reason] of [
+for (const [name, program, args, reason, limit] of [
   ['cannot start', join(ROOT, 'no-such-squawk'), [], /Squawk did not run on .*ENOENT/],
-  ['exits 0 without an answer', process.execPath, ['-e', ''], /Squawk did not run on /],
+  ['exits 0 without an answer', process.execPath, ['-e', ''], /Squawk did not run on .*\.sql: \n$/],
   ['fails with an empty answer', process.execPath, ['-e', 'console.log("[]"); console.error("bad config"); process.exitCode = 2'], /Squawk did not run on .*bad config/],
-  ['hangs', process.execPath, ['-e', 'setTimeout(() => {}, 20_000)'], /Squawk did not run on .*ETIMEDOUT/],
+  ['hangs', process.execPath, ['-e', 'setTimeout(() => {}, 20_000)'], /Squawk did not run on .*ETIMEDOUT/, 500],
 ]) {
   test(`S-005: a Squawk that ${name} is a failure, never a pass`, () => {
-    const run = lintWith(program, args);
+    const run = lintWith(program, args, limit);
 
     assert.equal(run.status, 1);
     assert.match(run.stderr, reason);
