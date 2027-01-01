@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./react": "./src/react.ts",
-    "./files": "./src/files.ts"
+    "./files": "./src/files.ts",
+    "./schema": "./src/generated/schema.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

@@ -1,9 +1,15 @@
 import { type Operation, problemBody } from '@repo/contracts';
 import { pendingStates, problems } from '@repo/errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods } from 'fastify';
-import { hasZodFastifySchemaValidationErrors, serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  hasZodFastifySchemaValidationErrors,
+  jsonSchemaTransform,
+  jsonSchemaTransformObject,
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { ProblemError, type Route } from '../module.ts';
+import { API_PREFIX, ProblemError, type Route } from '../module.ts';
 
 type Issue = { readonly keyword: string; readonly instancePath: string };
 
@@ -46,6 +52,25 @@ export function installZodBridge(app: FastifyInstance): void {
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   refuseRoundedNumbers(app);
+}
+
+/**
+ * Makes the app describe the routes registered after this call; `app.swagger()` then gives the OpenAPI document (ADR-0055
+ * Decision 4). The plugin is loaded here and not at the top, so that a server never loads it.
+ */
+export function describeRoutes(app: FastifyInstance): void {
+  app.register(import('@fastify/swagger'), {
+    openapi: {
+      openapi: '3.1.0',
+      // fixed, so that the document changes only when a contract does (G-019)
+      info: { title: 'Shop API', version: '0.0.0' },
+      servers: [{ url: API_PREFIX }],
+    },
+    transform: jsonSchemaTransform,
+    transformObject: jsonSchemaTransformObject,
+    // true would change the constants in the paths and not those in the components (https://github.com/fastify/fastify-swagger)
+    convertConstToEnum: false,
+  });
 }
 
 /** The reasons a contract refused the request; undefined when the error is another one. */
@@ -109,12 +134,14 @@ function hasBody({ body, headers }: FastifyRequest): boolean {
  */
 export function registerRoute(app: FastifyInstance, { operation, handle }: Route): void {
   requireNoMissingCheck(operation);
-  const { method, path, query, body } = operation;
+  const { id, method, path, query, body, errors } = operation;
   app.route({
     method: method as HTTPMethods,
     url: fastifyPath(path),
     config: { template: `${app.prefix}${path}` },
     schema: {
+      // read by the OpenAPI document only (ADR-0055)
+      ...{ operationId: id, 'x-error-codes': errors },
       params: paramsOf(path),
       querystring: query ?? z.strictObject({}),
       ...(body && { body }),

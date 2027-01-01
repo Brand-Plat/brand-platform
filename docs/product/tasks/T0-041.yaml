@@ -8,6 +8,7 @@ depends:
 - T0-027
 - T0-064
 - T0-171
+- T0-173
 description: Inventory ledger and reservation with TTL; conditional update; sweeper
 ui_status: not started
 acceptance: Concurrent last-unit test never oversells

@@ -15,6 +15,7 @@ depends:
 - T0-086
 - T0-064
 - T0-171
+- T0-173
 description: Cart and checkout transaction with idempotency; price recheck
 ui_status: not started
 acceptance: Duplicate submit yields one order

@@ -6,7 +6,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { API_PREFIX, type Module, type Route } from '../module.ts';
 import { answerErrors, sendNotFound } from './problems.ts';
 import { openRequest, traceRequests } from './request-context.ts';
-import { installZodBridge, registerRoute } from './zod-bridge.ts';
+import { describeRoutes, installZodBridge, registerRoute } from './zod-bridge.ts';
 
 /** Enough for the largest body, 1 MiB, at 70 kbit/s; without it Fastify waits for ever (https://fastify.dev/docs/latest/Reference/Server/#requesttimeout, TM-024). */
 const REQUEST_TIMEOUT_MS = 120_000;
@@ -66,8 +66,13 @@ const pluginOf = (routes: readonly Route[]) => async (scope: FastifyInstance) =>
 /**
  * The HTTP app with every module's routes under `/api`, not yet listening. Each module is an encapsulated plugin.
  * Fastify's own logger stays off, because it logs addresses, which can hold what a customer typed (R-SEC-010).
+ * `describe` is for generating the OpenAPI document (apps/server/src/openapi.ts); a server that listens leaves it out.
  */
-export function createApp(telemetry: Telemetry, modules: readonly Module[]): FastifyInstance {
+export function createApp(
+  telemetry: Telemetry,
+  modules: readonly Module[],
+  { describe = false }: { readonly describe?: boolean } = {},
+): FastifyInstance {
   const app = Fastify({
     genReqId: () => randomUUID(),
     exposeHeadRoutes: false,
@@ -80,6 +85,7 @@ export function createApp(telemetry: Telemetry, modules: readonly Module[]): Fas
   closeConnectionsWhenStopping(app);
   traceRequests(app, telemetry);
   answerErrors(app, telemetry.logger('http'));
+  if (describe) describeRoutes(app);
   for (const { routes = [] } of modules) app.register(pluginOf(routes), { prefix: API_PREFIX });
   return app;
 }

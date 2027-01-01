@@ -1,0 +1,347 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Shop API",
+    "version": "0.0.0"
+  },
+  "components": {
+    "schemas": {
+      "GetHealthLiveResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "OK"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "GetHealthReadyResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "OK",
+              "DEGRADED"
+            ]
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "ok": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "ok"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ],
+        "additionalProperties": false
+      },
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "AUTH_OTP_EXPIRED",
+              "AUTH_OTP_INVALID",
+              "AUTH_OTP_RATE_LIMITED",
+              "AUTH_TOKEN_REVOKED",
+              "AUTH_DEVICE_VERIFICATION_REQUIRED",
+              "AUTH_PHONE_ALREADY_REGISTERED",
+              "AUTH_FORBIDDEN",
+              "VALIDATION_FAILED",
+              "VALIDATION_INVALID_PHONE_ET",
+              "VALIDATION_LANDMARK_REQUIRED",
+              "CATALOGUE_OFFER_NOT_FOUND",
+              "CATALOGUE_OFFER_UNAVAILABLE",
+              "CART_PRICE_CHANGED",
+              "CART_PROMO_EXPIRED",
+              "CART_EMPTY",
+              "STOCK_INSUFFICIENT",
+              "STOCK_LOCK_TIMEOUT",
+              "PROMO_CODE_INVALID",
+              "PROMO_CODE_LIMIT_REACHED",
+              "CHECKOUT_REVIEW_REQUIRED",
+              "CHECKOUT_DELIVERY_UNAVAILABLE",
+              "DELIVERY_PIN_OUT_OF_ZONE",
+              "DELIVERY_PIN_OUTSIDE_ETHIOPIA",
+              "DELIVERY_CODE_INVALID",
+              "PAYMENT_INSUFFICIENT_FUNDS",
+              "PAYMENT_WALLET_LIMIT_EXCEEDED",
+              "PAYMENT_CANCELLED_BY_USER",
+              "PAYMENT_GATEWAY_TIMEOUT",
+              "PAYMENT_PROVIDER_UNAVAILABLE",
+              "PAYMENT_AMOUNT_MISMATCH",
+              "PAYMENT_REFERENCE_REUSED",
+              "ORDER_NOT_FOUND",
+              "ORDER_CANNOT_CANCEL",
+              "STATE_INVALID_TRANSITION",
+              "ORDER_INVALID_TRANSITION",
+              "RETURN_WINDOW_CLOSED",
+              "RETURN_NOT_ELIGIBLE",
+              "REFUND_EXCEEDS_CAPTURED",
+              "STORED_VALUE_INSUFFICIENT",
+              "STORED_VALUE_CODE_INVALID",
+              "STORED_VALUE_LOCKED",
+              "FISCAL_REGISTRATION_REJECTED",
+              "PRIVACY_REQUEST_ON_HOLD",
+              "APPROVAL_SELF_NOT_ALLOWED",
+              "RISK_STEP_UP_REQUIRED",
+              "RATE_LIMIT_EXCEEDED",
+              "APP_VERSION_UNSUPPORTED",
+              "IDEMPOTENCY_KEY_REUSED",
+              "IDEMPOTENCY_KEY_REQUIRED",
+              "CONTENT_NOT_PUBLISHED",
+              "CREATOR_NOT_FOUND",
+              "SYSTEM_INTERNAL_ERROR",
+              "SYSTEM_MAINTENANCE",
+              "MEDIA_RESOLUTION_TOO_LOW",
+              "MEDIA_TYPE_UNSUPPORTED",
+              "MEDIA_PROVENANCE_REQUIRED",
+              "QC_BATCH_NOT_ACCEPTED",
+              "LOOK_NO_PURCHASABLE_ITEM",
+              "LOOK_LICENCE_INVALID",
+              "WAREHOUSE_SCAN_UNKNOWN_ITEM",
+              "ANALYTICS_EVENT_REJECTED",
+              "RESOURCE_NOT_FOUND",
+              "CONFLICT_DUPLICATE",
+              "RISK_DRY_RUN_REQUIRED",
+              "REVIEW_NOT_ELIGIBLE"
+            ]
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "AUTH_OTP_EXPIRED",
+                    "AUTH_OTP_INVALID",
+                    "AUTH_OTP_RATE_LIMITED",
+                    "AUTH_TOKEN_REVOKED",
+                    "AUTH_DEVICE_VERIFICATION_REQUIRED",
+                    "AUTH_PHONE_ALREADY_REGISTERED",
+                    "AUTH_FORBIDDEN",
+                    "VALIDATION_FAILED",
+                    "VALIDATION_INVALID_PHONE_ET",
+                    "VALIDATION_LANDMARK_REQUIRED",
+                    "CATALOGUE_OFFER_NOT_FOUND",
+                    "CATALOGUE_OFFER_UNAVAILABLE",
+                    "CART_PRICE_CHANGED",
+                    "CART_PROMO_EXPIRED",
+                    "CART_EMPTY",
+                    "STOCK_INSUFFICIENT",
+                    "STOCK_LOCK_TIMEOUT",
+                    "PROMO_CODE_INVALID",
+                    "PROMO_CODE_LIMIT_REACHED",
+                    "CHECKOUT_REVIEW_REQUIRED",
+                    "CHECKOUT_DELIVERY_UNAVAILABLE",
+                    "DELIVERY_PIN_OUT_OF_ZONE",
+                    "DELIVERY_PIN_OUTSIDE_ETHIOPIA",
+                    "DELIVERY_CODE_INVALID",
+                    "PAYMENT_INSUFFICIENT_FUNDS",
+                    "PAYMENT_WALLET_LIMIT_EXCEEDED",
+                    "PAYMENT_CANCELLED_BY_USER",
+                    "PAYMENT_GATEWAY_TIMEOUT",
+                    "PAYMENT_PROVIDER_UNAVAILABLE",
+                    "PAYMENT_AMOUNT_MISMATCH",
+                    "PAYMENT_REFERENCE_REUSED",
+                    "ORDER_NOT_FOUND",
+                    "ORDER_CANNOT_CANCEL",
+                    "STATE_INVALID_TRANSITION",
+                    "ORDER_INVALID_TRANSITION",
+                    "RETURN_WINDOW_CLOSED",
+                    "RETURN_NOT_ELIGIBLE",
+                    "REFUND_EXCEEDS_CAPTURED",
+                    "STORED_VALUE_INSUFFICIENT",
+                    "STORED_VALUE_CODE_INVALID",
+                    "STORED_VALUE_LOCKED",
+                    "FISCAL_REGISTRATION_REJECTED",
+                    "PRIVACY_REQUEST_ON_HOLD",
+                    "APPROVAL_SELF_NOT_ALLOWED",
+                    "RISK_STEP_UP_REQUIRED",
+                    "RATE_LIMIT_EXCEEDED",
+                    "APP_VERSION_UNSUPPORTED",
+                    "IDEMPOTENCY_KEY_REUSED",
+                    "IDEMPOTENCY_KEY_REQUIRED",
+                    "CONTENT_NOT_PUBLISHED",
+                    "CREATOR_NOT_FOUND",
+                    "SYSTEM_INTERNAL_ERROR",
+                    "SYSTEM_MAINTENANCE",
+                    "MEDIA_RESOLUTION_TOO_LOW",
+                    "MEDIA_TYPE_UNSUPPORTED",
+                    "MEDIA_PROVENANCE_REQUIRED",
+                    "QC_BATCH_NOT_ACCEPTED",
+                    "LOOK_NO_PURCHASABLE_ITEM",
+                    "LOOK_LICENCE_INVALID",
+                    "WAREHOUSE_SCAN_UNKNOWN_ITEM",
+                    "ANALYTICS_EVENT_REJECTED",
+                    "RESOURCE_NOT_FOUND",
+                    "CONFLICT_DUPLICATE",
+                    "RISK_DRY_RUN_REQUIRED",
+                    "REVIEW_NOT_ELIGIBLE"
+                  ]
+                },
+                "detail": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "field",
+                "code",
+                "detail"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "traceId"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "paths": {
+    "/health/live": {
+      "get": {
+        "operationId": "getHealthLive",
+        "x-error-codes": [],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetHealthLiveResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "getHealthReady",
+        "x-error-codes": [
+          "SYSTEM_MAINTENANCE"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetHealthReadyResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "/api"
+    }
+  ]
+}

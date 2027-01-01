@@ -13,9 +13,4 @@ This index is **navigation-only** and does not define routes, schemas, error cod
 | [ERROR_CODES.md](ERROR_CODES.md) | Current — canonical | Error-code semantics and client/server handling guide |
 | `packages/errors` | Current — generated constants and the problem-details builder | Built from `error-catalogue.yaml` by `pnpm generate:errors` (task `T0-021`) |
 | `packages/contracts` | Current — Zod v4 schemas and route descriptions | Stage 0 requests, responses and shared shapes carry their OpenAPI component names (task `T0-022`) |
-
-## Planned API artifacts
-
-| Artifact | Classification | Owning task and notes |
-|---|---|---|
-| The OpenAPI document in `packages/contracts` and the generated client types in `packages/api-client` | Planned | Generated from `apps/server` (owning task: `T0-171`) |
+| The OpenAPI document in `packages/contracts` and the generated client types in `packages/api-client` | Current — generated, never edited | Written by `pnpm generate:openapi` from the routes `apps/server` registers (task `T0-171`); they hold only the routes that are served |

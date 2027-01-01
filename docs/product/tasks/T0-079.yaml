@@ -8,6 +8,7 @@ depends:
 - T0-027
 - T0-020
 - T0-171
+- T0-173
 description: 'Pricing minimal: VAT-inclusive whole-birr prices per colour with validity periods, the price at an instant through the pricing facade, immutable price history'
 acceptance: The pricing facade returns the current price for a colour at an instant; overlapping validity periods are refused
 requirements:

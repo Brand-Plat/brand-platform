@@ -1,10 +1,12 @@
 id: G-019
-gate: OpenAPI generation, diff and breaking changes
+gate: OpenAPI generation, diff and breaking changes - a change that breaks a client or that the comparer does not know, compared with the document at the merge base, or a stale document or stale client types fail
 tool: pnpm generate:openapi
-command: pnpm generate:openapi
+command: pnpm generate:openapi && git diff --exit-code -- packages/contracts/openapi packages/api-client/src/generated
 when: [pr]
 blocking: "yes"
-owner: T0-030
-status: planned
-proof: tests/fixtures/openapi
+owner: T0-171
+status: exists
+ci_job: workspace-gate
+proof: tests/fixtures/openapi (tests/openapi/compare.test.mjs checks each pair and each breaking change, tests/openapi/generate.test.mjs the command)
+fix: "Undo the breaking change and add a new optional field or a new route instead; when only the generated files differ, run pnpm generate:openapi and commit them."
 source: docs/testing/TEST_INFRASTRUCTURE.md

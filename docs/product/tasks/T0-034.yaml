@@ -12,6 +12,7 @@ depends:
 - T0-071
 - T0-027
 - T0-171
+- T0-173
 description: 'Auth skeleton: phone OTP with stub SMS, sessions, device binding stub, OTP rate limits; staff sign-in with password and authenticator code (IDN-014). A server stop also waits for the sign-in checks still running: the drain that T0-172 built (`pluginOf` in apps/server/src/http/app.ts) counts only module handlers, so resources could close under a sign-in check that is reading them'
 acceptance: Rate limits enforced; recycled-number and new-device flows covered; a stop that begins while a sign-in check runs closes no resource before that check has ended, and a test fails when the stop does not wait for it
 verification: '`pnpm test -- identity` passes every case of IDN-001..005 and IDN-014 in docs/modules/identity/TESTS.md'
