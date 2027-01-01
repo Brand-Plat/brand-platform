@@ -32,7 +32,6 @@ const isObject = (value: unknown): value is Json =>
 const objectIn = (value: unknown): Json => (isObject(value) ? value : {});
 const listIn = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
 const isText = (value: unknown): value is string => typeof value === 'string';
-const both = (...words: (string | number)[]) => words.join(' and ');
 
 type Form =
   | { readonly kind: 'plain'; readonly notation: string }
@@ -401,7 +400,7 @@ const SURFACE = 'Routes with full contracts';
 const SURFACE_HEADER = ['Method and path', 'Module', 'Auth or permission', 'I', 'Stage', 'Contract'];
 const isSurfaceRow = (line: string) => /^\| [A-Z]+ \/\S* \|.*\|$/.test(line) && cellsOf(line).length === 6;
 /** Text that an underline makes a title; a heading, quote, list or separator is none: https://github.github.com/gfm/#setext-headings */
-const TITLE = /^(?! {0,3}(?:#{1,6}(?:\s|$)|>|(?:[-+*]|\d+[.)])\s)).*[^\s*_-]/;
+const TITLE = /^(?! {0,3}(?:#{1,6}(?:\s|$)|>|(?:[-+*]|\d+[.)])(?:\s|$))).*[^\s*_-]/;
 const UNDERLINE = /^ {0,3}(?:-+|=+)$/;
 
 /**
@@ -433,8 +432,9 @@ function readNotation(type: string): string | undefined {
     return notation && !notation.endsWith('|null') ? `${notation}|null` : undefined;
   }
   if (SIMPLE.includes(type)) return type;
-  const values = /^enum\(([A-Z][A-Z0-9_]*(?:, ?[A-Z][A-Z0-9_]*)*)\)$/.exec(type)?.[1];
-  if (values) return enumOf(values.split(/, ?/));
+  // every value in its own form, such as image/jpeg; G-020 and ADR-0030 say which form a value may have
+  const values = /^enum\(([^\s,()"'`|]+(?:, ?[^\s,()"'`|]+)*)\)$/.exec(type)?.[1];
+  if (values) return enumOf(values.split(/, ?/).map(enumValue));
   const items = /^array<(.+)>$/.exec(type)?.[1];
   const notation = items && readNotation(items);
   return notation ? `array<${notation}>` : undefined;
@@ -498,6 +498,7 @@ function sentenceProblems(sentences: readonly string[], free: readonly string[])
 }
 
 function rulesProblems(shape: Shape, rules: string): string[] {
+  // twice, because an answer that holds a list of itself has a field whose items are that answer again (T0-173)
   const form = contentOf(settled(shape));
   const content = contentOf(settled({ form, nullable: false }));
   const [keys = '', ...sentences] = rules.split(FREE_FORM).map((part) => part.trim());
@@ -613,11 +614,15 @@ const answersOf = (operation: Json) =>
   Object.entries(objectIn(operation.responses)).filter(([status]) => !/^[45]\d\d$/.test(status));
 
 function statusProblems(operation: Json, { success, errors }: Entry): string[] {
+  if (Number.isNaN(success))
+    return [
+      ': the contract has no line of the form "Stage [0] · … · success `200` · …", so its success status is not compared',
+    ];
   const statuses = answersOf(operation).map(([status]) => status);
   const mayWait = errors.some((code) => Object.hasOwn(pendingStates, code));
   const others = statuses.filter((status) => status !== String(success) && !(mayWait && status === '202'));
   if (statuses.includes(String(success)) && others.length === 0) return [];
-  return [`: the success status is ${both(...statuses)} in the OpenAPI document and ${success} in the contract`];
+  return [`: the success status is ${statuses.join(' and ')} in the OpenAPI document and ${success} in the contract`];
 }
 
 function errorProblems(operation: Json, { errors }: Entry): string[] {

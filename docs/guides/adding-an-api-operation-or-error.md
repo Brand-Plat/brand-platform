@@ -33,7 +33,8 @@ This guide explains how to add a new REST API operation or error code while keep
    - Require `Idempotency-Key` on non-idempotent state-changing `POST`, `PUT`, and `PATCH` routes.
 2. **Update the API surface and route contract docs:**
    - Add the route, `operationId`, method, permission (from [`docs/architecture/ROLE_PERMISSION_MATRIX.md`](../architecture/ROLE_PERMISSION_MATRIX.md)), and stage tag to [`docs/api/API_SURFACE.md`](../api/API_SURFACE.md).
-   - Add the request, response, and error contract details to the owning file under [`docs/api/contracts/README.md`](../api/contracts/README.md).
+   - Add the request, response, and error contract details to the owning file under [`docs/api/contracts/README.md`](../api/contracts/README.md). Once the route is registered, `pnpm test:contract` reads only these blocks in its entry, with an empty line between them: the Stage line; `**Query parameters**`, `**Request body**` and `**Response body**`, each followed by its table; the `**Errors:**` line; `**Example request**` and `**Example response**`, each followed by a fence; and sentences that begin with a word. It compares only the codes of the Errors line, not one that a sentence names.
+   - The reason of a free-form field does not begin with a name in backticks and a comma: that is how the sentence of a nested field begins.
 3. **Update Zod contracts and OpenAPI (`T0-022`, `T0-171`):**
    - Describe the route in `packages/contracts/src/operations/` with `operation({ ... })`, which names a Stage 0 request and response from the operation id; name a new shared shape with `named`. Once a module serves the route, run `pnpm generate:openapi` and commit the OpenAPI document and the client types. `pnpm test:contract` then compares the route with its field tables; if the route is held back in `apps/server/test/contract/field-tables.contract.test.ts`, settle its contract or schema first and remove it from that list.
 
