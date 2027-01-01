@@ -329,6 +329,8 @@ export function checkedBefore(history, sha) {
 }
 
 const UNREACHABLE = /^(fatal|error): (unable to access|RPC failed|the remote end hung up|authentication failed|could not read (username|password))/im;
+// GitHub's answer to a token that was replaced after git read it (FD-021)
+const LOGIN_REFUSED = /^fatal: authentication failed/im;
 // the pre-push hook's own line that it found no Python to run its checks with: the worktree's setup, not the change
 // (.githooks/pre-push; runs T0-027 3b0d94ed and S-001, FD-003)
 const HOOK_CANNOT_RUN = /^pre-push: python3 is not installed/m;
@@ -415,7 +417,11 @@ export async function publish(sys, { cwd, recordDir, branch, title, body, ghEnv,
   const found = await sys.run('gh', ['pr', 'list', '--repo', repo, '--head', branch, '--state', 'open', '--json', 'number', '--jq', '.[0].number // empty'], { cwd, env: ghEnv });
   let number = Number(found.stdout.trim()) || 0;
   if (number) await sys.run('gh', ['pr', 'edit', String(number), '--repo', repo, '--title', title, '--body-file', bodyFile], { cwd, env: ghEnv });
-  const push = await sys.run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'push', '-u', 'origin', `HEAD:refs/heads/${branch}`], { cwd, env: { ...ghEnv, CI_LOCAL_PR_TEXT: textFile } });
+  const pushed = () => sys.run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'push', '-u', 'origin', `HEAD:refs/heads/${branch}`], { cwd, env: { ...ghEnv, CI_LOCAL_PR_TEXT: textFile } });
+  let push = await pushed();
+  // the hook runs for minutes, in which the token can be replaced; a second push takes the new one, and the hook does not
+  // repeat local CI on a commit that passed it (FD-021)
+  if (push.code !== 0 && LOGIN_REFUSED.test(push.stderr)) push = await pushed();
   if (push.code !== 0 && UNREACHABLE.test(push.stderr)) return machineProblem(`the push did not reach GitHub: ${push.stderr.trim().slice(-300)}`, { sha });
   if (push.code !== 0 && HOOK_CANNOT_RUN.test(push.stderr)) return machineProblem("the pre-push hook found no Python in the worktree; run the runner's setup (uv venv and uv pip install -r tools/requirements.txt) in it", { sha });
   if (push.code !== 0 && NO_DOCKER.test(push.stderr)) return machineProblem('the pre-push hook needs Docker to run CI locally, and Docker is not running; start Docker Desktop', { sha });

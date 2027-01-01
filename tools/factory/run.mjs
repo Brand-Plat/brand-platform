@@ -24,6 +24,7 @@ import { readTasksAt } from '../catalogue.mjs';
 import { compileBlueprint, INTERRUPTED, runTask, STOPPED } from './runtime/engine.mjs';
 import { ANSWER_GATE, makeAgentStage, openAnswers } from './runtime/agent-stage.mjs';
 import { dependencyUpdates } from './runtime/dependencies.mjs';
+import { withFreshToken } from './runtime/github.mjs';
 import { agentEnv, appPorts, chooseHarness, finalMessage, harnessArgs, judgeNotes, ownCosts, pendingLaunch, readPlan, reviewerOf, runProcess, saveStageFile, stageLimits, tokensOf, usageOf } from './runtime/harness.mjs';
 import { judgeInstructions } from './runtime/instructions.mjs';
 import { hideTracked } from './runtime/hide.mjs';
@@ -45,6 +46,9 @@ const sys = {
   shell: (line, { cwd }) => shell(line, { cwd }),
   sleep,
 };
+
+/** The same for a run, whose GitHub commands take the agent account's token as it is when they start (FD-021). */
+const signedIn = (login) => ({ ...sys, run: withFreshToken(run, login) });
 
 /** The logins that own code in CODEOWNERS. */
 export function codeOwners(text) {
@@ -584,6 +588,7 @@ async function runLocked(taskId, loaded, variant) {
   const { runner, scorers } = loaded;
   const identity = runner['x-local'].gitIdentity;
   const founders = codeOwners(readFileSync(path.join(ROOT, '.github/CODEOWNERS'), 'utf8'));
+  const sys = signedIn(identity.login);
   const { problems, ghEnv } = await preflight(identity, founders);
   problems.push(...(await harnessProblems(factory, workers)));
   if (problems.length) throw new Error(problems.join('\n'));
@@ -720,12 +725,12 @@ async function runLocked(taskId, loaded, variant) {
         // after a fallback the pull request names the providers that really reviewed (factory/DECISIONS.md item 8)
         const providers = reviewProviders([...(state.steps ?? []), ...ctx.history], harnesses);
         if (providers.fallback && !isFinished(await taskStatusOnMain(sys, { cwd, ghEnv, taskId: task.id }))) {
-          const view = await run('gh', ['pr', 'view', String(pub.pr), '--repo', REPO, '--json', 'body,state'], { cwd, env: ghEnv });
+          const view = await sys.run('gh', ['pr', 'view', String(pub.pr), '--repo', REPO, '--json', 'body,state'], { cwd, env: ghEnv });
           const pr = view.code === 0 ? JSON.parse(view.stdout) : undefined;
           const current = String(pr?.body ?? '').replace(/\r?\n$/, '');
           const fixed = withReviewers(current, { ...providers, builder: harnesses[builderType].provider });
           if (pr && pr.state === 'OPEN' && fixed !== current) {
-            await run('gh', ['pr', 'edit', String(pub.pr), '--repo', REPO, '--body', fixed], { cwd, env: ghEnv });
+            await sys.run('gh', ['pr', 'edit', String(pub.pr), '--repo', REPO, '--body', fixed], { cwd, env: ghEnv });
             await waitForChecks(sys, { cwd, env: ghEnv, repo: REPO, sha: pub.sha });
           }
         }
