@@ -123,18 +123,25 @@ describe('G-019: pnpm generate:openapi', { concurrency: 4 }, () => {
     assert.equal(result.document, undefined);
   });
 
-  test('a base document git cannot read is an error', async (t) => {
-    const repo = repository(t);
-    repo.commit(DOCUMENT, committed(DOCUMENT));
-    repo.setMain();
-    const blob = repo.git('rev-parse', `HEAD:${DOCUMENT}`);
-    rmSync(path.join(repo.root, '.git/objects', blob.slice(0, 2), blob.slice(2)), { force: true });
+  for (const [lost, object] of [
+    ['the document itself', `HEAD:${DOCUMENT}`],
+    ['the folder that holds it', `HEAD:${path.posix.dirname(DOCUMENT)}`],
+    ['the whole tree of the commit', 'HEAD^{tree}'],
+  ]) {
+    test(`a base document git cannot read is an error: ${lost} is lost`, async (t) => {
+      const repo = repository(t);
+      repo.commit(DOCUMENT, committed(DOCUMENT));
+      repo.setMain();
+      const id = repo.git('rev-parse', object);
+      rmSync(path.join(repo.root, '.git/objects', id.slice(0, 2), id.slice(2)));
 
-    const result = await repo.generate();
+      const result = await repo.generate();
 
-    assert.equal(result.status, 1, result.text);
-    assert.match(result.text, /cannot read packages\/contracts\/openapi\/openapi\.json at the merge base/);
-  });
+      assert.equal(result.status, 1, result.text);
+      assert.match(result.text, /cannot read packages\/contracts\/openapi\/openapi\.json at the merge base/);
+      assert.equal(result.types, undefined);
+    });
+  }
 
   test('a base document that is not JSON is an error', async (t) => {
     const repo = repository(t);

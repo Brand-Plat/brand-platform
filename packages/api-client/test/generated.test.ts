@@ -62,6 +62,42 @@ it('another type, name or optional flag is a difference, at any depth', () => {
   expect(same).not.toContain(true);
 });
 
+/** An operation as `openapi-typescript` writes it, with a query, a request body and an answer (G-019). */
+type Sent<Query, Body, Answer> = {
+  parameters: { query?: Query; header?: never; path?: never; cookie?: never };
+  requestBody: { content: { 'application/json': Body } };
+  responses: { 200: { headers: Record<string, unknown>; content: { 'application/json': Answer } } };
+};
+type Asked<Query, Answer> = Omit<Sent<Query, never, Answer>, 'requestBody'> & { requestBody?: never };
+
+it('a wrong query is a difference, and the right one is not', () => {
+  type Log = Contracts['listAuditLog'];
+  type Text = 'actorId' | 'entityType' | 'entityId' | 'action' | 'from' | 'to' | 'cursor';
+  type Query = { [K in Text]?: string } & { limit?: number };
+  const matches: [
+    Matches<Asked<Query, ResponseOf<Log>>, Log>,
+    Matches<Asked<Omit<Query, 'limit'> & { limit?: string }, ResponseOf<Log>>, Log>,
+    Matches<Asked<Omit<Query, 'cursor'>, ResponseOf<Log>>, Log>,
+    Matches<Asked<never, ResponseOf<Log>>, Log>,
+  ] = [true, false, false, false];
+
+  expect(matches).toEqual([true, false, false, false]);
+});
+
+it('a wrong request body is a difference, and the right one is not', () => {
+  type Price = Contracts['setPrice'];
+  type Money = { amountMinor: number; currency: 'ETB' };
+  type Body = { price: Money; compareAt?: Money; validFrom?: string; validTo?: string };
+  const matches: [
+    Matches<Sent<never, Body, ResponseOf<Price>>, Price>,
+    Matches<Sent<never, Omit<Body, 'price'> & { price: string }, ResponseOf<Price>>, Price>,
+    Matches<Sent<never, Omit<Body, 'validTo'>, ResponseOf<Price>>, Price>,
+    Matches<Asked<never, ResponseOf<Price>>, Price>,
+  ] = [true, false, false, false];
+
+  expect(matches).toEqual([true, false, false, false]);
+});
+
 it('a query field read from text has the type it is read as', () => {
   const read: Same<Pick<ContractQuery<Contracts['listAuditLog']>, 'limit'>, { limit?: number }> = true;
 

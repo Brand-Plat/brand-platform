@@ -54,8 +54,10 @@ const REJECTED = [
   ['a request field that becomes required', `${UPDATE} request body.note`, ({ schemas }) => schemas.BagUpdate.required.push('note')],
   ['a removed request field', `${UPDATE} request body.note`, ({ schemas }) => delete schemas.BagUpdate.properties.note],
   ['a removed request enum value', `${UPDATE} request body.mode`, ({ schemas }) => schemas.BagUpdate.properties.mode.enum.pop()],
+  ['a free request field that becomes a list of values', `${UPDATE} request body.note`, ({ schemas }) => Object.assign(schemas.BagUpdate.properties.note, { enum: ['GIFT'] })],
   ['a response field that becomes optional', `${UPDATE} response 200.status`, ({ schemas }) => Object.assign(schemas.Bag, { required: ['bagId', 'lines'] })],
   ['a removed response enum value', `${LIST} response 200[].status`, ({ schemas }) => schemas.Bag.properties.status.enum.pop()],
+  ['another media type for a response', `${UPDATE} response 200`, ({ patch }) => Object.assign(patch.responses['200'].content, { 'text/plain': { schema: { type: 'string' } } })],
   ['a new required parameter', `${LIST} query sortBy`, addParameter(true)],
   ['a removed parameter', `${LIST} query pageSize`, ({ list }) => list.parameters.pop()],
   ['a parameter that becomes required', `${LIST} query pageSize`, ({ list }) => Object.assign(list.parameters[0], { required: true })],
@@ -107,6 +109,14 @@ describe('the changes of a document', () => {
 
     assert.deepEqual(problemsOf(unchanged, optional), [`${UPDATE} request body: is now required`]);
   });
+
+  it('rejects a new required field inside a parameter', () => {
+    const range = (...required) => ({ list }) => {
+      list.parameters[0].schema = { type: 'object', properties: Object.fromEntries(required.map((name) => [name, { type: 'string' }])), required };
+    };
+
+    assert.deepEqual(problemsOf(range('from', 'to'), range('from')), [`${LIST} query pageSize.to: a new required field`]);
+  });
 });
 
 describe('a keyword the comparer does not know', () => {
@@ -114,9 +124,15 @@ describe('a keyword the comparer does not know', () => {
   const PLACES = [
     ['in a component', ({ schemas }) => schemas.BagUpdate],
     ['nested in a field behind a reference', ({ schemas }) => schemas.BagLine.properties.quantity],
-    ['in a list of alternatives', (parts) => noteAs(parts, { anyOf: [{ type: 'string' }, { type: 'null' }] }).anyOf[0]],
+    ...['anyOf', 'oneOf', 'allOf'].flatMap((key) =>
+      [0, 1].map((index) => [`in ${key}[${index}]`, (parts) => noteAs(parts, { [key]: [{ type: 'string' }, { type: 'null' }] })[key][index]]),
+    ),
     ['in the values of a map', (parts) => noteAs(parts, { type: 'object', additionalProperties: { type: 'string' } }).additionalProperties],
     ['beside a reference', ({ schemas }) => schemas.Bag.properties.lines.items],
+    ['beside a reference of a component to itself', ({ schemas }) => {
+      schemas.BagLine.properties.parts = { type: 'array', items: { $ref: '#/components/schemas/BagLine' } };
+      return schemas.BagLine.properties.parts.items;
+    }],
     ['of an operation', ({ list }) => list],
     ['of a parameter', ({ list }) => list.parameters[0]],
     ['of a path', ({ paths }) => paths['/bags']],

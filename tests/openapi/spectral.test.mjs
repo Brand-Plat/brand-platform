@@ -29,11 +29,33 @@ it('a snake_case property fails on the naming rule', () => {
   assert.deepEqual(lint(FIXTURE), { status: 1, errors: ['naming-property-camel-case components.schemas.BagLine.properties.line_id'] });
 });
 
-it('the same document with a camelCase property passes', (t) => {
+function lintChanged(t, change) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'spectral-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
-  const file = path.join(folder, 'camel-case.json');
-  writeFileSync(file, readFileSync(path.join(ROOT, FIXTURE), 'utf8').replaceAll('line_id', 'lineId'));
+  const document = JSON.parse(readFileSync(path.join(ROOT, FIXTURE), 'utf8').replaceAll('line_id', 'lineId'));
+  change(document);
+  const file = path.join(folder, 'changed.json');
+  writeFileSync(file, JSON.stringify(document));
+  return lint(file);
+}
 
-  assert.deepEqual(lint(file), { status: 0, errors: [] });
+it('the same document with a camelCase property passes', (t) => {
+  assert.deepEqual(lintChanged(t, () => undefined), { status: 0, errors: [] });
+});
+
+it('each other naming rule and the OpenAPI rules report an error', (t) => {
+  const { status, errors } = lintChanged(t, ({ info, paths, components }) => {
+    paths['/bag_lines'] = { get: { operationId: 'ListLines', parameters: [{ in: 'query', name: 'page_size', schema: { type: 'integer' } }], responses: { 200: { description: 'x' } } } };
+    components.schemas.Bag.properties.status.enum = ['open'];
+    delete info.version;
+  });
+
+  assert.equal(status, 1);
+  assert.deepEqual(errors.sort(), [
+    'naming-enum-upper-snake components.schemas.Bag.properties.status.enum.0',
+    'naming-operation-id-camel-case paths./bag_lines.get.operationId',
+    'naming-parameter-camel-case paths./bag_lines.get.parameters.0.name',
+    'naming-path-kebab-case paths./bag_lines',
+    'oas3-schema info',
+  ]);
 });

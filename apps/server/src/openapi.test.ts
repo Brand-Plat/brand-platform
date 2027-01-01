@@ -20,12 +20,16 @@ describe('the OpenAPI document', () => {
     });
     onTestFinished(() => listen.mockRestore());
 
-    const { openapi, servers, paths } = await openApiDocument();
+    const document = await openApiDocument();
 
-    const described = Object.entries(paths).flatMap(([path, methods]) =>
+    const described = Object.entries(document.paths).flatMap(([path, methods]) =>
       Object.entries(methods).map(([method, one]) => [method, path, one.operationId, one['x-error-codes']]),
     );
-    expect({ openapi, servers }).toEqual({ openapi: '3.1.0', servers: [{ url: '/api' }] });
+    expect(document).toMatchObject({
+      openapi: '3.1.0',
+      info: { title: 'Shop API', version: '0.0.0' },
+      servers: [{ url: '/api' }],
+    });
     expect(described).toEqual([
       ['get', '/health/live', 'getHealthLive', []],
       ['get', '/health/ready', 'getHealthReady', ['SYSTEM_MAINTENANCE']],
@@ -56,6 +60,16 @@ describe('the components of the document', () => {
     ]);
   });
 
+  it('keeps a component that only other components reach', async () => {
+    const inner = named('TestInner', z.object({ size: z.string() }));
+    const middle = named('TestMiddle', z.object({ inner }));
+    const outer = named('TestOuter', z.object({ middle }));
+
+    const { components } = await documentOf(answering(outer));
+
+    expect(Object.keys(components.schemas).sort()).toEqual(['Problem', 'TestInner', 'TestMiddle', 'TestOuter']);
+  });
+
   it('refers to a nested named schema', async () => {
     const { components } = await documentOf(withoutChecks(operations.setPrice));
 
@@ -78,6 +92,13 @@ describe('the components of the document', () => {
 
     await expect(documentOf(answering(z.object({ tree: unnamed })))).rejects.toThrow(/has no name/);
   });
+
+  it('refuses a component without a name of ours inside one that has a name', async () => {
+    const unnamed: z.ZodType = z.object({ parts: z.array(z.lazy(() => unnamed)) });
+    const holder = named('TestHolder', z.object({ tree: unnamed }));
+
+    await expect(documentOf(answering(holder))).rejects.toThrow(/has no name/);
+  });
 });
 
 it('the served app describes nothing', async () => {
@@ -86,6 +107,6 @@ it('the served app describes nothing', async () => {
   await app.ready();
 
   expect(app.hasDecorator('swagger')).toBe(false);
-  expect(app.printRoutes()).not.toMatch(/openapi|documentation|json/);
+  expect(app.printRoutes({ commonPrefix: false }).trim()).toBe('└── /api/health/live (GET)');
   await app.close();
 });

@@ -90,6 +90,44 @@ describe('only zod-bridge.ts imports the bridge', () => {
   });
 });
 
+describe('only the OpenAPI generation describes the routes', () => {
+  const describing = /\bdescribe(?:Routes)?\b|\bopenApiDocument\b|@fastify\/swagger/;
+
+  it('in the server', () => {
+    expect(matching(serverSources, describing).sort()).toEqual([
+      'apps/server/src/http/app.ts',
+      'apps/server/src/http/zod-bridge.ts',
+      'apps/server/src/openapi.ts',
+    ]);
+  });
+
+  it.each([
+    'const app = createApp(telemetry, root.modules, { describe: true });',
+    'describeRoutes(app);',
+    "await app.register(import('@fastify/swagger'));",
+    'const document = await openApiDocument();',
+  ])('and %s elsewhere is reported', (text) => {
+    expect(matching([planted(text)], describing)).toEqual(['planted.ts']);
+  });
+});
+
+describe('the OpenAPI document does not depend on a package version', () => {
+  const version = /package\.json|npm_package_/;
+  const sources = [...serverSources, ...sourcesIn('tools/openapi')];
+
+  it('in the server and the generator', () => {
+    expect(sources.map(({ file }) => file)).toContain('tools/openapi/generate.mjs');
+    expect(matching(sources, version)).toEqual([]);
+  });
+
+  it.each([
+    "import { version } from '../../package.json' with { type: 'json' };",
+    'const version = process.env.npm_package_version;',
+  ])('and %s is reported', (text) => {
+    expect(matching([planted(text)], version)).toEqual(['planted.ts']);
+  });
+});
+
 const folder = path.join(import.meta.dirname, 'modules');
 const template = readFileSync(path.join(folder, 'README.md'), 'utf8');
 

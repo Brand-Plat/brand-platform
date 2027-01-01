@@ -22,7 +22,10 @@ function otherKeys(base, head, known, where) {
   return changed.map((key) => `${where}: ${key} changed from ${JSON.stringify(base[key])} to ${JSON.stringify(head[key])}`);
 }
 
-/** The schema, with what stands beside a `$ref` (https://spec.openapis.org/oas/v3.1.0#schema-object), and its component. */
+/**
+ * The schema, with what stands beside a `$ref` (https://spec.openapis.org/oas/v3.1.0#schema-object), and the reference as
+ * written: one with other words beside it is another reference, also inside the component it names (T0-171, AC-8).
+ */
 function resolve(schema, document) {
   if (typeof schema !== 'object') return { schema: schema === false ? { not: {} } : {} };
   const { $ref, ...beside } = schema;
@@ -30,7 +33,7 @@ function resolve(schema, document) {
   const component = $ref.startsWith(COMPONENT) ? document.components?.schemas?.[$ref.slice(COMPONENT.length)] : undefined;
   if (component === undefined) throw new Error(`the document has no ${$ref}`);
   const target = resolve(component, document);
-  return { schema: { ...target.schema, ...beside }, from: $ref };
+  return { schema: { ...target.schema, ...beside }, from: JSON.stringify(schema) };
 }
 
 function compareSchemas(baseSchema, headSchema, context) {
