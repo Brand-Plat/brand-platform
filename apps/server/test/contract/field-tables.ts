@@ -5,8 +5,9 @@
 // so a new kind of field cannot get by unread. Comparing goes from schema to notation for the same reason: a form it
 // does not know can never equal a type a table names.
 //
-// The documents are read by the same rule (FD-021): an entry is a closed list of blocks with blank lines between them,
-// and a block that is not in the list, stands in the wrong place or comes twice is reported.
+// A contract entry is read by the same rule (FD-021): it is a closed list of blocks with blank lines between them, and a
+// block that is not in the list, stands in the wrong place or comes twice is reported. API_SURFACE.md is not: only the
+// rows of its tables are read there, other text is passed over, and a route without such a row is reported.
 //
 // Three forms need a word. `free` accepts anything, or is a map, whose names are not known. `again` is a component inside
 // itself; a field may hold it, but a component that is only itself, or a list of itself, has no end. `unread` was reported
@@ -399,11 +400,14 @@ const entryCount = (contracts: Pages['contracts'], route: string) =>
 const SURFACE = 'Routes with full contracts';
 const SURFACE_HEADER = ['Method and path', 'Module', 'Auth or permission', 'I', 'Stage', 'Contract'];
 const isSurfaceRow = (line: string) => /^\| [A-Z]+ \/\S* \|.*\|$/.test(line) && cellsOf(line).length === 6;
-/** An empty line or the start of another block ends a table: https://github.github.com/gfm/#example-201 */
-const ENDS_TABLE = /^$|^ {0,3}(?:#{1,6}(?:\s|$)|[<>]|```|-{3,}$|(?:[-+*]|\d+[.)])\s)/;
+/** Text that an underline makes a title; a heading, quote, list or separator is none: https://github.github.com/gfm/#setext-headings */
+const TITLE = /^(?! {0,3}(?:#{1,6}(?:\s|$)|>|(?:[-+*]|\d+[.)])\s)).*[^\s*_-]/;
 const UNDERLINE = /^ {0,3}(?:-+|=+)$/;
 
-/** The routes in the tables of the section. Other text is no finding: a row it hides or breaks is missing here (FD-021). */
+/**
+ * The routes in the tables of the section. A table goes on only while each line starts with a pipe, which is stricter than
+ * Markdown. Other text is no finding: a row it hides or breaks is missing here (FD-021).
+ */
 function surfaceRoutes(surface: string): readonly string[] {
   const page = pageOf(surface);
   const heading = `## ${SURFACE}`;
@@ -411,9 +415,9 @@ function surfaceRoutes(surface: string): readonly string[] {
   const routes: string[] = [];
   let isInTable = false;
   for (const [index, line] of section.entries()) {
-    const isUnderText = !isInTable && !ENDS_TABLE.test(section[index - 1] ?? '');
-    if (isUnderText && UNDERLINE.test(line)) break;
-    if (ENDS_TABLE.test(line)) isInTable = false;
+    const isUnderTitle = !isInTable && TITLE.test(section[index - 1] ?? '');
+    if (isUnderTitle && UNDERLINE.test(line)) break;
+    if (!line.startsWith('|')) isInTable = false;
     else if (isTable(section.slice(index), SURFACE_HEADER)) isInTable = true;
     else if (isInTable && isSurfaceRow(line)) routes.push(cellsOf(line)[0] ?? '');
   }

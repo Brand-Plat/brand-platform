@@ -831,6 +831,73 @@ describe('a row that is not part of the section (FD-021)', () => {
   });
 });
 
+const noHealthRows = [
+  'getHealthLive: docs/api/API_SURFACE.md has no row GET /health/live under "Routes with full contracts"',
+  'getHealthReady: docs/api/API_SURFACE.md has no row GET /health/ready under "Routes with full contracts"',
+];
+const aboveLive = (lines: string): Written => ({
+  ...written,
+  surface: edited(written.surface, LIVE_ROW, `${lines}\n${LIVE_ROW}`),
+});
+
+describe('a surface table goes on only while each line starts with a pipe (FD-021)', () => {
+  const separators = ['*', '_', '-'].flatMap((mark) =>
+    ['***', '*****', '* * *', '*\t*\t*', '** *', '* **', '**\t*'].flatMap((form) =>
+      ['', ' ', '   '].map((indent) => indent + form.replaceAll('*', mark)),
+    ),
+  );
+  const others = [
+    '> A quote.',
+    '- A point.',
+    '+ A point.',
+    '* A point.',
+    '1. A point.',
+    '1) A point.',
+    'Plain text.',
+    '**Bold text**',
+    '`GET /x`',
+    '===',
+    ' | GET /x | config | N |  | 0 | x |',
+    '\t| GET /x | config | N |  | 0 | x |',
+    'GET /x | config | N |  | 0 | x |',
+  ];
+
+  it.each([...separators, ...others])('G-021: the line %j ends the table', (line) => {
+    expect(contractProblems(committed(), aboveLive(line))).toEqual(noHealthRows);
+  });
+
+  it.each([...separators, ...others])('G-021: a new table after the line %j counts', (line) => {
+    expect(contractProblems(committed(), aboveLive(`${line}\n\n${SURFACE_HEAD}`))).toEqual([]);
+  });
+
+  it.each([
+    ['only a header', SURFACE_HEAD.split('\n')[0] ?? ''],
+    ['only a divider', dividerOf(6)],
+    ['a divider of another width', SURFACE_HEAD.replace(dividerOf(6), dividerOf(5))],
+    ['an indented header', ` ${SURFACE_HEAD}`],
+    ['an indented divider', SURFACE_HEAD.replace('\n', '\n ')],
+    ['a divider without its first pipe', SURFACE_HEAD.replace('\n|', '\n')],
+  ])('G-021: rows after a separator and %s do not count', (_, head) => {
+    expect(contractProblems(committed(), aboveLive(`***\n\n${head}`))).toEqual(noHealthRows);
+  });
+});
+
+describe('hyphens below a line of API_SURFACE.md (FD-021)', () => {
+  it.each(['### Health', '> A quote.', '- A point.', '1. A point.', '---', '***', '_ _ _'])(
+    'G-021: hyphens below the line %j are a separator and no title, so a new table counts',
+    (line) => {
+      expect(contractProblems(committed(), aboveLive(`\n${line}\n---\n\n${SURFACE_HEAD}`))).toEqual([]);
+    },
+  );
+
+  it.each(['Other', '**Other**', '`Other`', 'ሌላ'])(
+    'G-021: hyphens below the text %j are a title, which ends the section',
+    (title) => {
+      expect(contractProblems(committed(), aboveLive(`\n${title}\n---\n\n${SURFACE_HEAD}`))).toEqual(noHealthRows);
+    },
+  );
+});
+
 const unread = (at: string, keyword: string) =>
   `makeThing, response body, ${at}: the comparison cannot read \`${keyword}\` here`;
 
