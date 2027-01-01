@@ -39,6 +39,8 @@ Your input holds the earlier reviews of this change; each ends with the commit i
 
 **A new variant of a settled point is a note.** When an earlier finding said that an input gets past a check and the fix closes what it named, another input of that kind is a note (factory/DECISIONS.md, FD-020), unless you show that a customer, a member of staff, a provider or a plausible mistake sends it, or that it gives someone something they could not already do. Someone who may change the guarded code or its check already can do what the variant does. Money, stock, sign-in, permissions, privacy and fiscal records stay as above: a wrong result there blocks.
 
+**When a blocking finding concerns a check that an earlier blocking finding concerned, name the cause they share** (factory/DECISIONS.md, FD-021) and the rule that would close it, not only the new input. The builder then fixes the cause.
+
 Any other problem you find now is a note. Go through the notes of every earlier review one by one: repeat each that still holds under `## Notes`, and name each that is fixed or wrong in your answer. Only the notes of the review that approves go in the pull request for the founder, so one you leave out is lost.
 
 ## Your answer
