@@ -178,7 +178,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       entry.usage = out.usage;
       if (out.code !== 0) entry.error = `${type} exited ${out.code}`;
       else if (out.error) entry.error = out.error;
-      else Object.assign(entry, readLabel(out.text, scorer));
+      else Object.assign(entry, readLabel(out.text, scorer), { reason: String(out.text).trimEnd().split(/\r?\n/).slice(0, -1).join('\n').trim().slice(-2000) });
     } catch (e) {
       entry.error = e.message;
     }

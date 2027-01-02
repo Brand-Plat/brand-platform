@@ -2629,6 +2629,7 @@ describe('agent stages', () => {
     const graded = scores(w);
     assert.deepEqual(graded.map((s) => s.scorer), ['plan-quality', 'review-quality']);
     assert.deepEqual(graded.map((s) => s.harness), ['claude-code', 'claude-code']);
+    assert.deepEqual(graded.map((s) => s.reason), ['clear', 'clear'], 'why it got that grade is kept (FD-023)');
     assert.deepEqual(w.launches.filter((l) => l.stage === SCORE).map((l) => [l.model, l.effort]), [['claude-sonnet-5-6', 'high'], ['claude-sonnet-5-6', 'high']]);
     assert.ok(graded.every((s) => s.usage.costUsd === 0.5 && (s.label || s.error)));
     assert.deepEqual(w.launches.filter((l) => l.stage === SCORE).map((l) => l.name), ['score-plan-quality', 'score-review-quality']);

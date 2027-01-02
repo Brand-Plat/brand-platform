@@ -2,7 +2,7 @@
 // factory and expects the problem each one reports. The first test checks that the real factory is valid.
 // tools/factory/mutate.mjs removes each rule from the validator in turn and requires one of these tests to fail.
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -15,21 +15,47 @@ const CREATED = ['.claude/settings.json', '.codex/hooks.json', '.agents/hooks.js
 const FACTORY = 'factory/factory.yaml';
 const REPO = 'repository: { owner: Brand-Plat, name: brand-platform }';
 
+// One copy serves every fixture, and what a fixture changed is put back after it (FD-023): copying about 140 small files
+// for each one took three quarters of the time of these tests on Windows.
+const COPY = mkdtempSync(join(tmpdir(), 'factory-'));
+process.on('exit', () => rmSync(COPY, { recursive: true, force: true }));
+cpSync(join(ROOT, 'factory'), join(COPY, 'factory'), { recursive: true });
+for (const file of [...COPIED, ...CREATED]) {
+  mkdirSync(dirname(join(COPY, file)), { recursive: true });
+  if (COPIED.includes(file)) cpSync(join(ROOT, file), join(COPY, file), { recursive: true });
+  else writeFileSync(join(COPY, file), '');
+}
+mkdirSync(join(COPY, '.claude/skills'), { recursive: true });
+writeFileSync(join(COPY, '.gitignore'), '.factory/runs/\n');
+
+/** Every path in the copy, a folder before what it holds: the text of a file, null for a folder, 'link' for a link (FD-023). */
+function contents(folder = '', found = new Map()) {
+  for (const entry of readdirSync(join(COPY, folder), { withFileTypes: true })) {
+    const rel = join(folder, entry.name);
+    if (entry.isSymbolicLink()) found.set(rel, 'link');
+    else if (entry.isDirectory()) contents(rel, found.set(rel, null));
+    else found.set(rel, readFileSync(join(COPY, rel)).toString('latin1'));
+  }
+  return found;
+}
+const ORIGINAL = contents();
+
+function putBack() {
+  const now = contents();
+  for (const [rel, text] of now) if (text !== ORIGINAL.get(rel)) rmSync(join(COPY, rel), { recursive: true, force: true });
+  for (const [rel, text] of ORIGINAL) {
+    if (now.get(rel) === text) continue;
+    if (text === null) mkdirSync(join(COPY, rel), { recursive: true });
+    else writeFileSync(join(COPY, rel), text, 'latin1');
+  }
+}
+
 function withFactory(change) {
-  const dir = mkdtempSync(join(tmpdir(), 'factory-'));
   try {
-    cpSync(join(ROOT, 'factory'), join(dir, 'factory'), { recursive: true });
-    for (const file of [...COPIED, ...CREATED]) {
-      mkdirSync(dirname(join(dir, file)), { recursive: true });
-      if (COPIED.includes(file)) cpSync(join(ROOT, file), join(dir, file), { recursive: true });
-      else writeFileSync(join(dir, file), '');
-    }
-    mkdirSync(join(dir, '.claude/skills'), { recursive: true });
-    writeFileSync(join(dir, '.gitignore'), '.factory/runs/\n');
-    change?.(dir);
-    return validate(dir).problems;
+    change?.(COPY);
+    return validate(COPY).problems;
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    putBack();
   }
 }
 
@@ -54,6 +80,18 @@ const worker = (front, body = 'Do the work.') => `---\n${front}\n---\n${body}\n`
 test('the real factory is valid', () => {
   assert.deepEqual(validate(ROOT).problems, []);
   assert.deepEqual(withFactory(), [], 'the fixture copy is valid before any change');
+});
+
+test('what a fixture changed is put back before the next one (FD-023)', () => {
+  edit(COPY, FACTORY, 'name: brand-platform', 'name: other');
+  put(COPY, 'factory/new/a.txt', 'x');
+  rmSync(join(COPY, 'docs/testing/gates'), { recursive: true });
+  put(COPY, 'docs/testing/gates', 'a file where a folder was');
+  rmSync(join(COPY, '.gitignore'));
+  put(COPY, '.gitignore/a.txt', 'a folder where a file was');
+  rmSync(join(COPY, '.codex/hooks.json'));
+  putBack();
+  assert.deepEqual(contents(), ORIGINAL);
 });
 
 test('the vendored spec files are exactly the recorded ones', () => {
