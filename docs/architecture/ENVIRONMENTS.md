@@ -35,7 +35,7 @@ Each environment that has an OpenBao instance uses the same layout. The environm
 
 | Path (KV v2 mount `kv`) | Contents | Read by |
 |---|---|---|
-| `kv/<env>/server/database` | connection details for the application role and the migrator role (two roles: the application cannot alter schema) | server HTTP and worker (application); deploy agent (migrator) |
+| `kv/<env>/server/database` | connection details of the application role, which cannot alter schema, and the migrator role, which bypasses the pooler (ADR-0057) | server HTTP and worker (application); deploy agent (migrator) |
 | `kv/<env>/server/database-readonly` | analytics read-only role | analytics tool |
 | `kv/<env>/server/redis` | Redis URL and password | server |
 | `kv/<env>/providers/chapa` | secret key, webhook signing secret (shape per S-003) | server |
@@ -63,7 +63,7 @@ Production data is never copied to any other environment, not even scrubbed (SEC
 1. **Pull request:** CI runs the gates in [QUALITY_GATES.md](../testing/QUALITY_GATES.md). A preview is deployed with synthetic data.
 2. **Merge to `main`:** the release job builds each image **once**, from the merged commit, on the onshore runner. It produces a CycloneDX SBOM, signs the image and attaches the SBOM as an attestation with a key held in OpenBao (SUPPLY_CHAIN.md), and pushes to the onshore registry. The release id is `YYYY.MM.DD.N+sha` (ENGINEERING_WORKFLOW.md section 5).
 3. **Staging:** the pull-based deploy agent on the staging host sees the new signed digest, verifies the signature, runs expand-only migrations, restarts services and runs health checks. Staging-only gates run: end-to-end suite, contract tests against the Chapa sandbox, nightly ZAP API scan (SECURITY_TESTING.md), and before a stage gate the load and failure-injection runs.
-4. **Promotion:** the founder triggers promotion of that same digest to production. Nothing is rebuilt. The production agent verifies the signature and the SBOM attestation, takes a pre-deploy backup marker, runs expand-only migrations first, starts the new version beside the old, checks health, switches traffic, and keeps the previous tag for rollback. A contract migration (dropping or tightening) is a later, separate promotion after the expand phase has been live and the old code is gone (MIGRATIONS.md).
+4. **Promotion:** the founder triggers promotion of that same digest to production. Nothing is rebuilt. The production agent verifies the signature and the SBOM attestation, takes a pre-deploy backup marker, runs expand-only migrations first, starts the new version beside the old, checks health, switches traffic, and keeps the previous tag for rollback. A contract migration, once the old code is gone, and a concurrent index are each a later, separate promotion (MIGRATIONS.md).
 5. **Rollback:** redeploy the previous tag. Database changes are forward-only and compatible by design, so rollback needs no down migration. T0-050 proves deploy and rollback end to end before Stage A.
 6. **Break-glass hotfix:** the founder builds from the onshore Git mirror, signs with the same key, deploys, and reconciles into `main` within one working day (ENGINEERING_WORKFLOW.md section 7).
 

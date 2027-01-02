@@ -30,7 +30,7 @@ This guide explains how to author safe, forward-only PostgreSQL migrations using
    - Breaking or locking changes (renames, type changes, `NOT NULL`, dropping columns/tables) must never ship in one step.
    - Start with an **expand** migration (additive nullable columns, new tables, `CREATE INDEX CONCURRENTLY` in a `transaction:false` file, `NOT VALID` constraints).
 2. **Use the required `dbmate` header and timeouts:**
-   - Include `-- migrate:up`, `-- change: CHG-XXXX-<slug>`, `-- phase: expand|migrate|contract`, `-- stage: 0`, `-- requires:`, `-- risk: low|medium|high`, `SET lock_timeout = '5s';`, `SET statement_timeout = '60s';`, and an empty `-- migrate:down` marker.
+   - Include `-- migrate:up`, `-- change: CHG-XXXX-<slug>`, `-- phase: expand|migrate|contract`, `-- stage: 0`, `-- requires:`, `-- risk: low|medium|high`, `SET lock_timeout = '5s';`, `SET statement_timeout = '60s';`, and an empty `-- migrate:down` marker. A concurrent index is the exception: its marker is `-- migrate:up transaction:false`, and it has no `SET` lines, because it must be the only statement.
    - Use `snake_case` for all database tables and columns ([`docs/adr/0030-naming-conventions-camelcase-json-snake-case-database.md`](../adr/0030-naming-conventions-camelcase-json-snake-case-database.md)), `BIGINT` for santim money, `TIMESTAMPTZ` for UTC timestamps, and `UUID` (UUIDv7) for keys.
    - Tag every new column with a `COMMENT` specifying `PII:<class>` or `PII:none` ([`docs/security/PRIVACY_AND_RETENTION.md`](../security/PRIVACY_AND_RETENTION.md)).
 3. **Update physical schema docs and module ownership:**
@@ -59,6 +59,7 @@ Stage 0 target commands (not yet implemented in `package.json`; owned by `T0-023
 
 - **Never edit an applied migration and never drop a column in a rollback:** Migrations are forward-only. Roll back by redeploying the previous application image (which remains compatible with `expand` migrations) and authoring a new forward migration to fix schema issues.
 - **Squawk fails on a lock or destructive rule:** Split the operation into `expand` + backfill job + `contract` (at least 7 days after deploy), or move `CREATE INDEX CONCURRENTLY` into its own `transaction:false` migration.
+- **A concurrent index build was stopped:** drop the invalid index with `DROP INDEX CONCURRENTLY` (a plain `DROP INDEX` can block the live table), then run the migration again. Until the index is dropped, a second run fails because the index already exists. Do not add `IF NOT EXISTS` to get past that: the migration would be recorded as applied with the index still invalid.
 - **Data corruption or accidental deletion:** Follow [`docs/ops/runbooks/pitr-restore.md`](../ops/runbooks/pitr-restore.md).
 
 ## Canonical sources
@@ -67,4 +68,5 @@ Stage 0 target commands (not yet implemented in `package.json`; owned by `T0-023
 - [`docs/architecture/DATA_CONVENTIONS.md`](../architecture/DATA_CONVENTIONS.md)
 - [`docs/architecture/DATA_SCHEMA.md`](../architecture/DATA_SCHEMA.md)
 - [`docs/adr/0006-postgresql-with-kysely-dbmate-and-kysely-codegen-forward-onl.md`](../adr/0006-postgresql-with-kysely-dbmate-and-kysely-codegen-forward-onl.md)
+- [`docs/adr/0057-concurrent-index-migrations-take-their-limits-from-the-connection.md`](../adr/0057-concurrent-index-migrations-take-their-limits-from-the-connection.md)
 - [`docs/security/PRIVACY_AND_RETENTION.md`](../security/PRIVACY_AND_RETENTION.md)
