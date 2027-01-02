@@ -278,6 +278,57 @@ for (const [name, line] of [
   });
 }
 
+// Lines that name a marker and are none to dbmate: each is refused, and none may open or close a section (S-005 AC-6).
+const MENTIONS = {
+  'a comment': (marker) => `-- see ${marker}`,
+  'a comment behind a statement': (marker) => `SELECT 1; -- see ${marker}`,
+  'a string': (marker) => `SELECT '-- ${marker}';`,
+  'an indented marker': (marker) => ` -- ${marker}`,
+  'a marker with more letters': (marker) => `-- ${marker}grade`,
+  'a marker with an option glued to it': (marker) => `-- ${marker}transaction:false`,
+  'a marker after a non-breaking space': (marker) => `--\u00a0${marker}`,
+  'a marker before a non-breaking space': (marker) => `-- ${marker}\u00a0`,
+};
+const DROPS = `-- migrate:up\n${SETS}\nDROP TABLE item;\n-- migrate:down\n`;
+const marked = ({ findings }) => findings.filter((finding) => finding.endsWith(OPTION)).map((finding) => finding.split(':', 1)[0]);
+const fromSquawk = (result) => rules(result).filter((rule) => !rule.endsWith(': marker'));
+
+for (const [name, mention] of Object.entries(MENTIONS)) {
+  test(`S-005 AC-6: ${name} that names the down marker does not end the up section`, () => {
+    const result = lint(`-- migrate:up\n${SETS}\n${mention('migrate:down')}\nDROP TABLE item;\n-- migrate:down\n`);
+
+    assert.equal(result.status, 1);
+    assert.deepEqual(marked(result), ['4']);
+    assert.deepEqual(fromSquawk(result), ['5: ban-drop-table']);
+  });
+
+  test(`S-005 AC-6: ${name} that names the up marker does not open a section in the down section`, () => {
+    const result = lint(
+      `-- migrate:up\n${SETS}\n${SAFE}\n-- migrate:down\n${mention('migrate:up')}\nDROP TABLE item;\n${DROPS}`,
+    );
+
+    assert.equal(result.status, 1);
+    assert.deepEqual(marked(result), ['6']);
+    assert.deepEqual(fromSquawk(result), ['11: ban-drop-table']);
+  });
+
+  test(`S-005 AC-6: ${name} that names the up marker does not open a section before the first one`, () => {
+    const result = lint(`${mention('migrate:up')}\nDROP TABLE item;\n${DROPS}`);
+
+    assert.equal(result.status, 1);
+    assert.deepEqual(marked(result), ['1']);
+    assert.deepEqual(fromSquawk(result), ['6: ban-drop-table']);
+  });
+}
+
+test('S-005 AC-6: a real marker with a refused option still opens and ends its section', () => {
+  const result = lint(`-- migrate:up lock:false\n${SETS}\nDROP TABLE item;\n-- migrate:down lock:false\nDROP TABLE other;\n`);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(marked(result), ['1', '5']);
+  assert.deepEqual(fromSquawk(result), ['4: ban-drop-table']);
+});
+
 test('S-005 AC-8: a line before the first up marker that only looks blank is refused', () => {
   refuses(
     `\u00a0\n-- migrate:up\n${SETS}\n${SAFE}\n-- migrate:down\n`,

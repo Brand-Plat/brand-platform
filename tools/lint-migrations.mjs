@@ -10,11 +10,14 @@ import squawkCli from 'squawk-cli/js/index.js';
 const CONFIG = fileURLToPath(new URL('../spikes/s-005/squawk.toml', import.meta.url));
 /** The time limit of an external call: docs/architecture/CONSISTENCY_AND_SAGAS.md section 8. */
 const SQUAWK_TIMEOUT = 10_000;
-const NAMES_MARKER = /migrate:(up|down)/;
+// What dbmate 2.39.0 reads as a marker, with the white space of Go's `\s`; only such a line opens or ends a section
+// (S-005 AC-6): https://github.com/amacneil/dbmate/blob/v2.39.0/pkg/dbmate/migration.go
+const MARKER = /^--[\t\f\r ]*migrate:(up|down)(?=[\t\f\r ]|$)/;
+const NAMES_MARKER = /migrate:(?:up|down)/;
 // The one form of a marker line (S-005 AC-8). Every other line that names a marker is refused, because dbmate could read
 // it in another way: `\s` here takes more characters than in Go, and dbmate obeys an option inside a comment
 // (spikes/s-005/REPORT.md).
-const MARKER = /^--[ \t]*migrate:(?:up|down)(?:[ \t]+transaction:(true|false))?(?:[ \t]+--(?!.*transaction:).*)?[ \t]*$/;
+const ALLOWED_MARKER = /^--[ \t]*migrate:(?:up|down)(?:[ \t]+transaction:(true|false))?(?:[ \t]+--(?!.*transaction:).*)?[ \t]*$/;
 const MARKER_FORM =
   'a marker line holds only the marker, then `transaction:true` or `transaction:false`, then a comment, with spaces or tabs between them';
 const COMMENT_OR_BLANK = /^[ \t]*(?:--.*)?$/;
@@ -32,8 +35,8 @@ function readSections(lines) {
     if (place === 'up') problems.push(problem(sections.at(-1).marker, 'this up marker has no down marker'));
   };
   for (const [index, line] of lines.entries()) {
-    const named = NAMES_MARKER.exec(line);
-    if (!named) {
+    const marker = MARKER.exec(line);
+    if (!marker) {
       if (place === 'up') sections.at(-1).end = index;
       else if (!reported && !COMMENT_OR_BLANK.test(line)) {
         reported = true;
@@ -42,11 +45,9 @@ function readSections(lines) {
       continue;
     }
     reported = false;
-    const marker = MARKER.exec(line);
-    if (!marker) problems.push(problem(index, MARKER_FORM));
-    if (named[1] === 'up') {
+    if (marker[1] === 'up') {
       closeUp();
-      sections.push({ marker: index, end: index, transaction: marker?.[1] !== 'false' });
+      sections.push({ marker: index, end: index, transaction: ALLOWED_MARKER.exec(line)?.[1] !== 'false' });
       place = 'up';
     } else if (place === 'up') place = 'down';
     else problems.push(problem(index, place === 'down' ? 'this down marker has no up marker of its own' : 'this down marker stands before the first up marker'));
@@ -54,6 +55,10 @@ function readSections(lines) {
   closeUp();
   return sections.length > 0 ? { sections, problems } : { sections, problems: [problem(0, 'there is no up marker')] };
 }
+
+/** Judges the form of each line that names a marker; it never moves a section (S-005 AC-8). */
+const refusedMarkers = (lines) =>
+  lines.flatMap((line, index) => (NAMES_MARKER.test(line) && !ALLOWED_MARKER.test(line) ? [problem(index, MARKER_FORM)] : []));
 
 /** Throws when Squawk gives no answer, so a broken Squawk never looks like a clean file (S-005). */
 function readAnswer(name, run) {
@@ -93,7 +98,7 @@ function lintSection(name, lines, { marker, end, transaction }) {
 function lintMigration(name, text) {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   const { sections, problems } = readSections(lines);
-  return [...problems, ...sections.flatMap((section) => lintSection(name, lines, section))].sort((a, b) => a.line - b.line);
+  return [...refusedMarkers(lines), ...problems, ...sections.flatMap((section) => lintSection(name, lines, section))].sort((a, b) => a.line - b.line);
 }
 
 function main(files) {

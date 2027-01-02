@@ -114,6 +114,7 @@ const markerSpaceDb = await testDatabase();
 const upperCaseDb = await testDatabase();
 const blockCommentDb = await testDatabase();
 const twoFilesDb = await testDatabase();
+const mentionsDb = await testDatabase();
 const bareDb = await testDatabase();
 
 test('S-005 AC-1: our header and an empty down section apply and are recorded', async () => {
@@ -181,6 +182,24 @@ test('S-005 AC-1: a non-breaking space inside the up marker hides the marker', a
 
   expect(run.status).toBe(REFUSED);
   expect(await tableExists(markerSpaceDb, 'first')).toBe(false);
+});
+
+test('S-005 AC-1: a line that only names the down marker does not end the up section', async () => {
+  const mentions = [
+    '-- see migrate:down',
+    'SELECT 1; -- see migrate:down',
+    "SELECT '-- migrate:down';",
+    ' -- migrate:down',
+    '-- migrate:downgrade',
+    '-- migrate:downtransaction:false',
+    '--\u00a0migrate:down',
+    '-- migrate:down\u00a0',
+  ].join('\n');
+
+  const run = migrate(mentionsDb, `-- migrate:up\n${mentions}\nCREATE TABLE first (id bigint);\n${DOWN}\n`);
+
+  expect(run.status, run.output).toBe(0);
+  expect(await tableExists(mentionsDb, 'first')).toBe(true);
 });
 
 test('S-005 AC-2: a failed migration leaves nothing behind', async () => {
