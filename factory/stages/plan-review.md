@@ -24,7 +24,7 @@ A **gap** sends the plan back. It is one of these, and you can show it:
 - **Someone else has to decide**: the builder would have to choose between behaviours the documents do not settle, or the plan quietly changes a documented rule or a founder's decision.
 - **It is too large** for one run.
 
-**A weak proof is not a gap.** When the criterion is right and only its tests would miss a wrong change, write the missing case under `## For the builder`: the builder writes that test first and the test auditor checks it is there. That list costs no round, so put every such case in it. It is a gap only when no test could prove the criterion at all.
+**A weak proof is not a gap.** When the criterion is right and only its tests would miss a wrong change, write the missing case under `## For the builder`: the builder writes that test first and the test auditor checks it is there. That list costs no round, but each case costs the builder a test: give at most ten, first those where a wrong change would do the most harm, and join cases of one kind in one line. It is a gap only when no test could prove the criterion at all.
 
 Everything else is a **note**: wording, an explanation the cited document gives, how the plan orders the work.
 
