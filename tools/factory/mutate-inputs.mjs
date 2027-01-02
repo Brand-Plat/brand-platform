@@ -42,7 +42,10 @@ function fromManifest(text) {
  * not know the shape of throws, so the check runs (FD-023).
  */
 function fromLock(text) {
-  const documents = parseAllDocuments(text).map((document) => document.toJS());
+  const parsed = parseAllDocuments(text);
+  const [error] = parsed.flatMap((document) => document.errors);
+  if (error) throw error;
+  const documents = parsed.map((document) => document.toJS());
   const { importers, packages, snapshots, ...settings } = documents.pop();
   const used = new Map();
   const add = (name, version) => {

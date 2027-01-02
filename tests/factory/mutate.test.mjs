@@ -123,6 +123,7 @@ describe('the factory mutation check skips only a change it cannot be affected b
       { name: 'a setting of the lock file', files: { 'pnpm-lock.yaml': edited('autoInstallPeers: true', 'autoInstallPeers: false') } },
       { name: 'pnpm itself', files: { 'pnpm-lock.yaml': edited(`version: ${manifest.devEngines.packageManager.version}`, 'version: 1.0.0') } },
       { name: 'a lock file it cannot read', files: { 'pnpm-lock.yaml': 'lockfileVersion: 10\n' } },
+      { name: 'a lock file with a key twice', files: { 'pnpm-lock.yaml': `${lastSnapshots('zz@1.0.0')}  zz@1.0.0: {}\n` } },
       { name: 'a removed lock file', files: { 'pnpm-lock.yaml': undefined } },
     ]) {
       it(`${skips ? 'skips' : 'runs'}: ${name}`, () => {
