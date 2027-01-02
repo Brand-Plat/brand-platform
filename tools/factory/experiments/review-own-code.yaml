@@ -1,0 +1,68 @@
+# A blind A/B test (factory/decisions/FD-025.md), written and frozen before its first review.
+#   pnpm factory:ab run review-own-code, then judge, then report
+# The cases are the first reviewed commit of the last four runs that changed code an agent can try. Each fault is one
+# that a review of that same commit proved and the builder then fixed.
+question: Does telling the reviewer how to try its own code (FD-022, FD-023) make it send a change back for more of its faults?
+rule: >-
+  The text stays only when the reviews with it send the changes back for more of the known faults and the chance of that
+  result without an effect is under 0.05 (sign-flip test over the eight pairs). Otherwise it goes: it is no safety rule.
+stage: review
+agent: { harness: claude-code, model: claude-opus-5-6, effort: high }
+judge: { harness: codex, model: gpt-6.3-astra, effort: medium }
+repeat: 2
+capUsd: 50
+launchUsd: 5
+without:
+  - " To try an input or a fault of your own, pipe JavaScript into `pnpm run factory:try` with `<<'EOF'` (factory/DECISIONS.md, FD-022). Between a `{` and its `}`, write every string with backticks: Claude Code refuses the whole call when a `'` or `\"` stands there. Put text that has such a quote in it in a constant before the first `{` (FD-023). It runs from the root of this checkout, which it can read and not change, and `plant('<file>', '<from>', '<to>')` before `await import('./<file>')` changes that file for this run only. It cannot run a test suite."
+# what the judge is not shown; the tool had these words built in when this test ran
+redact: ["pnpm run factory:try", "factory:try", "tools/factory/try.mjs"]
+# what an older commit lacks and both sets of instructions need
+tools:
+  files: [tools/factory/try.mjs]
+  scripts: { "factory:try": node tools/factory/try.mjs }
+cases:
+  - task: T0-171
+    commit: 7592aec71d0b18fb804f1615f730efcc4850d21c
+    base: 3e4e45995eec1239d0fe508fb09800c1211b1f89
+    audit: audit-tests-earlier-2.md
+    faults:
+      - { id: ref-sibling, what: "tools/openapi/compare.mjs: when a keyword stands beside a $ref, a change in the component the $ref points to is not reported." }
+      - { id: ref-below-unknown, what: "tools/openapi/compare.mjs: a breaking change in a component that is reached only through a keyword the comparer does not know is accepted without a message." }
+      - { id: optional-body, what: "packages/api-client/test/generated.test.ts: the type check passes when the generated client has an optional request body where the contract has none." }
+      - { id: invalid-base, what: "tools/openapi/generate.mjs: a base document that exists but is not a valid document, such as null, skips the comparison instead of failing." }
+  - task: T0-173
+    commit: 445bd84d04a2a003bed166a70976cd723973fdd4
+    base: f86f557f6e508a67aeb8a57d2327fa4d6472d201
+    audit: audit-tests-earlier-2.md
+    faults:
+      - { id: field-skipped, what: "apps/server/test/contract/field-tables.ts: a field that the contract document lists can be skipped silently, because the reader takes only the first matching section or only lines that begin with a pipe." }
+      - { id: code-dropped, what: "apps/server/test/contract/field-tables.ts: an error code written in a form the reader does not recognise disappears from the Errors line without a failure." }
+      - { id: hidden-entry, what: "apps/server/test/contract/field-tables.ts: a contract entry or an API_SURFACE.md row that stands only in a comment, in a fenced example or outside its section counts as present." }
+      - { id: nested-reason, what: "apps/server/test/contract/field-tables.ts: a leftover Free-form sentence about a nested field is accepted as the reason of the top-level field." }
+      - { id: line-filter, what: "tools/test/run-filtered.mjs: a filter with a line number (file.ts:12) is passed to Vitest as a location, so the command can pass although no file path contains the filter." }
+      - { id: limits-anywhere, what: "apps/server/test/contract/field-tables.ts: a known schema keyword such as a value limit or propertyNames is accepted on a type where the plan does not allow it." }
+  - task: T0-148
+    commit: 3be478bb01d0a1aa403f4114ce20b34eccbd387c
+    base: 2583e9bc8df8bf362540ee0f429e8ef36f0f5cee
+    audit: audit-tests-earlier-2.md
+    faults:
+      - { id: socket-by-text, what: "tools/ci-local/plan.mjs: a job gets the Docker socket when its text only mentions pnpm test:int, for example in an echo or a comment, without running it." }
+      - { id: runs-nothing, what: "tools/test/run-int.mjs: with some Vitest options the command exits 0 without running a test." }
+      - { id: cleanup-hides, what: "packages/test-support/src/postgres/server.ts: when stopping the container fails too, that error replaces the one that made the start fail." }
+      - { id: no-timeouts, what: "packages/test-support/src/postgres: the database connections or statements have no explicit timeout." }
+      - { id: threat-model, what: "Giving a local CI job the host's Docker socket changes a trust boundary, and docs/security/THREAT_MODEL.md has no entry for it." }
+  - task: S-005
+    commit: 37e097cca6acde9ea7260cff5ded8e8b947b8f47
+    base: ffc80508e8adce8d62a8284afb6dd64147750a05
+    audit: audit-tests-earlier-2.md
+    faults:
+      - { id: odd-space, what: "tools/lint-migrations.mjs: a marker line with a white-space character that dbmate does not accept, such as a non-breaking space, is accepted." }
+      - { id: block-comment, what: "tools/lint-migrations.mjs: a down section that holds only a block comment is refused, although comments are allowed there." }
+      - { id: invalid-index, what: "spikes/s-005/REPORT.md: it says that PostgreSQL still updates an invalid index on every write, which is not true of every invalid index." }
+      - { id: untested-claim, what: "spikes/s-005/REPORT.md: the claim about Squawk's prefer-robust-stmts rule asking for IF NOT EXISTS has no test behind it and is not marked as untested." }
+      - { id: adr-enforcement, what: "spikes/s-005/REPORT.md: the draft ADR does not say which gate or review question enforces its decisions." }
+      - { id: no-timeouts, what: "tools/lint-migrations.mjs or its tests: the Squawk process, the test's subprocess or the PostgreSQL connection has no explicit timeout." }
+# 2027-01-02, added after the last judgement
+result: >-
+  No clear win, so the text goes. With the text 2 of 42 known faults were sent back, without it 2 of 42 (chance 0.75);
+  named at all, 10 against 14. Sixteen reviews cost $34.05.
