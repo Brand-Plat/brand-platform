@@ -166,7 +166,8 @@ export function shimTarget(shimText, shimDir) {
   return exe ? [path.join(shimDir, exe.file)] : null;
 }
 
-async function resolveCommand(name) {
+/** The program behind a harness command, as an argument list: on Windows the one its .cmd shim starts. */
+export async function resolveCommand(name) {
   if (process.platform !== 'win32') return [name];
   const found = (await run('where', [name])).stdout.split(/\r?\n/).filter(Boolean);
   const exe = found.find((f) => /\.exe$/i.test(f));

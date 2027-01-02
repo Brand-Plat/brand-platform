@@ -40,6 +40,7 @@
     "factory:metrics": "node tools/factory/metrics.mjs",
     "factory:sample": "node tools/factory/sample.mjs",
     "factory:bench": "node tools/factory/bench.mjs",
+    "factory:ab": "node tools/factory/ab.mjs",
     "factory:garden": "node tools/factory/garden.mjs",
     "factory:model": "node tools/factory/models/check.mjs",
     "factory:try": "node tools/factory/try.mjs",
