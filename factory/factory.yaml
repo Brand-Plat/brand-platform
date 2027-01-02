@@ -70,18 +70,35 @@ blueprint:
       outputs: A plan file with acceptance criteria, the tests to write, the files to change and the open questions.
       prompt:
         file: stages/plan.md
-      gates:
-        founder_plan:
-          when: The plan will change a file covered by .github/CODEOWNERS, it needs an edit only the founder can make, or it has an open question.
-          prompt: Read the plan and its open questions, and commit the edits the wait names. Approve it, or say what to change.
-          outputs: "'approved', or 'revise' with what to change."
-          x-local: { opensWhen: [codeowners, openQuestions], paths: planned }
       to:
         - stage: plan
-          when: The founder answered 'revise'. A scorer's grade never sends a plan back (factory/DECISIONS.md, FD-001 item 5).
+          when: The plan's front matter or title does not pass the runtime's checks. A scorer's grade never sends a plan back (factory/DECISIONS.md, FD-001 item 5).
           x-local: { outcome: revise }
+        - stage: plan-review
+          when: The plan has every field the stage asks for.
+          x-local: { outcome: pass }
+    plan-review:
+      worker: plan-reviewer
+      description: A fresh session on another provider's model tries to break the plan before any code is written. The planner gets one round to close the gaps it shows; after that, or when nobody could check the plan, the founder decides. Its pass never approves a plan for the founder (factory/DECISIONS.md, FD-024).
+      inputs: The task, the plan, the earlier plan reviews and the founder's decisions on the plan, but not the planner's reasoning.
+      outputs: 'VERDICT: PASS or VERDICT: FAIL for the plan at the head commit, with each gap and how it was shown.'
+      prompt:
+        file: stages/plan-review.md
+      gates:
+        founder_plan:
+          when: The plan will change a file covered by .github/CODEOWNERS, it needs an edit only the founder can make, it has an open question, or it did not pass the plan review.
+          prompt: Read the plan, its open questions and plan-review.md, and commit the edits the wait names. Approve it, or say what to change.
+          outputs: "'approved', or 'revise' with what to change."
+          x-local: { opensWhen: [codeowners, openQuestions, founderEdits, planReview], paths: planned }
+      to:
+        - stage: plan
+          when: The founder answered 'revise'.
+          x-local: { outcome: revise }
+        - stage: plan
+          when: The review shows a gap, and the planner has had no round to close one since the founder last spoke. It takes no return from loopLimit.
+          x-local: { outcome: fail }
         - stage: implement
-          when: The plan passes the Definition of Ready and is approved or needs no approval.
+          when: The plan passed the review and needs no founder, or the founder approved it.
           x-local: { outcome: pass }
     implement:
       worker: implementer

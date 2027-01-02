@@ -2,10 +2,11 @@ id: T0-129
 kind: task
 stage: '0'
 title: Plan-review stage before the founder_plan gate
-status: planned
+status: retired
 depends:
 - T0-128
 - T0-010
+depends_note: 'Retired 2027-01-02 (founder): factory/decisions/FD-024.md adds the stage, with one reader on another provider''s model instead of two.'
 description: 'Founder-owned factory change. Add a read-only `plan-review` stage between plan and the founder_plan gate that runs the two fresh-context readers of the `plan-review` skill (plan only; plan with the code and cited documents) and writes `plan-review.md` with findings tied to plan lines. A finding returns the run to plan; the plan answers it in the plan or in `openQuestions`. The stage is designed against R-LOOP-001 to R-LOOP-003 (machine-decidable verdict, independent readers, counted in loopLimit).'
 acceptance: 'factory:validate passes with the new stage; a fixture plan whose proof command does not build the changed package is returned with a finding; a clean fixture plan passes to founder_plan'
 verification: '`pnpm factory:validate` and `node --test tests/factory/` pass, including the two fixture plans'

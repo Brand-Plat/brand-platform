@@ -7,6 +7,7 @@ blocking: "yes"
 owner: T0-011
 status: exists
 ci_job: workspace-gate
+ci_step: catalogue
 proof: tests/fixtures/arch/violations (one fixture per rule; tests/arch/test-arch.test.mjs checks each fails with its rule and tests/fixtures/arch/ok passes)
 fix: "Move the code to the module or layer that owns it, or call the other module through its facade; never import across the boundary."
 source: docs/testing/TEST_INFRASTRUCTURE.md

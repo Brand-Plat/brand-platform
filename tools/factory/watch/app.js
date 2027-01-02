@@ -273,7 +273,7 @@ $('asks-btn').addEventListener('click', () => {
 });
 document.addEventListener('keydown', (e) => e.key === 'Escape' && closeAsks());
 document.addEventListener('click', (e) => !$('asks').contains(e.target) && closeAsks());
-const FALLBACK_STAGES = ['plan', 'implement', 'verify', 'audit-tests', 'e2e', 'review', 'publish', 'merge', 'handoff'];
+const FALLBACK_STAGES = ['plan', 'plan-review', 'implement', 'verify', 'audit-tests', 'e2e', 'review', 'publish', 'merge', 'handoff'];
 
 // Pipeline: how many runs reached each stage, in the blueprint's order. A run counts at a stage it entered, not
 // at every stage before its furthest one, so runs from before the order changed (FD-005) count where they were.
@@ -364,7 +364,7 @@ function bandChart(host, { id, label, cols, max: given, axis, integer, focus = -
 
 // The floating dock: information only. The factory mark, the open runs, how many are running and what the open runs
 // have cost, then the activity light (dot-flow.js): a dot animation and a word for what the factory is doing.
-const ACTIVITY = { plan: ['Planning', 'orbit'], implement: ['Implementing', 'sweep'], verify: ['Verifying', 'fill'], publish: ['Publishing', 'rise'], 'audit-tests': ['Auditing tests', 'scan'], review: ['Reviewing', 'scan'], e2e: ['Testing', 'fill'], merge: ['Merging', 'rise'], handoff: ['Handing off', 'rise'] };
+const ACTIVITY = { plan: ['Planning', 'orbit'], 'plan-review': ['Checking the plan', 'scan'], implement: ['Implementing', 'sweep'], verify: ['Verifying', 'fill'], publish: ['Publishing', 'rise'], 'audit-tests': ['Auditing tests', 'scan'], review: ['Reviewing', 'scan'], e2e: ['Testing', 'fill'], merge: ['Merging', 'rise'], handoff: ['Handing off', 'rise'] };
 let dockFlow = null;
 function activityItems(runs) {
   const P = DotFlow.patterns;

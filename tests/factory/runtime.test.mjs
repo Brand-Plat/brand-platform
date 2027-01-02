@@ -13,7 +13,7 @@ import { branchPolicyOk, enqueueRequest, enqueueResult, landProblem } from '../.
 import { decide, DEEP_FILES, taskOf, verdictLines } from '../../tools/factory/merge-gate.mjs';
 import { benchBlueprint, benchFlag, benchRun, isTaskId, setupMarker, claudeVersionCheck, claudeVersionProblem, codeOwners, credentialProblems, environmentProblems, gitCredentialProblems, goOnAfterStop, loadFactory, MIN_CLAUDE_CODE, pendingSummary, prBody, progressLine, pullRequestOf, pythonVersionProblem, run, resumesAfterDone, runStart, shell, shimTarget, taskFromBacklog, unansweredQuestion, unfinishedDependencies, worktreeBranch } from '../../tools/factory/run.mjs';
 import { founderFiles, onlyStatusChanged, patternRegex } from '../../tools/factory/runtime/codeowners.mjs';
-import { addUsage, makeAgentStage, noCommitQuestion, openAnswers } from '../../tools/factory/runtime/agent-stage.mjs';
+import { addUsage, makeAgentStage, noCommitQuestion, openAnswers, planHash } from '../../tools/factory/runtime/agent-stage.mjs';
 import { compileBlueprint, failureSignature, INTERRUPTED, runTask, STOPPED } from '../../tools/factory/runtime/engine.mjs';
 import { agentEnv, CHECK_STAGES, chooseHarness, DEEP_FILES as RUNTIME_DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, harnessArgs, tokensOf, isDeep, stageModel, appPorts, hasApp, hasSuite, judgeNotes, needsReview, READ_ONLY, READ_TOOLS, normalizePlan, readLabel, readPlan, readVerdict, reviewChecklist, reviewerOf, reviewReasons, runProcess, SCORE, STAGE_VERDICTS, providerOutage, stageLimits, stageTools, taskStage, usageOf, ownCosts } from '../../tools/factory/runtime/harness.mjs';
 import { MachineProblem, StopRequested } from '../../tools/factory/runtime/processes.mjs';
@@ -26,7 +26,7 @@ const SHA = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);
 const { factory, workers, scorers } = loadFactory(ROOT);
 const blueprint = compileBlueprint(factory);
-const PASSING = ['plan', 'implement', 'verify', 'audit-tests', 'e2e', 'review', 'publish', 'merge', 'handoff', 'end'];
+const PASSING = ['plan', 'plan-review', 'implement', 'verify', 'audit-tests', 'e2e', 'review', 'publish', 'merge', 'handoff', 'end'];
 
 function stubPorts(script = {}, gate = () => ({ opened: false })) {
   const records = [];
@@ -144,7 +144,7 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
     assert.equal(result.status, 'end');
     assert.equal(result.returns, 1);
-    assert.deepEqual(calls.slice(0, 5), ['plan', 'implement', 'verify', 'implement', 'verify']);
+    assert.deepEqual(calls.slice(0, 6), ['plan', 'plan-review', 'implement', 'verify', 'implement', 'verify']);
   });
 
   it('every judgement and deterministic failure returns to implement', async () => {
@@ -264,9 +264,9 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     const first = stubPorts({}, gate);
     const waiting = await runTask({ blueprint, task: { id: 'T0-000' }, ports: first.ports });
     assert.equal(waiting.status, 'waiting');
-    assert.equal(waiting.resume.stage, 'plan');
+    assert.equal(waiting.resume.stage, 'plan-review');
     assert.equal(waiting.resume.gate, 'founder_plan');
-    assert.deepEqual(first.calls, ['plan']);
+    assert.deepEqual(first.calls, ['plan', 'plan-review']);
     answer = 'approved';
     const second = stubPorts({}, gate);
     const done = await runTask({ blueprint, task: { id: 'T0-000' }, ports: second.ports, resume: waiting.resume });
@@ -287,9 +287,9 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     const { ports, calls, records } = stubPorts({}, gate);
     const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
     assert.equal(result.returns, 0);
-    assert.deepEqual(calls.slice(0, 2), ['plan', 'plan']);
-    assert.match(records[0].reason, /split AC-2/);
-    assert.equal(records[0].byFounder, true, 'the record says who asked, so the retrospective does not call it a failure');
+    assert.deepEqual(calls.slice(0, 4), ['plan', 'plan-review', 'plan', 'plan-review']);
+    assert.match(records[1].reason, /split AC-2/);
+    assert.equal(records[1].byFounder, true, 'the record says who asked, so the retrospective does not call it a failure');
   });
 
   it('after three plan revisions by the founder, the agents still have every return to use (T0-157)', async () => {
@@ -313,7 +313,29 @@ describe('the engine walks the blueprint by recorded outcomes', () => {
     const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
 
     assert.equal(result.status, 'stopped');
-    assert.equal(calls.length, blueprint.loopLimit + 2, 'the first answer is free, the repeats use the returns');
+    assert.equal(calls.filter((c) => c === 'plan').length, blueprint.loopLimit + 2, 'the first answer is free, the repeats use the returns');
+
+    // a review that sends each of those plans back in between does not make the same answer a new one (FD-024)
+    const gaps = Array.from({ length: 40 }, (_, i) => (i % 2 ? { outcome: 'pass' } : { outcome: 'fail', ownCap: true, reason: 'the plan review shows gaps' }));
+    const again = Array.from({ length: 20 }, () => ({ opened: true, answer: 'revise', note: 'split it' }));
+    const reviewed = stubPorts({ 'plan-review': gaps }, (stage, g) => (g.name === 'founder_plan' && again.shift()) || { opened: false });
+    assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports: reviewed.ports })).status, 'stopped');
+    assert.equal(reviewed.calls.filter((c) => c === 'plan').length, 2 * (blueprint.loopLimit + 2));
+  });
+
+  it("a plan its review sends back goes to the planner and takes none of the build's returns (FD-024)", async () => {
+    const failures = Array.from({ length: blueprint.loopLimit }, () => ({ outcome: 'fail', reason: 'blocker' }));
+    const { ports, calls, records } = stubPorts({ 'plan-review': [{ outcome: 'fail', ownCap: true, reason: 'the plan review shows gaps', log: 'AC-2 has no proof' }], review: failures });
+    const seen = [];
+    const { agent } = ports;
+    ports.agent = async (stage, worker, ctx) => (seen.push([stage, ctx.lastFailure?.log]), agent(stage, worker, ctx));
+
+    const result = await runTask({ blueprint, task: { id: 'T0-000' }, ports });
+
+    assert.deepEqual([result.status, result.returns], ['end', blueprint.loopLimit]);
+    assert.deepEqual(calls.slice(0, 5), ['plan', 'plan-review', 'plan', 'plan-review', 'implement']);
+    assert.deepEqual(seen[2], ['plan', 'AC-2 has no proof'], 'the planner is given the gaps');
+    assert.equal(records[1].outcome, 'fail');
   });
 
   it('a founder gate that the runtime itself sends back, because main moved, still counts (FD-018)', async () => {
@@ -1062,20 +1084,47 @@ describe('the local merge stage', () => {
     assert.deepEqual(factory['x-local'].models, tiers, 'the repository\'s tiers are Sonnet 5.6 and Opus 5.6');
   });
 
-  it("founder_plan accepts only the founder's answer for this exact plan", () => {
+  const inFolder = (work) => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'factory-plan-'));
-    const answerFile = path.join(dir, 'founder-plan.json');
-    const plan = { openQuestions: ['which rounding?'] };
-    assert.equal(founderPlanGate({ plan, planHash: 'h1', needFounder: [], answerFile }).answer, 'waiting');
+    try {
+      return work(path.join(dir, 'founder-plan.json'));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const PASSED = { planHash: 'h1', verdict: 'PASS' };
+
+  it("founder_plan accepts only the founder's answer for this exact plan", () => inFolder((answerFile) => {
+    const gate = { plan: { openQuestions: ['which rounding?'] }, planHash: 'h1', review: PASSED, answerFile };
+    assert.equal(founderPlanGate(gate).answer, 'waiting');
     writeFileSync(answerFile, JSON.stringify({ answer: 'approved', planHash: 'h0' }));
-    assert.equal(founderPlanGate({ plan, planHash: 'h1', needFounder: [], answerFile }).answer, 'waiting', 'an answer to an older plan');
+    assert.equal(founderPlanGate(gate).answer, 'waiting', 'an answer to an older plan');
     writeFileSync(answerFile, JSON.stringify({ answer: 'approved', planHash: 'h1' }));
-    assert.equal(founderPlanGate({ plan, planHash: 'h1', needFounder: [], answerFile }).answer, 'approved');
-    assert.equal(founderPlanGate({ plan: { openQuestions: [] }, planHash: 'h1', needFounder: [], answerFile }).opened, false);
-    const byHand = founderPlanGate({ plan: { openQuestions: [] }, planHash: 'h2', needFounder: [], byHand: ['add an owner'], answerFile });
-    assert.deepEqual([byHand.answer, byHand.note], ['waiting', 'commit these to the branch yourself before you approve, because no agent may: add an owner']);
-    rmSync(dir, { recursive: true, force: true });
-  });
+    assert.equal(founderPlanGate(gate).answer, 'approved');
+  }));
+
+  it('a plan goes on without the founder only when its review passed exactly this plan (FD-024)', () => inFolder((answerFile) => {
+    const gate = { plan: { openQuestions: [] }, planHash: 'h1', answerFile };
+    assert.deepEqual(founderPlanGate({ ...gate, review: PASSED }), { opened: false });
+    const gaps = 'the plan review still shows gaps';
+    for (const [review, note] of [
+      [undefined, 'nobody reviewed this plan'],
+      [{ planHash: 'h0', verdict: 'PASS' }, 'nobody reviewed this plan'],
+      [{ planHash: 'h1', verdict: null, reason: 'nobody reviewed the plan: API error 429' }, 'nobody reviewed the plan: API error 429'],
+      [{ planHash: 'h1', verdict: 'FAIL', reason: gaps }, gaps],
+      [{ planHash: 'h1', verdict: 'FAIL' }, 'nobody reviewed this plan'],
+    ]) assert.deepEqual(founderPlanGate({ ...gate, review }), { opened: true, answer: 'waiting', note }, JSON.stringify(review));
+  }));
+
+  it('a plan that changes a file of the founder waits although its review passed it (FD-024)', () => inFolder((answerFile) => {
+    assert.equal(founderPlanGate({ plan: { openQuestions: [] }, planHash: 'h1', review: PASSED, needFounder: ['tools/a.mjs'], answerFile }).answer, 'waiting');
+  }));
+
+  it('the wait at founder_plan names everything the founder has to settle (FD-024)', () => inFolder((answerFile) => {
+    const { opened, answer, note } = founderPlanGate({ plan: { openQuestions: ['a?', 'b?'] }, planHash: 'h1', review: PASSED, needFounder: ['a.yaml', 'b.mjs'], byHand: ['add an owner'], answerFile });
+    assert.deepEqual([opened, answer], [true, 'waiting']);
+    assert.equal(note, 'commit these to the branch yourself before you approve, because no agent may: add an owner; answer its 2 open question(s); it changes 2 file(s) that need your approval; the plan review found no gap (see plan-review.md)');
+  }));
 
   it('the plan names the edits only the founder can make before any code is written (runs T0-015, T0-021)', async () => {
     const asked = [];
@@ -1600,7 +1649,7 @@ describe('stage results', () => {
   });
 
   it('the pending list says what each run waits for, what it cost and how it was graded', () => {
-    const waiting = pendingSummary('T0-001', { resume: { stage: 'plan' }, steps: [{ step: 1, stage: 'plan', usage: { costUsd: 1.5 } }, { step: 'final', stage: 'plan', outcome: 'waiting', reason: 'waiting for the founder at founder_plan' }] }, [{ scorer: 'plan-quality', label: 'gaps', usage: { costUsd: 0.25 } }]);
+    const waiting = pendingSummary('T0-001', { resume: { stage: 'plan', gate: 'founder_plan' }, steps: [{ step: 1, stage: 'plan', usage: { costUsd: 1.5 } }, { step: 'final', stage: 'plan', outcome: 'waiting', reason: 'waiting for the founder at founder_plan' }] }, [{ scorer: 'plan-quality', label: 'gaps', usage: { costUsd: 0.25 } }]);
     assert.equal(waiting.done, false);
     assert.match(waiting.line, /^T0-001: waiting at plan: waiting for the founder at founder_plan \(answer: pnpm factory approve T0-001/);
     assert.match(waiting.line, /cost \$1\.75; grades: plan-quality gaps$/);
@@ -2003,6 +2052,114 @@ describe('agent stages', () => {
     assert.deepEqual([result.outcome, result.sha, result.checked], ['pass', SHA, undefined]);
     const broken = world((_call, state) => ((state.head = OTHER), { text: 'done' }), { innerChecks: 1, check: async () => { throw new TypeError('a bug'); } });
     await assert.rejects(broken.agent('implement', 'implementer', ctx()), TypeError);
+  });
+
+  const GAPS = `## Gaps\n\nAC-1 and AC-2 clash\n\nVERDICT: FAIL ${SHA}`;
+  const SOUND = `## For the builder\n\nAC-1: an empty value\n\nVERDICT: PASS ${SHA}`;
+  const reviewPlan = (w) => w.agent('plan-review', 'plan-reviewer', ctx());
+  const saved = (w) => JSON.parse(w.files['plan-review.json']);
+
+  it("a plan is reviewed by a fresh session on another provider's model, which never sees the planner's side (FD-024)", async () => {
+    const files = { 'plan.md': PLAN, 'progress.md': 'the run so far', 'builder-session.json': JSON.stringify({ sessionId: 'S1' }) };
+    const w = world(() => ({ text: SOUND }), { files, builderSession: 'resume' });
+    w.steps = [{ step: 1, stage: 'plan', outcome: 'pass' }, { step: 2, stage: 'plan-review', outcome: 'revise', byFounder: true, reason: 'founder_plan: keep both' }, { step: 3, stage: 'plan', outcome: 'pass' }];
+
+    const result = await reviewPlan(w);
+
+    assert.deepEqual([result.outcome, result.verdict], ['pass', 'PASS']);
+    const [call] = w.launches;
+    assert.deepEqual([call.type, call.model, call.effort, call.resume, call.withIdentity], ['codex', 'gpt-6.3-astra', 'high', undefined, false]);
+    assert.notEqual(harnesses[call.type].provider, harnesses[workers.planner.harness.type].provider);
+    assert.ok(call.prompt.includes(PLAN));
+    assert.match(call.prompt, /## The founder's decisions on this plan\n\n- founder_plan: keep both/);
+    assert.ok(!call.prompt.includes('the run so far'));
+    assert.deepEqual(saved(w), { planHash: planHash(PLAN), verdict: 'PASS' });
+  });
+
+  it('a gap goes back to the planner once since the founder last spoke, then the founder decides (FD-024)', async () => {
+    const w = world(() => ({ text: GAPS }), { files: { 'plan.md': PLAN } });
+    w.steps = [{ step: 1, stage: 'plan', outcome: 'pass' }];
+    const first = await reviewPlan(w);
+    assert.deepEqual([first.outcome, first.ownCap, first.log], ['fail', true, GAPS]);
+
+    w.steps.push({ step: 2, stage: 'plan-review', outcome: 'fail', verdict: 'FAIL' }, { step: 3, stage: 'plan', outcome: 'pass' });
+    const second = await reviewPlan(w);
+    assert.deepEqual([second.outcome, second.verdict], ['pass', 'FAIL']);
+    assert.match(w.launches.at(-1).prompt, /## Earlier reviews of this plan\n\n## Gaps\n\nAC-1 and AC-2 clash/);
+    assert.equal(saved(w).verdict, 'FAIL');
+    assert.match(saved(w).reason, /still shows gaps after the planner's round/);
+
+    w.steps.push({ step: 4, stage: 'plan-review', outcome: 'revise', verdict: 'FAIL', byFounder: true, reason: 'founder_plan: split it' }, { step: 5, stage: 'plan', outcome: 'pass' });
+    assert.equal((await reviewPlan(w)).outcome, 'fail', 'a new answer gives the planner a new round');
+  });
+
+  it('a plan nobody could review waits for the founder and never passes as reviewed (FD-024)', async () => {
+    for (const [answer, why] of [
+      [{ code: 1, stderr: "ERROR: You've hit your usage limit" }, /usage limit/],
+      [{ code: -1, stderr: '' }, /codex exited -1/],
+      [{ error: 'no message' }, /no message/],
+      [{ text: 'looks fine to me' }, /not a VERDICT line/],
+      [{ text: `VERDICT: PASS ${OTHER}` }, /the verdict is for/],
+      [{ text: `VERDICT: APPROVE ${SHA}` }, /ends with PASS or FAIL/],
+    ]) {
+      const w = world(() => answer, { files: { 'plan.md': PLAN } });
+      const result = await reviewPlan(w);
+      assert.deepEqual([result.outcome, result.verdict, saved(w).verdict, w.launches.length], ['pass', undefined, null, 1], String(why));
+      assert.match(saved(w).reason, why);
+      assert.equal(inFolderGate(w), 'waiting', String(why));
+    }
+  });
+  const inFolderGate = (w) => founderPlanGate({ plan: { openQuestions: [] }, planHash: planHash(PLAN), review: saved(w), answerFile: path.join(os.tmpdir(), 'no-such-answer.json') }).answer;
+
+  it('a plan nobody reviewed does not keep the review of an older plan (FD-024)', async () => {
+    const w = world(() => ({ code: 1, stderr: "ERROR: You've hit your usage limit" }), { files: { 'plan.md': PLAN, 'plan-review.md': GAPS } });
+    await reviewPlan(w);
+    assert.match(w.files['plan-review.md'], /^Nobody reviewed this plan: .*usage limit/);
+  });
+
+  it("the founder's answer to a stopped run is a decision on the plan and gives the planner a new round (FD-024)", async () => {
+    const at = (minute) => `2027-01-02T10:0${minute}:00.000Z`;
+    const run = async (answeredAt) => {
+      const w = world(() => ({ text: GAPS }), { files: { 'plan.md': PLAN, 'founder-answers.json': JSON.stringify([{ question: 'q', note: 'drop AC-4', at: answeredAt }]) } });
+      w.steps = [{ step: 1, stage: 'plan-review', outcome: 'fail', verdict: 'FAIL', at: at(2) }, { step: 2, stage: 'plan', outcome: 'pass', at: at(5) }];
+      const { outcome } = await reviewPlan(w);
+      assert.match(w.launches[0].prompt, /## The founder's decisions on this plan\n\n- drop AC-4/);
+      return outcome;
+    };
+    assert.deepEqual([await run(at(3)), await run(at(1))], ['fail', 'pass'], 'an answer after the review gives a round, an older one does not');
+  });
+
+  it("the planner gets the review with the founder's answer, and only once when the review itself sent the plan back (FD-024)", async () => {
+    const planned = async (lastFailure) => {
+      const w = world(() => ({ text: PLAN }), { files: { 'plan-review.md': GAPS } });
+      await w.agent('plan', 'planner', ctx({ lastFailure }));
+      return w.launches[0].prompt.split('AC-1 and AC-2 clash').length - 1;
+    };
+    assert.equal(await planned({ stage: 'plan-review', outcome: 'revise', byFounder: true, reason: 'founder_plan: close the gaps' }), 1);
+    assert.equal(await planned({ stage: 'plan-review', outcome: 'fail', ownCap: true, reason: 'the plan review shows gaps', log: GAPS }), 1);
+  });
+
+  it('a build that starts after the plan was sent back is not told that it came back (FD-024)', async () => {
+    for (const stage of ['plan', 'plan-review', 'verify']) {
+      const w = world(() => ({ text: 'nothing to do' }), { files: { 'plan.md': PLAN } });
+      const result = await w.agent('implement', 'implementer', ctx({ lastFailure: { stage, reason: 'sent back' } }));
+      const told = [w.launches[0].prompt.includes('## Why the run came back'), result.reason.includes('on a return')];
+      assert.deepEqual(told, stage === 'verify' ? [true, true] : [false, false], stage);
+    }
+  });
+
+  it('a plan reviewer that changes the worktree stops the run (FD-024)', async () => {
+    const w = world((_call, state) => ((state.status = '?? x'), { text: SOUND }), { files: { 'plan.md': PLAN } });
+    assert.equal((await reviewPlan(w)).outcome, 'error');
+  });
+
+  it("the builder and the test auditor are given the plan review's list; the reviewer is not (FD-024)", async () => {
+    const w = world((call, state) => (call.stage === 'implement' ? ((state.head = OTHER), { text: 'done' }) : { text: call.stage === 'review' ? approve(OTHER) : `VERDICT: PASS ${OTHER}` }), { files: { 'plan.md': PLAN, 'plan-review.md': SOUND } });
+    await w.agent('implement', 'implementer', ctx());
+    await w.agent('audit-tests', 'test-auditor', ctx());
+    await w.agent('review', 'reviewer', ctx());
+    const given = (stage) => prompts(w, stage)[0].includes('AC-1: an empty value');
+    assert.deepEqual([given('implement'), given('audit-tests'), given('review')], [true, true, false]);
   });
 
   // T0-151: the builder keeps one Claude Code session; a return sees what the attempt it fixes did
@@ -3008,12 +3165,12 @@ describe('FD-003: the inner loop, the founder pause, costs and the benchmark', (
   it('implement that leaves changes uncommitted goes back to implement, and a replay ends at verify', async () => {
     const { ports, calls } = stubPorts({ implement: [{ outcome: 'fail', reason: 'uncommitted changes remain:\n M x' }] });
     assert.equal((await runTask({ blueprint, task: { id: 'T0-000' }, ports })).status, 'end');
-    assert.deepEqual(calls.slice(0, 3), ['plan', 'implement', 'implement']);
+    assert.deepEqual(calls.slice(0, 4), ['plan', 'plan-review', 'implement', 'implement']);
 
     const replay = stubPorts();
     const result = await runTask({ blueprint: benchBlueprint(blueprint), task: { id: 'T0-000' }, ports: replay.ports });
     assert.equal(result.status, 'end');
-    assert.deepEqual(replay.calls, ['plan', 'implement', 'verify'], 'a replay never publishes, reviews or merges');
+    assert.deepEqual(replay.calls, ['plan', 'plan-review', 'implement', 'verify'], 'a replay never publishes, reviews or merges');
     assert.equal(blueprint.stages.verify.edges.find((e) => e.outcome === 'pass').to, 'audit-tests', 'the real blueprint is unchanged');
   });
 

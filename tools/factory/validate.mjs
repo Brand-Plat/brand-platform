@@ -26,6 +26,7 @@ const UNSUPPORTED = [
 const HOOK_FORMATS = { 'claude-code': '.claude/settings.json', codex: '.codex/hooks.json', antigravity: '.agents/hooks.json' };
 const PIPELINE = [
   { name: 'plan', role: 'spec' },
+  { name: 'plan-review', role: 'verify' },
   { name: 'implement', role: 'implement' },
   { name: 'verify', deterministic: true },
   { name: 'audit-tests', role: 'verify' },
@@ -35,6 +36,8 @@ const PIPELINE = [
   { name: 'merge', deterministic: true },
   { name: 'handoff', deterministic: true },
 ];
+const BEFORE_THE_BUILD = ['plan', 'plan-review'];
+const FOUNDER_GATES = ['founder_plan', 'founder_merge'];
 const RETURNS_TO_IMPLEMENT = ['verify', 'publish', 'audit-tests', 'review', 'e2e', 'merge'];
 const PLACEHOLDER = /\b(FILE|TITLE|NAME)\b|--staged|^\.github\//;
 
@@ -283,18 +286,20 @@ function checkPipeline(ctx, stages) {
   for (const [name, stage] of stages) {
     for (const edge of edgeTargets(stage.to)) {
       const outcome = edge['x-local']?.outcome;
-      if (outcome === 'fail' && edge.stage !== 'implement') problems.push(`${file}: /blueprint/stages/${name}: a fail edge must go to implement, not ${edge.stage}`);
-      const founderGate = Object.values(stage.gates ?? {}).some((g) => g['x-local']?.opensWhen?.includes('codeowners'));
+      // what fails before there is code goes back to the planner, everything after it to the implementer (FD-024)
+      const builder = name === 'plan-review' ? 'plan' : 'implement';
+      if (outcome === 'fail' && edge.stage !== builder) problems.push(`${file}: /blueprint/stages/${name}: a fail edge must go to ${builder}, not ${edge.stage}`);
+      const founderGate = name === 'plan' || Object.keys(stage.gates ?? {}).some((g) => FOUNDER_GATES.includes(g));
       if (outcome === 'revise' && !founderGate) problems.push(`${file}: /blueprint/stages/${name}: only a stage with a founder gate may have a revise edge`);
-      else if (outcome === 'revise' && !(edge.stage === 'implement' || (edge.stage === name && name === 'plan'))) problems.push(`${file}: /blueprint/stages/${name}: a revise edge must go to implement${name === 'plan' ? ' or back to plan' : ''}, not ${edge.stage}`);
+      else if (outcome === 'revise' && !(edge.stage === (BEFORE_THE_BUILD.includes(name) ? 'plan' : 'implement'))) problems.push(`${file}: /blueprint/stages/${name}: a revise edge must go to ${BEFORE_THE_BUILD.includes(name) ? 'plan' : 'implement'}, not ${edge.stage}`);
     }
   }
   if (!local('verify').gates) problems.push(`${file}: /blueprint/stages/verify: x-local.gates must select the gates it runs`);
+  const typeOf = (stage) => workers.get(top[stage]?.worker)?.data.harness?.type ?? factory.workerDefaults?.harness?.type;
   for (const [stage, tier] of [['audit-tests', 'quick'], ['review', 'final']]) {
     if (local(stage).model !== tier) problems.push(`${file}: /blueprint/stages/${stage}: x-local.model must be ${tier}`);
-    const worker = top[stage]?.worker;
-    const type = workers.get(worker)?.data.harness?.type ?? factory.workerDefaults?.harness?.type;
-    if (type && type !== 'claude-code') problems.push(`${file}: /blueprint/stages/${stage}: its worker ${worker} runs on ${type}, but a tiered stage runs on Claude Code`);
+    const type = typeOf(stage);
+    if (type && type !== 'claude-code') problems.push(`${file}: /blueprint/stages/${stage}: its worker ${top[stage]?.worker} runs on ${type}, but a tiered stage runs on Claude Code`);
   }
   if (local('review').onlyWhenDeep !== true) problems.push(`${file}: /blueprint/stages/review: x-local.onlyWhenDeep must be true: only a change that needs a review gets one (factory/DECISIONS.md, FD-001 item 5)`);
   if (local('e2e').requiresApp !== true) problems.push(`${file}: /blueprint/stages/e2e: x-local.requiresApp must be true`);
@@ -302,7 +307,10 @@ function checkPipeline(ctx, stages) {
     const value = top[stage]?.gates?.[name]?.['x-local'];
     if (!value || !opens.every((o) => value.opensWhen?.includes(o)) || value.paths !== paths) problems.push(`${file}: /blueprint/stages/${stage}: needs gate ${name} opening on ${opens.join(' and ')} for ${paths} paths`);
   };
-  gate('plan', 'founder_plan', ['codeowners', 'openQuestions'], 'planned');
+  if (!edgeTargets(top['plan-review']?.to).some((e) => e['x-local']?.outcome === 'fail')) problems.push(`${file}: /blueprint/stages/plan-review: a failure must return to plan`);
+  const provider = (stage) => factory['x-local']?.harnesses?.[typeOf(stage)]?.provider;
+  if (provider('plan-review') === provider('plan')) problems.push(`${file}: /blueprint/stages/plan-review: its worker must run on another provider than the planner's (factory/DECISIONS.md, FD-024)`);
+  gate('plan-review', 'founder_plan', ['codeowners', 'openQuestions', 'founderEdits', 'planReview'], 'planned');
   gate('merge', 'founder_merge', ['codeowners'], 'changed');
 }
 

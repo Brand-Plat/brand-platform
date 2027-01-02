@@ -17,6 +17,7 @@ A new gate takes the next free id. If two pull requests pick the same one, git r
 | `proof` | the failing fixture or acceptance check that shows the gate can fail |
 | `source` | the document that requires the gate |
 | `ci_job` | for an existing pull-request gate, the job in `.github/workflows/ci.yml` that runs it |
+| `ci_step` | optional: `catalogue` when CI takes the command from this file (`node tools/factory/gate.mjs --job <ci_job>`), so adding the gate changes no workflow. Use it in `workspace-gate`, which has Node, the workspace and Python, for a new gate that needs no setup of its own (FD-024) |
 | `replacedBy` | optional: the gate that replaces this one when its task lands |
 | `fix` | required when status is exists: how to fix the cause when the gate fails; a bypass appears only after "never" (FD-007) |
 | `note` | optional: why a gate does not block |

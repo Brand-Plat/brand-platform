@@ -10,7 +10,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
 import { readGates } from '../../tools/catalogue.mjs';
-import { pickGates } from '../../tools/factory/gate.mjs';
+import { gatesOfJob, pickGates } from '../../tools/factory/gate.mjs';
 import { askedOfFounder, titleProblems, loadFactory, pendingSummary, openRecord, prepareWorktree, run, runStart, shell, unansweredQuestion } from '../../tools/factory/run.mjs';
 import { INTERRUPTED, STOPPED } from '../../tools/factory/runtime/engine.mjs';
 import { runProcess } from '../../tools/factory/runtime/harness.mjs';
@@ -578,6 +578,19 @@ describe('machine problems, the run lock and stopping', () => {
     const one = gate('G-026');
     assert.equal(one.status, 0, one.stdout + one.stderr);
     assert.match(one.stdout, /^G-026 .* exited 0$/m);
+  });
+
+  it('CI takes from the catalogue every gate of its job that asks for it, and can run each (FD-024)', () => {
+    const gate = (id, more) => ({ id, when: ['pr'], status: 'exists', ci_job: 'workspace-gate', command: 'node a.mjs', ...more });
+    const gates = [gate('G-901', { ci_step: 'catalogue' }), gate('G-902'), gate('G-903', { ci_step: 'catalogue', ci_job: 'docs-gate' }), gate('G-904', { ci_step: 'catalogue', status: 'planned' }), gate('G-905', { ci_step: 'catalogue' })];
+    assert.deepEqual(gatesOfJob({ gates }, 'workspace-gate'), ['G-901', 'G-905']);
+    assert.throws(() => gatesOfJob({ gates }, 'sql-gate'), /no gate .* ci_job: sql-gate/);
+    assert.match(pickGates({ gates: [gate('G-906', { ci_step: 'catalogue', command: 'node a.mjs FILE' })] }, ['G-906']).problem, /not a gate that runs on a checkout/, 'one CI could not run fails the step instead of being left out');
+
+    const real = readGates(ROOT);
+    assert.deepEqual(pickGates(real, gatesOfJob(real, 'workspace-gate')).problem, undefined);
+    const wrong = spawnSync(process.execPath, ['tools/factory/gate.mjs', '--job', 'nope'], { cwd: ROOT, encoding: 'utf8' });
+    assert.equal(wrong.status, 1);
   });
 });
 

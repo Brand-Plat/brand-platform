@@ -7,6 +7,8 @@
       "project": ["tools/**/*.mjs", "tests/**/*.mjs", "tests/e2e/**/*.ts"],
       // tests/hooks/scratch.mjs finds git with the Windows `where` command, which is not an npm package.
       "ignoreBinaries": ["where"],
+      // Spectral runs from the command of G-020, which CI takes from the gate catalogue (FD-024); Knip reads only workflows.
+      "ignoreDependencies": ["@stoplight/spectral-cli"],
       // the Stryker fixture proof's config (ADR-0032 Decision 6); its name is not one Knip's Stryker plugin looks for
       "stryker": { "config": ["stryker.fixture.config.mjs"] }
     },
