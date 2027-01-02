@@ -178,7 +178,13 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       entry.usage = out.usage;
       if (out.code !== 0) entry.error = `${type} exited ${out.code}`;
       else if (out.error) entry.error = out.error;
-      else Object.assign(entry, readLabel(out.text, scorer));
+      else {
+        const grade = readLabel(out.text, scorer);
+        const lines = String(out.text).trimEnd().split(/\r?\n/);
+        // the last line is the label, unless there was none to read (FD-023)
+        const said = grade.error ? lines : lines.slice(0, -1);
+        Object.assign(entry, grade, { reason: said.join('\n').trim().slice(-2000) });
+      }
     } catch (e) {
       entry.error = e.message;
     }

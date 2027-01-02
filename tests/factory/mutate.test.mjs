@@ -4,9 +4,9 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { changedSince, defaultJobs, EXISTING, INPUTS, inputsChanged, MIRRORED, skipReason } from '../../tools/factory/mutate-inputs.mjs';
+import { changedSince, defaultJobs, EXISTING, INPUTS, inputsChanged, MIRRORED, PACKAGES, skipReason } from '../../tools/factory/mutate-inputs.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -71,6 +71,69 @@ describe('the factory mutation check skips only a change it cannot be affected b
     git('commit', '-q', '-m', 'move');
     assert.deepEqual(changedSince(before, dir).sort(), ['docs/runner.yaml', 'factory/runner.yaml'], 'a move lists the input it took away');
     assert.equal(skipReason(before, dir), undefined);
+  });
+
+  it('knows every package that the files it runs import (FD-023)', () => {
+    const files = [...MIRRORED.filter((file) => file.endsWith('.mjs')), 'tools/factory/mutate.mjs', 'tools/factory/mutate-inputs.mjs'];
+    const imported = files.flatMap((file) => [...readFileSync(path.join(ROOT, file), 'utf8').matchAll(/^import [^;]*?from '([^'.][^']*)';$/gm)].map((m) => m[1]));
+    assert.deepEqual([...new Set(imported.filter((name) => !name.startsWith('node:')).map((name) => name.split('/')[0]))].sort(), PACKAGES);
+  });
+
+  describe('a package or a script it does not use is no reason to run (FD-023)', () => {
+    const manifest = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    const lock = readFileSync(path.join(ROOT, 'pnpm-lock.yaml'), 'utf8');
+    const needed = /\n {2}ajv@8[^\n]*\n {4}dependencies:\n(?: {6}[^\n]*\n)*? {6}(fast-uri): (\S+)\n/.exec(lock);
+    const edited = (from, to) => {
+      assert.ok(lock.includes(from), `the lock file has ${from}`);
+      return lock.replaceAll(from, () => to);
+    };
+    const lastSnapshots = (extra) => `${lock.trimEnd()}\n\n  ${extra}: {}\n`;
+    const other = { ...manifest, scripts: { ...manifest.scripts, 'db:lint': 'x' }, devDependencies: { ...manifest.devDependencies, dbmate: '2.39.0' } };
+
+    let dir;
+    let base;
+    const git = (...args) => {
+      const out = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=', '-c', 'core.autocrlf=false', ...args], { cwd: dir, encoding: 'utf8' });
+      assert.equal(out.status, 0, `${args.join(' ')}: ${out.stderr}`);
+      return out.stdout.trim();
+    };
+    const commit = (files) => {
+      for (const [file, text] of Object.entries(files)) text === undefined ? rmSync(path.join(dir, file)) : writeFileSync(path.join(dir, file), text);
+      git('add', '-A');
+      git('commit', '-q', '-m', 'x');
+      return git('rev-parse', 'HEAD');
+    };
+    before(() => {
+      dir = mkdtempSync(path.join(tmpdir(), 'factory-mutate-packages-'));
+      git('init', '-q');
+      base = commit({ 'package.json': JSON.stringify(manifest), 'pnpm-lock.yaml': lock });
+    });
+    after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+
+    for (const { name, files, skips } of [
+      { name: 'another package and another script', files: { 'package.json': JSON.stringify(other), 'pnpm-lock.yaml': lastSnapshots('zz@1.0.0') }, skips: true },
+      { name: 'the lock file alone', files: { 'pnpm-lock.yaml': lastSnapshots('zz@1.0.0') }, skips: true },
+      { name: 'another package, and a file it reads', files: { 'package.json': JSON.stringify(other), '.gitattributes': 'x' } },
+      { name: 'the wanted version of a package it uses', files: { 'package.json': JSON.stringify({ ...manifest, devDependencies: { ...manifest.devDependencies, ajv: '9.0.0' } }) } },
+      { name: 'its own command', files: { 'package.json': JSON.stringify({ ...manifest, scripts: { ...manifest.scripts, 'factory:mutate': 'true' } }) } },
+      { name: 'a script that an install runs', files: { 'package.json': JSON.stringify({ ...manifest, scripts: { ...manifest.scripts, postinstall: 'x' } }) } },
+      { name: 'the Node version', files: { 'package.json': JSON.stringify({ ...manifest, devEngines: {} }) } },
+      { name: 'the locked files of a package it uses', files: { 'pnpm-lock.yaml': lock.replace(/(\n {2}yaml@[^\n]*\n {4}resolution: \{integrity: sha512-)/, '$1x') } },
+      { name: 'a package that one of them needs', files: { 'pnpm-lock.yaml': edited(`${needed[1]}@${needed[2]}:\n    resolution: {integrity: sha512-`, `${needed[1]}@${needed[2]}:\n    resolution: {integrity: sha512-x`) } },
+      { name: 'a setting of the lock file', files: { 'pnpm-lock.yaml': edited('autoInstallPeers: true', 'autoInstallPeers: false') } },
+      { name: 'pnpm itself', files: { 'pnpm-lock.yaml': edited(`version: ${manifest.devEngines.packageManager.version}`, 'version: 1.0.0') } },
+      { name: 'a lock file it cannot read', files: { 'pnpm-lock.yaml': 'lockfileVersion: 10\n' } },
+      { name: 'a lock file with a key twice', files: { 'pnpm-lock.yaml': `${lastSnapshots('zz@1.0.0')}  zz@1.0.0: {}\n` } },
+      { name: 'a removed lock file', files: { 'pnpm-lock.yaml': undefined } },
+    ]) {
+      it(`${skips ? 'skips' : 'runs'}: ${name}`, () => {
+        git('reset', '-q', '--hard', base);
+        assert.notEqual(commit(files), base);
+        const reason = skipReason(base, dir);
+        if (skips) assert.match(reason, /pnpm-lock\.yaml changed since [0-9a-f]{40} only in what this check does not use$/);
+        else assert.equal(reason, undefined);
+      });
+    }
   });
 
   it('a skipped run says so and exits 0; a bad --since is refused', () => {

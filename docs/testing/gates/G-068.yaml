@@ -1,5 +1,5 @@
 id: G-068
-gate: Factory validator mutation check - deleting any single rule's report (problems.push) from tools/factory/validate.mjs makes a tests/factory/validate.test.mjs assertion fail; weakened conditions are not tried. On a pull request into main CI runs it only when a file it reads changed since the base (--since, tools/factory/mutate-inputs.mjs), and the factory's verify also skips it when none changed since the commit it last passed on in the run; the merge queue, any other pull request and pnpm factory:mutate without --since check everything
+gate: Factory validator mutation check - deleting any single rule's report (problems.push) from tools/factory/validate.mjs makes a tests/factory/validate.test.mjs assertion fail; weakened conditions are not tried. On a pull request into main CI runs it only when a file it reads changed since the base (--since, tools/factory/mutate-inputs.mjs; of package.json and pnpm-lock.yaml, only what it uses counts), and the factory's verify also skips it when none changed since the commit it last passed on in the run; the merge queue, any other pull request and pnpm factory:mutate without --since check everything
 tool: tools/factory/mutate.mjs
 command: pnpm factory:mutate
 when: [pr]
@@ -7,6 +7,6 @@ blocking: "yes"
 owner: T0-094
 status: exists
 ci_job: workspace-gate
-proof: the unchanged validator passes the tests first; each mutant runs in its own copy of the files, so the working tree is never changed; tests/factory/mutate.test.mjs proves the skip runs on every input and when git cannot answer
+proof: the unchanged validator passes the tests first; each mutant runs in its own copy of the files, so the working tree is never changed; tests/factory/mutate.test.mjs proves the check runs on every input, on every package it uses and when git cannot answer
 fix: "Add or fix the validator test that must fail when the named rule's report is deleted."
 source: factory/DECISIONS.md

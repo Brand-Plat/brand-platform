@@ -2623,15 +2623,24 @@ describe('agent stages', () => {
   });
 
   it('a passing plan and a first review are graded on the quick model, in scores.json', async () => {
-    const w = world((call) => (call.stage === SCORE ? { text: 'clear\n\nLABEL: sound' } : { text: call.stage === 'plan' ? PLAN : approve() }));
+    const w = world((call) => (call.stage === SCORE ? { text: `clear\n\nLABEL: ${call.name === 'score-plan-quality' ? 'testable' : 'rigorous'}` } : { text: call.stage === 'plan' ? PLAN : approve() }));
     await w.agent('plan', 'planner', ctx());
     await w.agent('review', 'reviewer', ctx());
     const graded = scores(w);
     assert.deepEqual(graded.map((s) => s.scorer), ['plan-quality', 'review-quality']);
     assert.deepEqual(graded.map((s) => s.harness), ['claude-code', 'claude-code']);
+    assert.deepEqual(graded.map((s) => [s.label, s.reason]), [['testable', 'clear'], ['rigorous', 'clear']], 'the grade and why it was given (FD-023)');
     assert.deepEqual(w.launches.filter((l) => l.stage === SCORE).map((l) => [l.model, l.effort]), [['claude-sonnet-5-6', 'high'], ['claude-sonnet-5-6', 'high']]);
     assert.ok(graded.every((s) => s.usage.costUsd === 0.5 && (s.label || s.error)));
     assert.deepEqual(w.launches.filter((l) => l.stage === SCORE).map((l) => l.name), ['score-plan-quality', 'score-review-quality']);
+  });
+
+  it('a grade that could not be read keeps all the grader said (FD-023)', async () => {
+    const w = world((call) => ({ text: call.stage === SCORE ? 'The plan is missing.\nSo I give no grade.\n' : PLAN }));
+    await w.agent('plan', 'planner', ctx());
+    const [entry] = scores(w);
+    assert.match(entry.error, /not a LABEL line/);
+    assert.equal(entry.reason, 'The plan is missing.\nSo I give no grade.');
   });
 
   it('a review of a sensitive module runs on the reviewer\'s harness, at the final model and extra-high effort', async () => {
