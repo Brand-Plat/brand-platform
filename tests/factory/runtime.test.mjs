@@ -2111,6 +2111,43 @@ describe('agent stages', () => {
   });
   const inFolderGate = (w) => founderPlanGate({ plan: { openQuestions: [] }, planHash: planHash(PLAN), review: saved(w), answerFile: path.join(os.tmpdir(), 'no-such-answer.json') }).answer;
 
+  it('a plan nobody reviewed does not keep the review of an older plan (FD-024)', async () => {
+    const w = world(() => ({ code: 1, stderr: "ERROR: You've hit your usage limit" }), { files: { 'plan.md': PLAN, 'plan-review.md': GAPS } });
+    await reviewPlan(w);
+    assert.match(w.files['plan-review.md'], /^Nobody reviewed this plan: .*usage limit/);
+  });
+
+  it("the founder's answer to a stopped run is a decision on the plan and gives the planner a new round (FD-024)", async () => {
+    const at = (minute) => `2027-01-02T10:0${minute}:00.000Z`;
+    const run = async (answeredAt) => {
+      const w = world(() => ({ text: GAPS }), { files: { 'plan.md': PLAN, 'founder-answers.json': JSON.stringify([{ question: 'q', note: 'drop AC-4', at: answeredAt }]) } });
+      w.steps = [{ step: 1, stage: 'plan-review', outcome: 'fail', verdict: 'FAIL', at: at(2) }, { step: 2, stage: 'plan', outcome: 'pass', at: at(5) }];
+      const { outcome } = await reviewPlan(w);
+      assert.match(w.launches[0].prompt, /## The founder's decisions on this plan\n\n- drop AC-4/);
+      return outcome;
+    };
+    assert.deepEqual([await run(at(3)), await run(at(1))], ['fail', 'pass'], 'an answer after the review gives a round, an older one does not');
+  });
+
+  it("the planner gets the review with the founder's answer, and only once when the review itself sent the plan back (FD-024)", async () => {
+    const planned = async (lastFailure) => {
+      const w = world(() => ({ text: PLAN }), { files: { 'plan-review.md': GAPS } });
+      await w.agent('plan', 'planner', ctx({ lastFailure }));
+      return w.launches[0].prompt.split('AC-1 and AC-2 clash').length - 1;
+    };
+    assert.equal(await planned({ stage: 'plan-review', outcome: 'revise', byFounder: true, reason: 'founder_plan: close the gaps' }), 1);
+    assert.equal(await planned({ stage: 'plan-review', outcome: 'fail', ownCap: true, reason: 'the plan review shows gaps', log: GAPS }), 1);
+  });
+
+  it('a build that starts after the plan was sent back is not told that it came back (FD-024)', async () => {
+    for (const stage of ['plan', 'plan-review', 'verify']) {
+      const w = world(() => ({ text: 'nothing to do' }), { files: { 'plan.md': PLAN } });
+      const result = await w.agent('implement', 'implementer', ctx({ lastFailure: { stage, reason: 'sent back' } }));
+      const told = [w.launches[0].prompt.includes('## Why the run came back'), result.reason.includes('on a return')];
+      assert.deepEqual(told, stage === 'verify' ? [true, true] : [false, false], stage);
+    }
+  });
+
   it('a plan reviewer that changes the worktree stops the run (FD-024)', async () => {
     const w = world((_call, state) => ((state.status = '?? x'), { text: SOUND }), { files: { 'plan.md': PLAN } });
     assert.equal((await reviewPlan(w)).outcome, 'error');

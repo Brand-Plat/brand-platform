@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { founderPlanGate } from '../../tools/factory/runtime/stages.mjs';
 import { buildReport, formatReport, planChecks, revertRate, runMetrics } from '../../tools/factory/metrics.mjs';
 
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../tools/factory/metrics.mjs');
@@ -98,6 +99,7 @@ describe('one run', () => {
   });
 
   const asked = (reason = '') => ({ step: 'final', stage: 'plan-review', outcome: 'waiting', reason: `waiting for the founder at founder_plan: ${reason}` });
+  const note = (plan, more) => founderPlanGate({ plan, planHash: 'h', review: { planHash: 'h', verdict: 'PASS' }, answerFile: 'no-such-file', ...more }).note;
   const approved = (verdict) => ({ step: 2, stage: 'plan-review', outcome: 'pass', verdict });
   const sentBack = (verdict) => ({ step: 2, stage: 'plan-review', outcome: 'revise', verdict, byFounder: true });
   const none = { passedApproved: 0, passedSentBack: 0, gapsApproved: 0, gapsSentBack: 0, questions: 0, unchecked: 0 };
@@ -106,7 +108,9 @@ describe('one run', () => {
     ['a passed plan the founder sent back', [asked(), sentBack('PASS')], { passedSentBack: 1 }],
     ['a plan with gaps the founder approved', [asked(), approved('FAIL')], { gapsApproved: 1 }],
     ['a plan with gaps the founder sent back', [asked(), sentBack('FAIL')], { gapsSentBack: 1 }],
-    ['a plan with an open question', [asked('answer its 2 open question(s)'), sentBack('PASS')], { questions: 1 }],
+    ['a plan with an open question', [asked(note({ openQuestions: ['a', 'b'] })), sentBack('PASS')], { questions: 1 }],
+    ['an open question after an edit by hand', [asked(note({ openQuestions: ['a'] }, { byHand: ['add an owner'] })), sentBack('PASS')], { questions: 1 }],
+    ['an edit by hand that speaks of an open question', [asked(note({ openQuestions: [] }, { byHand: ['settle the open question in Q-001'] })), approved('PASS')], { passedApproved: 1 }],
     ['a plan nobody could review', [asked(), approved(undefined)], { unchecked: 1 }],
     ['a plan that did not wait', [approved('PASS')], {}],
     ['a plan that still waits', [asked()], {}],

@@ -295,11 +295,11 @@ function checkPipeline(ctx, stages) {
     }
   }
   if (!local('verify').gates) problems.push(`${file}: /blueprint/stages/verify: x-local.gates must select the gates it runs`);
+  const typeOf = (stage) => workers.get(top[stage]?.worker)?.data.harness?.type ?? factory.workerDefaults?.harness?.type;
   for (const [stage, tier] of [['audit-tests', 'quick'], ['review', 'final']]) {
     if (local(stage).model !== tier) problems.push(`${file}: /blueprint/stages/${stage}: x-local.model must be ${tier}`);
-    const worker = top[stage]?.worker;
-    const type = workers.get(worker)?.data.harness?.type ?? factory.workerDefaults?.harness?.type;
-    if (type && type !== 'claude-code') problems.push(`${file}: /blueprint/stages/${stage}: its worker ${worker} runs on ${type}, but a tiered stage runs on Claude Code`);
+    const type = typeOf(stage);
+    if (type && type !== 'claude-code') problems.push(`${file}: /blueprint/stages/${stage}: its worker ${top[stage]?.worker} runs on ${type}, but a tiered stage runs on Claude Code`);
   }
   if (local('review').onlyWhenDeep !== true) problems.push(`${file}: /blueprint/stages/review: x-local.onlyWhenDeep must be true: only a change that needs a review gets one (factory/DECISIONS.md, FD-001 item 5)`);
   if (local('e2e').requiresApp !== true) problems.push(`${file}: /blueprint/stages/e2e: x-local.requiresApp must be true`);
@@ -308,7 +308,6 @@ function checkPipeline(ctx, stages) {
     if (!value || !opens.every((o) => value.opensWhen?.includes(o)) || value.paths !== paths) problems.push(`${file}: /blueprint/stages/${stage}: needs gate ${name} opening on ${opens.join(' and ')} for ${paths} paths`);
   };
   if (!edgeTargets(top['plan-review']?.to).some((e) => e['x-local']?.outcome === 'fail')) problems.push(`${file}: /blueprint/stages/plan-review: a failure must return to plan`);
-  const typeOf = (stage) => workers.get(top[stage]?.worker)?.data.harness?.type ?? factory.workerDefaults?.harness?.type;
   const provider = (stage) => factory['x-local']?.harnesses?.[typeOf(stage)]?.provider;
   if (provider('plan-review') === provider('plan')) problems.push(`${file}: /blueprint/stages/plan-review: its worker must run on another provider than the planner's (factory/DECISIONS.md, FD-024)`);
   gate('plan-review', 'founder_plan', ['codeowners', 'openQuestions', 'founderEdits', 'planReview'], 'planned');

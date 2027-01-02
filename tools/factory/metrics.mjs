@@ -112,7 +112,7 @@ export function planChecks(records) {
       }
       if (waited && step.stage === 'plan-review') {
         const sentBack = step.byFounder === true;
-        if (/open question/.test(waited.reason)) score.questions += 1;
+        if (/(: |; )answer its \d+ open question\(s\)/.test(waited.reason)) score.questions += 1;
         else if (!['PASS', 'FAIL'].includes(step.verdict)) score.unchecked += 1;
         else score[`${step.verdict === 'PASS' ? 'passed' : 'gaps'}${sentBack ? 'SentBack' : 'Approved'}`] += 1;
       }

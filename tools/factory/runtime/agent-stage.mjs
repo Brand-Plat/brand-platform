@@ -28,10 +28,14 @@ const lines = (text) => String(text).split(/\r?\n/).map((l) => l.trimEnd()).filt
 
 const REVIEWS = new Set(['review']);
 
+/** What sent the run back to `stage`. What sent a plan back is settled by the time the build starts (FD-024). */
+const cameBack = (stage, { lastFailure }) => (stage === 'implement' && ['plan', 'plan-review'].includes(lastFailure?.stage) ? undefined : lastFailure);
+
 /** What the founder is asked when implement made no commit: what it was given, and what the run needs decided. */
 export function noCommitQuestion(ctx) {
-  const why = ctx.lastFailure ? ` The run came back from ${ctx.lastFailure.stage}: ${ctx.lastFailure.reason ?? 'no reason recorded'}.` : '';
-  const what = ctx.history.some((h) => h.stage === 'implement') || ctx.lastFailure ? 'implement made no new commit on a return' : 'implement made no commit';
+  const back = cameBack('implement', ctx);
+  const why = back ? ` The run came back from ${back.stage}: ${back.reason ?? 'no reason recorded'}.` : '';
+  const what = ctx.history.some((h) => h.stage === 'implement') || back ? 'implement made no new commit on a return' : 'implement made no commit';
   return `${what}.${why} Its final message (implement.md) says why. Answer with what to change, or that nothing needs to change.`;
 }
 
@@ -235,8 +239,13 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     }
   };
 
-  const lastFromFounder = () => (ports.steps() ?? []).findLastIndex((s) => s.byFounder);
-  const founderOnPlan = () => (ports.steps() ?? []).filter((s) => s.byFounder && ['plan', 'plan-review'].includes(s.stage)).map((s) => `- ${s.reason}`).join('\n');
+  // the founder speaks at founder_plan, which is a step, or to a run that stopped, which is a saved answer (FD-024)
+  const sinceFounder = () => {
+    const steps = ports.steps() ?? [];
+    const answeredAt = answers().at(-1)?.at;
+    return steps.slice(steps.findLastIndex((s) => s.byFounder) + 1).filter((s) => !(s.at <= answeredAt));
+  };
+  const founderOnPlan = () => [...(ports.steps() ?? []).filter((s) => s.byFounder && ['plan', 'plan-review'].includes(s.stage)).map((s) => s.reason), ...answers().map((a) => a.note)].map((said) => `- ${said}`).join('\n');
 
   const inputsFor = async (stage, ctx) => {
     const inputs = {};
@@ -245,13 +254,15 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
       const decided = founderOnPlan();
       if (decided) inputs["The founder's decisions on this plan"] = decided;
     } else if (stage !== 'plan') inputs['The approved plan'] = records.read('plan.md') ?? '';
-    if (ctx.lastFailure && ['plan', 'implement'].includes(stage)) inputs['Why the run came back'] = `${ctx.lastFailure.stage}: ${ctx.lastFailure.reason ?? ''}\n\n${ctx.lastFailure.log ?? ''}`;
+    const back = ['plan', 'implement'].includes(stage) && cameBack(stage, ctx);
+    if (back) inputs['Why the run came back'] = `${back.stage}: ${back.reason ?? ''}\n\n${back.log ?? ''}`;
     const progress = records.read('progress.md');
     if (['plan', 'implement'].includes(stage) && progress) inputs['The run so far'] = progress;
     const answered = answers();
     if (['plan', 'implement'].includes(stage) && answered.length) inputs["The founder's answers"] = answered.map((a) => `- You asked: ${a.question}\n  The founder: ${a.note}`).join('\n');
     // its list for the builder is the tests the plan forgot: the builder writes them, and the test audit looks for them (FD-024)
-    const planReview = ['implement', 'audit-tests'].includes(stage) && records.read('plan-review.md');
+    // the planner gets it with the founder's answer; the review that sent the plan back itself is the log above
+    const planReview = (['implement', 'audit-tests'].includes(stage) || (stage === 'plan' && !back?.ownCap)) && records.read('plan-review.md');
     if (planReview) inputs['plan-review.md'] = planReview;
     if (CHECK_STAGES.has(stage)) {
       if (answered.length) inputs["The founder's decisions on this change"] = answered.map((a) => `- ${a.note}`).join('\n');
@@ -370,13 +381,14 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     };
     const out = await launch({ type, stage, ...(await modelFor(stage, worker, type)), prompt, withIdentity: false, name: stage });
     records.save(`${stage}.log`, logOf(out));
-    if (out.text) records.save(`${stage}.md`, out.text.endsWith('\n') ? out.text : `${out.text}\n`);
     const { usage } = out;
     const problem = providerOutage(type, out) ?? (out.code !== 0 ? `${type} exited ${out.code}` : out.error);
     const read = problem ? { reason: problem } : readVerdict(out.text, sha, stage);
+    // an older plan's review must not stand as this one's (FD-024)
+    records.save(`${stage}.md`, read.verdict ? `${out.text.trimEnd()}\n` : `Nobody reviewed this plan: ${read.reason}\n`);
     if (!read.verdict) return end(undefined, { outcome: 'pass', reason: `nobody reviewed the plan: ${read.reason} (see ${stage}.log)`, usage });
     if (read.outcome === 'pass') return end(read.verdict, { outcome: 'pass', usage });
-    const sentBack = (ports.steps() ?? []).slice(lastFromFounder() + 1).some((s) => s.stage === stage && s.outcome === 'fail');
+    const sentBack = sinceFounder().some((s) => s.stage === stage && s.outcome === 'fail');
     if (sentBack) return end(read.verdict, { outcome: 'pass', reason: `the plan review still shows gaps after the planner's round (see ${stage}.md)`, usage });
     return end(read.verdict, { outcome: 'fail', ownCap: true, reason: 'the plan review shows gaps', log: report(out.text), usage });
   };
