@@ -23,7 +23,7 @@
 
 1. Announce the release window in the team channel.
 2. Take a database restore point marker (record the WAL position).
-3. Apply migrations (illustrative: `pnpm db:migrate`) with a lock timeout; stop if it waits more than the configured limit.
+3. Apply migrations (illustrative: `pnpm db:migrate`) over the direct database address, never through the pooler, with a lock timeout; stop if it waits more than the configured limit. A concurrent index is the only pending migration of its run, with `lock_timeout=60s` and `statement_timeout=0` in the connection URL (docs/architecture/MIGRATIONS.md, rules 4 and 5). If that build stops, drop the invalid index with `DROP INDEX CONCURRENTLY` before you run it again.
 4. Deploy the new server image to one instance; wait for readiness; watch error rate and p95 for 10 minutes.
 5. Shift traffic gradually (10%, 50%, 100%) through Caddy upstream weights; watch the payment success rate and order rate at each step.
 6. Deploy workers last, one at a time, so in-flight jobs finish (graceful shutdown drains in-flight jobs).
