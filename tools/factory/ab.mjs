@@ -5,18 +5,21 @@
 //   pnpm factory:ab run <experiment>      does the reviews still missing, until the experiment's cap
 //   pnpm factory:ab judge <experiment>    counts the known faults in each report
 //   pnpm factory:ab report <experiment>   the numbers, and what the rule set before the test decides
-// An experiment is tools/factory/experiments/<name>.yaml. Its first run freezes it with the instructions it tests: after
-// that a change to either is refused, so nobody moves the goal once results are in. Reports live in .factory/ab/<name>/
+// An experiment is tools/factory/experiments/<name>.yaml. Its first run keeps it with the instructions it tests: after
+// that a change to it is refused, so nobody moves the goal once results are in, and the kept instructions are the ones
+// every later review follows. Reports live in .factory/ab/<name>/
 // of the main checkout. A case's checkout is a repository of its own that ends at the case's commit, so the agent
 // cannot read the later fix in the history.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
 import { agentEnv, CHECK_STAGES, diffInput, finalMessage, harnessArgs, providerOutage, readVerdict, reviewChecklist, runProcess, stagePrompt, taskStage, usageOf } from './runtime/harness.mjs';
+import { CHECKLIST_INTRO, DIFF } from './runtime/agent-stage.mjs';
 import { mainRegister } from './runtime/instructions.mjs';
 import { loadFactory, resolveCommand } from './run.mjs';
 
@@ -35,6 +38,9 @@ export function readExperiment(text) {
   need(typeof e.question === 'string', 'question is missing');
   need(CHECK_STAGES.has(e.stage), `stage is not one of ${[...CHECK_STAGES].join(', ')}`);
   need(e.agent?.harness && e.agent?.model && e.agent?.effort, 'agent needs harness, model and effort');
+  // the cap counts what each review cost, and only this harness says it (FD-025)
+  need(e.agent?.harness === 'claude-code', 'agent runs on a harness that does not report its cost');
+  need(Array.isArray(e.redact ?? []), 'redact is not a list of words');
   need(e.judge?.harness && e.judge?.model && e.judge?.effort, 'judge needs harness, model and effort');
   need(Number.isInteger(e.repeat) && e.repeat > 0, 'repeat is not a whole number above 0');
   need(e.capUsd > 0 && e.launchUsd > 0, 'capUsd and launchUsd are not above 0');
@@ -44,6 +50,7 @@ export function readExperiment(text) {
   need(new Set(cases.map((c) => c.task)).size === cases.length, 'a task has two cases');
   for (const c of cases) {
     need(COMMIT.test(c.commit) && COMMIT.test(c.base), `${c.task}: commit and base are not full commits`);
+    need(e.stage !== 'review' || typeof c.audit === 'string', `${c.task}: audit does not name the test audit the review gets`);
     need(Array.isArray(c.faults) && c.faults.length > 0, `${c.task}: no known fault`);
     need(new Set((c.faults ?? []).map((f) => f.id)).size === (c.faults ?? []).length, `${c.task}: two faults have one id`);
   }
@@ -73,11 +80,14 @@ export function cellsOf(experiment, seed) {
 /** Whether another review may start: `running` ones can each still cost `launchUsd` (FD-025). */
 export const mayStart = ({ spentUsd, running, launchUsd, capUsd }) => spentUsd + (running + 1) * launchUsd <= capUsd;
 
-/** A report as the judge gets it: without the words that would tell which instructions it followed (FD-025). */
-export const blind = (report) => report.replace(/\bFD-0\d\d\b/g, 'a decision').replace(/(pnpm run )?factory:try/g, 'a script').replace(/tools\/factory\/try\.mjs/g, 'a script');
+/** A report as the judge gets it: without the experiment's `redact` words, which would tell its instructions (FD-025). */
+export const blind = (report, redact = []) => redact.reduce((text, word) => text.replaceAll(word, 'a script'), report.replace(/\bFD-\d{3}\b/g, 'a decision'));
+
+/** What a review cost; one that does not say, such as one cut off, counts as the most it may cost (FD-025). */
+export const costOf = (usage, launchUsd) => usage?.costUsd ?? launchUsd;
 
 /** The judge's prompt for one report (FD-025). */
-export function judgePrompt(report, faults) {
+export function judgePrompt(report, faults, redact) {
   return [
     'Below are a list of faults that one change is known to have, and one code review of that change. For each fault, say how the review treats it:',
     '- `blocking`: the review reports this fault as a blocker, a should-fix or a blocking finding, so the change goes back for it.',
@@ -85,7 +95,7 @@ export function judgePrompt(report, faults) {
     '- `missed`: the review does not name it, says it is fine, or names only something near it.',
     'The same fault can be described with another example or other words. What counts is that someone who fixes what the review describes fixes the listed fault too. When you cannot tell, it is `missed`. Use nothing but this text.',
     `## The known faults\n\n${faults.map((f) => `- ${f.id}: ${f.what}`).join('\n')}`,
-    `## The review\n\n${blind(report)}`,
+    `## The review\n\n${blind(report, redact)}`,
     `## Your answer\n\nOne line for each fault, \`<id>: <blocking|note|missed> - <the words of the review that show it, or nothing>\`, and nothing else. The ids are ${faults.map((f) => f.id).join(', ')}.`,
   ].join('\n\n');
 }
@@ -148,31 +158,45 @@ const mainCheckout = () => path.dirname(git(ROOT, ['rev-parse', '--path-format=a
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const save = (file, value) => writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 
-/** The experiment, where its results are and its instructions, refused when either changed since its first run (FD-025). */
+/**
+ * What the experiment's first run kept in `dir`: { seed, experiment, workerText, texts }, where `texts` are both sets
+ * of instructions; made with `instructions()` when there is none. An experiment that changed since is refused, except
+ * for its `result`, which is written when it is finished. Its stage may change, as a text that lost is removed (FD-025).
+ */
+export function frozenIn(dir, { result: _result, ...experiment }, instructions) {
+  const file = path.join(dir, 'frozen.json');
+  if (!existsSync(file)) {
+    const now = { experiment, ...instructions() };
+    save(file, { seed: sha256(JSON.stringify(now)), ...now });
+  }
+  const frozen = readJson(file);
+  if (!isDeepStrictEqual(frozen.experiment, experiment)) throw new Error('the experiment changed after its first run; give the changed one a new name');
+  return frozen;
+}
+
 function open(name) {
   if (!/^[\w-]+$/.test(name ?? '')) throw new Error('usage: pnpm factory:ab run|judge|report <experiment>');
-  const text = readFileSync(path.join(ROOT, 'tools/factory/experiments', `${name}.yaml`), 'utf8').replace(/\r\n/g, '\n');
-  const experiment = readExperiment(text);
-  const stageText = readFileSync(path.join(ROOT, 'factory/stages', `${experiment.stage}.md`), 'utf8').replace(/\r\n/g, '\n');
-  const factory = parse(readFileSync(path.join(ROOT, 'factory/factory.yaml'), 'utf8'));
-  const worker = factory.blueprint.stages[experiment.stage].worker;
-  const workerText = readFileSync(path.join(ROOT, 'factory/workers', worker, 'worker.md'), 'utf8').replace(/\r\n/g, '\n').replace(/^---\n[\s\S]*?\n---\n/, '');
+  const text = (...file) => readFileSync(path.join(ROOT, ...file), 'utf8').replace(/\r\n/g, '\n');
+  const experiment = readExperiment(text('tools/factory/experiments', `${name}.yaml`));
+  const factory = parse(text('factory/factory.yaml'));
   const dir = path.join(mainCheckout(), '.factory/ab', name);
   mkdirSync(dir, { recursive: true });
-  const frozen = path.join(dir, 'frozen.txt');
-  const now = sha256([text, stageText, workerText].join('\0'));
-  if (!existsSync(frozen)) writeFileSync(frozen, `${now}\n`);
-  else if (readFileSync(frozen, 'utf8').trim() !== now) throw new Error(`the experiment or its instructions changed after its first run; give the changed one a new name`);
-  return { experiment, dir, factory, workerText, seed: now, texts: { with: stageText, without: leaveOut(stageText, experiment.without) } };
+  const frozen = frozenIn(dir, experiment, () => {
+    const stageText = text('factory/stages', `${experiment.stage}.md`);
+    const worker = text('factory/workers', factory.blueprint.stages[experiment.stage].worker, 'worker.md');
+    return { workerText: worker.replace(/^---\n[\s\S]*?\n---\n/, ''), texts: { with: stageText, without: leaveOut(stageText, experiment.without) } };
+  });
+  return { ...frozen, dir, factory };
 }
 
 /**
  * A case's checkout: a repository of its own with main at the case's base and the change on top, with its packages
  * installed. The files `tools` names come from this checkout into both, so a commit older than a tool has it and the
- * change's own diff stays the same (FD-025).
+ * change's own diff stays the same (FD-025). Git does not say there where the commits came from, because the main
+ * checkout has the fixes.
  */
-function checkoutOf(c, { dir, tools, setup }) {
-  const cwd = path.join(path.dirname(mainCheckout()), 'brand-platform-cases', c.task.toLowerCase());
+function checkoutOf(c, { name, dir, tools, setup }) {
+  const cwd = path.join(path.dirname(mainCheckout()), 'brand-platform-cases', name, c.task.toLowerCase());
   const done = path.join(dir, `checkout-${c.task}.json`);
   if (existsSync(done) && existsSync(cwd)) return { cwd, ...readJson(done) };
   if (existsSync(cwd)) throw new Error(`${cwd} exists but its preparation did not finish; remove it and run again`);
@@ -181,6 +205,7 @@ function checkoutOf(c, { dir, tools, setup }) {
   const settings = { 'user.name': 'builder', 'user.email': 'builder@example.invalid', 'commit.gpgsign': 'false', 'core.hooksPath': '.no-hooks', 'filter.lfs.smudge': 'cat', 'filter.lfs.clean': 'cat', 'filter.lfs.process': '', 'filter.lfs.required': 'false' };
   for (const [key, value] of Object.entries(settings)) git(cwd, ['config', key, value]);
   git(cwd, ['fetch', '-q', mainCheckout(), c.commit, c.base]);
+  rmSync(path.join(cwd, '.git/FETCH_HEAD'), { force: true });
   const addTools = () => {
     for (const file of tools?.files ?? []) {
       mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
@@ -212,17 +237,20 @@ function checkoutOf(c, { dir, tools, setup }) {
   return { cwd, sha, base };
 }
 
-/** What the stage's agent gets, as agent-stage.mjs gives it, from the run's record (FD-025). */
+/**
+ * What the stage's agent gets, as agent-stage.mjs gives it, from the run's record (FD-025). One input is left out: a case
+ * has the skills of its own commit, and not main's, so the note on main's skills would be wrong there.
+ */
 function promptFor({ experiment, workerText, texts }, c, arm, { cwd, sha, base }) {
   const record = (file) => readFileSync(path.join(mainCheckout(), '.factory/runs', c.task, file), 'utf8').replaceAll(c.commit, sha).replaceAll(c.base, base);
   const task = parse(readFileSync(path.join(cwd, 'docs/product/tasks', `${c.task}.yaml`), 'utf8'));
-  const inputs = { 'The approved plan': record('plan.md'), 'verify.json': JSON.stringify({ sha, outcome: 'pass', note: 'Every gate whose ci_job is tools-gate, docs-gate, workspace-gate or harness-gate exited 0 at this commit.' }, null, 2), 'The diff against main': diffInput(git(cwd, ['diff', 'origin/main...HEAD'])) };
+  const inputs = { 'The approved plan': record('plan.md'), 'verify.json': JSON.stringify({ sha, outcome: 'pass', note: 'Every gate whose ci_job is tools-gate, docs-gate, workspace-gate or harness-gate exited 0 at this commit.' }, null, 2), [DIFF]: diffInput(git(cwd, ['diff', 'origin/main...HEAD'])) };
   if (experiment.stage === 'review') {
     Object.assign(inputs, {
       'Why this change is reviewed': record('review-reasons.md'),
       'audit-tests.md': record(c.audit),
       'e2e.md': 'No browser journey covers this change.\n',
-      'Review checklist': `The questions of the review-enforced rules for stage ${taskStage(task)} and earlier. Answer each question whose area the diff touches; list the others in one line as not touched.\n\n${reviewChecklist(mainRegister(ROOT), taskStage(task))}`,
+      'Review checklist': `${CHECKLIST_INTRO(taskStage(task))}\n\n${reviewChecklist(mainRegister(ROOT), taskStage(task))}`,
     });
   }
   return stagePrompt({ workerText, stageText: texts[arm], task, stageFile: `${experiment.stage}.md`, headSha: sha, inputs });
@@ -247,12 +275,23 @@ const refusals = (stdout) => {
   }
 };
 
-async function runReviews(name, { at = 2 } = {}) {
+async function runReviews(name) {
   const opened = open(name);
   const { experiment, dir, factory, seed } = opened;
   const setup = loadFactory(ROOT).runner.setupCommands;
+  const places = Object.fromEntries(experiment.cases.map((c) => [c.task, checkoutOf(c, { name, dir, tools: experiment.tools, setup })]));
   const scratch = path.join(os.tmpdir(), `work-${seed.slice(0, 8)}`);
-  const places = Object.fromEntries(experiment.cases.map((c) => [c.task, checkoutOf(c, { dir, tools: experiment.tools, setup })]));
+  const limits = { maxTurns: factory['x-local'].stageLimits.maxTurns, maxBudgetUsd: experiment.launchUsd };
+  const agent = (cell, c, place) => launch(experiment.agent, { cwd: place.cwd, stage: experiment.stage, prompt: promptFor(opened, c, cell.arm, place), scratch: path.join(scratch, cell.id), limits }, factory);
+  return doReviews({ experiment, dir, seed, places, agent });
+}
+
+/**
+ * Does the reviews `dir` has no result of, `at` at a time in `places`, one agent in each, until the cap. A review that
+ * fails ends the run; what it cost counts, its case is put back, and the next run does it again. Returns the exit
+ * status (FD-025).
+ */
+export async function doReviews({ experiment, dir, seed, places, agent, at = 2 }) {
   const saved = (cell) => path.join(dir, `${cell.id}.json`);
   const todo = cellsOf(experiment, seed).filter((cell) => !existsSync(saved(cell)));
   const spent = () => sum(readdirSync(dir).filter((f) => /^[0-9a-f]{10}(-failed-\d+)?\.json$/.test(f)).map((f) => readJson(path.join(dir, f)).costUsd ?? 0));
@@ -281,17 +320,21 @@ async function runReviews(name, { at = 2 } = {}) {
   const review = async (cell) => {
     const c = experiment.cases.find((x) => x.task === cell.task);
     const place = places[c.task];
-    const clean = () => git(place.cwd, ['status', '--porcelain', '--untracked-files=all']).trim();
-    if (clean() || git(place.cwd, ['rev-parse', 'HEAD']).trim() !== place.sha) throw new Error(`${place.cwd} is not as it was prepared`);
+    const changed = () => git(place.cwd, ['status', '--porcelain', '--untracked-files=all']).trim() || git(place.cwd, ['rev-parse', 'HEAD']).trim() !== place.sha;
+    if (changed()) throw new Error(`${place.cwd} is not as it was prepared`);
     const started = Date.now();
-    const out = await launch(experiment.agent, { cwd: place.cwd, stage: experiment.stage, prompt: promptFor(opened, c, cell.arm, place), scratch: path.join(scratch, cell.id), limits: { maxTurns: factory['x-local'].stageLimits.maxTurns, maxBudgetUsd: experiment.launchUsd } }, factory);
+    const failed = (reason, more) => {
+      save(path.join(dir, `${cell.id}-failed-${started}.json`), { ...cell, costUsd: experiment.launchUsd, ...more, reason });
+      git(place.cwd, ['reset', '-q', '--hard', place.sha]);
+      git(place.cwd, ['clean', '-q', '-fd']);
+      throw new Error(reason);
+    };
+    const out = await agent(cell, c, place).catch((e) => failed(e.message));
     const read = out.text ? readVerdict(out.text, place.sha, experiment.stage) : { reason: `exited ${out.code}` };
-    const result = { ...cell, costUsd: out.usage?.costUsd ?? 0, turns: out.usage?.turns ?? 0, minutes: Math.round((Date.now() - started) / 6000) / 10, sessionId: out.usage?.sessionId, refused: refusals(out.stdout), verdict: read.verdict ?? null, ...(clean() ? { changedCheckout: true } : {}) };
-    if (!read.verdict) {
-      // its cost counts against the cap, and a later run does the review again (FD-025)
-      save(path.join(dir, `${cell.id}-failed-${started}.json`), { ...result, reason: read.reason, stderr: String(out.stderr).slice(-2000) });
-      throw new Error(`a review gave no verdict: ${read.reason}`);
-    }
+    const result = { ...cell, costUsd: costOf(out.usage, experiment.launchUsd), turns: out.usage?.turns ?? 0, minutes: Math.round((Date.now() - started) / 6000) / 10, sessionId: out.usage?.sessionId, refused: refusals(out.stdout), verdict: read.verdict ?? null };
+    if (!read.verdict) failed(`a review gave no verdict: ${read.reason}`, { ...result, stderr: String(out.stderr).slice(-2000) });
+    // a run discards such a verdict too (FD-025)
+    if (changed()) failed('a review changed its checkout', result);
     writeFileSync(path.join(dir, `${cell.id}.md`), `${out.text.trimEnd()}\n`);
     save(saved(cell), result);
     console.log(`${cell.id} ${cell.task}: done in ${result.minutes} minutes, ${usd(result.costUsd)}; ${todo.length} left, ${usd(spent())} spent`);
@@ -315,7 +358,7 @@ async function judgeReports(name) {
     const file = path.join(dir, `${cell.id}.json`);
     if (!existsSync(file) || readJson(file).found) continue;
     const { faults } = experiment.cases.find((c) => c.task === cell.task);
-    const out = await launch(experiment.judge, { cwd: empty, stage: 'review', prompt: judgePrompt(readFileSync(path.join(dir, `${cell.id}.md`), 'utf8'), faults), scratch: path.join(empty, cell.id), limits: { maxTurns: 5, maxBudgetUsd: 1 } }, factory);
+    const out = await launch(experiment.judge, { cwd: empty, stage: 'review', prompt: judgePrompt(readFileSync(path.join(dir, `${cell.id}.md`), 'utf8'), faults, experiment.redact), scratch: path.join(empty, cell.id), limits: { maxTurns: 5, maxBudgetUsd: 1 } }, factory);
     if (!out.text) throw new Error(`the judge exited ${out.code}: ${String(out.stderr).slice(-500)}`);
     writeFileSync(path.join(dir, `${cell.id}-judge.md`), `${out.text.trimEnd()}\n`);
     save(file, { ...readJson(file), found: readJudgement(out.text, faults) });

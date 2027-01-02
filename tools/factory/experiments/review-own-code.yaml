@@ -14,6 +14,8 @@ capUsd: 50
 launchUsd: 5
 without:
   - " To try an input or a fault of your own, pipe JavaScript into `pnpm run factory:try` with `<<'EOF'` (factory/DECISIONS.md, FD-022). Between a `{` and its `}`, write every string with backticks: Claude Code refuses the whole call when a `'` or `\"` stands there. Put text that has such a quote in it in a constant before the first `{` (FD-023). It runs from the root of this checkout, which it can read and not change, and `plant('<file>', '<from>', '<to>')` before `await import('./<file>')` changes that file for this run only. It cannot run a test suite."
+# what the judge is not shown; the tool had these words built in when this test ran
+redact: ["pnpm run factory:try", "factory:try", "tools/factory/try.mjs"]
 # what an older commit lacks and both sets of instructions need
 tools:
   files: [tools/factory/try.mjs]
