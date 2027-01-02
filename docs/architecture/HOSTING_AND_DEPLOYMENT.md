@@ -43,7 +43,7 @@ Refuses `/api/health/*` (TM-036); `/api/*` → HTTP entrypoint, everything else 
 PostgreSQL: continuous WAL archiving plus base backups to the backups bucket, encrypted client-side with a key from OpenBao; an immutable copy (object lock at the provider, or a separate immutable store at another operator); monthly restore drill into an isolated environment with application smoke tests; independent logical dump weekly to a separate account. Object storage: versioning plus lifecycle; media is re-creatable from originals, personal documents are backed up. Secrets: OpenBao snapshots, encrypted, with the unseal procedure documented and drilled.
 
 ## Database operation at MVP [A]
-Primary plus streaming replica (or managed), stable hostname via pooler, WAL archiving, manual promotion script with split-brain safeguards, alerts for lag, backup freshness and disk. Patroni with quorum commit at the Stage B triggers (volume above about 300 orders a day, the first outage automation would have prevented, no 24/7 reachability, or second-site DR work starting).
+Primary plus streaming replica (or managed), stable hostname via pooler, a direct address for migrations that follows the primary (ADR-0057), WAL archiving, manual promotion script with split-brain safeguards, alerts for lag, backup freshness and disk. Patroni with quorum commit at the Stage B triggers (volume above about 300 orders a day, the first outage automation would have prevented, no 24/7 reachability, or second-site DR work starting).
 
 ## Monitoring of the platform itself
 An outside uptime probe on public URLs only (no personal data), plus internal alerts (OBSERVABILITY.md).

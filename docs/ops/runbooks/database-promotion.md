@@ -24,7 +24,7 @@
 2. Fence the old primary: stop the service and block its address at the firewall.
 3. On the replica, check replay position against the last known primary WAL position; note any gap (this is the data loss window).
 4. Promote the replica (illustrative: `pg_ctl promote` or the provider's promote action); confirm it accepts writes.
-5. Repoint the stable hostname or pooler to the new primary; restart poolers; confirm application connections.
+5. Repoint the stable hostname or pooler to the new primary; restart poolers; confirm application connections. Repoint the direct address that migrations use too (ADR-0057), before the next deploy.
 6. Run the reconciliation jobs: stock levels vs movements, payments vs provider events, outbox drain, fiscal queue.
 7. Exit maintenance mode; watch error rates for 30 minutes.
 8. Rebuild a new replica from the new primary; re-enable WAL archiving to the same archive with a new timeline.

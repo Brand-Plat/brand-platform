@@ -9,7 +9,7 @@ A migration runs once, against live data, while two versions of the code may be 
 
 ## Our rules first
 
-MIGRATIONS.md owns them and CI enforces them (G-027, G-028): forward-only with an empty `-- migrate:down`; the required header (`change`, `phase`, `stage`, `requires`, `risk`); `lock_timeout` 5 s and `statement_timeout` 60 s; `CREATE INDEX CONCURRENTLY` alone in a `transaction:false` file; constraints `NOT VALID` then `VALIDATE`; renames and type changes as add, copy, switch, drop; a `PII:<class>` comment on every column; contract only after 7 days in the ledger. Follow [creating-a-migration.md](../../../docs/guides/creating-a-migration.md) step by step. Table and column design: `schema-design`; payload and contract compatibility: `schema-evolution`.
+MIGRATIONS.md owns them and CI enforces them (G-027, G-028): forward-only with an empty `-- migrate:down`; the required header (`change`, `phase`, `stage`, `requires`, `risk`); `lock_timeout` 5 s and `statement_timeout` 60 s; `CREATE INDEX CONCURRENTLY` alone in a `transaction:false` file, with no `SET` lines and in a run of its own (ADR-0057); constraints `NOT VALID` then `VALIDATE`; renames and type changes as add, copy, switch, drop; a `PII:<class>` comment on every column; contract only after 7 days in the ledger. Follow [creating-a-migration.md](../../../docs/guides/creating-a-migration.md) step by step. Table and column design: `schema-design`; payload and contract compatibility: `schema-evolution`.
 
 ## Backfills are jobs
 
