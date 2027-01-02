@@ -231,7 +231,7 @@ test('every conditional edge has one distinct outcome and every gate a trigger',
 });
 
 test('a passing task takes the founder pipeline, in order', () => {
-  expect(withFactory((d) => edit(d, FACTORY, '        - stage: publish\n          when: The verdict is APPROVE', '        - stage: merge\n          when: The verdict is APPROVE')), /a passing task must go plan > implement > verify > audit-tests > e2e > review > publish > merge > handoff > end, but goes .*review > merge/);
+  expect(withFactory((d) => edit(d, FACTORY, '        - stage: publish\n          when: The verdict is APPROVE', '        - stage: merge\n          when: The verdict is APPROVE')), /a passing task must go plan > plan-review > implement > verify > audit-tests > e2e > review > publish > merge > handoff > end, but goes .*review > merge/);
   expect(withFactory((d) => edit(d, FACTORY, '      x-local:\n        deterministic: true\n        gates:', '      x-local:\n        gates:')), /\/stages\/verify: x-local\.deterministic must be true/);
   expect(withFactory((d) => edit(d, FACTORY, '      x-local:\n        model: final', '      x-local:\n        deterministic: true\n        model: final')), /\/stages\/review: x-local\.deterministic must be false/);
   expect(withFactory((d) => edit(d, FACTORY, '      worker: e2e-explorer', '      worker: implementer')), /\/stages\/e2e: its worker must have workerRole verify/);
@@ -278,7 +278,17 @@ test('every failure returns to the coding agent, and the founder gates stay', ()
   expect(withFactory((d) => edit(d, FACTORY, '        - stage: e2e\n          when: The tests prove', '        - stage: review\n          when: The tests prove')), /a passing task must go .* > audit-tests > e2e > review > publish > merge > handoff > end, but goes .* > audit-tests > review/);
   expect(withFactory((d) => edit(d, FACTORY, '        requiresApp: true', '        requiresApp: false')), /\/stages\/e2e: x-local\.requiresApp must be true/);
   expect(withFactory((d) => edit(d, FACTORY, 'opensWhen: [codeowners], paths: changed', 'opensWhen: [openQuestions], paths: changed')), /\/stages\/merge: needs gate founder_merge opening on codeowners for changed paths/);
-  expect(withFactory((d) => edit(d, FACTORY, 'opensWhen: [codeowners, openQuestions], paths: planned', 'opensWhen: [codeowners], paths: planned')), /\/stages\/plan: needs gate founder_plan opening on codeowners and openQuestions for planned paths/);
+  const opens = 'opensWhen: [codeowners, openQuestions, founderEdits, planReview], paths: planned';
+  for (const reason of ['codeowners', 'openQuestions', 'founderEdits', 'planReview']) {
+    const left = opens.replace(new RegExp(`${reason}(, )?`), '').replace(', ]', ']');
+    expect(withFactory((d) => edit(d, FACTORY, opens, left)), /\/stages\/plan-review: needs gate founder_plan opening on codeowners and openQuestions and founderEdits and planReview for planned paths/);
+  }
+  // FD-024: what fails before there is code goes back to the planner, and another provider's model reviews the plan
+  expect(withFactory((d) => edit(d, FACTORY, '        - stage: plan\n          when: The review shows a gap', '        - stage: implement\n          when: The review shows a gap')), /\/stages\/plan-review: a fail edge must go to plan, not implement/);
+  expect(withFactory((d) => edit(d, FACTORY, "        - stage: plan\n          when: The founder answered 'revise'.", "        - stage: implement\n          when: The founder answered 'revise'.")), /\/stages\/plan-review: a revise edge must go to plan, not implement/);
+  expect(withFactory((d) => edit(d, FACTORY, "        - stage: plan\n          when: The plan's front matter", "        - stage: implement\n          when: The plan's front matter")), /\/stages\/plan: a revise edge must go to plan, not implement/);
+  expect(withFactory((d) => edit(d, FACTORY, '        - stage: plan\n          when: The review shows a gap, and the planner has had no round to close one since the founder last spoke. It takes no return from loopLimit.\n          x-local: { outcome: fail }\n', '')), /\/stages\/plan-review: a failure must return to plan/);
+  expect(withFactory((d) => edit(d, 'factory/workers/plan-reviewer/worker.md', 'harness:\n  type: codex\n  model: gpt-6.3-astra\n  reasoningLevel: high\n', '')), /\/stages\/plan-review: its worker must run on another provider than the planner's/);
 });
 
 test('verify selects real gates that run before a pull request exists', () => {

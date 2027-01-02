@@ -1,6 +1,7 @@
 // One agent stage of a factory run (factory/DECISIONS.md item 5): what an agent is given, how it is launched, and
 // how its result becomes an outcome. git, the agent launcher and the run record are ports, so the same code runs
 // real harnesses in tools/factory/run.mjs and stubs in tests/factory/runtime.test.mjs.
+import { createHash } from 'node:crypto';
 import { BUILDERS, chooseHarness, CHECK_STAGES, DEEP_FILES, diffInput, FALLBACK_REVIEWER, founderQuestion, isDeep, normalizePlan, providerOutage, READ_ONLY, readLabel, readPlan, readVerdict, reviewChecklist, reviewReasons, SCORE, scorerPrompt, stageModel, stagePrompt, STAGE_VERDICTS, taskStage } from './harness.mjs';
 import { isSha, machineProblem, worktreeGone } from './stages.mjs';
 import { MachineProblem } from './processes.mjs';
@@ -70,6 +71,7 @@ const IMPLEMENT_START = 'implement-start.txt';
 const CHECKING = 'implement-checking.json';
 // every test audit (FD-016) and review (FD-017) of the run that gave a verdict, one numbered file each: a later one reads them
 const EARLIER = {
+  'plan-review': { file: 'plan-review-earlier', input: 'Earlier reviews of this plan' },
   'audit-tests': { file: 'audit-tests-earlier', input: 'Earlier test audits of this change' },
   review: { file: 'review-earlier', input: 'Earlier reviews of this change' },
 };
@@ -78,6 +80,10 @@ const REPORT_LIMIT = 40000;
 const report = (text) => (text.length > REPORT_LIMIT ? `${text.slice(0, REPORT_LIMIT)}\n\n[Cut: the report has ${text.length} characters.]` : text);
 // the builder's Claude Code session, which plan and implement continue when x-local.builderSession is resume (T0-151)
 const SESSION = 'builder-session.json';
+
+/** What the plan review said, for the plan with this hash: founder_plan opens on anything but a PASS for it (FD-024). */
+export const PLAN_REVIEW = 'plan-review.json';
+export const planHash = (text) => createHash('sha256').update(text).digest('hex');
 
 const MAIN_SKILLS = "For this stage every skill folder in the worktree (.claude/skills, .agents/skills, and any below another folder) holds main's skills, so you work by main's rules; git status shows those files as changed, which is not part of the change. Read a skill as the branch has it with `git show HEAD:<path>`. A gate that reads the skills may give a different result here than in verify; verify.json is the record of the gates.";
 
@@ -229,14 +235,24 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     }
   };
 
+  const lastFromFounder = () => (ports.steps() ?? []).findLastIndex((s) => s.byFounder);
+  const founderOnPlan = () => (ports.steps() ?? []).filter((s) => s.byFounder && ['plan', 'plan-review'].includes(s.stage)).map((s) => `- ${s.reason}`).join('\n');
+
   const inputsFor = async (stage, ctx) => {
     const inputs = {};
-    if (stage !== 'plan') inputs['The approved plan'] = records.read('plan.md') ?? '';
+    if (stage === 'plan-review') {
+      inputs['The plan'] = records.read('plan.md') ?? '';
+      const decided = founderOnPlan();
+      if (decided) inputs["The founder's decisions on this plan"] = decided;
+    } else if (stage !== 'plan') inputs['The approved plan'] = records.read('plan.md') ?? '';
     if (ctx.lastFailure && ['plan', 'implement'].includes(stage)) inputs['Why the run came back'] = `${ctx.lastFailure.stage}: ${ctx.lastFailure.reason ?? ''}\n\n${ctx.lastFailure.log ?? ''}`;
     const progress = records.read('progress.md');
     if (['plan', 'implement'].includes(stage) && progress) inputs['The run so far'] = progress;
     const answered = answers();
     if (['plan', 'implement'].includes(stage) && answered.length) inputs["The founder's answers"] = answered.map((a) => `- You asked: ${a.question}\n  The founder: ${a.note}`).join('\n');
+    // its list for the builder is the tests the plan forgot: the builder writes them, and the test audit looks for them (FD-024)
+    const planReview = ['implement', 'audit-tests'].includes(stage) && records.read('plan-review.md');
+    if (planReview) inputs['plan-review.md'] = planReview;
     if (CHECK_STAGES.has(stage)) {
       if (answered.length) inputs["The founder's decisions on this change"] = answered.map((a) => `- ${a.note}`).join('\n');
       inputs['verify.json'] = records.read('verify.json') ?? '';
@@ -258,7 +274,7 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
   const modelFor = async (stage, worker, type, fallbackTier) => {
     const workerModel = type === worker.harness.type ? worker.harness.model : undefined;
     const tier = type === 'claude-code' ? (models?.stages?.[stage] ?? fallbackTier) : undefined;
-    if (!tier) return { model: workerModel };
+    if (!tier) return { model: workerModel, ...(workerModel && worker.harness.reasoningLevel ? { effort: worker.harness.reasoningLevel } : {}) };
     const files = await git.changedFiles();
     return stageModel({ tier, tiers, deep: isDeep({ sensitive: await ports.sensitiveModules(files), files }), workerModel });
   };
@@ -339,7 +355,34 @@ export function makeAgentStage({ task, workers, stageText, scorers, harnesses, b
     return { outcome: failed.length ? 'fail' : 'pass', verdict, harness: named.type, usage, toGrade, panel: members.map((m) => ({ n: m.n, harness: m.type, model: m.model, verdict: m.verdict ?? null, ...(m.verdict ? {} : { problem: m.problem ?? m.reason }) })), ...(failed.length ? { log: sentBack.map((m) => `${label(m)}:\n${report(m.text)}`).join('\n\n') } : {}) };
   };
 
+  /**
+   * The review of a plan before anyone builds it (FD-024). A gap goes back to the planner once since the founder last
+   * spoke; after that the stage ends and founder_plan opens, as it does when nobody could review the plan: a provider
+   * that is out must not let a plan through, nor hold up a founder who wants to decide.
+   */
+  const runPlanReview = async (worker, ctx, sha) => {
+    const stage = 'plan-review';
+    const type = chooseHarness({ worker });
+    const prompt = stagePrompt({ workerText: worker.text, stageText: stageText[stage], task, stageFile: `${stage}.md`, headSha: sha, inputs: await inputsFor(stage, ctx) });
+    const end = (verdict, result) => {
+      records.save(PLAN_REVIEW, `${JSON.stringify({ planHash: planHash(records.read('plan.md') ?? ''), verdict: verdict ?? null, ...(result.reason ? { reason: result.reason } : {}) }, null, 2)}\n`);
+      return { ...result, ...(verdict ? { verdict } : {}), harness: type };
+    };
+    const out = await launch({ type, stage, ...(await modelFor(stage, worker, type)), prompt, withIdentity: false, name: stage });
+    records.save(`${stage}.log`, logOf(out));
+    if (out.text) records.save(`${stage}.md`, out.text.endsWith('\n') ? out.text : `${out.text}\n`);
+    const { usage } = out;
+    const problem = providerOutage(type, out) ?? (out.code !== 0 ? `${type} exited ${out.code}` : out.error);
+    const read = problem ? { reason: problem } : readVerdict(out.text, sha, stage);
+    if (!read.verdict) return end(undefined, { outcome: 'pass', reason: `nobody reviewed the plan: ${read.reason} (see ${stage}.log)`, usage });
+    if (read.outcome === 'pass') return end(read.verdict, { outcome: 'pass', usage });
+    const sentBack = (ports.steps() ?? []).slice(lastFromFounder() + 1).some((s) => s.stage === stage && s.outcome === 'fail');
+    if (sentBack) return end(read.verdict, { outcome: 'pass', reason: `the plan review still shows gaps after the planner's round (see ${stage}.md)`, usage });
+    return end(read.verdict, { outcome: 'fail', ownCap: true, reason: 'the plan review shows gaps', log: report(out.text), usage });
+  };
+
   const runStage = async (stage, worker, ctx, sha) => {
+    if (stage === 'plan-review') return runPlanReview(worker, ctx, sha);
     // whether an app exists is a fact the runtime reads, not an agent's verdict (factory/stages/e2e.md)
     if (stage === 'e2e' && !ports.hasApp()) {
       records.save('e2e.md', `No runnable app exists under apps/ (no apps/<name>/package.json); the runtime recorded this without an agent.\n\nVERDICT: NO-APP ${sha}\n`);

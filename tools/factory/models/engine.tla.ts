@@ -4,7 +4,7 @@
 // whether the last deterministic failure would repeat, and whether the head commit is the one the checks passed. It ends
 // where the run stops: one the founder lets go on counts its returns from zero again (FD-001 item 5).
 
-type Stage = "plan" | "implement" | "verify" | "publish" | "audit-tests" | "review" | "e2e" | "merge" | "handoff" | "end";
+type Stage = "plan" | "plan-review" | "implement" | "verify" | "publish" | "audit-tests" | "review" | "e2e" | "merge" | "handoff" | "end";
 type Outcome = "pass" | "fail" | "revise";
 type Status = "running" | "end" | "stopped" | "waiting";
 
@@ -15,7 +15,8 @@ const DETERMINISTIC: Stage[] = ["verify", "publish", "merge", "handoff"];
 const CHECKS: Stage[] = ["verify", "audit-tests", "e2e", "review", "publish"];
 
 const EDGES: Record<string, Partial<Record<Outcome, Stage>>> = {
-  plan: { revise: "plan", pass: "implement" },
+  plan: { revise: "plan", pass: "plan-review" },
+  "plan-review": { revise: "plan", fail: "plan", pass: "implement" },
   implement: { pass: "verify", fail: "implement" },
   verify: { fail: "implement", pass: "audit-tests" },
   "audit-tests": { fail: "implement", pass: "e2e" },
@@ -30,6 +31,7 @@ let stage: Stage = "plan";
 let status: Status = "running";
 let returns: 0 | 1 | 2 | 3 | 4 = 0;
 let lastDeterministicFail: Stage | null = null;
+let planSentBack = false;
 let checkedHead: 0 | 1 | 2 | 3 | 4 | 5 = 0;
 type Commit = 0 | 1 | 2 | 3 | 4 | 5;
 let commit: Commit = 0;
@@ -58,6 +60,10 @@ export const step = (outcome: Outcome, same: boolean) => {
       merged = true;
       mergedChecked = checkedHead === 5 && checksOn === commit;
     }
+  } else if (stage === "plan-review") {
+    // the planner gets one round since the founder last spoke, and it takes no return; then the founder decides (FD-024)
+    if (planSentBack) return;
+    planSentBack = true;
   } else {
     const deterministic = DETERMINISTIC.includes(stage);
     if (deterministic && same && lastDeterministicFail === stage) {

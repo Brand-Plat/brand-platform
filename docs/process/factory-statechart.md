@@ -6,7 +6,8 @@ A run starts at `plan`. A return to implement counts against `loopLimit` (3).
 
 ```mermaid
 stateDiagram-v2
-  state "plan (founder gate)" as plan
+  state "plan" as plan
+  state "plan-review (founder gate)" as plan_review
   state "implement" as implement
   state "verify" as verify
   state "audit-tests" as audit_tests
@@ -17,7 +18,10 @@ stateDiagram-v2
   state "handoff" as handoff
   [*] --> plan
   plan --> plan : revise
-  plan --> implement : pass
+  plan --> plan_review : pass
+  plan_review --> plan : revise
+  plan_review --> plan : fail
+  plan_review --> implement : pass
   implement --> verify : pass
   implement --> implement : fail
   verify --> implement : fail
@@ -40,8 +44,11 @@ stateDiagram-v2
 
 | From | Outcome | To | When |
 |---|---|---|---|
-| plan | revise | plan | The founder answered 'revise'. A scorer's grade never sends a plan back (factory/DECISIONS.md, FD-001 item 5). |
-| plan | pass | implement | The plan passes the Definition of Ready and is approved or needs no approval. |
+| plan | revise | plan | The plan's front matter or title does not pass the runtime's checks. A scorer's grade never sends a plan back (factory/DECISIONS.md, FD-001 item 5). |
+| plan | pass | plan-review | The plan has every field the stage asks for. |
+| plan-review | revise | plan | The founder answered 'revise'. |
+| plan-review | fail | plan | The review shows a gap, and the planner has had no round to close one since the founder last spoke. It takes no return from loopLimit. |
+| plan-review | pass | implement | The plan passed the review and needs no founder, or the founder approved it. |
 | implement | pass | verify | The attempt left a new, clean commit. |
 | implement | fail | implement | The attempt left changes it did not commit. |
 | verify | fail | implement | Any gate failed. |
@@ -63,5 +70,5 @@ stateDiagram-v2
 
 | Stage | Gate | Opens when |
 |---|---|---|
-| plan | founder_plan | The plan will change a file covered by .github/CODEOWNERS, it needs an edit only the founder can make, or it has an open question. |
+| plan-review | founder_plan | The plan will change a file covered by .github/CODEOWNERS, it needs an edit only the founder can make, it has an open question, or it did not pass the plan review. |
 | merge | founder_merge | The change touches a file covered by .github/CODEOWNERS. |

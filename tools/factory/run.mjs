@@ -22,7 +22,7 @@ import { parse } from 'yaml';
 import { isLaunched } from '../agent-guard/agent-mark.mjs';
 import { readTasksAt } from '../catalogue.mjs';
 import { compileBlueprint, INTERRUPTED, runTask, STOPPED } from './runtime/engine.mjs';
-import { ANSWER_GATE, makeAgentStage, openAnswers } from './runtime/agent-stage.mjs';
+import { ANSWER_GATE, makeAgentStage, openAnswers, PLAN_REVIEW, planHash } from './runtime/agent-stage.mjs';
 import { dependencyUpdates } from './runtime/dependencies.mjs';
 import { withFreshToken } from './runtime/github.mjs';
 import { agentEnv, appPorts, chooseHarness, finalMessage, harnessArgs, judgeNotes, ownCosts, pendingLaunch, readPlan, reviewerOf, runProcess, saveStageFile, stageLimits, tokensOf, usageOf } from './runtime/harness.mjs';
@@ -265,7 +265,7 @@ export async function goOnAfterStop({ state, answers, stages, git }) {
   const stopped = state.steps.at(-1).stage;
   const back = next(latest?.stage, latest?.outcome) ?? stopped;
   const judged = numbered.findLast((s) => s.sha)?.sha;
-  const fixed = !['plan', 'implement'].includes(stopped) && (await git.head()) !== judged;
+  const fixed = !['plan', 'plan-review', 'implement'].includes(stopped) && (await git.head()) !== judged;
   const stage = fixed ? next('implement', 'pass') : back;
   const changes = stage === 'implement' ? '' : (await git.status()).trimEnd();
   if (changes) throw new Error(`the run would go on at ${stage}, which works on commits, but its worktree holds uncommitted changes; commit or undo them first:\n${changes}`);
@@ -334,7 +334,6 @@ async function loadTask(root, id) {
 }
 
 const slug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40).replace(/-$/, '');
-const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const readIf = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : undefined);
 
 async function sensitiveModules(python, cwd, files) {
@@ -742,7 +741,8 @@ async function runLocked(taskId, loaded, variant) {
       const needFounder = await filesForFounder(sys, cwd, task.id, plan.files);
       // a replay's files were settled when its task merged, and its old commit may lack the gate catalogue (FD-003)
       const byHand = bench ? [] : await editsByHand(sys, { root: ROOT, cwd, python, files: plan.files });
-      return founderPlanGate({ plan, planHash: sha256(planText), needFounder, byHand, answerFile: path.join(recordDir, 'founder-plan.json') });
+      const review = parseRecord(readIf(path.join(recordDir, PLAN_REVIEW)));
+      return founderPlanGate({ plan, planHash: planHash(planText), review, needFounder, byHand, answerFile: path.join(recordDir, 'founder-plan.json') });
     },
     record: saved.record,
     checkpoint: saved.checkpoint,
@@ -840,7 +840,7 @@ function commandAnswer(taskId, answer, note, variant) {
   }
   const planText = readIf(path.join(dir, 'plan.md'));
   if (!planText) throw new Error(`no plan is waiting for ${taskId}`);
-  writeFileSync(path.join(dir, 'founder-plan.json'), `${JSON.stringify({ answer, note, planHash: sha256(planText), at: new Date().toISOString() }, null, 2)}\n`);
+  writeFileSync(path.join(dir, 'founder-plan.json'), `${JSON.stringify({ answer, note, planHash: planHash(planText), at: new Date().toISOString() }, null, 2)}\n`);
   console.log(`${taskId}: plan ${answer}; run 'pnpm factory run ${taskId}' to continue`);
   return 0;
 }
@@ -872,7 +872,7 @@ async function commandDoctor() {
  * Whether the founder has already answered what a run waits for or stopped at, so only starting it again is left
  * (FD-018). `plan` is founder-plan.json when it answers the plan that waits.
  */
-const isAnswered = (state, answers, plan) => (state.resume?.stage === 'plan' ? Boolean(plan) : askedOfFounder(state) ? !unansweredQuestion(state, answers) : mayGoOn(state, answers));
+const isAnswered = (state, answers, plan) => (state.resume?.gate === 'founder_plan' ? Boolean(plan) : askedOfFounder(state) ? !unansweredQuestion(state, answers) : mayGoOn(state, answers));
 
 /**
  * What a run is waiting for or why it stopped, its cost so far and its grades, from its run record. `answers` are the
@@ -898,7 +898,7 @@ export function pendingSummary(taskId, state, scores = [], lock = undefined, { a
     else if (gate === STOPPED) next = ` (to continue: pnpm factory run ${taskId})`;
     else if (askedOfFounder(state)) next = ` (answer: pnpm factory revise ${taskId} "<your decision>", then pnpm factory run ${taskId})`;
     else if (gate.startsWith('provider outage')) next = ` (when the provider is back: pnpm factory run ${taskId})`;
-    else if (state.resume.stage === 'plan') next = ` (answer: pnpm factory approve ${taskId}, or pnpm factory revise ${taskId} "<what to change>")`;
+    else if (gate === 'founder_plan') next = ` (answer: pnpm factory approve ${taskId}, or pnpm factory revise ${taskId} "<what to change>")`;
   } else if (!state.resume && askedByStop(state)) {
     status = `stopped at ${latest.stage}: ${latest.reason}`;
     next = ` (to go on: pnpm factory revise ${taskId} "<your decision>", then pnpm factory run ${taskId})`;
@@ -919,7 +919,7 @@ export function pendingSummary(taskId, state, scores = [], lock = undefined, { a
 /** The founder's saved answers in a run's record, as pendingSummary takes them; one to an earlier plan is left out. */
 export function savedAnswers(recordDir) {
   const plan = parseRecord(readIf(path.join(recordDir, 'founder-plan.json')));
-  return { answers: parseRecord(readIf(path.join(recordDir, 'founder-answers.json'))) ?? [], plan: plan?.planHash === sha256(readIf(path.join(recordDir, 'plan.md')) ?? '') ? plan : undefined };
+  return { answers: parseRecord(readIf(path.join(recordDir, 'founder-answers.json'))) ?? [], plan: plan?.planHash === planHash(readIf(path.join(recordDir, 'plan.md')) ?? '') ? plan : undefined };
 }
 
 function commandPending() {

@@ -13,6 +13,8 @@
 //   machine      stops that waited for a machine problem
 //   revert rate  commits on main in the window whose subject starts with revert or whose body says
 //                "This reverts commit", over all commits on main in the window
+//   plan checks  each plan the founder decided on after its review (FD-024): what the review said and what the founder
+//                answered. One with open questions is apart: an answer to them is no fault the review missed
 //   merged       the run reached `end`, which only a merged run does (T0-153)
 //   tokens       input, output, cache-read and cache-write tokens of each launch once, as cost, graders included
 //   agent time   durationMs of each launch once, graders included; the median is over runs
@@ -95,6 +97,31 @@ export function runMetrics(record, scores = []) {
   };
 }
 
+const PLAN_CHECKS = ['passedApproved', 'passedSentBack', 'gapsApproved', 'gapsSentBack', 'questions', 'unchecked'];
+
+/** How often the plan review agreed with the founder, over the plans the founder decided on (FD-024). */
+export function planChecks(records) {
+  const score = Object.fromEntries(PLAN_CHECKS.map((k) => [k, 0]));
+  for (const { steps = [] } of records) {
+    let waited;
+    for (const step of steps) {
+      if (step.step === 'final') {
+        // a stop or a machine problem after the founder was asked does not end the question (FD-024)
+        if (step.stage === 'plan-review' && /at founder_plan/.test(step.reason ?? '')) waited = step;
+        continue;
+      }
+      if (waited && step.stage === 'plan-review') {
+        const sentBack = step.byFounder === true;
+        if (/open question/.test(waited.reason)) score.questions += 1;
+        else if (!['PASS', 'FAIL'].includes(step.verdict)) score.unchecked += 1;
+        else score[`${step.verdict === 'PASS' ? 'passed' : 'gaps'}${sentBack ? 'SentBack' : 'Approved'}`] += 1;
+      }
+      waited = undefined;
+    }
+  }
+  return score;
+}
+
 /** Revert rate over commits given as { subject, body }. */
 export function revertRate(commits) {
   const reverts = commits.filter((c) => /^revert/i.test(c.subject) || /This reverts commit/.test(c.body ?? '')).length;
@@ -157,7 +184,7 @@ export function buildReport({ root, ref = 'main', days = 30 }) {
   } catch (e) {
     problems.push(`git log ${ref}: ${e.message.split('\n')[0]}`);
   }
-  return { runs: rows, totals, reverts, problems };
+  return { runs: rows, totals, planChecks: planChecks(runs.map((r) => r.record)), reverts, problems };
 }
 
 /** The report as text. */
@@ -170,6 +197,9 @@ export function formatReport(report) {
   lines.push(`total    ${String(t.runs).padEnd(9)} ${usd(t.costUsd).padStart(7)} ${String(t.agentSteps).padStart(6)} ${String(t.returns).padStart(8)} ${String(t.founderStops).padStart(8)} ${String(t.machineStops).padStart(8)}`);
   lines.push(`merged ${t.merged} of ${t.runs} runs; cost per merged pull request: ${t.costPerMergedUsd == null ? 'none merged yet' : usd(t.costPerMergedUsd)}`);
   lines.push(`median agent time per run: ${minutes(t.medianAgentMs)}; tokens: ${t.tokens.input} in, ${t.tokens.output} out, ${t.tokens.cacheRead} cache read, ${t.tokens.cacheWrite} cache write`);
+  const c = report.planChecks;
+  const decided = PLAN_CHECKS.reduce((n, k) => n + c[k], 0);
+  if (decided) lines.push(`plan checks: ${decided} plans you decided on; passed by the review: you approved ${c.passedApproved} and sent back ${c.passedSentBack}; with gaps: you approved ${c.gapsApproved} and sent back ${c.gapsSentBack}; with open questions: ${c.questions}; not reviewed: ${c.unchecked}`);
   if (report.reverts) {
     const v = report.reverts;
     lines.push('', `revert rate on ${v.ref}, last ${v.days} days: ${v.reverts} of ${v.commits} commits (${(v.rate * 100).toFixed(1)}%)`);

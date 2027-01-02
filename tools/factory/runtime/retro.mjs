@@ -3,7 +3,7 @@
 // and proposes the factory change each repeated cost asks for; the founder decides.
 import { ownCosts } from './harness.mjs';
 
-const JUDGES = ['audit-tests', 'e2e', 'review'];
+const JUDGES = ['plan-review', 'audit-tests', 'e2e', 'review'];
 const minutes = (ms) => `${Math.round(ms / 60000)} min`;
 const firstLine = (text) => String(text ?? '').split(/\r?\n/)[0].slice(0, 240);
 const sum = (values) => values.reduce((total, value) => total + Number(value ?? 0), 0);
@@ -42,7 +42,7 @@ export function lessons(record, verify) {
   return {
     time: {
       'agents that build (plan, implement)': sum(of(['plan', 'implement']).map((s) => s.usage.durationMs)),
-      'judges (test audit, e2e, review)': sum(steps.filter((s) => JUDGES.includes(s.stage)).map((s) => s.elapsedMs)),
+      'judges (plan review, test audit, e2e, review)': sum(steps.filter((s) => JUDGES.includes(s.stage)).map((s) => s.elapsedMs)),
       'checks on this machine (implement, verify)': sum(steps.map((s) => s.checksMs)) + sum(steps.filter((s) => s.stage === 'verify').map((s) => s.elapsedMs)),
       'publish and merge, with GitHub': sum(numbered.filter((s) => ['publish', 'merge'].includes(s.stage)).map((s) => s.elapsedMs)),
       'waiting for the founder': waited.founder,

@@ -112,12 +112,6 @@ jobs:
       - name: Stryker with the Vitest runner reports a surviving mutant on its fixture (ADR-0032 Decision 6)
         run: pnpm test:stryker-fixture
 
-      - name: Module and layer boundaries (G-015)
-        run: pnpm test:arch
-      - name: Personal data never in logs or errors (G-075)
-        run: pnpm check:log-fields
-      - name: Test quality ratchet (G-058)
-        run: node tools/check-test-quality.mjs
       # it compares with the merge base of origin/main, so it needs the full history (docs/testing/TEST_INFRASTRUCTURE.md)
       - name: Error codes keep their meaning and the generated constants are current (G-018)
         run: |
@@ -130,22 +124,14 @@ jobs:
           pnpm generate:openapi
           git add -N -- packages/contracts/openapi packages/api-client/src/generated
           git diff --exit-code -- packages/contracts/openapi packages/api-client/src/generated
-      - name: OpenAPI style and naming rules (G-020)
-        run: pnpm exec spectral lint packages/contracts/openapi/openapi.json --ruleset tools/lint/spectral.naming.yaml
-
-      - name: API operations match the written contracts (G-021)
-        run: pnpm test:contract
-
       - name: Unused code and duplication (G-013, G-014)
         run: |
           pnpm knip
           pnpm jscpd
 
-      # their tests, and those of every other tool, ran in `pnpm test` above (tools/check_gates.py, FD-015)
-      - name: The software factory definition is valid (G-067)
-        run: pnpm factory:validate
-      - name: The factory state chart is the blueprint's (G-079)
-        run: node tools/factory/statechart.mjs
+      # Every gate in docs/testing/gates/ with `ci_step: catalogue` and this job, so a new one needs no edit here (FD-024)
+      - name: The gates CI takes from the catalogue
+        run: node tools/factory/gate.mjs --job workspace-gate
 
       # On a pull request into main it runs only if a file it reads changed since main, which the merge queue ran
       # in full; a pull request into another branch, a merge queue and a dispatch run it all

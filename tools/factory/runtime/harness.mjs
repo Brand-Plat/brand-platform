@@ -9,7 +9,7 @@ import path from 'node:path';
 import { parse } from 'yaml';
 import { killTree, startProcess, whenDone } from './processes.mjs';
 
-export const READ_ONLY = new Set(['plan', 'audit-tests', 'review', 'e2e']);
+export const READ_ONLY = new Set(['plan', 'plan-review', 'audit-tests', 'review', 'e2e']);
 // the builder's stages: with x-local.builderSession resume they continue one Claude Code session (T0-151); the judges
 // and graders always start fresh, so they stay independent of the build
 export const BUILDERS = new Set(['plan', 'implement']);
@@ -27,6 +27,7 @@ const readOnlyStage = (stage) => READ_ONLY.has(stage) || stage === SCORE;
 export function stageTools(stage) {
   if (stage === SCORE) return READ_TOOLS;
   if (stage === 'plan') return PLAN_TOOLS;
+  if (stage === 'plan-review') return [...PLAN_TOOLS, ...CHECK_TOOLS];
   if (stage === 'e2e') return E2E_TOOLS;
   if (CHECK_STAGES.has(stage)) return CHECK_TOOLS;
   if (READ_ONLY.has(stage)) return READ_TOOLS;
@@ -248,6 +249,7 @@ const VERDICTS = { APPROVE: 'pass', PASS: 'pass', 'NO-APP': 'pass', 'CHANGES REQ
 // (hasApp), when an app has no e2e suite yet (hasSuite, T0-118) and when a change needs no review (needsReview), so no
 // agent is launched.
 export const STAGE_VERDICTS = {
+  'plan-review': ['PASS', 'FAIL'],
   'audit-tests': ['PASS', 'FAIL'],
   review: ['APPROVE', 'CHANGES REQUESTED'],
   e2e: ['PASS', 'FAIL'],

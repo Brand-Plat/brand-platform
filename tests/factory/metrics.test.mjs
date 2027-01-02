@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildReport, formatReport, revertRate, runMetrics } from '../../tools/factory/metrics.mjs';
+import { buildReport, formatReport, planChecks, revertRate, runMetrics } from '../../tools/factory/metrics.mjs';
 
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../tools/factory/metrics.mjs');
 const use = (costUsd, durationMs) => ({ costUsd, turns: 3, durationMs });
@@ -96,6 +96,26 @@ describe('one run', () => {
     assert.equal(m.agentSteps, 4);
     assert.equal(m.agentMs, 50);
   });
+
+  const asked = (reason = '') => ({ step: 'final', stage: 'plan-review', outcome: 'waiting', reason: `waiting for the founder at founder_plan: ${reason}` });
+  const approved = (verdict) => ({ step: 2, stage: 'plan-review', outcome: 'pass', verdict });
+  const sentBack = (verdict) => ({ step: 2, stage: 'plan-review', outcome: 'revise', verdict, byFounder: true });
+  const none = { passedApproved: 0, passedSentBack: 0, gapsApproved: 0, gapsSentBack: 0, questions: 0, unchecked: 0 };
+  for (const [what, steps, expected] of [
+    ['a passed plan the founder approved', [asked(), approved('PASS')], { passedApproved: 1 }],
+    ['a passed plan the founder sent back', [asked(), sentBack('PASS')], { passedSentBack: 1 }],
+    ['a plan with gaps the founder approved', [asked(), approved('FAIL')], { gapsApproved: 1 }],
+    ['a plan with gaps the founder sent back', [asked(), sentBack('FAIL')], { gapsSentBack: 1 }],
+    ['a plan with an open question', [asked('answer its 2 open question(s)'), sentBack('PASS')], { questions: 1 }],
+    ['a plan nobody could review', [asked(), approved(undefined)], { unchecked: 1 }],
+    ['a plan that did not wait', [approved('PASS')], {}],
+    ['a plan that still waits', [asked()], {}],
+    ['a run stopped while the plan waited', [asked('answer its 1 open question(s)'), { step: 'final', stage: 'plan-review', outcome: 'waiting', reason: 'paused: stopped' }, approved('PASS')], { questions: 1 }],
+    ['a plan that did not wait after one the founder sent back', [asked(), sentBack('PASS'), { step: 3, stage: 'plan', outcome: 'pass' }, approved('PASS')], { passedSentBack: 1 }],
+    ['a gap the planner closed before the founder saw the plan', [{ step: 1, stage: 'plan-review', outcome: 'fail', verdict: 'FAIL' }, { step: 2, stage: 'plan', outcome: 'pass' }, asked(), approved('PASS')], { passedApproved: 1 }],
+  ]) {
+    it(`FD-024: the score of the plan review counts ${what}`, () => assert.deepEqual(planChecks([{ steps }, {}]), { ...none, ...expected }));
+  }
 
   it('a record with no steps reports zeros', () => {
     assert.deepEqual(runMetrics({ task: 'T0-001', runId: 'r' }), { task: 'T0-001', runId: 'r', costUsd: 0, agentSteps: 0, returns: 0, founderStops: 0, machineStops: 0, merged: false, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, agentMs: 0, last: 'no steps' });

@@ -696,16 +696,25 @@ export function withReviewers(body, { reviewer }) {
 }
 
 /**
- * founder_plan: opens when the plan will change a file that needs the founder, has an open question or needs an edit
- * only the founder can make (`byHand`), which the wait then names. The founder answers with
- * `pnpm factory approve|revise <task>`, which records the plan's hash so an answer cannot carry over to a different
- * plan.
+ * founder_plan: opens when the plan will change a file that needs the founder (`needFounder`), has an open question,
+ * needs an edit only the founder can make (`byHand`), or has no passing review of exactly this plan (`review`, what
+ * plan-review.json holds). The wait names each, and what the review said: a pass helps the founder decide and never
+ * decides for them (FD-024). The founder answers with `pnpm factory approve|revise <task>`, which records the plan's
+ * hash so an answer cannot carry over to a different plan.
  */
-export function founderPlanGate({ plan, planHash, needFounder, byHand = [], answerFile }) {
-  if (!needFounder.length && !plan.openQuestions.length && !byHand.length) return { opened: false };
+export function founderPlanGate({ plan, planHash, review, needFounder = [], byHand = [], answerFile }) {
+  const reviewed = review?.planHash === planHash;
+  const passed = reviewed && review.verdict === 'PASS';
+  const why = [
+    ...(byHand.length ? [`commit these to the branch yourself before you approve, because no agent may: ${byHand.join('; ')}`] : []),
+    ...(plan.openQuestions.length ? [`answer its ${plan.openQuestions.length} open question(s)`] : []),
+    ...(needFounder.length ? [`it changes ${needFounder.length} file(s) that need your approval`] : []),
+    ...(passed ? [] : [(reviewed && review.reason) || 'nobody reviewed this plan']),
+  ];
+  if (!why.length) return { opened: false };
   const answer = existsSync(answerFile) ? JSON.parse(readFileSync(answerFile, 'utf8')) : null;
   if (answer?.planHash === planHash && ['approved', 'revise'].includes(answer.answer)) return { opened: true, answer: answer.answer, note: answer.note };
-  return { opened: true, answer: 'waiting', ...(byHand.length ? { note: `commit these to the branch yourself before you approve, because no agent may: ${byHand.join('; ')}` } : {}) };
+  return { opened: true, answer: 'waiting', note: [...why, ...(passed ? ['the plan review found no gap (see plan-review.md)'] : [])].join('; ') };
 }
 
 const holdsFile = (dir) => readdirSync(dir, { withFileTypes: true }).some((e) => (e.isDirectory() ? holdsFile(path.join(dir, e.name)) : !e.isSymbolicLink()));

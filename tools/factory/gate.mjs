@@ -3,6 +3,8 @@
 // prove a finding about a check with the one command form it may use (`pnpm run <script>`) and the right Python.
 //   pnpm run gate                  list the gates this runs
 //   pnpm run gate G-025 [G-062]    run them in order; the exit code is 1 if any fails
+//   node tools/factory/gate.mjs --job <job>    what CI runs in that job from the catalogue: its gates with
+//                                  `ci_step: catalogue`, so a new gate needs no edit of ci.yml (factory/DECISIONS.md, FD-024)
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readGates } from '../catalogue.mjs';
@@ -20,8 +22,16 @@ export function pickGates(catalogue, ids) {
   return { gates: ids.map((id) => gates.find((g) => g.id === id)) };
 }
 
-async function main(ids) {
+/** The ids of the gates CI takes from the catalogue in `job`. None is a mistake: a step that runs nothing proves nothing (FD-024). */
+export function gatesOfJob(catalogue, job) {
+  const ids = catalogue.gates.filter((g) => g.ci_step === 'catalogue' && g.ci_job === job && g.status === 'exists').map((g) => g.id);
+  if (!ids.length) throw new Error(`no gate in docs/testing/gates/ has ci_step: catalogue and ci_job: ${job}`);
+  return ids;
+}
+
+async function main(args) {
   const catalogue = readGates(ROOT);
+  const ids = args[0] === '--job' ? gatesOfJob(catalogue, args[1]) : args;
   if (!ids.length) {
     for (const g of localGates(catalogue)) console.log(`${g.id}  ${g.command}`);
     return 0;

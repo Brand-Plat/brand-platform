@@ -1,7 +1,8 @@
 // The factory's state machine (factory/DECISIONS.md, T0-095). It walks the blueprint for one task by recorded outcomes only:
 // every stage returns `pass`, `fail` or `revise`, and the edge with that `x-local.outcome` decides the next stage.
 // Every return to `implement` and every plan revision counts against `loopLimit`; one more stops the run. What the
-// founder asks for at a gate does not count: that is the founder steering, not the agents failing (T0-157). A deterministic stage that fails the same way twice in a row also stops it: another attempt is not progress.
+// founder asks for at a gate does not count: that is the founder steering, not the agents failing (T0-157). Nor does a
+// result with `ownCap`: its stage allows only so many of them itself (plan-review, FD-024). A deterministic stage that fails the same way twice in a row also stops it: another attempt is not progress.
 // A stage that could not judge or build at all (`waiting`: a provider outage, a machine problem, a question for the
 // founder) pauses the run where it is; that is not a return. So does a stop that was asked for.
 // Agents, the deterministic stages, the founder's gates and the run record are passed in as ports, so the same
@@ -65,7 +66,9 @@ export async function runTask({ blueprint, task, ports, resume }) {
       if (signature && ctx.lastFailure?.signature === signature) return stop(ports, ctx, stage, `${stage} failed the same way twice in a row (${result.reason}); another attempt would not be progress`);
       result.signature = signature;
       // one answer steers once: a planner that hands the same plan back meets the same answer, and that return counts (FD-018)
-      if (!result.byFounder || (ctx.lastFailure?.byFounder && ctx.lastFailure.reason === result.reason)) ctx.returns += 1;
+      // a plan review in between does not make the same answer a new one (FD-024)
+      const before = ctx.history.slice(0, -1).findLast((h) => h.outcome !== 'pass' && !h.ownCap) ?? ctx.lastFailure;
+      if (!(result.byFounder || result.ownCap) || (result.byFounder && before?.byFounder && before.reason === result.reason)) ctx.returns += 1;
       ctx.lastFailure = { stage, ...result };
       if (ctx.returns > blueprint.loopLimit) return stop(ports, ctx, stage, `return ${ctx.returns} exceeds loopLimit ${blueprint.loopLimit}`);
     }

@@ -7,6 +7,7 @@ blocking: "yes"
 owner: T0-027
 status: exists
 ci_job: workspace-gate
+ci_step: catalogue
 proof: tests/test-quality/check-test-quality.test.mjs (one failing and one passing fixture per check)
 fix: "Fix the test the message names, as docs/testing/test-quality-rules.md describes for its check; never raise the baseline."
 source: docs/testing/test-quality-rules.md

@@ -209,6 +209,24 @@ class CheckGates(unittest.TestCase):
         for run in ("pnpm test:coverage", "pnpm test -- money"):
             self.assertEqual(ci(run, "node --test tests/b.test.mjs"), ["G-001: ci_job ws does not run tests/b.test.mjs"])
 
+    def test_a_gate_from_the_catalogue_needs_only_the_step_that_runs_them_all(self):
+        (self.root / ".github/workflows").mkdir(parents=True, exist_ok=True)
+        gate = {**GATE, "status": "exists", "when": ["pr"], "ci_job": "ws", "ci_step": "catalogue", "command": "python3 -I tools/real.py"}
+
+        def ci(run, **change):
+            (self.root / ".github/workflows/ci.yml").write_text(
+                yaml.safe_dump({"jobs": {"ws": {"steps": [{"run": run}]}, "gates": {"needs": ["ws"], "steps": [{"run": "echo"}]}}}), encoding="utf-8")
+            return cg.check_ci([{**gate, **change}], self.root)
+
+        step = "node tools/factory/gate.mjs --job ws"
+        missing = [f"G-001: ci_job ws does not run `{step}` as a line of its own"]
+        self.assertEqual(ci(step), [])
+        self.assertEqual(ci(f"pnpm install\n{step}"), [])
+        for run in ("python3 -I tools/real.py", "node tools/factory/gate.mjs --job other", f"{step} || true", f"echo {step}", f"# {step}", f"{step}-2"):
+            self.assertEqual(ci(run), missing, run)
+        self.assertEqual(ci(step, ci_step="yes"), ["G-001: ci_step is 'catalogue' or left out"])
+        self.assertEqual(ci(step, when=["merge"]), ["G-001: ci_step: catalogue is for a gate whose when includes pr"])
+
     def test_planned_gate_names_no_job_and_only_advisory_hook_gates_need_none(self):
         self.assertEqual(self.ci({**GATE, "ci_job": "docs"}), ["G-001: a planned gate does not run in CI yet, so it names no ci_job"])
         hook = {**GATE, "status": "exists", "when": ["hook"], "command": "python3 -I tools/real.py"}

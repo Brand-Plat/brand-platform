@@ -15,7 +15,8 @@ Checks on docs/testing/gates/, one file per gate (factory/decisions/FD-010.md):
 6. (retired: the table in docs/testing/QUALITY_GATES.md is built, never committed, FD-010);
 7. a gate that exists and runs on pull requests names its job in .github/workflows/ci.yml (ci_job), that job
    runs the gate's command and the aggregate `gates` job needs it; a planned gate names no job. A test file that
-   `pnpm test` runs counts as run in a job that runs `pnpm test` (FD-015);
+   `pnpm test` runs counts as run in a job that runs `pnpm test` (FD-015), and a gate with `ci_step: catalogue` counts
+   as run in a job that runs `node tools/factory/gate.mjs --job <job>`, so a new gate needs no edit of ci.yml (FD-024);
 8. a gate that exists says in `fix` how to fix the cause when it fails, and the fix never recommends getting past the
    gate (skipping, disabling, ignoring or relaxing it) except to forbid it after "never" (factory/DECISIONS.md FD-007);
 9. no command holds ^: the factory runs a gate's command as written, and cmd.exe on Windows drops it, so HEAD^1 becomes
@@ -37,7 +38,7 @@ OUTPUT = Path("docs/testing/QUALITY_GATES.md")
 INFRA = Path("docs/testing/TEST_INFRASTRUCTURE.md")
 
 REQUIRED = ("id", "gate", "tool", "command", "when", "blocking", "owner", "status", "proof", "source")
-OPTIONAL = ("replacedBy", "note", "ci_job", "fix")
+OPTIONAL = ("replacedBy", "note", "ci_job", "ci_step", "fix")
 WORKFLOW = Path(".github/workflows/ci.yml")
 WHEN = ("hook", "pr", "merge", "nightly", "weekly", "monthly", "release", "deploy", "stageGate")
 WHEN_LABEL = {
@@ -222,6 +223,17 @@ def in_pnpm_test(token: str) -> bool:
     return token.startswith("tools/") and name.startswith("test_") and name.endswith(".py")
 
 
+def catalogue_step_errors(gate: dict, job: str, runs: str) -> list[str]:
+    """What keeps a gate that CI takes from the catalogue from running there (FD-024)."""
+    step = f"node tools/factory/gate.mjs --job {job}"
+    if gate["ci_step"] != "catalogue":
+        return ["ci_step is 'catalogue' or left out"]
+    if "pr" not in (gate.get("when") or []):
+        return ["ci_step: catalogue is for a gate whose when includes pr"]
+    # a line of its own: followed by `|| true` or in a pipe, a failed gate would not fail the step (FD-024)
+    return [] if step in [line.strip() for line in runs.splitlines()] else [f"ci_job {job} does not run `{step}` as a line of its own"]
+
+
 def check_ci(gates: list[dict], root: Path) -> list[str]:
     """Every existing pull-request gate runs in CI, in a job the required `gates` job waits for. A blocking gate
     that runs as a git hook counts too: a hook can be skipped locally, so CI must repeat it."""
@@ -247,6 +259,9 @@ def check_ci(gates: list[dict], root: Path) -> list[str]:
         if job != "gates" and job not in needs:
             errors.append(f"{label}: ci_job {job} is not required by the gates job")
         runs = "\n".join(str(step.get("run", "")) for step in jobs[job].get("steps", []))
+        if "ci_step" in gate:
+            errors += [f"{label}: {e}" for e in catalogue_step_errors(gate, job, runs)]
+            continue
         # with a filter, `pnpm test -- <name>` runs only Vitest (tools/test/run-tests.mjs, FD-015)
         all_tests = any(c.split() == ["pnpm", "test"] for c in re.split(r"&&|\|\||[;|\n]", runs))
         for token in str(gate.get("command", "")).split():

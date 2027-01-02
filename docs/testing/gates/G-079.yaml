@@ -7,6 +7,7 @@ blocking: "yes"
 owner: FD-009
 status: exists
 ci_job: workspace-gate
+ci_step: catalogue
 proof: tests/factory/statechart.test.mjs (every stage, edge, outcome and founder gate drawn; an edited edge makes the committed chart stale)
 fix: run node tools/factory/statechart.mjs --write, read the diagram's diff to confirm the flow changed as intended, and commit the chart with the factory.yaml change; never edit the chart by hand
 source: factory/DECISIONS.md

@@ -7,6 +7,7 @@ blocking: "yes"
 owner: T0-018
 status: exists
 ci_job: workspace-gate
+ci_step: catalogue
 proof: tests/log-fields/log-fields.test.mjs (each leak shape fails, named safe fields and string literals pass, tests and fixtures are skipped)
 fix: "Log or throw an id or a code instead of the personal value; never add the field to an allowlist."
 source: docs/security/SECURITY_COMPLIANCE.md

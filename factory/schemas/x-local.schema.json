@@ -14,7 +14,7 @@
         "skills": { "$ref": "#/$defs/path", "description": "Directory holding the skills every worker can use." },
         "backlog": { "$ref": "#/$defs/path", "description": "The task backlog the foreman takes tasks from." },
         "gates": { "const": "docs/testing/gates", "description": "The quality-gate catalogue the verify stage runs: one file per gate (FD-010)." },
-        "sensitivePaths": { "const": ".github/CODEOWNERS", "description": "CODEOWNERS file; a covered path opens the founder gates." },
+        "sensitivePaths": { "const": ".github/CODEOWNERS", "description": "CODEOWNERS file; a covered path opens founder_merge." },
         "runRecords": { "$ref": "#/$defs/path", "description": "Git-ignored directory for run records." },
         "loopLimit": { "type": "integer", "minimum": 1, "maximum": 5, "description": "Returns to implement before the foreman stops and asks the founder." },
         "innerChecks": { "type": "integer", "minimum": 0, "maximum": 5, "description": "How many times implement is sent back, in its own session, to fix the checks verify runs before it hands off; these rounds are not returns. 0 or absent: implement hands off without them (factory/DECISIONS.md, FD-003)." },
@@ -29,7 +29,7 @@
             "maxBudgetUsd": { "$ref": "#/$defs/maxBudgetUsd" },
             "stages": {
               "type": "object",
-              "propertyNames": { "enum": ["plan", "implement", "audit-tests", "review", "e2e", "score"] },
+              "propertyNames": { "enum": ["plan", "plan-review", "implement", "audit-tests", "review", "e2e", "score"] },
               "additionalProperties": {
                 "type": "object",
                 "additionalProperties": false,
@@ -111,7 +111,7 @@
       "additionalProperties": false,
       "required": ["opensWhen", "paths"],
       "properties": {
-        "opensWhen": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["codeowners", "openQuestions"] } },
+        "opensWhen": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["codeowners", "openQuestions", "founderEdits", "planReview"] }, "description": "founderEdits: an edit no agent may make. planReview: the plan did not pass its review (factory/DECISIONS.md, FD-024)." },
         "paths": { "enum": ["planned", "changed"] }
       }
     },

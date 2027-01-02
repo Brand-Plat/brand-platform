@@ -28,7 +28,7 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 | Stage | What applies |
 |---|---|
-| [0] | Plans are reviewed by the two readers before founder_plan; T0-129 proposes a plan-review stage in the factory to run them (R-PLAN-001, R-PLAN-002). Interactive plans can use two subagents the same way. |
+| [0] | The factory's `plan-review` stage reviews every plan before founder_plan: one fresh session on another provider's model reads the plan alone first and then with the code (FD-024, R-PLAN-001, R-PLAN-002). Interactive plans can use two subagents the same way. |
 | [A] | Plans that touch production data or operations get a third question from the second reader: what happens during the deploy and on rollback (`production-readiness`). |
 | [B] | Plans for mobile name the oldest app version they must keep working with. |
 | [C] | Plans for derived data name the rebuild and reconciliation. |
@@ -37,5 +37,5 @@ Your stage is the task's `stage`, never later than `CURRENT_STAGE` in docs/STAGE
 
 ## Project binding
 
-- Plan format and gate: [plan.md](../../../factory/stages/plan.md), the founder_plan gate in [factory.yaml](../../../factory/factory.yaml). Planner instructions: [planner worker](../../../factory/workers/planner/worker.md).
+- What the stage checks, and what sends a plan back: [plan-review.md](../../../factory/stages/plan-review.md). Plan format and gate: [plan.md](../../../factory/stages/plan.md), the founder_plan gate in [factory.yaml](../../../factory/factory.yaml). Planner instructions: [planner worker](../../../factory/workers/planner/worker.md).
 - Choosing between designs: `design-it-twice`. Reviewing the code later: `design-review`, `blast-radius`.
